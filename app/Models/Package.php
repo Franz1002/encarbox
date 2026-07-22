@@ -5,14 +5,23 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Str;
+use Barryvdh\DomPDF\Facade\Pdf;
 
 class Package extends Model
 {
     protected $fillable = [
-        'codigo', 'remitente_nombre', 'remitente_telefono',
-        'destinatario_nombre', 'destinatario_telefono',
-        'descripcion', 'ubicacion', 'costo_almacenaje',
-        'estado', 'registrado_por', 'entregado_por', 'fecha_entrega',
+        'codigo',
+        'remitente_nombre',
+        'remitente_telefono',
+        'destinatario_nombre',
+        'destinatario_telefono',
+        'descripcion',
+        'ubicacion',
+        'costo_almacenaje',
+        'estado',
+        'registrado_por',
+        'entregado_por',
+        'fecha_entrega',
     ];
 
     protected $casts = [
@@ -38,7 +47,7 @@ class Package extends Model
 
         do {
             $codigo = 'ENB-' . collect(range(1, 6))
-                ->map(fn () => $caracteres[random_int(0, strlen($caracteres) - 1)])
+                ->map(fn() => $caracteres[random_int(0, strlen($caracteres) - 1)])
                 ->implode('');
         } while (self::where('codigo', $codigo)->exists());
 
@@ -53,5 +62,11 @@ class Package extends Model
     public function entregadoPor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'entregado_por');
+    }
+
+    public function generarTicketPdf()
+    {
+        return Pdf::loadView('pdf.ticket', ['package' => $this])
+            ->setPaper([0, 0, 320, 500]); // ancho angosto tipo comprobante, alto flexible
     }
 }

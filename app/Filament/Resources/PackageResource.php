@@ -134,7 +134,11 @@ class PackageResource extends Resource
                     ]),
             ])
             ->actions([
-                Tables\Actions\EditAction::make(),
+                Tables\Actions\Action::make('ver_ticket')
+                    ->label('Ver ticket')
+                    ->icon('heroicon-o-document')
+                    ->url(fn(Package $record) => route('ticket.show', $record))
+                    ->openUrlInNewTab(),
             ])
             ->defaultSort('created_at', 'desc');
     }
