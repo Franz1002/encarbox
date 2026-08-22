@@ -16,8 +16,8 @@
         }
 
         .header {
-            background: linear-gradient(90deg, #14532d, #1a9e88);
-            padding: 24px 30px;
+            background: #14806f;
+            padding: 12px 12px;
         }
 
         .header img {
@@ -75,7 +75,7 @@
 
         .qr-section {
             text-align: center;
-            margin: 20px 0;
+            margin: 10px 0;
         }
 
         .footer {
@@ -133,7 +133,7 @@
         </table>
 
         <div class="qr-section">
-            {!! QrCode::size(120)->generate($package->codigo) !!}
+            <img src="{{ $qrBase64 }}" width="120" height="120" alt="QR">
         </div>
 
     </div>

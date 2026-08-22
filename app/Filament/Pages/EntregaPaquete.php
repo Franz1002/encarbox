@@ -64,6 +64,8 @@ class EntregaPaquete extends Page
             'fecha_entrega' => now(),
         ]);
 
+        $this->paquete->avisarEntregaAlRemitente();
+
         Notification::make()
             ->title('Paquete entregado correctamente')
             ->success()

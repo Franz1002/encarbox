@@ -6,6 +6,9 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Str;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Endroid\QrCode\QrCode;
+use Endroid\QrCode\Writer\PngWriter;
+use Illuminate\Support\Facades\Http;
 
 class Package extends Model
 {
@@ -63,10 +66,70 @@ class Package extends Model
     {
         return $this->belongsTo(User::class, 'entregado_por');
     }
+    public function generarQrBase64(): string
+    {
+        $qrCode = new QrCode(
+            data: $this->codigo,
+            size: 200,
+            margin: 10,
+        );
 
+        $writer = new PngWriter();
+        $result = $writer->write($qrCode);
+
+        return 'data:image/png;base64,' . base64_encode($result->getString());
+    }
     public function generarTicketPdf()
     {
-        return Pdf::loadView('pdf.ticket', ['package' => $this])
-            ->setPaper([0, 0, 320, 500]); // ancho angosto tipo comprobante, alto flexible
+        return Pdf::loadView('pdf.ticket', [
+            'package' => $this,
+            'qrBase64' => $this->generarQrBase64(),
+        ])->setPaper([0, 0, 320, 500]);
+    }
+
+
+    public function enviarTicketPorWhatsapp(): bool
+    {
+        $pdf = $this->generarTicketPdf()->output();
+        $pdfBase64 = base64_encode($pdf);
+
+        $mensaje = "Hola! Tienes un paquete en *Encarbox*.\n\n"
+            . "Código: {$this->codigo}\n"
+            . "Descripción: {$this->descripcion}\n"
+            . "Ubicación: {$this->ubicacion}\n\n"
+            . "Muestra este ticket o el código para recogerlo.";
+
+        try {
+            $response = Http::timeout(15)->post('http://127.0.0.1:3001/enviar-ticket', [
+                'telefono' => $this->destinatario_telefono,
+                'pdfBase64' => $pdfBase64,
+                'nombreArchivo' => "ticket-{$this->codigo}.pdf",
+                'mensaje' => $mensaje,
+            ]);
+
+            return $response->successful();
+        } catch (\Illuminate\Http\Client\ConnectionException $e) {
+            return false;
+        }
+    }
+
+    public function avisarEntregaAlRemitente(): bool
+    {
+        $mensaje = "Hola! Te confirmamos que tu paquete fue entregado.\n\n"
+            . "Código: {$this->codigo}\n"
+            . "Destinatario: {$this->destinatario_nombre}\n"
+            . "Fecha de entrega: {$this->fecha_entrega->format('d/m/Y H:i')}\n\n"
+            . "Gracias por confiar en *Encarbox*.";
+
+        try {
+            $response = Http::timeout(15)->post('http://127.0.0.1:3001/enviar-mensaje', [
+                'telefono' => $this->remitente_telefono,
+                'mensaje' => $mensaje,
+            ]);
+
+            return $response->successful();
+        } catch (\Illuminate\Http\Client\ConnectionException $e) {
+            return false;
+        }
     }
 }
