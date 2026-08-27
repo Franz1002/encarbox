@@ -25,6 +25,7 @@ class Package extends Model
         'registrado_por',
         'entregado_por',
         'fecha_entrega',
+        'remitente_confirmo_whatsapp',
     ];
 
     protected $casts = [
@@ -124,6 +125,39 @@ class Package extends Model
         try {
             $response = Http::timeout(15)->post('http://127.0.0.1:3001/enviar-mensaje', [
                 'telefono' => $this->remitente_telefono,
+                'mensaje' => $mensaje,
+            ]);
+
+            return $response->successful();
+        } catch (\Illuminate\Http\Client\ConnectionException $e) {
+            return false;
+        }
+    }
+
+    public function enviarConfirmacionARemitenteSiAplica(): bool
+    {
+        if (! $this->remitente_confirmo_whatsapp) {
+            return false;
+        }
+
+        $pdf = $this->generarTicketPdf()->output();
+        $pdfBase64 = base64_encode($pdf);
+
+        $mensaje = "📦 *ENCARBOX* - CÓDIGO: {$this->codigo}\n"
+            . "Para: {$this->destinatario_nombre} - {$this->destinatario_telefono}\n\n"
+            . "Adjunto el comprobante del paquete.\n\n"
+            . "Dirección para recoger:\n"
+            . "Calle innominada #123, entre Lanza y Colombia\n"
+            . "Ver en mapa: https://maps.app.goo.gl/e32MBEXxrdYVGETV9\n\n"
+            . "¿Dudas? Escríbenos:\n"
+            . "https://wa.me/59162269288?text=Hola%20consulta%20sobre%20{$this->codigo}\n\n"
+            . "Horario: Lun-Sab 9:00 a 18:00";
+
+        try {
+            $response = Http::timeout(15)->post('http://127.0.0.1:3001/enviar-ticket', [
+                'telefono' => $this->remitente_telefono,
+                'pdfBase64' => $pdfBase64,
+                'nombreArchivo' => "comprobante-{$this->codigo}.pdf",
                 'mensaje' => $mensaje,
             ]);
 

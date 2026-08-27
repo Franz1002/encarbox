@@ -8,15 +8,19 @@ use App\Models\Package;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Resources\Resource;
+use Filament\Support\Enums\FontFamily;
 use Filament\Tables;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
+use Filament\Notifications\Notification;
 
 class PackageResource extends Resource
 {
     protected static ?string $model = Package::class;
-
+    protected static ?string $modelLabel = 'Paquete';
+    protected static ?string $pluralModelLabel = 'Paquetes';
+    protected static ?string $navigationLabel = 'Paquetes';
     protected static ?string $navigationIcon = 'heroicon-o-rectangle-stack';
 
     public static function form(Form $form): Form
@@ -24,6 +28,7 @@ class PackageResource extends Resource
         return $form
             ->schema([
                 Forms\Components\Section::make('Remitente')
+                    ->icon('heroicon-o-user-circle')
                     ->schema([
                         Forms\Components\TextInput::make('remitente_nombre')
                             ->label('Nombre')
@@ -32,10 +37,15 @@ class PackageResource extends Resource
                             ->label('Celular (WhatsApp)')
                             ->tel()
                             ->required(),
+                        Forms\Components\Checkbox::make('remitente_confirmo_whatsapp')
+                            ->label('El remitente ya nos escribió por WhatsApp (últimas 24h)')
+                            ->helperText('Márcalo solo si el remitente te contactó primero por WhatsApp')
+                            ->default(false),
                     ])
                     ->columns(2),
 
                 Forms\Components\Section::make('Destinatario')
+                    ->icon('heroicon-o-user')
                     ->schema([
                         Forms\Components\TextInput::make('destinatario_nombre')
                             ->label('Nombre')
@@ -48,6 +58,7 @@ class PackageResource extends Resource
                     ->columns(2),
 
                 Forms\Components\Section::make('Paquete')
+                    ->icon('heroicon-o-cube')
                     ->schema([
                         Forms\Components\Textarea::make('descripcion')
                             ->label('Descripción del paquete')
@@ -75,6 +86,7 @@ class PackageResource extends Resource
                 Forms\Components\TextInput::make('codigo')
                     ->label('Código')
                     ->disabled()
+                    ->extraInputAttributes(['class' => 'eb-mono'])
                     ->visibleOn('edit'),
 
                 Forms\Components\Select::make('estado')
@@ -95,7 +107,10 @@ class PackageResource extends Resource
             ->columns([
                 Tables\Columns\TextColumn::make('codigo')
                     ->searchable()
-                    ->weight('bold')
+                    ->fontFamily(FontFamily::Mono)
+                    ->badge()
+                    ->color('gray')
+                    ->extraAttributes(['class' => 'eb-code-badge'])
                     ->copyable(),
 
                 Tables\Columns\TextColumn::make('destinatario_nombre')
@@ -111,6 +126,7 @@ class PackageResource extends Resource
 
                 Tables\Columns\TextColumn::make('costo_almacenaje')
                     ->label('Costo')
+                    ->fontFamily(FontFamily::Mono)
                     ->money('BOB'),
 
                 Tables\Columns\BadgeColumn::make('estado')
@@ -122,6 +138,7 @@ class PackageResource extends Resource
 
                 Tables\Columns\TextColumn::make('created_at')
                     ->label('Registrado')
+                    ->fontFamily(FontFamily::Mono)
                     ->dateTime('d/m/Y H:i')
                     ->sortable(),
             ])
@@ -132,13 +149,71 @@ class PackageResource extends Resource
                         'entregado' => 'Entregado',
                         'abandonado' => 'Abandonado',
                     ]),
+
+                Tables\Filters\Filter::make('rango_fechas')
+                    ->label('Rango de fechas')
+                    ->form([
+                        Forms\Components\DatePicker::make('desde')
+                            ->label('Desde'),
+                        Forms\Components\DatePicker::make('hasta')
+                            ->label('Hasta'),
+                    ])
+                    ->query(function ($query, array $data) {
+                        return $query
+                            ->when($data['desde'], fn($query, $desde) => $query->whereDate('created_at', '>=', $desde))
+                            ->when($data['hasta'], fn($query, $hasta) => $query->whereDate('created_at', '<=', $hasta));
+                    })
+                    ->indicateUsing(function (array $data): array {
+                        $indicadores = [];
+
+                        if ($data['desde'] ?? null) {
+                            $indicadores[] = 'Desde: ' . \Carbon\Carbon::parse($data['desde'])->format('d/m/Y');
+                        }
+
+                        if ($data['hasta'] ?? null) {
+                            $indicadores[] = 'Hasta: ' . \Carbon\Carbon::parse($data['hasta'])->format('d/m/Y');
+                        }
+
+                        return $indicadores;
+                    }),
+
             ])
+
+
+
             ->actions([
                 Tables\Actions\Action::make('ver_ticket')
                     ->label('Ver ticket')
                     ->icon('heroicon-o-document')
                     ->url(fn(Package $record) => route('ticket.show', $record))
                     ->openUrlInNewTab(),
+
+                Tables\Actions\Action::make('reenviar_comprobante')
+                    ->label('Reenviar')
+                    ->icon('heroicon-o-paper-airplane')
+                    ->color('gray')
+                    ->visible(fn(Package $record) => $record->remitente_confirmo_whatsapp)
+                    ->requiresConfirmation()
+                    ->modalHeading('Reenviar comprobante por WhatsApp')
+                    ->modalDescription(fn(Package $record) => "Se enviará de nuevo al REMITENTE, número {$record->remitente_telefono}")
+                    ->action(function (Package $record) {
+                        $enviado = $record->enviarConfirmacionARemitenteSiAplica();
+
+                        if ($enviado) {
+                            Notification::make()
+                                ->title('Comprobante reenviado correctamente')
+                                ->success()
+                                ->send();
+                        } else {
+                            Notification::make()
+                                ->title('No se pudo reenviar el comprobante')
+                                ->body('Verifica el número del remitente o que el servicio de WhatsApp esté activo.')
+                                ->danger()
+                                ->send();
+                        }
+                    }),
+
+                Tables\Actions\EditAction::make(),
             ])
             ->defaultSort('created_at', 'desc');
     }

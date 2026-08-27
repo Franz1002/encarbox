@@ -14,19 +14,53 @@ class EntregaPaquete extends Page
 
     protected static string $view = 'filament.pages.entrega-paquete';
 
-    public string $busqueda = '';
+    public string $busqueda = 'ENB-';
     public ?Package $paquete = null;
     public string $telefonoVerificacion = '';
+    public bool $ocultarSugerencias = false;
+
+    public function mount(): void
+    {
+        $this->busqueda = 'ENB-';
+    }
+
+    public function updatedBusqueda(): void
+    {
+        if (! str_starts_with($this->busqueda, 'ENB-') && $this->busqueda !== '') {
+            $this->busqueda = 'ENB-' . strtoupper($this->busqueda);
+        }
+
+        $this->paquete = null;
+        $this->ocultarSugerencias = false;
+    }
+
+    public function getSugerenciasProperty()
+    {
+        if ($this->ocultarSugerencias || strlen($this->busqueda) <= 4) {
+            return collect();
+        }
+
+        return Package::where('estado', 'pendiente')
+            ->where('codigo', 'like', strtoupper($this->busqueda) . '%')
+            ->limit(5)
+            ->get();
+    }
+
+    public function seleccionar(int $packageId): void
+    {
+        $this->paquete = Package::find($packageId);
+        $this->busqueda = $this->paquete->codigo;
+        $this->telefonoVerificacion = '';
+        $this->ocultarSugerencias = true;
+    }
 
     public function buscar(): void
     {
-        $this->paquete = Package::where('codigo', trim($this->busqueda))
-            ->orWhere('destinatario_telefono', trim($this->busqueda))
-            ->first();
+        $this->paquete = Package::where('codigo', strtoupper(trim($this->busqueda)))->first();
 
         if (! $this->paquete) {
             Notification::make()
-                ->title('No se encontró ningún paquete con ese código o celular')
+                ->title('No se encontró ningún paquete con ese código')
                 ->danger()
                 ->send();
         }
@@ -64,7 +98,6 @@ class EntregaPaquete extends Page
             'fecha_entrega' => now(),
         ]);
 
-        $this->paquete->avisarEntregaAlRemitente();
 
         Notification::make()
             ->title('Paquete entregado correctamente')
@@ -72,7 +105,7 @@ class EntregaPaquete extends Page
             ->send();
 
         $this->paquete = null;
-        $this->busqueda = '';
+        $this->busqueda = 'ENB-';
         $this->telefonoVerificacion = '';
     }
 }

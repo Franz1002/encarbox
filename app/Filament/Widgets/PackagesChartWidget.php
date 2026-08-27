@@ -25,8 +25,15 @@ class PackagesChartWidget extends ChartWidget
                 [
                     'label' => 'Paquetes',
                     'data' => $datos->pluck('total'),
-                    'borderColor' => '#1a9e88',
-                    'backgroundColor' => 'rgba(26, 158, 136, 0.1)',
+                    'borderColor' => '#e8a33d',
+                    'backgroundColor' => 'rgba(232, 163, 61, 0.1)',
+                    'pointBackgroundColor' => '#e8a33d',
+                    'pointBorderColor' => '#e8a33d',
+                    'pointRadius' => 2,
+                    'pointHoverRadius' => 5,
+                    'fill' => true,
+                    'tension' => 0.3,
+                    'borderWidth' => 2,
                 ],
             ],
             'labels' => $datos->pluck('fecha'),
@@ -36,6 +43,24 @@ class PackagesChartWidget extends ChartWidget
     protected function getType(): string
     {
         return 'line';
+    }
+
+    protected function getOptions(): array
+    {
+        return [
+            'plugins' => [
+                'legend' => ['display' => false],
+            ],
+            'scales' => [
+                'x' => [
+                    'grid' => ['color' => 'rgba(148, 163, 184, 0.08)'],
+                ],
+                'y' => [
+                    'grid' => ['color' => 'rgba(148, 163, 184, 0.08)'],
+                    'beginAtZero' => true,
+                ],
+            ],
+        ];
     }
 
     public static function canView(): bool

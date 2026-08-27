@@ -2,15 +2,19 @@
 
 namespace App\Filament\Pages;
 
+use App\Exports\ArqueoExport;
 use App\Models\Package;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Filament\Pages\Page;
 use Illuminate\Support\Facades\Auth;
+use Maatwebsite\Excel\Facades\Excel;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ReportePorFecha extends Page
 {
     protected static ?string $navigationIcon = 'heroicon-o-chart-bar';
-    protected static ?string $navigationLabel = 'Reporte por fechas';
-    protected static ?string $title = 'Reporte por fechas';
+    protected static ?string $navigationLabel = 'Reportes';
+    protected static ?string $title = 'Reportes';
 
     protected static string $view = 'filament.pages.reporte-por-fecha';
 
@@ -38,6 +42,48 @@ class ReportePorFecha extends Page
         $this->totalRecaudado = (clone $query)->sum('costo_almacenaje');
         $this->totalEntregados = (clone $query)->where('estado', 'entregado')->count();
         $this->totalPendientes = (clone $query)->where('estado', 'pendiente')->count();
+    }
+
+    public function arqueoDeHoy()
+    {
+        $hoy = now()->format('Y-m-d');
+        return $this->descargarPdf($hoy, $hoy, "arqueo-{$hoy}.pdf");
+    }
+
+    public function arqueoDeHoyExcel()
+    {
+        $hoy = now()->format('Y-m-d');
+        return Excel::download(new ArqueoExport($hoy, $hoy), "arqueo-{$hoy}.xlsx");
+    }
+
+    public function descargarRangoPdf()
+    {
+        return $this->descargarPdf($this->desde, $this->hasta, "reporte-{$this->desde}-a-{$this->hasta}.pdf");
+    }
+
+    public function descargarRangoExcel()
+    {
+        return Excel::download(new ArqueoExport($this->desde, $this->hasta), "reporte-{$this->desde}-a-{$this->hasta}.xlsx");
+    }
+
+    protected function descargarPdf(string $desde, string $hasta, string $nombreArchivo): StreamedResponse
+    {
+        $paquetes = Package::whereDate('created_at', '>=', $desde)
+            ->whereDate('created_at', '<=', $hasta)
+            ->orderBy('created_at')
+            ->get();
+
+        $pdf = Pdf::loadView('pdf.arqueo', [
+            'paquetes' => $paquetes,
+            'desde' => $desde,
+            'hasta' => $hasta,
+            'total' => $paquetes->sum('costo_almacenaje'),
+        ]);
+
+        return response()->streamDownload(
+            fn () => print($pdf->output()),
+            $nombreArchivo
+        );
     }
 
     public static function canAccess(): bool

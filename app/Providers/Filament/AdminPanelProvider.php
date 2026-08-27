@@ -2,6 +2,7 @@
 
 namespace App\Providers\Filament;
 
+use Filament\Enums\ThemeMode;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -27,8 +28,21 @@ class AdminPanelProvider extends PanelProvider
             ->id('admin')
             ->path('admin')
             ->login()
+            ->brandName('EncarBox')
+            ->brandLogo(fn () => view('filament.admin.logo'))
+            ->brandLogoHeight('1.5rem')         
+            ->font('Inter')
+            ->theme(asset('css/filament/admin/theme.css'))
+            ->darkMode(true)
+            ->defaultThemeMode(ThemeMode::Dark)
+            ->sidebarCollapsibleOnDesktop()
             ->colors([
-                'primary' => Color::Amber,
+                'primary' => Color::hex('#e8a33d'),
+                'danger' => Color::hex('#c9736f'),
+                'success' => Color::hex('#7fae87'),
+                'warning' => Color::hex('#e8a33d'),
+                'info' => Color::Slate,
+                'gray' => Color::Slate,
             ])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\\Filament\\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\\Filament\\Pages')
@@ -37,8 +51,8 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\\Filament\\Widgets')
             ->widgets([
-                Widgets\AccountWidget::class,
-                Widgets\FilamentInfoWidget::class,
+                \App\Filament\Widgets\PackageStatsWidget::class,
+                \App\Filament\Widgets\PackagesChartWidget::class,
             ])
             ->middleware([
                 EncryptCookies::class,

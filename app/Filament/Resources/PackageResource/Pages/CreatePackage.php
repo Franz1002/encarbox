@@ -1,6 +1,7 @@
 <?php
 
 namespace App\Filament\Resources\PackageResource\Pages;
+
 use Filament\Notifications\Notification;
 use App\Filament\Resources\PackageResource;
 use Filament\Actions;
@@ -18,17 +19,17 @@ class CreatePackage extends CreateRecord
     }
     protected function afterCreate(): void
     {
-        $enviado = $this->record->enviarTicketPorWhatsapp();
+        $enviado = $this->record->enviarConfirmacionARemitenteSiAplica();
 
         if ($enviado) {
             Notification::make()
-                ->title('Ticket enviado por WhatsApp')
+                ->title('Comprobante enviado al remitente por WhatsApp')
                 ->success()
                 ->send();
-        } else {
+        } elseif ($this->record->remitente_confirmo_whatsapp) {
             Notification::make()
                 ->title('El paquete se registró, pero el WhatsApp no pudo enviarse')
-                ->body('Verifica el número del destinatario o reenvía el ticket manualmente desde el listado.')
+                ->body('Verifica el número o reenvía manualmente desde el listado.')
                 ->warning()
                 ->persistent()
                 ->send();

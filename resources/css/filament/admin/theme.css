@@ -1,0 +1,252 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@import url('https://fonts.bunny.net/css?family=space-grotesk:500,600|ibm-plex-mono:400,500');
+
+/* =========================================================================
+   EncarBox — "Manifiesto de carga"
+   Paleta oscura, un solo acento (ámbar), tipografía mono para códigos/datos.
+   ========================================================================= */
+
+:root,
+.fi-body {
+    --eb-bg: #0b0c0e;
+    --eb-surface: #131417;
+    --eb-surface-2: #1a1c20;
+    --eb-border: rgba(255, 255, 255, 0.07);
+    --eb-border-strong: rgba(255, 255, 255, 0.14);
+    --eb-text: #f2efe9;
+    --eb-text-muted: #83848a;
+    --eb-accent: #e8a33d;
+    --eb-accent-soft: rgba(232, 163, 61, 0.1);
+    --eb-success: #7fae87;
+    --eb-danger: #c9736f;
+}
+
+.fi-body {
+    background-color: var(--eb-bg) !important;
+    color: var(--eb-text);
+}
+
+.fi-header-heading,
+.fi-modal-heading,
+.fi-fo-section-header-heading,
+.fi-sidebar-header {
+    font-family: 'Space Grotesk', sans-serif !important;
+    font-weight: 600 !important;
+    letter-spacing: -0.01em;
+}
+
+.eb-mono {
+    font-family: 'IBM Plex Mono', ui-monospace, monospace;
+}
+
+/* ---------- Sidebar ---------- */
+.fi-sidebar {
+    background-color: var(--eb-surface) !important;
+    border-inline-end: 1px solid var(--eb-border);
+}
+
+.fi-sidebar-header {
+    border-bottom: 1px solid var(--eb-border);
+    background-color: var(--eb-surface) !important;
+}
+
+.fi-sidebar-nav-item .fi-sidebar-item-button {
+    border-radius: 0.5rem;
+    transition: background-color 120ms ease;
+}
+
+.fi-sidebar-item-active .fi-sidebar-item-button {
+    background-color: var(--eb-accent-soft) !important;
+    color: var(--eb-accent) !important;
+    box-shadow: inset 2px 0 0 0 var(--eb-accent);
+}
+
+.fi-sidebar-item-active .fi-sidebar-item-icon {
+    color: var(--eb-accent) !important;
+}
+
+.fi-sidebar-item:not(.fi-sidebar-item-active) .fi-sidebar-item-button:hover {
+    background-color: rgba(255, 255, 255, 0.04) !important;
+}
+
+/* ---------- Topbar: transparente, sin bloque duro ---------- */
+.fi-topbar nav {
+    background-color: var(--eb-bg) !important;
+    border-bottom: 1px solid var(--eb-border);
+    box-shadow: none;
+}
+
+/* ---------- Tarjetas / secciones ---------- */
+.fi-section,
+.fi-wi-stats-overview-stat {
+    background-color: var(--eb-surface) !important;
+    border: 1px solid var(--eb-border) !important;
+    border-radius: 0.5rem !important;
+    box-shadow: none !important;
+    transition: border-color 150ms ease;
+}
+
+.fi-section:hover,
+.fi-wi-stats-overview-stat:hover {
+    border-color: var(--eb-border-strong) !important;
+}
+
+.fi-section-header {
+    border-color: var(--eb-border) !important;
+}
+
+.fi-wi-stats-overview-stat-value {
+    font-family: 'IBM Plex Mono', ui-monospace, monospace !important;
+}
+
+/* ---------- Tablas ---------- */
+.fi-ta-row:hover {
+    background-color: rgba(255, 255, 255, 0.02) !important;
+}
+
+.fi-ta-header-cell {
+    letter-spacing: 0.04em;
+    color: var(--eb-text-muted) !important;
+}
+
+.fi-ta-text-column-item[wire\:key*="codigo"],
+.fi-ta-text {
+    font-family: inherit;
+}
+
+/* ---------- Botones ---------- */
+.fi-btn {
+    transition: filter 120ms ease;
+}
+
+.fi-btn:not(.fi-btn-color-gray):hover {
+    filter: brightness(1.08);
+}
+
+.dark .fi-btn-color-gray {
+    background-color: var(--eb-surface-2) !important;
+    color: var(--eb-text) !important;
+    box-shadow: inset 0 0 0 1px var(--eb-border) !important;
+}
+
+.dark .fi-btn-color-gray:hover {
+    background-color: #21242b !important;
+}
+
+/* ---------- Scrollbar ---------- */
+* {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.15) transparent;
+}
+
+*::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+*::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.15);
+    border-radius: 9999px;
+}
+
+/* =========================================================================
+   Utilidades propias — usadas en las páginas custom de EncarBox
+   ========================================================================= */
+
+.eb-card {
+    background-color: var(--eb-surface);
+    border: 1px solid var(--eb-border);
+    border-radius: 0.5rem;
+    padding: 1.25rem;
+}
+
+.eb-card-accent {
+    border-left: 3px solid var(--eb-accent);
+}
+
+.eb-eyebrow {
+    font-size: 0.6875rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--eb-text-muted);
+}
+
+.eb-code-chip {
+    display: inline-block;
+    font-family: 'IBM Plex Mono', ui-monospace, monospace;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    border: 1px dashed var(--eb-border-strong);
+    border-radius: 0.4rem;
+    padding: 0.35rem 0.6rem;
+    background-color: var(--eb-surface-2);
+    color: var(--eb-text);
+}
+
+.eb-ledger {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+}
+
+.eb-ledger > div {
+    padding: 0 1rem;
+    border-inline-start: 1px solid var(--eb-border);
+}
+
+.eb-ledger > div:first-child {
+    padding-inline-start: 0;
+    border-inline-start: none;
+}
+
+.eb-ledger-value {
+    font-family: 'IBM Plex Mono', ui-monospace, monospace;
+    font-size: 1.5rem;
+    font-weight: 500;
+    color: var(--eb-text);
+}
+
+.eb-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.6rem 0;
+    border-bottom: 1px solid var(--eb-border);
+    font-size: 0.875rem;
+}
+
+.eb-row:last-child {
+    border-bottom: none;
+}
+
+.eb-pill-pending {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.75rem;
+    color: var(--eb-accent);
+    border: 1px solid rgba(232, 163, 61, 0.35);
+    background-color: var(--eb-accent-soft);
+    border-radius: 9999px;
+    padding: 0.2rem 0.65rem;
+}
+
+.eb-fade-in {
+    animation: eb-fade-in 160ms ease both;
+}
+
+@keyframes eb-fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+/* Columna "código" en la tabla de Paquetes: mismo look de ticket que en el resto de la app */
+.eb-code-badge .fi-badge {
+    font-family: 'IBM Plex Mono', ui-monospace, monospace !important;
+    letter-spacing: 0.02em;
+    border: 1px dashed var(--eb-border-strong) !important;
+    background-color: var(--eb-surface-2) !important;
+    color: var(--eb-text) !important;
+}
