@@ -15,7 +15,7 @@ use Illuminate\Http\Request;
 Route::post('/webhook/whatsapp-conversacion', function (Request $request) {
     $telefono = preg_replace('/\D/', '', $request->input('telefono'));
 
-    if (! $telefono) {
+    if (!$telefono) {
         return response()->json(['ok' => false], 422);
     }
 
@@ -26,3 +26,7 @@ Route::post('/webhook/whatsapp-conversacion', function (Request $request) {
 
     return response()->json(['ok' => true]);
 })->withoutMiddleware(\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class);
+
+Route::get('/ticket/{package}', function (Package $package) {
+    return $package->generarTicketPdf()->stream();
+})->middleware('auth')->name('ticket.show');
