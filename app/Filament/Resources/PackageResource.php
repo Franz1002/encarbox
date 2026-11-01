@@ -14,6 +14,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Filament\Notifications\Notification;
+use App\Support\Telefono;
 
 class PackageResource extends Resource
 {
@@ -36,7 +37,9 @@ class PackageResource extends Resource
                         Forms\Components\TextInput::make('remitente_telefono')
                             ->label('Celular (WhatsApp)')
                             ->tel()
-                            ->required(),
+                            ->required()
+                            ->rule(Telefono::regla())
+                            ->helperText('Bolivia: 8 dígitos (71234567). Otro país: +código y número (+54 9 11 2345 6789)'),
                         Forms\Components\Checkbox::make('remitente_confirmo_whatsapp')
                             ->label('El remitente ya nos escribió por WhatsApp (últimas 24h)')
                             ->helperText('Márcalo solo si el remitente te contactó primero por WhatsApp')
@@ -53,7 +56,9 @@ class PackageResource extends Resource
                         Forms\Components\TextInput::make('destinatario_telefono')
                             ->label('Celular (WhatsApp)')
                             ->tel()
-                            ->required(),
+                            ->required()
+                            ->rule(Telefono::regla())
+                            ->helperText('Bolivia: 8 dígitos (71234567). Otro país: +código y número (+54 9 11 2345 6789)'),
                     ])
                     ->columns(2),
 

@@ -11,6 +11,8 @@ use Endroid\QrCode\Writer\PngWriter;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
+use App\Support\Telefono;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 
 class Package extends Model
 {
@@ -75,6 +77,16 @@ class Package extends Model
         return $query
             ->when($desde, fn($q) => $q->where('created_at', '>=', Carbon::parse($desde)->startOfDay()))
             ->when($hasta, fn($q) => $q->where('created_at', '<=', Carbon::parse($hasta)->endOfDay()));
+    }
+
+    protected function remitenteTelefono(): Attribute
+    {
+        return Attribute::set(fn(?string $valor) => Telefono::normalizar($valor) ?? $valor);
+    }
+
+    protected function destinatarioTelefono(): Attribute
+    {
+        return Attribute::set(fn(?string $valor) => Telefono::normalizar($valor) ?? $valor);
     }
 
     public function generarQrBase64(): string

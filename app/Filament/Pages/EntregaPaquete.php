@@ -5,6 +5,7 @@ namespace App\Filament\Pages;
 use App\Models\Package;
 use Filament\Pages\Page;
 use Filament\Notifications\Notification;
+use App\Support\Telefono;
 
 class EntregaPaquete extends Page
 {
@@ -26,7 +27,7 @@ class EntregaPaquete extends Page
 
     public function updatedBusqueda(): void
     {
-        if (! str_starts_with($this->busqueda, 'ENB-') && $this->busqueda !== '') {
+        if (!str_starts_with($this->busqueda, 'ENB-') && $this->busqueda !== '') {
             $this->busqueda = 'ENB-' . strtoupper($this->busqueda);
         }
 
@@ -58,7 +59,7 @@ class EntregaPaquete extends Page
     {
         $this->paquete = Package::where('codigo', strtoupper(trim($this->busqueda)))->first();
 
-        if (! $this->paquete) {
+        if (!$this->paquete) {
             Notification::make()
                 ->title('No se encontró ningún paquete con ese código')
                 ->danger()
@@ -70,11 +71,15 @@ class EntregaPaquete extends Page
 
     public function confirmarEntrega(): void
     {
-        if (! $this->paquete) {
+
+        if (!$this->paquete) {
             return;
         }
 
-        if (trim($this->telefonoVerificacion) !== $this->paquete->destinatario_telefono) {
+        $ingresado = Telefono::normalizar($this->telefonoVerificacion);
+        $guardado = Telefono::normalizar($this->paquete->destinatario_telefono);
+
+        if ($ingresado === null || $ingresado !== $guardado) {
             Notification::make()
                 ->title('El celular no coincide con el registrado. Verifica antes de entregar.')
                 ->danger()
