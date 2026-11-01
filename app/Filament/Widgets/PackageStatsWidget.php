@@ -6,47 +6,66 @@ use App\Models\Package;
 use Filament\Widgets\StatsOverviewWidget as BaseWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 
 class PackageStatsWidget extends BaseWidget
 {
+    // Evita que el widget se refresque solo cada 5 segundos
+    protected static ?string $pollingInterval = null;
+
     protected function getStats(): array
     {
-        $hoy = Package::whereDate('created_at', today());
-        $mesActual = Package::whereMonth('created_at', now()->month)
-            ->whereYear('created_at', now()->year);
-        $mesAnterior = Package::whereMonth('created_at', now()->subMonth()->month)
-            ->whereYear('created_at', now()->subMonth()->year);
+        $d = Cache::remember('dashboard.stats', 60, function () {
+            $inicioMes = now()->startOfMonth();
+            $inicioMesAnterior = now()->subMonthNoOverflow()->startOfMonth();
 
-        $totalMesActual = $mesActual->count();
-        $totalMesAnterior = $mesAnterior->count();
+            // Una sola consulta para los últimos 7 días (hoy + tendencia)
+            $porDia = Package::query()
+                ->where('created_at', '>=', today()->subDays(6))
+                ->selectRaw('DATE(created_at) as dia, COUNT(*) as total, SUM(costo_almacenaje) as costo')
+                ->groupBy('dia')
+                ->get()
+                ->keyBy('dia');
 
-        $diferencia = $totalMesAnterior > 0
-            ? round((($totalMesActual - $totalMesAnterior) / $totalMesAnterior) * 100)
-            : ($totalMesActual > 0 ? 100 : 0);
+            $filaHoy = $porDia->get(today()->toDateString());
+
+            return [
+                'hoy'         => (int) ($filaHoy?->total ?? 0),
+                'costoHoy'    => (float) ($filaHoy?->costo ?? 0),
+                'tendencia'   => collect(range(6, 0))
+                    ->map(fn ($n) => (int) ($porDia->get(today()->subDays($n)->toDateString())?->total ?? 0))
+                    ->all(),
+                'mes'         => Package::where('created_at', '>=', $inicioMes)->count(),
+                'mesAnterior' => Package::where('created_at', '>=', $inicioMesAnterior)
+                    ->where('created_at', '<', $inicioMes)
+                    ->count(),
+                'pendientes'  => Package::where('estado', 'pendiente')->count(),
+            ];
+        });
+
+        $diferencia = $d['mesAnterior'] > 0
+            ? (int) round((($d['mes'] - $d['mesAnterior']) / $d['mesAnterior']) * 100)
+            : ($d['mes'] > 0 ? 100 : 0);
 
         $descripcionComparacion = $diferencia >= 0
             ? "+{$diferencia}% vs. mes anterior"
             : "{$diferencia}% vs. mes anterior";
 
-        $tendencia7dias = collect(range(6, 0))->map(
-            fn ($diasAtras) => Package::whereDate('created_at', now()->subDays($diasAtras))->count()
-        )->toArray();
-
         return [
-            Stat::make('Paquetes hoy', $hoy->count())
-                ->description('Bs. ' . number_format($hoy->sum('costo_almacenaje'), 2) . ' en almacenaje')
+            Stat::make('Paquetes hoy', $d['hoy'])
+                ->description('Bs. ' . number_format($d['costoHoy'], 2) . ' en almacenaje')
                 ->descriptionIcon('heroicon-m-banknotes')
                 ->icon('heroicon-o-cube')
-                ->chart($tendencia7dias)
+                ->chart($d['tendencia'])
                 ->color('success'),
 
-            Stat::make('Paquetes este mes', $totalMesActual)
+            Stat::make('Paquetes este mes', $d['mes'])
                 ->description($descripcionComparacion)
                 ->descriptionIcon($diferencia >= 0 ? 'heroicon-m-arrow-trending-up' : 'heroicon-m-arrow-trending-down')
                 ->icon('heroicon-o-archive-box')
                 ->color($diferencia >= 0 ? 'success' : 'danger'),
 
-            Stat::make('Pendientes de recoger', Package::where('estado', 'pendiente')->count())
+            Stat::make('Pendientes de recoger', $d['pendientes'])
                 ->description('Paquetes esperando destinatario')
                 ->descriptionIcon('heroicon-m-clock')
                 ->icon('heroicon-o-truck')

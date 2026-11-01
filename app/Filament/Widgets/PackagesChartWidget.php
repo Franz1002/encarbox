@@ -5,26 +5,32 @@ namespace App\Filament\Widgets;
 use App\Models\Package;
 use Filament\Widgets\ChartWidget;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 
 class PackagesChartWidget extends ChartWidget
 {
     protected static ?string $heading = 'Paquetes registrados (últimos 30 días)';
 
+    // Evita que el gráfico se refresque solo cada 5 segundos
+    protected static ?string $pollingInterval = null;
+
     protected function getData(): array
     {
-        $datos = collect(range(29, 0))->map(function ($diasAtras) {
-            $fecha = now()->subDays($diasAtras);
-            return [
-                'fecha' => $fecha->format('d/m'),
-                'total' => Package::whereDate('created_at', $fecha)->count(),
-            ];
-        });
+        // Una sola consulta agrupada por día (antes eran 30 consultas)
+        $porDia = Cache::remember('dashboard.chart30', 60, fn () => Package::query()
+            ->where('created_at', '>=', today()->subDays(29))
+            ->selectRaw('DATE(created_at) as dia, COUNT(*) as total')
+            ->groupBy('dia')
+            ->pluck('total', 'dia')
+            ->all());
+
+        $dias = collect(range(29, 0))->map(fn ($n) => today()->subDays($n));
 
         return [
             'datasets' => [
                 [
                     'label' => 'Paquetes',
-                    'data' => $datos->pluck('total'),
+                    'data' => $dias->map(fn ($d) => (int) ($porDia[$d->toDateString()] ?? 0))->all(),
                     'borderColor' => '#e8a33d',
                     'backgroundColor' => 'rgba(232, 163, 61, 0.1)',
                     'pointBackgroundColor' => '#e8a33d',
@@ -36,7 +42,7 @@ class PackagesChartWidget extends ChartWidget
                     'borderWidth' => 2,
                 ],
             ],
-            'labels' => $datos->pluck('fecha'),
+            'labels' => $dias->map(fn ($d) => $d->format('d/m'))->all(),
         ];
     }
 
