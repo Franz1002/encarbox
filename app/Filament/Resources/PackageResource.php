@@ -101,6 +101,44 @@ class PackageResource extends Resource
             ]);
     }
 
+    public static function infolist(\Filament\Infolists\Infolist $infolist): \Filament\Infolists\Infolist
+    {
+        return $infolist->schema([
+            \Filament\Infolists\Components\Section::make('Datos del paquete')
+                ->schema([
+                    \Filament\Infolists\Components\TextEntry::make('codigo')->label('Código'),
+                    \Filament\Infolists\Components\TextEntry::make('estado')->badge(),
+                    \Filament\Infolists\Components\TextEntry::make('descripcion')->label('Descripción'),
+                    \Filament\Infolists\Components\TextEntry::make('ubicacion')->label('Ubicación'),
+                    \Filament\Infolists\Components\TextEntry::make('costo_almacenaje')->label('Costo')->money('BOB'),
+                ])->columns(2),
+
+            \Filament\Infolists\Components\Section::make('Remitente')
+                ->schema([
+                    \Filament\Infolists\Components\TextEntry::make('remitente_nombre')->label('Nombre'),
+                    \Filament\Infolists\Components\TextEntry::make('remitente_telefono')->label('Celular'),
+                    \Filament\Infolists\Components\TextEntry::make('remitente_confirmo_whatsapp')
+                        ->label('Confirmó WhatsApp')
+                        ->badge()
+                        ->formatStateUsing(fn($state) => $state ? 'Sí' : 'No'),
+                ])->columns(3),
+
+            \Filament\Infolists\Components\Section::make('Destinatario')
+                ->schema([
+                    \Filament\Infolists\Components\TextEntry::make('destinatario_nombre')->label('Nombre'),
+                    \Filament\Infolists\Components\TextEntry::make('destinatario_telefono')->label('Celular'),
+                ])->columns(2),
+
+            \Filament\Infolists\Components\Section::make('Registro y entrega')
+                ->schema([
+                    \Filament\Infolists\Components\TextEntry::make('created_at')->label('Registrado el')->dateTime('d/m/Y H:i'),
+                    \Filament\Infolists\Components\TextEntry::make('registradoPor.name')->label('Registrado por'),
+                    \Filament\Infolists\Components\TextEntry::make('fecha_entrega')->label('Entregado el')->dateTime('d/m/Y H:i')->placeholder('Aún no entregado'),
+                    \Filament\Infolists\Components\TextEntry::make('entregadoPor.name')->label('Entregado por')->placeholder('—'),
+                ])->columns(2),
+        ]);
+    }
+
     public static function table(Table $table): Table
     {
         return $table
@@ -141,6 +179,19 @@ class PackageResource extends Resource
                     ->fontFamily(FontFamily::Mono)
                     ->dateTime('d/m/Y H:i')
                     ->sortable(),
+
+                Tables\Columns\TextColumn::make('fecha_entrega')
+                    ->label('Entregado el')
+                    ->dateTime('d/m/Y H:i')
+                    ->placeholder('—')
+                    ->sortable()
+                    ->toggleable(),
+
+                Tables\Columns\TextColumn::make('entregadoPor.name')
+                    ->label('Entregado por')
+                    ->placeholder('—')
+                    ->toggleable(),
+
             ])
             ->filters([
                 Tables\Filters\SelectFilter::make('estado')
@@ -158,11 +209,10 @@ class PackageResource extends Resource
                         Forms\Components\DatePicker::make('hasta')
                             ->label('Hasta'),
                     ])
-                    ->query(function ($query, array $data) {
-                        return $query
-                            ->when($data['desde'], fn($query, $desde) => $query->whereDate('created_at', '>=', $desde))
-                            ->when($data['hasta'], fn($query, $hasta) => $query->whereDate('created_at', '<=', $hasta));
-                    })
+                    ->query(fn($query, array $data) => $query->entreFechas(
+                        $data['desde'] ?? null,
+                        $data['hasta'] ?? null,
+                    ))
                     ->indicateUsing(function (array $data): array {
                         $indicadores = [];
 
@@ -212,7 +262,8 @@ class PackageResource extends Resource
                                 ->send();
                         }
                     }),
-
+                Tables\Actions\ViewAction::make()
+                    ->label('Detalle'),
                 Tables\Actions\EditAction::make(),
             ])
             ->defaultSort('created_at', 'desc');

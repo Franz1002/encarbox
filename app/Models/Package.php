@@ -9,6 +9,8 @@ use Barryvdh\DomPDF\Facade\Pdf;
 use Endroid\QrCode\QrCode;
 use Endroid\QrCode\Writer\PngWriter;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
 
 class Package extends Model
 {
@@ -67,6 +69,14 @@ class Package extends Model
     {
         return $this->belongsTo(User::class, 'entregado_por');
     }
+
+    public function scopeEntreFechas(Builder $query, ?string $desde, ?string $hasta): Builder
+    {
+        return $query
+            ->when($desde, fn($q) => $q->where('created_at', '>=', Carbon::parse($desde)->startOfDay()))
+            ->when($hasta, fn($q) => $q->where('created_at', '<=', Carbon::parse($hasta)->endOfDay()));
+    }
+
     public function generarQrBase64(): string
     {
         $qrCode = new QrCode(
@@ -136,7 +146,7 @@ class Package extends Model
 
     public function enviarConfirmacionARemitenteSiAplica(): bool
     {
-        if (! $this->remitente_confirmo_whatsapp) {
+        if (!$this->remitente_confirmo_whatsapp) {
             return false;
         }
 
@@ -154,11 +164,11 @@ class Package extends Model
             . "Horario: Lun-Sab 9:00 a 18:00";
 
         try {
-            $response = Http::timeout(15)->post('http://127.0.0.1:3001/enviar-ticket', [
+            $response = Http::timeout(20)->post('http://127.0.0.1:3001/enviar-texto-y-documento', [
                 'telefono' => $this->remitente_telefono,
+                'mensaje' => $mensaje,
                 'pdfBase64' => $pdfBase64,
                 'nombreArchivo' => "comprobante-{$this->codigo}.pdf",
-                'mensaje' => $mensaje,
             ]);
 
             return $response->successful();

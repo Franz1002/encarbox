@@ -13,12 +13,12 @@ class ArqueoExport implements FromView, WithStyles
     public function __construct(
         protected string $desde,
         protected string $hasta,
-    ) {}
+    ) {
+    }
 
     public function view(): View
     {
-        $paquetes = Package::whereDate('created_at', '>=', $this->desde)
-            ->whereDate('created_at', '<=', $this->hasta)
+        $paquetes = Package::entreFechas($this->desde, $this->hasta)
             ->orderBy('created_at')
             ->get();
 

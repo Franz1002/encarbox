@@ -35,8 +35,7 @@ class ReportePorFecha extends Page
 
     public function generar(): void
     {
-        $query = Package::whereDate('created_at', '>=', $this->desde)
-            ->whereDate('created_at', '<=', $this->hasta);
+        $query = Package::entreFechas($this->desde, $this->hasta);
 
         $this->totalPaquetes = (clone $query)->count();
         $this->totalRecaudado = (clone $query)->sum('costo_almacenaje');
@@ -68,8 +67,7 @@ class ReportePorFecha extends Page
 
     protected function descargarPdf(string $desde, string $hasta, string $nombreArchivo): StreamedResponse
     {
-        $paquetes = Package::whereDate('created_at', '>=', $desde)
-            ->whereDate('created_at', '<=', $hasta)
+        $paquetes = Package::entreFechas($desde, $hasta)
             ->orderBy('created_at')
             ->get();
 
@@ -81,7 +79,7 @@ class ReportePorFecha extends Page
         ]);
 
         return response()->streamDownload(
-            fn () => print($pdf->output()),
+            fn() => print ($pdf->output()),
             $nombreArchivo
         );
     }
