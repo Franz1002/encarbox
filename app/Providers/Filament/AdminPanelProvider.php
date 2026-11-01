@@ -18,6 +18,7 @@ use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
+use Filament\FontProviders\LocalFontProvider;
 
 class AdminPanelProvider extends PanelProvider
 {
@@ -31,7 +32,7 @@ class AdminPanelProvider extends PanelProvider
             ->brandName('EncarBox')
             ->brandLogo(fn () => view('filament.admin.logo'))
             ->brandLogoHeight('1.5rem')         
-            ->font('Inter')
+            ->font('Inter', provider: LocalFontProvider::class, url: asset('css/fonts.css'))
             ->theme(asset('css/filament/admin/theme.css'))
             ->darkMode(true)
             ->defaultThemeMode(ThemeMode::Dark)
