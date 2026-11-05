@@ -2,17 +2,17 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Support\Str;
+use App\Support\Telefono;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Endroid\QrCode\QrCode;
 use Endroid\QrCode\Writer\PngWriter;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Carbon;
-use App\Support\Telefono;
 use Illuminate\Database\Eloquent\Casts\Attribute;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 
 class Package extends Model
 {
@@ -45,11 +45,6 @@ class Package extends Model
         'valor_declarado' => 'decimal:2',
         'bultos' => 'integer',
         'fragil' => 'boolean',
-        'fecha_entrega' => 'datetime',
-    ];
-
-    protected $casts = [
-        'costo_almacenaje' => 'decimal:2',
         'fecha_entrega' => 'datetime',
     ];
 
