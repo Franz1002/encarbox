@@ -18,18 +18,34 @@ class Package extends Model
 {
     protected $fillable = [
         'codigo',
+        'lote',
         'remitente_nombre',
         'remitente_telefono',
         'destinatario_nombre',
         'destinatario_telefono',
+        'destinatario_ci',
         'descripcion',
+        'bultos',
+        'estado_recepcion',
+        'fragil',
+        'valor_declarado',
+        'observaciones',
         'ubicacion',
         'costo_almacenaje',
+        'metodo_pago',
         'estado',
         'registrado_por',
         'entregado_por',
         'fecha_entrega',
         'remitente_confirmo_whatsapp',
+    ];
+
+    protected $casts = [
+        'costo_almacenaje' => 'decimal:2',
+        'valor_declarado' => 'decimal:2',
+        'bultos' => 'integer',
+        'fragil' => 'boolean',
+        'fecha_entrega' => 'datetime',
     ];
 
     protected $casts = [
