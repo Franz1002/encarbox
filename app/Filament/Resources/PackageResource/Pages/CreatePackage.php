@@ -19,6 +19,9 @@ class CreatePackage extends CreateRecord
     }
     protected function afterCreate(): void
     {
+        if (!config('encarbox.whatsapp_enabled')) {
+            return;
+        }
         $enviado = $this->record->enviarConfirmacionARemitenteSiAplica();
 
         if ($enviado) {
@@ -33,6 +36,9 @@ class CreatePackage extends CreateRecord
                 ->warning()
                 ->persistent()
                 ->send();
+        }
+        if (!config('encarbox.whatsapp_enabled')) {
+            return;
         }
     }
 }

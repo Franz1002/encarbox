@@ -5,6 +5,7 @@ namespace App\Filament\Resources;
 use App\Filament\Resources\PackageResource\Pages;
 use App\Filament\Resources\PackageResource\RelationManagers;
 use App\Models\Package;
+use App\Support\Telefono;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Resources\Resource;
@@ -14,7 +15,6 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Filament\Notifications\Notification;
-use App\Support\Telefono;
 
 class PackageResource extends Resource
 {
@@ -35,7 +35,7 @@ class PackageResource extends Resource
                             ->label('Nombre')
                             ->required(),
                         Forms\Components\TextInput::make('remitente_telefono')
-                            ->label('Celular (WhatsApp)')
+                            ->label('Celular')
                             ->tel()
                             ->required()
                             ->rule(Telefono::regla())
@@ -43,7 +43,8 @@ class PackageResource extends Resource
                         Forms\Components\Checkbox::make('remitente_confirmo_whatsapp')
                             ->label('El remitente ya nos escribió por WhatsApp (últimas 24h)')
                             ->helperText('Márcalo solo si el remitente te contactó primero por WhatsApp')
-                            ->default(false),
+                            ->default(false)
+                            ->visible(fn () => config('encarbox.whatsapp_enabled')),
                     ])
                     ->columns(2),
 
@@ -54,7 +55,7 @@ class PackageResource extends Resource
                             ->label('Nombre')
                             ->required(),
                         Forms\Components\TextInput::make('destinatario_telefono')
-                            ->label('Celular (WhatsApp)')
+                            ->label('Celular')
                             ->tel()
                             ->required()
                             ->rule(Telefono::regla())
@@ -125,7 +126,8 @@ class PackageResource extends Resource
                     \Filament\Infolists\Components\TextEntry::make('remitente_confirmo_whatsapp')
                         ->label('Confirmó WhatsApp')
                         ->badge()
-                        ->formatStateUsing(fn($state) => $state ? 'Sí' : 'No'),
+                        ->formatStateUsing(fn ($state) => $state ? 'Sí' : 'No')
+                        ->visible(fn () => config('encarbox.whatsapp_enabled')),
                 ])->columns(3),
 
             \Filament\Infolists\Components\Section::make('Destinatario')
@@ -196,7 +198,6 @@ class PackageResource extends Resource
                     ->label('Entregado por')
                     ->placeholder('—')
                     ->toggleable(),
-
             ])
             ->filters([
                 Tables\Filters\SelectFilter::make('estado')
@@ -214,7 +215,7 @@ class PackageResource extends Resource
                         Forms\Components\DatePicker::make('hasta')
                             ->label('Hasta'),
                     ])
-                    ->query(fn($query, array $data) => $query->entreFechas(
+                    ->query(fn ($query, array $data) => $query->entreFechas(
                         $data['desde'] ?? null,
                         $data['hasta'] ?? null,
                     ))
@@ -231,11 +232,7 @@ class PackageResource extends Resource
 
                         return $indicadores;
                     }),
-
             ])
-
-
-
             ->actions([
                 Tables\Actions\Action::make('ver_ticket')
                     ->label('Ver ticket')
@@ -247,7 +244,7 @@ class PackageResource extends Resource
                     ->label('Reenviar')
                     ->icon('heroicon-o-paper-airplane')
                     ->color('gray')
-                    ->visible(fn(Package $record) => $record->remitente_confirmo_whatsapp)
+                    ->visible(fn(Package $record) => config('encarbox.whatsapp_enabled') && $record->remitente_confirmo_whatsapp)
                     ->requiresConfirmation()
                     ->modalHeading('Reenviar comprobante por WhatsApp')
                     ->modalDescription(fn(Package $record) => "Se enviará de nuevo al REMITENTE, número {$record->remitente_telefono}")
@@ -267,6 +264,7 @@ class PackageResource extends Resource
                                 ->send();
                         }
                     }),
+
                 Tables\Actions\ViewAction::make()
                     ->label('Detalle'),
                 Tables\Actions\EditAction::make(),

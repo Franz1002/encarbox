@@ -113,6 +113,9 @@ class Package extends Model
 
     public function enviarTicketPorWhatsapp(): bool
     {
+        if (!config('encarbox.whatsapp_enabled')) {
+            return false;
+        }
         $pdf = $this->generarTicketPdf()->output();
         $pdfBase64 = base64_encode($pdf);
 
@@ -138,6 +141,9 @@ class Package extends Model
 
     public function avisarEntregaAlRemitente(): bool
     {
+        if (!config('encarbox.whatsapp_enabled')) {
+            return false;
+        }
         $mensaje = "Hola! Te confirmamos que tu paquete fue entregado.\n\n"
             . "Código: {$this->codigo}\n"
             . "Destinatario: {$this->destinatario_nombre}\n"
@@ -158,6 +164,10 @@ class Package extends Model
 
     public function enviarConfirmacionARemitenteSiAplica(): bool
     {
+        if (!config('encarbox.whatsapp_enabled')) {
+            return false;
+        }
+
         if (!$this->remitente_confirmo_whatsapp) {
             return false;
         }
