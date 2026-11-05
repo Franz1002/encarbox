@@ -2,26 +2,73 @@
 
 namespace App\Filament\Resources\PackageResource\Pages;
 
-use Filament\Notifications\Notification;
 use App\Filament\Resources\PackageResource;
-use Filament\Actions;
+use App\Models\Package;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 
 class CreatePackage extends CreateRecord
 {
     protected static string $resource = PackageResource::class;
 
-    protected function mutateFormDataBeforeCreate(array $data): array
+    /**
+     * Crea un registro por cada paquete de la lista. Todos comparten el mismo
+     * número de recibo (lote) y cada uno tiene su propio código.
+     */
+    protected function handleRecordCreation(array $data): Model
     {
-        $data['registrado_por'] = auth()->id();
+        return DB::transaction(function () use ($data) {
+            $comunes = [
+                'remitente_nombre' => $data['remitente_nombre'],
+                'remitente_telefono' => $data['remitente_telefono'],
+                'remitente_confirmo_whatsapp' => $data['remitente_confirmo_whatsapp'] ?? false,
+                'metodo_pago' => $data['metodo_pago'] ?? 'efectivo',
+                'registrado_por' => auth()->id(),
+            ];
 
-        return $data;
+            $primero = null;
+
+            foreach ($data['paquetes'] as $datosPaquete) {
+                $paquete = Package::create(array_merge(
+                    $comunes,
+                    $datosPaquete,
+                    ['lote' => $primero?->lote]
+                ));
+
+                if (! $primero) {
+                    $paquete->update([
+                        'lote' => 'R-' . str_pad((string) $paquete->id, 5, '0', STR_PAD_LEFT),
+                    ]);
+                    $primero = $paquete;
+                }
+            }
+
+            return $primero;
+        });
     }
+
+    protected function getCreatedNotificationTitle(): ?string
+    {
+        $total = Package::where('lote', $this->record->lote)->count();
+
+        return $total > 1
+            ? "Recibo {$this->record->lote} registrado: {$total} paquetes"
+            : "Paquete registrado. Código: {$this->record->codigo}";
+    }
+
+    protected function getRedirectUrl(): string
+    {
+        return $this->getResource()::getUrl('index');
+    }
+
     protected function afterCreate(): void
     {
-        if (!config('encarbox.whatsapp_enabled')) {
+        if (! config('encarbox.whatsapp_enabled')) {
             return;
         }
+
         $enviado = $this->record->enviarConfirmacionARemitenteSiAplica();
 
         if ($enviado) {
@@ -36,9 +83,6 @@ class CreatePackage extends CreateRecord
                 ->warning()
                 ->persistent()
                 ->send();
-        }
-        if (!config('encarbox.whatsapp_enabled')) {
-            return;
         }
     }
 }

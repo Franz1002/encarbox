@@ -3,18 +3,16 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\PackageResource\Pages;
-use App\Filament\Resources\PackageResource\RelationManagers;
 use App\Models\Package;
 use App\Support\Telefono;
 use Filament\Forms;
 use Filament\Forms\Form;
+use Filament\Forms\Get;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Support\Enums\FontFamily;
 use Filament\Tables;
 use Filament\Tables\Table;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\SoftDeletingScope;
-use Filament\Notifications\Notification;
 
 class PackageResource extends Resource
 {
@@ -23,6 +21,96 @@ class PackageResource extends Resource
     protected static ?string $pluralModelLabel = 'Paquetes';
     protected static ?string $navigationLabel = 'Paquetes';
     protected static ?string $navigationIcon = 'heroicon-o-rectangle-stack';
+
+    public const ESTADOS_RECEPCION = [
+        'buen_estado' => 'Buen estado',
+        'golpeado' => 'Caja golpeada',
+        'abierto' => 'Abierto',
+        'mojado' => 'Mojado',
+    ];
+
+    public const METODOS_PAGO = [
+        'efectivo' => 'Efectivo',
+        'qr' => 'QR',
+    ];
+
+    /**
+     * Campos de UN paquete. Se usan en la lista de "crear" y en el formulario de "editar".
+     */
+    protected static function camposPaquete(): array
+    {
+        return [
+            Forms\Components\TextInput::make('destinatario_nombre')
+                ->label('Destinatario')
+                ->required()
+                ->live(onBlur: true),
+
+            Forms\Components\TextInput::make('destinatario_telefono')
+                ->label('Celular del destinatario')
+                ->tel()
+                ->required()
+                ->rule(Telefono::regla())
+                ->helperText('Bolivia: 8 dígitos (71234567). Otro país: +código y número'),
+
+            Forms\Components\TextInput::make('descripcion')
+                ->label('Descripción')
+                ->required()
+                ->maxLength(120)
+                ->columnSpanFull(),
+
+            Forms\Components\TextInput::make('bultos')
+                ->label('Bultos')
+                ->numeric()
+                ->minValue(1)
+                ->default(1)
+                ->required(),
+
+            Forms\Components\TextInput::make('ubicacion')
+                ->label('Casillero')
+                ->placeholder('Ej: B-12')
+                ->required(),
+
+            Forms\Components\TextInput::make('costo_almacenaje')
+                ->label('Costo')
+                ->numeric()
+                ->prefix('Bs.')
+                ->required()
+                ->live(onBlur: true),
+
+            Forms\Components\ToggleButtons::make('estado_recepcion')
+                ->label('Estado al recibir')
+                ->options(self::ESTADOS_RECEPCION)
+                ->colors([
+                    'buen_estado' => 'success',
+                    'golpeado' => 'warning',
+                    'abierto' => 'danger',
+                    'mojado' => 'danger',
+                ])
+                ->default('buen_estado')
+                ->inline()
+                ->required(),
+
+            Forms\Components\Toggle::make('fragil')
+                ->label('Frágil'),
+
+            Forms\Components\Section::make('Más datos (opcional)')
+                ->collapsed()
+                ->schema([
+                    Forms\Components\TextInput::make('destinatario_ci')
+                        ->label('Carnet del destinatario'),
+                    Forms\Components\TextInput::make('valor_declarado')
+                        ->label('Valor declarado')
+                        ->numeric()
+                        ->prefix('Bs.'),
+                    Forms\Components\Textarea::make('observaciones')
+                        ->label('Observaciones')
+                        ->rows(2)
+                        ->columnSpanFull(),
+                ])
+                ->columns(2)
+                ->columnSpanFull(),
+        ];
+    }
 
     public static function form(Form $form): Form
     {
@@ -39,71 +127,70 @@ class PackageResource extends Resource
                             ->tel()
                             ->required()
                             ->rule(Telefono::regla())
-                            ->helperText('Bolivia: 8 dígitos (71234567). Otro país: +código y número (+54 9 11 2345 6789)'),
+                            ->helperText('Bolivia: 8 dígitos (71234567). Otro país: +código y número'),
                         Forms\Components\Checkbox::make('remitente_confirmo_whatsapp')
                             ->label('El remitente ya nos escribió por WhatsApp (últimas 24h)')
                             ->helperText('Márcalo solo si el remitente te contactó primero por WhatsApp')
                             ->default(false)
-                            ->visible(fn () => config('encarbox.whatsapp_enabled')),
+                            ->visible(fn() => config('encarbox.whatsapp_enabled')),
                     ])
                     ->columns(2),
 
-                Forms\Components\Section::make('Destinatario')
-                    ->icon('heroicon-o-user')
+                // CREAR: uno o varios paquetes en un mismo recibo
+                Forms\Components\Section::make('Paquetes')
+                    ->icon('heroicon-o-cube')
+                    ->visibleOn('create')
                     ->schema([
-                        Forms\Components\TextInput::make('destinatario_nombre')
-                            ->label('Nombre')
-                            ->required(),
-                        Forms\Components\TextInput::make('destinatario_telefono')
-                            ->label('Celular')
-                            ->tel()
-                            ->required()
-                            ->rule(Telefono::regla())
-                            ->helperText('Bolivia: 8 dígitos (71234567). Otro país: +código y número (+54 9 11 2345 6789)'),
-                    ])
-                    ->columns(2),
+                        Forms\Components\Repeater::make('paquetes')
+                            ->hiddenLabel()
+                            ->schema(self::camposPaquete())
+                            ->columns(2)
+                            ->defaultItems(1)
+                            ->minItems(1)
+                            ->addActionLabel('+ Agregar otro paquete')
+                            ->itemLabel(fn(array $state): ?string => $state['destinatario_nombre'] ?? null)
+                            ->collapsible(),
+                    ]),
 
+                // EDITAR: un solo paquete
                 Forms\Components\Section::make('Paquete')
                     ->icon('heroicon-o-cube')
+                    ->visibleOn('edit')
                     ->schema([
-                        Forms\Components\Textarea::make('descripcion')
-                            ->label('Descripción del paquete')
-                            ->required()
-                            ->rows(2)
-                            ->columnSpanFull(),
-
-                        Forms\Components\TextInput::make('ubicacion')
-                            ->label('Ubicación / casillero')
-                            ->placeholder('Ej: Local 25'),
-
-                        Forms\Components\TextInput::make('costo_almacenaje')
-                            ->label('Costo de almacenaje')
-                            ->numeric()
-                            ->prefix('Bs.')
+                        Forms\Components\TextInput::make('codigo')
+                            ->label('Código')
+                            ->disabled()
+                            ->extraInputAttributes(['class' => 'eb-mono']),
+                        Forms\Components\Select::make('estado')
+                            ->options([
+                                'pendiente' => 'Pendiente',
+                                'entregado' => 'Entregado',
+                                'abandonado' => 'Abandonado',
+                            ])
                             ->required(),
+                        ...self::camposPaquete(),
                     ])
                     ->columns(2),
 
-                Forms\Components\Placeholder::make('codigo_info')
-                    ->label('Código')
-                    ->content('Se genera automáticamente al guardar')
-                    ->visibleOn('create'),
-
-                Forms\Components\TextInput::make('codigo')
-                    ->label('Código')
-                    ->disabled()
-                    ->extraInputAttributes(['class' => 'eb-mono'])
-                    ->visibleOn('edit'),
-
-                Forms\Components\Select::make('estado')
-                    ->options([
-                        'pendiente' => 'Pendiente',
-                        'entregado' => 'Entregado',
-                        'abandonado' => 'Abandonado',
+                Forms\Components\Section::make('Cobro')
+                    ->icon('heroicon-o-banknotes')
+                    ->schema([
+                        Forms\Components\ToggleButtons::make('metodo_pago')
+                            ->label('Método de pago')
+                            ->options(self::METODOS_PAGO)
+                            ->default('efectivo')
+                            ->inline()
+                            ->required(),
+                        Forms\Components\Placeholder::make('total')
+                            ->label('Total a cobrar')
+                            ->content(fn(Get $get) => 'Bs. ' . number_format(
+                                collect($get('paquetes') ?? [])
+                                    ->sum(fn($p) => (float) ($p['costo_almacenaje'] ?? 0)),
+                                2
+                            ))
+                            ->visibleOn('create'),
                     ])
-                    ->default('pendiente')
-                    ->required()
-                    ->visibleOn('edit'),
+                    ->columns(2),
             ]);
     }
 
@@ -113,10 +200,24 @@ class PackageResource extends Resource
             \Filament\Infolists\Components\Section::make('Datos del paquete')
                 ->schema([
                     \Filament\Infolists\Components\TextEntry::make('codigo')->label('Código'),
+                    \Filament\Infolists\Components\TextEntry::make('lote')->label('Recibo')->placeholder('—'),
                     \Filament\Infolists\Components\TextEntry::make('estado')->badge(),
                     \Filament\Infolists\Components\TextEntry::make('descripcion')->label('Descripción'),
-                    \Filament\Infolists\Components\TextEntry::make('ubicacion')->label('Ubicación'),
+                    \Filament\Infolists\Components\TextEntry::make('bultos')->label('Bultos'),
+                    \Filament\Infolists\Components\TextEntry::make('ubicacion')->label('Casillero'),
+                    \Filament\Infolists\Components\TextEntry::make('estado_recepcion')
+                        ->label('Estado al recibir')
+                        ->formatStateUsing(fn($state) => self::ESTADOS_RECEPCION[$state] ?? $state),
+                    \Filament\Infolists\Components\TextEntry::make('fragil')
+                        ->label('Frágil')
+                        ->badge()
+                        ->formatStateUsing(fn($state) => $state ? 'Sí' : 'No'),
                     \Filament\Infolists\Components\TextEntry::make('costo_almacenaje')->label('Costo')->money('BOB'),
+                    \Filament\Infolists\Components\TextEntry::make('metodo_pago')
+                        ->label('Pagó con')
+                        ->formatStateUsing(fn($state) => self::METODOS_PAGO[$state] ?? $state),
+                    \Filament\Infolists\Components\TextEntry::make('valor_declarado')->label('Valor declarado')->money('BOB')->placeholder('—'),
+                    \Filament\Infolists\Components\TextEntry::make('observaciones')->label('Observaciones')->placeholder('—'),
                 ])->columns(2),
 
             \Filament\Infolists\Components\Section::make('Remitente')
@@ -126,15 +227,16 @@ class PackageResource extends Resource
                     \Filament\Infolists\Components\TextEntry::make('remitente_confirmo_whatsapp')
                         ->label('Confirmó WhatsApp')
                         ->badge()
-                        ->formatStateUsing(fn ($state) => $state ? 'Sí' : 'No')
-                        ->visible(fn () => config('encarbox.whatsapp_enabled')),
+                        ->formatStateUsing(fn($state) => $state ? 'Sí' : 'No')
+                        ->visible(fn() => config('encarbox.whatsapp_enabled')),
                 ])->columns(3),
 
             \Filament\Infolists\Components\Section::make('Destinatario')
                 ->schema([
                     \Filament\Infolists\Components\TextEntry::make('destinatario_nombre')->label('Nombre'),
                     \Filament\Infolists\Components\TextEntry::make('destinatario_telefono')->label('Celular'),
-                ])->columns(2),
+                    \Filament\Infolists\Components\TextEntry::make('destinatario_ci')->label('Carnet')->placeholder('—'),
+                ])->columns(3),
 
             \Filament\Infolists\Components\Section::make('Registro y entrega')
                 ->schema([
@@ -158,12 +260,22 @@ class PackageResource extends Resource
                     ->extraAttributes(['class' => 'eb-code-badge'])
                     ->copyable(),
 
+                Tables\Columns\TextColumn::make('lote')
+                    ->label('Recibo')
+                    ->searchable()
+                    ->placeholder('—')
+                    ->toggleable(),
+
                 Tables\Columns\TextColumn::make('destinatario_nombre')
                     ->label('Destinatario')
                     ->searchable(),
 
                 Tables\Columns\TextColumn::make('destinatario_telefono')
                     ->label('Celular')
+                    ->searchable(),
+
+                Tables\Columns\TextColumn::make('ubicacion')
+                    ->label('Casillero')
                     ->searchable(),
 
                 Tables\Columns\TextColumn::make('descripcion')
@@ -215,7 +327,7 @@ class PackageResource extends Resource
                         Forms\Components\DatePicker::make('hasta')
                             ->label('Hasta'),
                     ])
-                    ->query(fn ($query, array $data) => $query->entreFechas(
+                    ->query(fn($query, array $data) => $query->entreFechas(
                         $data['desde'] ?? null,
                         $data['hasta'] ?? null,
                     ))
