@@ -141,6 +141,14 @@ class TicketTermico
         $this->linea();
         $this->izqDer('Costo', $this->bs((float) $paquete->costo_almacenaje));
         $this->p->text('PAGADO (' . $this->metodoPago($paquete) . ")\n");
+        if ($paquete->domicilio) {
+            $monto = $paquete->domicilio_monto !== null
+                ? $this->bs((float) $paquete->domicilio_monto)
+                : 'a convenir';
+
+            $this->izqDer('Entrega a domicilio', $monto);
+            $this->p->text("(se cobra al entregar)\n");
+        }
         $this->linea();
 
         $this->centrado('CODIGO DE RETIRO');
@@ -550,7 +558,7 @@ class TicketTermico
         return PackageResource::METODOS_PAGO[$paquete->metodo_pago] ?? (string) $paquete->metodo_pago;
     }
 
-    /** "FRAGIL - Caja golpeada", o vacío si no hay nada especial. */
+    /** "FRAGIL - DOMICILIO - Caja golpeada", o vacío si no hay nada especial. */
     private function extras(Package $paquete): string
     {
         $extras = [];
@@ -559,10 +567,80 @@ class TicketTermico
             $extras[] = 'FRAGIL';
         }
 
+        if ($paquete->domicilio) {
+            $extras[] = 'DOMICILIO';
+        }
+
         if ($paquete->estado_recepcion && $paquete->estado_recepcion !== 'buen_estado') {
             $extras[] = $this->estadoRecepcion($paquete);
         }
 
         return implode(' - ', $extras);
+    }
+
+    /**
+     * Comprobante que se le da a quien retira cuando pagó recargo por almacenaje.
+     */
+    public static function imprimirEntrega(Package $paquete): void
+    {
+        $ticket = new self();
+
+        try {
+            $ticket->comprobanteEntrega($paquete);
+        } finally {
+            $ticket->p->close();
+        }
+    }
+
+    private function comprobanteEntrega(Package $paquete): void
+    {
+        $paquete->loadMissing('entregadoPor');
+
+        $costo = (float) $paquete->costo_almacenaje;
+        $recargo = (float) $paquete->recargo_cobrado;
+        $periodos = $costo > 0 ? (int) round($recargo / $costo) : 0;
+
+        $this->encabezado();
+
+        $this->centrado('COMPROBANTE DE ENTREGA', true);
+        $this->izqDer('Fecha', ($paquete->fecha_entrega ?? now())->format('d/m/Y H:i'));
+        $this->linea();
+
+        $this->izqDer('Paquete #' . str_pad((string) $paquete->id, 4, '0', STR_PAD_LEFT), $paquete->codigo);
+        $this->parrafo('Destinatario: ' . $paquete->destinatario_nombre);
+
+        $retiro = $paquete->retirado_por ?: $paquete->destinatario_nombre;
+        if ($paquete->retirado_por_ci) {
+            $retiro .= ' (CI ' . $paquete->retirado_por_ci . ')';
+        }
+        $this->parrafo('Retiro: ' . $retiro);
+        $this->linea();
+
+        $this->izqDer('Ingreso: ' . $paquete->created_at->format('d/m/Y'), 'Dias: ' . (int) $paquete->dias_almacenaje);
+        $this->izqDer('Costo inicial (ya pagado)', $this->bs($costo));
+
+        if ($recargo > 0) {
+            $this->izqDer(
+                'Recargo (' . $periodos . ' periodo' . ($periodos > 1 ? 's' : '') . ' extra)',
+                $this->bs($recargo)
+            );
+        }
+
+        $this->linea();
+
+        $this->p->setEmphasis(true);
+        $this->izqDer('TOTAL COBRADO HOY', $this->bs($recargo));
+        $this->p->setEmphasis(false);
+
+        if ($paquete->metodo_pago_entrega) {
+            $this->p->text('Pago: ' . (PackageResource::METODOS_PAGO[$paquete->metodo_pago_entrega] ?? $paquete->metodo_pago_entrega) . "\n");
+        }
+
+        $this->linea();
+        $this->p->text('Entregado por: ' . ($paquete->entregadoPor?->name ?? '-') . "\n");
+        $this->centrado('Gracias por confiar en Encarbox');
+
+        $this->p->feed(2);
+        $this->p->cut();
     }
 }

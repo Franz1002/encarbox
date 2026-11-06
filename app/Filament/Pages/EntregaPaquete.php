@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Models\Package;
+use App\Services\TicketTermico;
 use App\Support\Telefono;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -177,6 +178,11 @@ class EntregaPaquete extends Page
             return;
         }
 
+        // El comprobante impreso solo sale cuando se cobró recargo
+        if ($recargo > 0) {
+            $this->imprimirComprobante($paquete->id);
+        }
+
         Notification::make()
             ->title('Paquete entregado correctamente')
             ->body($recargo > 0 ? 'Recargo cobrado: Bs ' . number_format($recargo, 2) . " ({$dias} días de almacenaje)" : null)
@@ -186,6 +192,61 @@ class EntregaPaquete extends Page
         $this->paquete = null;
         $this->busqueda = 'ENB-';
         $this->limpiarFormulario();
+    }
+
+    /**
+     * Reimprime el comprobante de un paquete ya entregado con recargo.
+     */
+    public function reimprimirComprobante(): void
+    {
+        if (! $this->paquete || $this->paquete->estado !== 'entregado') {
+            return;
+        }
+
+        try {
+            TicketTermico::imprimirEntrega(Package::find($this->paquete->id));
+
+            logger()->info('Reimpresion de comprobante de entrega', [
+                'usuario' => auth()->id(),
+                'paquete' => $this->paquete->id,
+            ]);
+
+            Notification::make()
+                ->title('Enviado a la impresora')
+                ->success()
+                ->send();
+        } catch (\Throwable $e) {
+            report($e);
+
+            Notification::make()
+                ->title('No se pudo imprimir')
+                ->body('Revisa que la impresora esté encendida y con papel.')
+                ->danger()
+                ->send();
+        }
+    }
+
+    /**
+     * La entrega ya quedó guardada: si la impresión falla, solo se avisa.
+     */
+    private function imprimirComprobante(int $packageId): void
+    {
+        if (! config('encarbox.imprimir_al_registrar')) {
+            return;
+        }
+
+        try {
+            TicketTermico::imprimirEntrega(Package::find($packageId));
+        } catch (\Throwable $e) {
+            report($e);
+
+            Notification::make()
+                ->title('Se entregó el paquete, pero no se pudo imprimir el comprobante')
+                ->body('Búscalo de nuevo y usa "Reimprimir comprobante".')
+                ->danger()
+                ->persistent()
+                ->send();
+        }
     }
 
     private function limpiarFormulario(): void
