@@ -23,8 +23,9 @@ return [
         'celular' => '62208746',
     ],
 
-    // Días de almacenaje sin recargo
-    'dias_gratis' => 7,
+    // Almacenaje: días sin recargo y Bs por cada día de más (lo definen los socios)
+    'dias_gratis' => (int) env('DIAS_GRATIS', 7),
+    'recargo_por_dia' => (float) env('RECARGO_POR_DIA', 0),
 
     // Líneas de términos al pie del ticket (se definen con los socios)
     'terminos' => [

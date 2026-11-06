@@ -37,13 +37,20 @@ class Package extends Model
         'registrado_por',
         'entregado_por',
         'fecha_entrega',
+        'retirado_por',
+        'retirado_por_ci',
+        'dias_almacenaje',
+        'recargo_cobrado',
+        'metodo_pago_entrega',
         'remitente_confirmo_whatsapp',
     ];
 
     protected $casts = [
         'costo_almacenaje' => 'decimal:2',
         'valor_declarado' => 'decimal:2',
+        'recargo_cobrado' => 'decimal:2',
         'bultos' => 'integer',
+        'dias_almacenaje' => 'integer',
         'fragil' => 'boolean',
         'fecha_entrega' => 'datetime',
     ];
@@ -58,7 +65,6 @@ class Package extends Model
             }
         });
     }
-
     public static function generarCodigo(): string
     {
         // Excluye 0, O, 1, I para evitar confusiones al leer/escribir a mano
@@ -208,5 +214,25 @@ class Package extends Model
         } catch (\Illuminate\Http\Client\ConnectionException $e) {
             return false;
         }
+    }
+
+    /** Días corridos desde el ingreso hasta hoy (o hasta la entrega, si ya se entregó). */
+    public function diasAlmacenaje(): int
+    {
+        $fin = $this->fecha_entrega ?? now();
+
+        return max(0, (int) $this->created_at->copy()->startOfDay()->diffInDays($fin->copy()->startOfDay()));
+    }
+
+    /** Días que pasaron del plazo sin recargo. */
+    public function diasConRecargo(): int
+    {
+        return max(0, $this->diasAlmacenaje() - (int) config('encarbox.dias_gratis'));
+    }
+
+    /** Recargo por almacenaje a cobrar hoy, en Bs. */
+    public function recargoPendiente(): float
+    {
+        return round($this->diasConRecargo() * (float) config('encarbox.recargo_por_dia'), 2);
     }
 }
