@@ -194,12 +194,16 @@
                                     </div>
                                 </div>
                                 <div style="padding:.5rem 0;">
-                                    <input
-                                        type="text"
-                                        wire:model="domicilioRepartidor"
-                                        placeholder="¿Quién lleva el paquete? (nombre)"
+                                    <p class="text-xs text-gray-500" style="margin-bottom:.25rem;">¿Quién lleva el paquete? (por defecto, tú)</p>
+                                    <select
+                                        wire:model="domicilioRepartidorId"
                                         class="fi-input w-full rounded-lg border-0 ring-1 ring-white/10 bg-black/20 px-3 py-2 focus:ring-2 transition"
+                                        style="color-scheme: dark;"
                                     >
+                                        @foreach ($this->repartidores as $id => $nombre)
+                                            <option value="{{ $id }}">{{ $nombre }}</option>
+                                        @endforeach
+                                    </select>
                                 </div>
                             @endif
 

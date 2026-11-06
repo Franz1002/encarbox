@@ -32,6 +32,7 @@ class Package extends Model
         'domicilio_direccion',
         'domicilio_monto',
         'domicilio_repartidor',
+        'domicilio_repartidor_id',
         'valor_declarado',
         'observaciones',
         'ubicacion',

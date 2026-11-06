@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Models\Package;
+use App\Models\User;
 use App\Services\TicketTermico;
 use App\Support\Telefono;
 use Filament\Notifications\Notification;
@@ -33,7 +34,7 @@ class EntregaPaquete extends Page
     public bool $editarRecargo = false;
     public string $recargoMonto = '';
     public string $recargoMotivo = '';
-    public string $domicilioRepartidor = '';
+    public string $domicilioRepartidorId = '';
     public string $domicilioMonto = '';
 
     public function mount(): void
@@ -76,6 +77,12 @@ class EntregaPaquete extends Page
             ->where('codigo', 'like', strtoupper($this->busqueda) . '%')
             ->limit(5)
             ->get();
+    }
+
+    /** Usuarios activos que pueden llevar un paquete a domicilio. */
+    public function getRepartidoresProperty()
+    {
+        return User::where('activo', true)->orderBy('name')->pluck('name', 'id');
     }
 
     /**
@@ -212,12 +219,15 @@ class EntregaPaquete extends Page
             return;
         }
 
-        // 4. Domicilio
+        // 4. Domicilio: el repartidor es un usuario activo del sistema
         $domicilio = 0.0;
+        $repartidor = null;
 
         if ($paquete->domicilio) {
-            if (trim($this->domicilioRepartidor) === '') {
-                $this->error('Anota quién lleva el paquete a domicilio');
+            $repartidor = User::where('activo', true)->find((int) $this->domicilioRepartidorId);
+
+            if (! $repartidor) {
+                $this->error('Elige quién lleva el paquete a domicilio');
 
                 return;
             }
@@ -244,7 +254,7 @@ class EntregaPaquete extends Page
 
         $dias = $paquete->diasAlmacenaje();
 
-        $entregado = DB::transaction(function () use ($paquete, $retiraOtro, $calculado, $recargo, $montoModificado, $domicilio, $total, $dias) {
+        $entregado = DB::transaction(function () use ($paquete, $retiraOtro, $calculado, $recargo, $montoModificado, $domicilio, $repartidor, $total, $dias) {
             $fresco = Package::lockForUpdate()->find($paquete->id);
 
             if ($fresco->estado === 'entregado') {
@@ -264,9 +274,10 @@ class EntregaPaquete extends Page
                 'metodo_pago_entrega' => $total > 0 ? $this->metodoCobro : null,
             ];
 
-            if ($fresco->domicilio) {
+            if ($fresco->domicilio && $repartidor) {
                 $datos['domicilio_monto'] = $domicilio;
-                $datos['domicilio_repartidor'] = trim($this->domicilioRepartidor);
+                $datos['domicilio_repartidor_id'] = $repartidor->id;
+                $datos['domicilio_repartidor'] = $repartidor->name;
             }
 
             $fresco->update($datos);
@@ -378,7 +389,8 @@ class EntregaPaquete extends Page
         $this->editarRecargo = false;
         $this->recargoMonto = '';
         $this->recargoMotivo = '';
-        $this->domicilioRepartidor = $this->paquete?->domicilio_repartidor ?? '';
+        // Por defecto, quien lleva el paquete es quien tiene la sesión iniciada
+        $this->domicilioRepartidorId = (string) ($this->paquete?->domicilio_repartidor_id ?? auth()->id());
         $this->domicilioMonto = ($this->paquete && $this->paquete->domicilio_monto !== null)
             ? number_format((float) $this->paquete->domicilio_monto, 2, '.', '')
             : '';
