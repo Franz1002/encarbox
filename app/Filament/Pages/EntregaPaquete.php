@@ -22,12 +22,19 @@ class EntregaPaquete extends Page
     public string $telefonoVerificacion = '';
     public bool $ocultarSugerencias = false;
 
-    // Quién retira y cobro del recargo
+    // Quién retira
     public string $quienRetira = 'destinatario'; // destinatario | otro
     public string $retiraNombre = '';
     public string $retiraCi = '';
-    public string $metodoRecargo = 'efectivo';   // efectivo | qr
-    public bool $recargoCobrado = false;
+
+    // Cobro en la entrega (recargo y domicilio)
+    public string $metodoCobro = 'efectivo';     // efectivo | qr
+    public bool $cobroConfirmado = false;
+    public bool $editarRecargo = false;
+    public string $recargoMonto = '';
+    public string $recargoMotivo = '';
+    public string $domicilioRepartidor = '';
+    public string $domicilioMonto = '';
 
     public function mount(): void
     {
@@ -48,6 +55,17 @@ class EntregaPaquete extends Page
         $this->ocultarSugerencias = false;
     }
 
+    // Si cambia un monto, hay que volver a confirmar el cobro
+    public function updatedRecargoMonto(): void
+    {
+        $this->cobroConfirmado = false;
+    }
+
+    public function updatedDomicilioMonto(): void
+    {
+        $this->cobroConfirmado = false;
+    }
+
     public function getSugerenciasProperty()
     {
         if ($this->ocultarSugerencias || strlen($this->busqueda) <= 4 || str_contains($this->busqueda, 'REF')) {
@@ -58,6 +76,27 @@ class EntregaPaquete extends Page
             ->where('codigo', 'like', strtoupper($this->busqueda) . '%')
             ->limit(5)
             ->get();
+    }
+
+    /**
+     * Montos del cobro en la entrega: recargo (calculado o editado) y domicilio.
+     */
+    public function getCobroProperty(): array
+    {
+        if (! $this->paquete) {
+            return ['calculado' => 0.0, 'recargo' => 0.0, 'domicilio' => 0.0, 'total' => 0.0];
+        }
+
+        $calculado = $this->paquete->recargoPendiente();
+        $recargo = $this->editarRecargo ? $this->numero($this->recargoMonto) : $calculado;
+        $domicilio = $this->paquete->domicilio ? $this->numero($this->domicilioMonto) : 0.0;
+
+        return [
+            'calculado' => $calculado,
+            'recargo' => $recargo,
+            'domicilio' => $domicilio,
+            'total' => round($recargo + $domicilio, 2),
+        ];
     }
 
     public function seleccionar(int $packageId): void
@@ -94,6 +133,26 @@ class EntregaPaquete extends Page
         $this->ocultarSugerencias = true;
     }
 
+    public function activarEdicionRecargo(): void
+    {
+        if (! $this->paquete) {
+            return;
+        }
+
+        $this->editarRecargo = true;
+        $this->recargoMonto = number_format($this->paquete->recargoPendiente(), 2, '.', '');
+        $this->recargoMotivo = '';
+        $this->cobroConfirmado = false;
+    }
+
+    public function cancelarEdicionRecargo(): void
+    {
+        $this->editarRecargo = false;
+        $this->recargoMonto = '';
+        $this->recargoMotivo = '';
+        $this->cobroConfirmado = false;
+    }
+
     public function confirmarEntrega(): void
     {
         if (! $this->paquete) {
@@ -112,59 +171,105 @@ class EntregaPaquete extends Page
             return;
         }
 
+        // 1. Celular del destinatario
         $ingresado = Telefono::normalizar($this->telefonoVerificacion);
         $guardado = Telefono::normalizar($paquete->destinatario_telefono);
 
         if ($ingresado === null || $ingresado !== $guardado) {
-            Notification::make()
-                ->title('El celular no coincide con el registrado. Verifica antes de entregar.')
-                ->danger()
-                ->send();
+            $this->error('El celular no coincide con el registrado. Verifica antes de entregar.');
 
             return;
         }
 
+        // 2. Quién retira
         $retiraOtro = $this->quienRetira === 'otro';
 
         if ($retiraOtro && (trim($this->retiraNombre) === '' || trim($this->retiraCi) === '')) {
-            Notification::make()
-                ->title('Si retira otra persona, anota su nombre y su carnet')
-                ->danger()
-                ->send();
+            $this->error('Si retira otra persona, anota su nombre y su carnet');
 
             return;
         }
 
-        $recargo = $paquete->recargoPendiente();
+        // 3. Recargo por almacenaje (calculado, o editado con motivo)
+        $calculado = $paquete->recargoPendiente();
+        $recargo = $calculado;
 
-        if ($recargo > 0 && ! $this->recargoCobrado) {
-            Notification::make()
-                ->title('Cobra el recargo de Bs ' . number_format($recargo, 2) . ' y márcalo antes de entregar')
-                ->danger()
-                ->send();
+        if ($this->editarRecargo) {
+            if (! is_numeric(str_replace(',', '.', trim($this->recargoMonto)))) {
+                $this->error('Escribe un monto válido para el recargo');
+
+                return;
+            }
+
+            $recargo = $this->numero($this->recargoMonto);
+        }
+
+        $montoModificado = abs($recargo - $calculado) > 0.001;
+
+        if ($montoModificado && mb_strlen(trim($this->recargoMotivo)) < 3) {
+            $this->error('Anota el motivo del cambio de monto del recargo');
+
+            return;
+        }
+
+        // 4. Domicilio
+        $domicilio = 0.0;
+
+        if ($paquete->domicilio) {
+            if (trim($this->domicilioRepartidor) === '') {
+                $this->error('Anota quién lleva el paquete a domicilio');
+
+                return;
+            }
+
+            $monto = str_replace(',', '.', trim($this->domicilioMonto));
+
+            if ($monto !== '' && ! is_numeric($monto)) {
+                $this->error('Escribe un monto válido para el domicilio');
+
+                return;
+            }
+
+            $domicilio = $this->numero($this->domicilioMonto);
+        }
+
+        // 5. Cobro confirmado
+        $total = round($recargo + $domicilio, 2);
+
+        if ($total > 0 && ! $this->cobroConfirmado) {
+            $this->error('Cobra Bs ' . number_format($total, 2) . ' y márcalo antes de entregar');
 
             return;
         }
 
         $dias = $paquete->diasAlmacenaje();
 
-        $entregado = DB::transaction(function () use ($paquete, $retiraOtro, $recargo, $dias) {
+        $entregado = DB::transaction(function () use ($paquete, $retiraOtro, $calculado, $recargo, $montoModificado, $domicilio, $total, $dias) {
             $fresco = Package::lockForUpdate()->find($paquete->id);
 
             if ($fresco->estado === 'entregado') {
                 return false;
             }
 
-            $fresco->update([
+            $datos = [
                 'estado' => 'entregado',
                 'entregado_por' => auth()->id(),
                 'fecha_entrega' => now(),
                 'retirado_por' => $retiraOtro ? trim($this->retiraNombre) : $fresco->destinatario_nombre,
                 'retirado_por_ci' => $retiraOtro ? trim($this->retiraCi) : $fresco->destinatario_ci,
                 'dias_almacenaje' => $dias,
+                'recargo_calculado' => $calculado,
                 'recargo_cobrado' => $recargo,
-                'metodo_pago_entrega' => $recargo > 0 ? $this->metodoRecargo : null,
-            ]);
+                'recargo_motivo' => $montoModificado ? trim($this->recargoMotivo) : null,
+                'metodo_pago_entrega' => $total > 0 ? $this->metodoCobro : null,
+            ];
+
+            if ($fresco->domicilio) {
+                $datos['domicilio_monto'] = $domicilio;
+                $datos['domicilio_repartidor'] = trim($this->domicilioRepartidor);
+            }
+
+            $fresco->update($datos);
 
             return true;
         });
@@ -178,14 +283,14 @@ class EntregaPaquete extends Page
             return;
         }
 
-        // El comprobante impreso solo sale cuando se cobró recargo
-        if ($recargo > 0) {
+        // El comprobante impreso es para quien retira en la oficina y pagó algo extra
+        if (! $paquete->domicilio && $total > 0) {
             $this->imprimirComprobante($paquete->id);
         }
 
         Notification::make()
             ->title('Paquete entregado correctamente')
-            ->body($recargo > 0 ? 'Recargo cobrado: Bs ' . number_format($recargo, 2) . " ({$dias} días de almacenaje)" : null)
+            ->body($total > 0 ? 'Cobrado en la entrega: Bs ' . number_format($total, 2) : null)
             ->success()
             ->send();
 
@@ -195,7 +300,7 @@ class EntregaPaquete extends Page
     }
 
     /**
-     * Reimprime el comprobante de un paquete ya entregado con recargo.
+     * Reimprime el comprobante de un paquete ya entregado con cobro en la entrega.
      */
     public function reimprimirComprobante(): void
     {
@@ -249,13 +354,33 @@ class EntregaPaquete extends Page
         }
     }
 
+    private function error(string $mensaje): void
+    {
+        Notification::make()
+            ->title($mensaje)
+            ->danger()
+            ->send();
+    }
+
+    private function numero(string $valor): float
+    {
+        return (float) max(0, round((float) str_replace(',', '.', trim($valor)), 2));
+    }
+
     private function limpiarFormulario(): void
     {
         $this->telefonoVerificacion = '';
         $this->quienRetira = 'destinatario';
         $this->retiraNombre = '';
         $this->retiraCi = '';
-        $this->metodoRecargo = 'efectivo';
-        $this->recargoCobrado = false;
+        $this->metodoCobro = 'efectivo';
+        $this->cobroConfirmado = false;
+        $this->editarRecargo = false;
+        $this->recargoMonto = '';
+        $this->recargoMotivo = '';
+        $this->domicilioRepartidor = $this->paquete?->domicilio_repartidor ?? '';
+        $this->domicilioMonto = ($this->paquete && $this->paquete->domicilio_monto !== null)
+            ? number_format((float) $this->paquete->domicilio_monto, 2, '.', '')
+            : '';
     }
 }

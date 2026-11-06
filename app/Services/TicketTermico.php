@@ -598,7 +598,8 @@ class TicketTermico
 
         $costo = (float) $paquete->costo_almacenaje;
         $recargo = (float) $paquete->recargo_cobrado;
-        $periodos = $costo > 0 ? (int) round($recargo / $costo) : 0;
+        $domicilio = $paquete->domicilio ? (float) $paquete->domicilio_monto : 0.0;
+        $total = $recargo + $domicilio;
 
         $this->encabezado();
 
@@ -614,22 +615,32 @@ class TicketTermico
             $retiro .= ' (CI ' . $paquete->retirado_por_ci . ')';
         }
         $this->parrafo('Retiro: ' . $retiro);
+
+        if ($paquete->domicilio) {
+            $this->parrafo('Domicilio: ' . ($paquete->domicilio_direccion ?: '-'));
+
+            if ($paquete->domicilio_repartidor) {
+                $this->parrafo('Lo llevo: ' . $paquete->domicilio_repartidor);
+            }
+        }
+
         $this->linea();
 
         $this->izqDer('Ingreso: ' . $paquete->created_at->format('d/m/Y'), 'Dias: ' . (int) $paquete->dias_almacenaje);
         $this->izqDer('Costo inicial (ya pagado)', $this->bs($costo));
 
         if ($recargo > 0) {
-            $this->izqDer(
-                'Recargo (' . $periodos . ' periodo' . ($periodos > 1 ? 's' : '') . ' extra)',
-                $this->bs($recargo)
-            );
+            $this->izqDer('Recargo por almacenaje', $this->bs($recargo));
+        }
+
+        if ($domicilio > 0) {
+            $this->izqDer('Entrega a domicilio', $this->bs($domicilio));
         }
 
         $this->linea();
 
         $this->p->setEmphasis(true);
-        $this->izqDer('TOTAL COBRADO HOY', $this->bs($recargo));
+        $this->izqDer('TOTAL COBRADO HOY', $this->bs($total));
         $this->p->setEmphasis(false);
 
         if ($paquete->metodo_pago_entrega) {
