@@ -56,6 +56,7 @@ class PackageResource extends Resource
                 ->label('Descripción')
                 ->required()
                 ->maxLength(120)
+                ->helperText('Varios bultos: sepáralos con ; (ej.: camisa; libro) y cada talón mostrará el suyo')
                 ->columnSpanFull(),
 
             Forms\Components\TextInput::make('bultos')
