@@ -76,7 +76,7 @@ class PackageResource extends Resource
                 ->label('Costo')
                 ->numeric()
                 ->prefix('Bs.')
-                ->default(fn () => config('encarbox.costo_por_defecto'))
+                ->default(fn() => config('encarbox.costo_por_defecto'))
                 ->helperText('Normalmente Bs 3; cámbialo según el tamaño. Cubre los primeros ' . config('encarbox.periodo_dias') . ' días.')
                 ->required()
                 ->live(onBlur: true),
@@ -104,8 +104,8 @@ class PackageResource extends Resource
             Forms\Components\Textarea::make('domicilio_direccion')
                 ->label('Dirección y referencia')
                 ->rows(2)
-                ->required(fn (Get $get) => (bool) $get('domicilio'))
-                ->visible(fn (Get $get) => (bool) $get('domicilio'))
+                ->required(fn(Get $get) => (bool) $get('domicilio'))
+                ->visible(fn(Get $get) => (bool) $get('domicilio'))
                 ->columnSpanFull(),
 
             Forms\Components\TextInput::make('domicilio_monto')
@@ -114,7 +114,7 @@ class PackageResource extends Resource
                 ->minValue(0)
                 ->prefix('Bs.')
                 ->helperText('Monto acordado. Se cobra al entregar y se puede cambiar en ese momento.')
-                ->visible(fn (Get $get) => (bool) $get('domicilio')),
+                ->visible(fn(Get $get) => (bool) $get('domicilio')),
 
             Forms\Components\Section::make('Más datos (opcional)')
                 ->collapsed()
@@ -155,7 +155,7 @@ class PackageResource extends Resource
                             ->label('El remitente ya nos escribió por WhatsApp (últimas 24h)')
                             ->helperText('Márcalo solo si el remitente te contactó primero por WhatsApp')
                             ->default(false)
-                            ->visible(fn () => config('encarbox.whatsapp_enabled')),
+                            ->visible(fn() => config('encarbox.whatsapp_enabled')),
                     ])
                     ->columns(2),
 
@@ -171,7 +171,7 @@ class PackageResource extends Resource
                             ->defaultItems(1)
                             ->minItems(1)
                             ->addActionLabel('+ Agregar otro paquete')
-                            ->itemLabel(fn (array $state): ?string => $state['destinatario_nombre'] ?? null)
+                            ->itemLabel(fn(array $state): ?string => $state['destinatario_nombre'] ?? null)
                             ->collapsible(),
                     ]),
 
@@ -206,9 +206,9 @@ class PackageResource extends Resource
                             ->required(),
                         Forms\Components\Placeholder::make('total')
                             ->label('Total a cobrar')
-                            ->content(fn (Get $get) => 'Bs. ' . number_format(
+                            ->content(fn(Get $get) => 'Bs. ' . number_format(
                                 collect($get('paquetes') ?? [])
-                                    ->sum(fn ($p) => (float) ($p['costo_almacenaje'] ?? 0)),
+                                    ->sum(fn($p) => (float) ($p['costo_almacenaje'] ?? 0)),
                                 2
                             ))
                             ->visibleOn('create'),
@@ -230,29 +230,29 @@ class PackageResource extends Resource
                     \Filament\Infolists\Components\TextEntry::make('ubicacion')->label('Casillero'),
                     \Filament\Infolists\Components\TextEntry::make('estado_recepcion')
                         ->label('Estado al recibir')
-                        ->formatStateUsing(fn ($state) => self::ESTADOS_RECEPCION[$state] ?? $state),
+                        ->formatStateUsing(fn($state) => self::ESTADOS_RECEPCION[$state] ?? $state),
                     \Filament\Infolists\Components\TextEntry::make('fragil')
                         ->label('Frágil')
                         ->badge()
-                        ->formatStateUsing(fn ($state) => $state ? 'Sí' : 'No'),
+                        ->formatStateUsing(fn($state) => $state ? 'Sí' : 'No'),
                     \Filament\Infolists\Components\TextEntry::make('domicilio')
                         ->label('Entrega a domicilio')
                         ->badge()
-                        ->formatStateUsing(fn ($state) => $state ? 'Sí' : 'No'),
+                        ->formatStateUsing(fn($state) => $state ? 'Sí' : 'No'),
                     \Filament\Infolists\Components\TextEntry::make('domicilio_monto')
                         ->label('Monto del domicilio')
                         ->money('BOB')
                         ->placeholder('—')
-                        ->visible(fn ($record) => (bool) $record->domicilio),
+                        ->visible(fn($record) => (bool) $record->domicilio),
                     \Filament\Infolists\Components\TextEntry::make('domicilio_direccion')
                         ->label('Dirección de entrega')
                         ->placeholder('—')
                         ->columnSpanFull()
-                        ->visible(fn ($record) => (bool) $record->domicilio),
+                        ->visible(fn($record) => (bool) $record->domicilio),
                     \Filament\Infolists\Components\TextEntry::make('costo_almacenaje')->label('Costo')->money('BOB'),
                     \Filament\Infolists\Components\TextEntry::make('metodo_pago')
                         ->label('Pagó con')
-                        ->formatStateUsing(fn ($state) => self::METODOS_PAGO[$state] ?? $state),
+                        ->formatStateUsing(fn($state) => self::METODOS_PAGO[$state] ?? $state),
                     \Filament\Infolists\Components\TextEntry::make('valor_declarado')->label('Valor declarado')->money('BOB')->placeholder('—'),
                     \Filament\Infolists\Components\TextEntry::make('observaciones')->label('Observaciones')->placeholder('—'),
                 ])->columns(2),
@@ -264,8 +264,8 @@ class PackageResource extends Resource
                     \Filament\Infolists\Components\TextEntry::make('remitente_confirmo_whatsapp')
                         ->label('Confirmó WhatsApp')
                         ->badge()
-                        ->formatStateUsing(fn ($state) => $state ? 'Sí' : 'No')
-                        ->visible(fn () => config('encarbox.whatsapp_enabled')),
+                        ->formatStateUsing(fn($state) => $state ? 'Sí' : 'No')
+                        ->visible(fn() => config('encarbox.whatsapp_enabled')),
                 ])->columns(3),
 
             \Filament\Infolists\Components\Section::make('Destinatario')
@@ -290,7 +290,7 @@ class PackageResource extends Resource
                     \Filament\Infolists\Components\TextEntry::make('domicilio_repartidor')->label('Quién lo llevó (domicilio)')->placeholder('—'),
                     \Filament\Infolists\Components\TextEntry::make('metodo_pago_entrega')
                         ->label('Cobro en la entrega con')
-                        ->formatStateUsing(fn ($state) => self::METODOS_PAGO[$state] ?? $state)
+                        ->formatStateUsing(fn($state) => self::METODOS_PAGO[$state] ?? $state)
                         ->placeholder('—'),
                 ])->columns(2),
         ]);
@@ -390,7 +390,7 @@ class PackageResource extends Resource
                         Forms\Components\DatePicker::make('hasta')
                             ->label('Hasta'),
                     ])
-                    ->query(fn ($query, array $data) => $query->entreFechas(
+                    ->query(fn($query, array $data) => $query->entreFechas(
                         $data['desde'] ?? null,
                         $data['hasta'] ?? null,
                     ))
@@ -412,7 +412,7 @@ class PackageResource extends Resource
                 Tables\Actions\Action::make('ver_ticket')
                     ->label('Ver ticket')
                     ->icon('heroicon-o-document')
-                    ->url(fn (Package $record) => route('ticket.show', $record))
+                    ->url(fn(Package $record) => route('ticket.show', $record))
                     ->openUrlInNewTab(),
 
                 Tables\Actions\Action::make('reimprimir')
@@ -467,10 +467,10 @@ class PackageResource extends Resource
                     ->label('Reenviar')
                     ->icon('heroicon-o-paper-airplane')
                     ->color('gray')
-                    ->visible(fn (Package $record) => config('encarbox.whatsapp_enabled') && $record->remitente_confirmo_whatsapp)
+                    ->visible(fn(Package $record) => config('encarbox.whatsapp_enabled') && $record->remitente_confirmo_whatsapp)
                     ->requiresConfirmation()
                     ->modalHeading('Reenviar comprobante por WhatsApp')
-                    ->modalDescription(fn (Package $record) => "Se enviará de nuevo al REMITENTE, número {$record->remitente_telefono}")
+                    ->modalDescription(fn(Package $record) => "Se enviará de nuevo al REMITENTE, número {$record->remitente_telefono}")
                     ->action(function (Package $record) {
                         $enviado = $record->enviarConfirmacionARemitenteSiAplica();
 
@@ -490,9 +490,15 @@ class PackageResource extends Resource
 
                 Tables\Actions\ViewAction::make()
                     ->label('Detalle'),
-                Tables\Actions\EditAction::make(),
+                Tables\Actions\EditAction::make()
+                    ->visible(fn() => auth()->user()?->hasRole('admin')),
             ])
             ->defaultSort('created_at', 'desc');
+    }
+
+    public static function canEdit(\Illuminate\Database\Eloquent\Model $record): bool
+    {
+        return auth()->user()?->hasRole('admin') ?? false;
     }
 
     public static function getRelations(): array
