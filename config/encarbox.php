@@ -23,9 +23,12 @@ return [
         'celular' => '62208746',
     ],
 
-    // Almacenaje: días sin recargo y Bs por cada día de más (lo definen los socios)
-    'dias_gratis' => (int) env('DIAS_GRATIS', 7),
-    'recargo_por_dia' => (float) env('RECARGO_POR_DIA', 0),
+    // Almacenaje: el costo del paquete cubre este número de días. Pasado ese plazo
+    // se cobra de nuevo el mismo costo por cada período adicional.
+    'periodo_dias' => (int) env('PERIODO_DIAS', 7),
+
+    // Costo sugerido al registrar (se puede cambiar en cada paquete según el tamaño)
+    'costo_por_defecto' => (float) env('COSTO_POR_DEFECTO', 3),
 
     // Líneas de términos al pie del ticket (se definen con los socios)
     'terminos' => [

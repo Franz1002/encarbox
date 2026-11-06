@@ -76,6 +76,8 @@ class PackageResource extends Resource
                 ->label('Costo')
                 ->numeric()
                 ->prefix('Bs.')
+                ->default(fn() => config('encarbox.costo_por_defecto'))
+                ->helperText('Normalmente Bs 3; cámbialo según el tamaño. Cubre los primeros ' . config('encarbox.periodo_dias') . ' días.')
                 ->required()
                 ->live(onBlur: true),
 
@@ -246,6 +248,10 @@ class PackageResource extends Resource
                     \Filament\Infolists\Components\TextEntry::make('registradoPor.name')->label('Registrado por'),
                     \Filament\Infolists\Components\TextEntry::make('fecha_entrega')->label('Entregado el')->dateTime('d/m/Y H:i')->placeholder('Aún no entregado'),
                     \Filament\Infolists\Components\TextEntry::make('entregadoPor.name')->label('Entregado por')->placeholder('—'),
+                    \Filament\Infolists\Components\TextEntry::make('retirado_por')->label('Retiró')->placeholder('—'),
+                    \Filament\Infolists\Components\TextEntry::make('retirado_por_ci')->label('Carnet de quien retiró')->placeholder('—'),
+                    \Filament\Infolists\Components\TextEntry::make('dias_almacenaje')->label('Días de almacenaje')->placeholder('—'),
+                    \Filament\Infolists\Components\TextEntry::make('recargo_cobrado')->label('Recargo cobrado')->money('BOB')->placeholder('—'),
                 ])->columns(2),
         ]);
     }
@@ -353,7 +359,7 @@ class PackageResource extends Resource
                     ->icon('heroicon-o-document')
                     ->url(fn(Package $record) => route('ticket.show', $record))
                     ->openUrlInNewTab(),
-                    
+
                 Tables\Actions\Action::make('reimprimir')
                     ->label('Reimprimir')
                     ->icon('heroicon-o-printer')

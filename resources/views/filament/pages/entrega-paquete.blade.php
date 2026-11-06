@@ -1,4 +1,9 @@
 <x-filament-panels::page>
+    @php
+        $estados = \App\Filament\Resources\PackageResource::ESTADOS_RECEPCION;
+        $metodos = \App\Filament\Resources\PackageResource::METODOS_PAGO;
+    @endphp
+
     <div class="max-w-2xl mx-auto space-y-4">
 
         {{-- Buscador --}}
@@ -11,10 +16,11 @@
                         type="text"
                         wire:model.live.debounce.200ms="busqueda"
                         wire:keydown.enter="buscar"
-                        placeholder="ENB-XXXXXX"
+                        placeholder="ENB-XXXXXX o escanea el adhesivo"
                         class="fi-input eb-mono flex-1 rounded-lg border-0 ring-1 ring-white/10 bg-black/20 px-4 py-3 text-lg uppercase tracking-widest focus:ring-2 transition"
                         style="--tw-ring-color: #e8a33d;"
                         autocomplete="off"
+                        autofocus
                     >
                     <x-filament::button wire:click="buscar" size="lg" icon="heroicon-o-arrow-right">
                         Buscar
@@ -46,14 +52,25 @@
 
         {{-- Resultado --}}
         @if ($paquete)
+            @php
+                $pendiente = $paquete->estado === 'pendiente';
+                $dias = $paquete->diasAlmacenaje();
+                $periodo = (int) config('encarbox.periodo_dias');
+                $semanasExtra = $paquete->semanasConRecargo();
+                $recargo = $paquete->recargoPendiente();
+            @endphp
+
             <div wire:key="paquete-{{ $paquete->id }}" class="eb-fade-in eb-card space-y-4">
                 <div class="flex justify-between items-center flex-wrap gap-3">
                     <div>
                         <span class="eb-code-chip">{{ $paquete->codigo }}</span>
-                        <p class="text-xs text-gray-500 mt-1.5">Registrado {{ $paquete->created_at->diffForHumans() }}</p>
+                        <p class="text-xs text-gray-500 mt-1.5">
+                            Registrado {{ $paquete->created_at->diffForHumans() }}
+                            @if ($paquete->lote) · Recibo {{ $paquete->lote }} @endif
+                        </p>
                     </div>
 
-                    @if ($paquete->estado === 'pendiente')
+                    @if ($pendiente)
                         <span class="eb-pill-pending">
                             <span class="w-1.5 h-1.5 rounded-full bg-current"></span>
                             Pendiente
@@ -71,26 +88,120 @@
                         <span class="font-medium text-right">{{ $paquete->destinatario_nombre }}</span>
                     </div>
                     <div class="eb-row">
-                        <span class="text-gray-500">Ubicación</span>
-                        <span class="font-medium text-right">{{ $paquete->ubicacion ?? '—' }}</span>
+                        <span class="text-gray-500">Casillero</span>
+                        <span class="eb-mono font-semibold text-right" style="font-size:1.25rem;">{{ $paquete->ubicacion ?? '—' }}</span>
                     </div>
                     <div class="eb-row">
                         <span class="text-gray-500">Descripción</span>
                         <span class="font-medium text-right">{{ $paquete->descripcion }}</span>
                     </div>
                     <div class="eb-row">
-                        <span class="text-gray-500">Costo de almacenaje</span>
+                        <span class="text-gray-500">Bultos</span>
+                        <span class="font-medium text-right">{{ $paquete->bultos }}</span>
+                    </div>
+                    <div class="eb-row">
+                        <span class="text-gray-500">Llegó en</span>
+                        <span class="font-medium text-right">
+                            {{ $estados[$paquete->estado_recepcion] ?? $paquete->estado_recepcion }}
+                            @if ($paquete->fragil) · FRÁGIL @endif
+                        </span>
+                    </div>
+                    @if (filled($paquete->observaciones))
+                        <div class="eb-row">
+                            <span class="text-gray-500">Observaciones</span>
+                            <span class="font-medium text-right">{{ $paquete->observaciones }}</span>
+                        </div>
+                    @endif
+                    <div class="eb-row">
+                        <span class="text-gray-500">Pagado al registrar</span>
                         <span class="eb-mono font-semibold text-right" style="color:#e8a33d;">Bs. {{ number_format($paquete->costo_almacenaje, 2) }}</span>
+                    </div>
+                    <div class="eb-row">
+                        <span class="text-gray-500">Días de almacenaje</span>
+                        <span class="font-medium text-right">{{ $dias }} (el costo cubre {{ $periodo }} días)</span>
                     </div>
                 </div>
 
-                @if ($paquete->estado === 'pendiente')
+                @if ($pendiente)
+
+                    {{-- Recargo por almacenaje --}}
+                    @if ($semanasExtra > 0 && $recargo > 0)
+                        <div style="border:1px solid rgba(232,163,61,.45); background:rgba(232,163,61,.10); border-radius:.5rem; padding:.75rem 1rem;">
+                            <p class="eb-eyebrow mb-1">Recargo por almacenaje</p>
+                            <p class="eb-mono" style="font-size:1.5rem; font-weight:700; color:#e8a33d;">Bs. {{ number_format($recargo, 2) }}</p>
+                            <p class="text-xs text-gray-500">{{ $semanasExtra }} período(s) de {{ $periodo }} días × Bs. {{ number_format($paquete->costo_almacenaje, 2) }}</p>
+
+                            <div class="flex gap-2" style="margin-top:.75rem;">
+                                @foreach ($metodos as $clave => $etiqueta)
+                                    <x-filament::button
+                                        size="sm"
+                                        wire:click="$set('metodoRecargo', '{{ $clave }}')"
+                                        :color="$metodoRecargo === $clave ? 'primary' : 'gray'"
+                                    >
+                                        {{ $etiqueta }}
+                                    </x-filament::button>
+                                @endforeach
+                            </div>
+
+                            <label style="display:flex; align-items:center; gap:.5rem; margin-top:.75rem; cursor:pointer;">
+                                <input type="checkbox" wire:model.live="recargoCobrado" style="accent-color:#e8a33d; width:1.1rem; height:1.1rem;">
+                                <span>Ya cobré Bs. {{ number_format($recargo, 2) }}</span>
+                            </label>
+                        </div>
+                    @endif
+
+                    {{-- Quién retira --}}
+                    <div class="border-t border-white/10 pt-4">
+                        <p class="eb-eyebrow mb-2">¿Quién retira el paquete?</p>
+
+                        <div class="flex gap-2">
+                            <x-filament::button
+                                size="sm"
+                                wire:click="$set('quienRetira', 'destinatario')"
+                                :color="$quienRetira === 'destinatario' ? 'primary' : 'gray'"
+                            >
+                                El destinatario
+                            </x-filament::button>
+                            <x-filament::button
+                                size="sm"
+                                wire:click="$set('quienRetira', 'otro')"
+                                :color="$quienRetira === 'otro' ? 'primary' : 'gray'"
+                            >
+                                Otra persona
+                            </x-filament::button>
+                        </div>
+
+                        @if ($paquete->destinatario_ci)
+                            <p class="text-xs text-gray-500" style="margin-top:.5rem;">Carnet registrado del destinatario: <span class="eb-mono">{{ $paquete->destinatario_ci }}</span>. Verifícalo.</p>
+                        @endif
+
+                        @if ($quienRetira === 'otro')
+                            <div class="flex gap-2" style="margin-top:.75rem;">
+                                <input
+                                    type="text"
+                                    wire:model="retiraNombre"
+                                    placeholder="Nombre completo de quien retira"
+                                    class="fi-input flex-1 rounded-lg border-0 ring-1 ring-white/10 bg-black/20 px-4 py-3 focus:ring-2 transition"
+                                >
+                                <input
+                                    type="text"
+                                    wire:model="retiraCi"
+                                    placeholder="Carnet"
+                                    class="fi-input rounded-lg border-0 ring-1 ring-white/10 bg-black/20 px-4 py-3 focus:ring-2 transition"
+                                    style="width:9rem;"
+                                >
+                            </div>
+                        @endif
+                    </div>
+
+                    {{-- Verificación del celular y confirmación --}}
                     <div class="border-t border-white/10 pt-4">
                         <p class="eb-eyebrow mb-2">Confirma el celular del destinatario para entregar</p>
                         <div class="flex gap-2">
                             <input
                                 type="text"
                                 wire:model="telefonoVerificacion"
+                                wire:keydown.enter="confirmarEntrega"
                                 placeholder="Celular del destinatario"
                                 class="fi-input flex-1 rounded-lg border-0 ring-1 ring-white/10 bg-black/20 px-4 py-3 focus:ring-2 focus:ring-success-500 transition"
                             >
@@ -99,6 +210,36 @@
                             </x-filament::button>
                         </div>
                     </div>
+
+                @elseif ($paquete->estado === 'entregado')
+
+                    <div class="border-t border-white/10 pt-1">
+                        <div class="eb-row">
+                            <span class="text-gray-500">Entregado el</span>
+                            <span class="font-medium text-right">{{ $paquete->fecha_entrega?->format('d/m/Y H:i') }}</span>
+                        </div>
+                        <div class="eb-row">
+                            <span class="text-gray-500">Entregado por</span>
+                            <span class="font-medium text-right">{{ $paquete->entregadoPor?->name ?? '—' }}</span>
+                        </div>
+                        <div class="eb-row">
+                            <span class="text-gray-500">Retiró</span>
+                            <span class="font-medium text-right">
+                                {{ $paquete->retirado_por ?? '—' }}
+                                @if ($paquete->retirado_por_ci) (CI {{ $paquete->retirado_por_ci }}) @endif
+                            </span>
+                        </div>
+                        @if ((float) $paquete->recargo_cobrado > 0)
+                            <div class="eb-row">
+                                <span class="text-gray-500">Recargo cobrado</span>
+                                <span class="eb-mono font-semibold text-right" style="color:#e8a33d;">
+                                    Bs. {{ number_format($paquete->recargo_cobrado, 2) }}
+                                    ({{ $metodos[$paquete->metodo_pago_entrega] ?? $paquete->metodo_pago_entrega }})
+                                </span>
+                            </div>
+                        @endif
+                    </div>
+
                 @endif
             </div>
         @endif

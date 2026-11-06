@@ -224,15 +224,17 @@ class Package extends Model
         return max(0, (int) $this->created_at->copy()->startOfDay()->diffInDays($fin->copy()->startOfDay()));
     }
 
-    /** Días que pasaron del plazo sin recargo. */
-    public function diasConRecargo(): int
+    /** Períodos adicionales (semanas) que ya pasaron del primero, el que se pagó al registrar. */
+    public function semanasConRecargo(): int
     {
-        return max(0, $this->diasAlmacenaje() - (int) config('encarbox.dias_gratis'));
+        $periodo = max(1, (int) config('encarbox.periodo_dias'));
+
+        return max(0, (int) ceil($this->diasAlmacenaje() / $periodo) - 1);
     }
 
-    /** Recargo por almacenaje a cobrar hoy, en Bs. */
+    /** Recargo a cobrar hoy: el costo del paquete, una vez por cada semana adicional. */
     public function recargoPendiente(): float
     {
-        return round($this->diasConRecargo() * (float) config('encarbox.recargo_por_dia'), 2);
+        return round($this->semanasConRecargo() * (float) $this->costo_almacenaje, 2);
     }
 }

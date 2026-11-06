@@ -3,9 +3,10 @@
 namespace App\Filament\Pages;
 
 use App\Models\Package;
-use Filament\Pages\Page;
-use Filament\Notifications\Notification;
 use App\Support\Telefono;
+use Filament\Notifications\Notification;
+use Filament\Pages\Page;
+use Illuminate\Support\Facades\DB;
 
 class EntregaPaquete extends Page
 {
@@ -20,6 +21,13 @@ class EntregaPaquete extends Page
     public string $telefonoVerificacion = '';
     public bool $ocultarSugerencias = false;
 
+    // Quién retira y cobro del recargo
+    public string $quienRetira = 'destinatario'; // destinatario | otro
+    public string $retiraNombre = '';
+    public string $retiraCi = '';
+    public string $metodoRecargo = 'efectivo';   // efectivo | qr
+    public bool $recargoCobrado = false;
+
     public function mount(): void
     {
         $this->busqueda = 'ENB-';
@@ -27,17 +35,21 @@ class EntregaPaquete extends Page
 
     public function updatedBusqueda(): void
     {
-        if (!str_starts_with($this->busqueda, 'ENB-') && $this->busqueda !== '') {
-            $this->busqueda = 'ENB-' . strtoupper($this->busqueda);
+        $valor = strtoupper(trim($this->busqueda));
+
+        // Si se escanea el adhesivo (REF-0457) se deja tal cual; si no, se asegura el prefijo ENB-
+        if ($valor !== '' && ! str_contains($valor, 'REF') && ! str_starts_with($valor, 'ENB-')) {
+            $valor = 'ENB-' . $valor;
         }
 
+        $this->busqueda = $valor;
         $this->paquete = null;
         $this->ocultarSugerencias = false;
     }
 
     public function getSugerenciasProperty()
     {
-        if ($this->ocultarSugerencias || strlen($this->busqueda) <= 4) {
+        if ($this->ocultarSugerencias || strlen($this->busqueda) <= 4 || str_contains($this->busqueda, 'REF')) {
             return collect();
         }
 
@@ -50,34 +62,57 @@ class EntregaPaquete extends Page
     public function seleccionar(int $packageId): void
     {
         $this->paquete = Package::find($packageId);
-        $this->busqueda = $this->paquete->codigo;
-        $this->telefonoVerificacion = '';
+
+        if ($this->paquete) {
+            $this->busqueda = $this->paquete->codigo;
+        }
+
+        $this->limpiarFormulario();
         $this->ocultarSugerencias = true;
     }
 
     public function buscar(): void
     {
-        $this->paquete = Package::where('codigo', strtoupper(trim($this->busqueda)))->first();
+        $valor = strtoupper(trim($this->busqueda));
 
-        if (!$this->paquete) {
+        if (preg_match('/REF-(\d+)/', $valor, $coincidencia)) {
+            // Adhesivo del paquete
+            $this->paquete = Package::find((int) $coincidencia[1]);
+        } else {
+            $this->paquete = Package::where('codigo', $valor)->first();
+        }
+
+        if (! $this->paquete) {
             Notification::make()
                 ->title('No se encontró ningún paquete con ese código')
                 ->danger()
                 ->send();
         }
 
-        $this->telefonoVerificacion = '';
+        $this->limpiarFormulario();
+        $this->ocultarSugerencias = true;
     }
 
     public function confirmarEntrega(): void
     {
+        if (! $this->paquete) {
+            return;
+        }
 
-        if (!$this->paquete) {
+        // Se vuelve a leer de la base para no confiar en datos viejos de la pantalla
+        $paquete = Package::find($this->paquete->id);
+
+        if (! $paquete || $paquete->estado === 'entregado') {
+            Notification::make()
+                ->title('Este paquete ya fue entregado anteriormente')
+                ->warning()
+                ->send();
+
             return;
         }
 
         $ingresado = Telefono::normalizar($this->telefonoVerificacion);
-        $guardado = Telefono::normalizar($this->paquete->destinatario_telefono);
+        $guardado = Telefono::normalizar($paquete->destinatario_telefono);
 
         if ($ingresado === null || $ingresado !== $guardado) {
             Notification::make()
@@ -88,7 +123,52 @@ class EntregaPaquete extends Page
             return;
         }
 
-        if ($this->paquete->estado === 'entregado') {
+        $retiraOtro = $this->quienRetira === 'otro';
+
+        if ($retiraOtro && (trim($this->retiraNombre) === '' || trim($this->retiraCi) === '')) {
+            Notification::make()
+                ->title('Si retira otra persona, anota su nombre y su carnet')
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        $recargo = $paquete->recargoPendiente();
+
+        if ($recargo > 0 && ! $this->recargoCobrado) {
+            Notification::make()
+                ->title('Cobra el recargo de Bs ' . number_format($recargo, 2) . ' y márcalo antes de entregar')
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        $dias = $paquete->diasAlmacenaje();
+
+        $entregado = DB::transaction(function () use ($paquete, $retiraOtro, $recargo, $dias) {
+            $fresco = Package::lockForUpdate()->find($paquete->id);
+
+            if ($fresco->estado === 'entregado') {
+                return false;
+            }
+
+            $fresco->update([
+                'estado' => 'entregado',
+                'entregado_por' => auth()->id(),
+                'fecha_entrega' => now(),
+                'retirado_por' => $retiraOtro ? trim($this->retiraNombre) : $fresco->destinatario_nombre,
+                'retirado_por_ci' => $retiraOtro ? trim($this->retiraCi) : $fresco->destinatario_ci,
+                'dias_almacenaje' => $dias,
+                'recargo_cobrado' => $recargo,
+                'metodo_pago_entrega' => $recargo > 0 ? $this->metodoRecargo : null,
+            ]);
+
+            return true;
+        });
+
+        if (! $entregado) {
             Notification::make()
                 ->title('Este paquete ya fue entregado anteriormente')
                 ->warning()
@@ -97,20 +177,24 @@ class EntregaPaquete extends Page
             return;
         }
 
-        $this->paquete->update([
-            'estado' => 'entregado',
-            'entregado_por' => auth()->id(),
-            'fecha_entrega' => now(),
-        ]);
-
-
         Notification::make()
             ->title('Paquete entregado correctamente')
+            ->body($recargo > 0 ? 'Recargo cobrado: Bs ' . number_format($recargo, 2) . " ({$dias} días de almacenaje)" : null)
             ->success()
             ->send();
 
         $this->paquete = null;
         $this->busqueda = 'ENB-';
+        $this->limpiarFormulario();
+    }
+
+    private function limpiarFormulario(): void
+    {
         $this->telefonoVerificacion = '';
+        $this->quienRetira = 'destinatario';
+        $this->retiraNombre = '';
+        $this->retiraCi = '';
+        $this->metodoRecargo = 'efectivo';
+        $this->recargoCobrado = false;
     }
 }

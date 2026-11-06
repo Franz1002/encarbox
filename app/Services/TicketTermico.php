@@ -201,8 +201,8 @@ class TicketTermico
     {
         $this->linea();
 
-        $dias = config('encarbox.dias_gratis');
-        $this->parrafo("Pasados {$dias} días se cobra un recargo por almacenaje.");
+        $periodo = config('encarbox.periodo_dias');
+        $this->parrafo("El costo cubre los primeros {$periodo} días. Después se cobra el mismo monto por cada {$periodo} días adicionales.");
 
         foreach (config('encarbox.terminos', []) as $linea) {
             $this->parrafo($linea);
