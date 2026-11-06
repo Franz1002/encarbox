@@ -28,6 +28,10 @@ class Package extends Model
         'bultos',
         'estado_recepcion',
         'fragil',
+        'domicilio',
+        'domicilio_direccion',
+        'domicilio_monto',
+        'domicilio_repartidor',
         'valor_declarado',
         'observaciones',
         'ubicacion',
@@ -40,7 +44,9 @@ class Package extends Model
         'retirado_por',
         'retirado_por_ci',
         'dias_almacenaje',
+        'recargo_calculado',
         'recargo_cobrado',
+        'recargo_motivo',
         'metodo_pago_entrega',
         'remitente_confirmo_whatsapp',
     ];
@@ -48,10 +54,13 @@ class Package extends Model
     protected $casts = [
         'costo_almacenaje' => 'decimal:2',
         'valor_declarado' => 'decimal:2',
+        'domicilio_monto' => 'decimal:2',
+        'recargo_calculado' => 'decimal:2',
         'recargo_cobrado' => 'decimal:2',
         'bultos' => 'integer',
         'dias_almacenaje' => 'integer',
         'fragil' => 'boolean',
+        'domicilio' => 'boolean',
         'fecha_entrega' => 'datetime',
     ];
 
