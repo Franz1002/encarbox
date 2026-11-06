@@ -4,6 +4,7 @@ namespace App\Filament\Resources\PackageResource\Pages;
 
 use App\Filament\Resources\PackageResource;
 use App\Models\Package;
+use App\Services\TicketTermico;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
@@ -64,6 +65,36 @@ class CreatePackage extends CreateRecord
     }
 
     protected function afterCreate(): void
+    {
+        $this->imprimirTickets();
+        $this->enviarWhatsapp();
+    }
+
+    /**
+     * Imprime el ticket del remitente y los talones. Si falla, el registro
+     * ya quedó guardado: solo se avisa para reimprimir desde la lista.
+     */
+    private function imprimirTickets(): void
+    {
+        if (! config('encarbox.imprimir_al_registrar')) {
+            return;
+        }
+
+        try {
+            TicketTermico::imprimir(TicketTermico::paquetesDelRecibo($this->record));
+        } catch (\Throwable $e) {
+            report($e);
+
+            Notification::make()
+                ->title('El paquete se registró, pero no se pudo imprimir')
+                ->body('Revisa que la impresora esté encendida y con papel, y usa "Reimprimir" en la lista.')
+                ->danger()
+                ->persistent()
+                ->send();
+        }
+    }
+
+    private function enviarWhatsapp(): void
     {
         if (! config('encarbox.whatsapp_enabled')) {
             return;

@@ -5,6 +5,7 @@ namespace App\Filament\Resources;
 use App\Filament\Resources\PackageResource\Pages;
 use App\Models\Package;
 use App\Support\Telefono;
+use App\Services\TicketTermico;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Forms\Get;
@@ -352,6 +353,54 @@ class PackageResource extends Resource
                     ->icon('heroicon-o-document')
                     ->url(fn(Package $record) => route('ticket.show', $record))
                     ->openUrlInNewTab(),
+                    
+                Tables\Actions\Action::make('reimprimir')
+                    ->label('Reimprimir')
+                    ->icon('heroicon-o-printer')
+                    ->color('gray')
+                    ->modalHeading('Reimprimir')
+                    ->modalSubmitActionLabel('Imprimir')
+                    ->form([
+                        Forms\Components\Radio::make('que')
+                            ->label('¿Qué quieres imprimir?')
+                            ->options([
+                                'ticket' => 'Solo el ticket del remitente (todo el recibo)',
+                                'todo' => 'Ticket del remitente y talones de todo el recibo',
+                                'talones' => 'Solo los talones de ESTE paquete',
+                            ])
+                            ->default('ticket')
+                            ->required(),
+                    ])
+                    ->action(function (Package $record, array $data) {
+                        try {
+                            $recibo = TicketTermico::paquetesDelRecibo($record);
+
+                            match ($data['que']) {
+                                'todo' => TicketTermico::imprimir($recibo),
+                                'ticket' => TicketTermico::imprimir($recibo, conTalones: false),
+                                'talones' => TicketTermico::imprimir(collect([$record]), conTalones: true, conRecibo: false),
+                            };
+
+                            logger()->info('Reimpresion de tickets', [
+                                'usuario' => auth()->id(),
+                                'paquete' => $record->id,
+                                'que' => $data['que'],
+                            ]);
+
+                            Notification::make()
+                                ->title('Enviado a la impresora')
+                                ->success()
+                                ->send();
+                        } catch (\Throwable $e) {
+                            report($e);
+
+                            Notification::make()
+                                ->title('No se pudo imprimir')
+                                ->body('Revisa que la impresora esté encendida y con papel.')
+                                ->danger()
+                                ->send();
+                        }
+                    }),
 
                 Tables\Actions\Action::make('reenviar_comprobante')
                     ->label('Reenviar')

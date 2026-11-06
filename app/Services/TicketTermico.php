@@ -39,7 +39,7 @@ class TicketTermico
      */
     public static function paquetesDelRecibo(Package $paquete): Collection
     {
-        if (! $paquete->lote) {
+        if (!$paquete->lote) {
             return collect([$paquete->loadMissing('registradoPor')]);
         }
 
@@ -50,14 +50,16 @@ class TicketTermico
     }
 
     /**
-     * Imprime el ticket del remitente y, si se pide, un talón por cada bulto.
+     * Imprime lo que se pida: el ticket del remitente y/o los talones de cada bulto.
      */
-    public static function imprimir(Collection $paquetes, bool $conTalones = true): void
+    public static function imprimir(Collection $paquetes, bool $conTalones = true, bool $conRecibo = true): void
     {
         $ticket = new self();
 
         try {
-            $ticket->recibo($paquetes);
+            if ($conRecibo) {
+                $ticket->recibo($paquetes);
+            }
 
             if ($conTalones) {
                 foreach ($paquetes as $paquete) {
@@ -187,7 +189,7 @@ class TicketTermico
         }
 
         $this->linea();
-        $total = $paquetes->sum(fn ($p) => (float) $p->costo_almacenaje);
+        $total = $paquetes->sum(fn($p) => (float) $p->costo_almacenaje);
         $this->izqDer('TOTAL', $this->bs($total));
         $this->p->text('PAGADO (' . $this->metodoPago($paquetes->first()) . ")\n");
         $this->linea();
@@ -224,7 +226,7 @@ class TicketTermico
         $negrita = (string) config('encarbox.fuente_negrita');
 
         // Plan B: si no hay fuentes o no se puede dibujar, se imprime el talón de texto (sin QR)
-        if (! function_exists('imagettftext') || ! is_file($regular) || ! is_file($negrita)) {
+        if (!function_exists('imagettftext') || !is_file($regular) || !is_file($negrita)) {
             $this->talonTexto($paquete, $bulto, $bultos);
 
             return;
@@ -385,7 +387,7 @@ class TicketTermico
     {
         $partes = array_values(array_filter(
             array_map('trim', explode(';', (string) $paquete->descripcion)),
-            fn ($parte) => $parte !== ''
+            fn($parte) => $parte !== ''
         ));
 
         if ($bultos > 1 && count($partes) === $bultos) {
@@ -524,7 +526,7 @@ class TicketTermico
 
     private function celular(?string $telefono): string
     {
-        if (! $telefono) {
+        if (!$telefono) {
             return '';
         }
 
