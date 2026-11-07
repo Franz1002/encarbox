@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Models\Package;
+use App\Models\Movimiento;
 use App\Models\User;
 use App\Services\TicketTermico;
 use App\Support\Telefono;
@@ -47,7 +48,7 @@ class EntregaPaquete extends Page
         $valor = strtoupper(trim($this->busqueda));
 
         // Si se escanea el adhesivo (REF-0457) se deja tal cual; si no, se asegura el prefijo ENB-
-        if ($valor !== '' && ! str_contains($valor, 'REF') && ! str_starts_with($valor, 'ENB-')) {
+        if ($valor !== '' && !str_contains($valor, 'REF') && !str_starts_with($valor, 'ENB-')) {
             $valor = 'ENB-' . $valor;
         }
 
@@ -90,7 +91,7 @@ class EntregaPaquete extends Page
      */
     public function getCobroProperty(): array
     {
-        if (! $this->paquete) {
+        if (!$this->paquete) {
             return ['calculado' => 0.0, 'recargo' => 0.0, 'domicilio' => 0.0, 'total' => 0.0];
         }
 
@@ -129,7 +130,7 @@ class EntregaPaquete extends Page
             $this->paquete = Package::where('codigo', $valor)->first();
         }
 
-        if (! $this->paquete) {
+        if (!$this->paquete) {
             Notification::make()
                 ->title('No se encontró ningún paquete con ese código')
                 ->danger()
@@ -142,7 +143,7 @@ class EntregaPaquete extends Page
 
     public function activarEdicionRecargo(): void
     {
-        if (! $this->paquete) {
+        if (!$this->paquete) {
             return;
         }
 
@@ -162,14 +163,14 @@ class EntregaPaquete extends Page
 
     public function confirmarEntrega(): void
     {
-        if (! $this->paquete) {
+        if (!$this->paquete) {
             return;
         }
 
         // Se vuelve a leer de la base para no confiar en datos viejos de la pantalla
         $paquete = Package::find($this->paquete->id);
 
-        if (! $paquete || $paquete->estado === 'entregado') {
+        if (!$paquete || $paquete->estado === 'entregado') {
             Notification::make()
                 ->title('Este paquete ya fue entregado anteriormente')
                 ->warning()
@@ -202,7 +203,7 @@ class EntregaPaquete extends Page
         $recargo = $calculado;
 
         if ($this->editarRecargo) {
-            if (! is_numeric(str_replace(',', '.', trim($this->recargoMonto)))) {
+            if (!is_numeric(str_replace(',', '.', trim($this->recargoMonto)))) {
                 $this->error('Escribe un monto válido para el recargo');
 
                 return;
@@ -226,7 +227,7 @@ class EntregaPaquete extends Page
         if ($paquete->domicilio) {
             $repartidor = User::where('activo', true)->find((int) $this->domicilioRepartidorId);
 
-            if (! $repartidor) {
+            if (!$repartidor) {
                 $this->error('Elige quién lleva el paquete a domicilio');
 
                 return;
@@ -234,7 +235,7 @@ class EntregaPaquete extends Page
 
             $monto = str_replace(',', '.', trim($this->domicilioMonto));
 
-            if ($monto !== '' && ! is_numeric($monto)) {
+            if ($monto !== '' && !is_numeric($monto)) {
                 $this->error('Escribe un monto válido para el domicilio');
 
                 return;
@@ -246,7 +247,7 @@ class EntregaPaquete extends Page
         // 5. Cobro confirmado
         $total = round($recargo + $domicilio, 2);
 
-        if ($total > 0 && ! $this->cobroConfirmado) {
+        if ($total > 0 && !$this->cobroConfirmado) {
             $this->error('Cobra Bs ' . number_format($total, 2) . ' y márcalo antes de entregar');
 
             return;
@@ -282,10 +283,39 @@ class EntregaPaquete extends Page
 
             $fresco->update($datos);
 
+            // Libro de caja: cada cobro de la entrega queda como un movimiento que no se modifica
+            $base = [
+                'package_id' => $fresco->id,
+                'codigo' => $fresco->codigo,
+                'lote' => $fresco->lote,
+            ];
+
+            // También se anota un recargo perdonado (monto 0), para que los socios lo vean
+            if ($recargo > 0 || $montoModificado) {
+                Movimiento::create(array_merge($base, [
+                    'tipo' => 'recargo',
+                    'monto' => $recargo,
+                    'metodo' => $recargo > 0 ? $this->metodoCobro : null,
+                    'concepto' => "Recargo por almacenaje ({$dias} días)",
+                    'calculado' => $calculado,
+                    'modificado' => $montoModificado,
+                    'nota' => $montoModificado ? trim($this->recargoMotivo) : null,
+                ]));
+            }
+
+            if ($domicilio > 0) {
+                Movimiento::create(array_merge($base, [
+                    'tipo' => 'domicilio',
+                    'monto' => $domicilio,
+                    'metodo' => $this->metodoCobro,
+                    'concepto' => 'Entrega a domicilio (lo llevó ' . $repartidor?->name . ')',
+                ]));
+            }
+
             return true;
         });
 
-        if (! $entregado) {
+        if (!$entregado) {
             Notification::make()
                 ->title('Este paquete ya fue entregado anteriormente')
                 ->warning()
@@ -295,7 +325,7 @@ class EntregaPaquete extends Page
         }
 
         // El comprobante impreso es para quien retira en la oficina y pagó algo extra
-        if (! $paquete->domicilio && $total > 0) {
+        if (!$paquete->domicilio && $total > 0) {
             $this->imprimirComprobante($paquete->id);
         }
 
@@ -315,7 +345,7 @@ class EntregaPaquete extends Page
      */
     public function reimprimirComprobante(): void
     {
-        if (! $this->paquete || $this->paquete->estado !== 'entregado') {
+        if (!$this->paquete || $this->paquete->estado !== 'entregado') {
             return;
         }
 
@@ -347,7 +377,7 @@ class EntregaPaquete extends Page
      */
     private function imprimirComprobante(int $packageId): void
     {
-        if (! config('encarbox.imprimir_al_registrar')) {
+        if (!config('encarbox.imprimir_al_registrar')) {
             return;
         }
 

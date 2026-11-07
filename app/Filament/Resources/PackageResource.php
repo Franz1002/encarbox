@@ -4,6 +4,7 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\PackageResource\Pages;
 use App\Models\Package;
+use App\Models\Movimiento;
 use App\Services\TicketTermico;
 use App\Support\Telefono;
 use Filament\Forms;
@@ -77,7 +78,10 @@ class PackageResource extends Resource
                 ->numeric()
                 ->prefix('Bs.')
                 ->default(fn() => config('encarbox.costo_por_defecto'))
-                ->helperText('Normalmente Bs 3; cámbialo según el tamaño. Cubre los primeros ' . config('encarbox.periodo_dias') . ' días.')
+                ->disabled(fn(string $operation) => $operation === 'edit')
+                ->helperText(fn(string $operation) => $operation === 'edit'
+                    ? 'No se puede cambiar: el cobro ya está en el libro de caja. Usa "Ajustar cobro" en la lista.'
+                    : 'Normalmente Bs 3; cámbialo según el tamaño. Cubre los primeros ' . config('encarbox.periodo_dias') . ' días.')
                 ->required()
                 ->live(onBlur: true),
 
@@ -409,6 +413,7 @@ class PackageResource extends Resource
                     }),
             ])
             ->actions([
+
                 Tables\Actions\Action::make('ver_ticket')
                     ->label('Ver ticket')
                     ->icon('heroicon-o-document')
@@ -487,7 +492,50 @@ class PackageResource extends Resource
                                 ->send();
                         }
                     }),
+                Tables\Actions\Action::make('ajustar_cobro')
+                    ->label('Ajustar cobro')
+                    ->icon('heroicon-o-scale')
+                    ->color('gray')
+                    ->visible(fn() => auth()->user()?->hasRole('admin'))
+                    ->modalHeading('Ajustar cobro')
+                    ->modalDescription('Registra una corrección de dinero. Queda en el libro de caja con tu nombre y el motivo; el cobro original no se modifica.')
+                    ->modalSubmitActionLabel('Registrar ajuste')
+                    ->form([
+                        Forms\Components\TextInput::make('monto')
+                            ->label('Monto del ajuste (Bs)')
+                            ->numeric()
+                            ->required()
+                            ->rule('not_in:0')
+                            ->helperText('Positivo: cobraste de más o de menos y entra dinero. Negativo: devolución o corrección que sale dinero.'),
+                        Forms\Components\ToggleButtons::make('metodo')
+                            ->label('Método')
+                            ->options(self::METODOS_PAGO)
+                            ->default('efectivo')
+                            ->inline()
+                            ->required(),
+                        Forms\Components\TextInput::make('motivo')
+                            ->label('Motivo')
+                            ->required()
+                            ->minLength(5)
+                            ->maxLength(160),
+                    ])
+                    ->action(function (Package $record, array $data) {
+                        Movimiento::create([
+                            'tipo' => 'ajuste',
+                            'package_id' => $record->id,
+                            'codigo' => $record->codigo,
+                            'lote' => $record->lote,
+                            'monto' => round((float) $data['monto'], 2),
+                            'metodo' => $data['metodo'],
+                            'concepto' => 'Ajuste de cobro',
+                            'nota' => trim($data['motivo']),
+                        ]);
 
+                        Notification::make()
+                            ->title('Ajuste registrado en el libro de caja')
+                            ->success()
+                            ->send();
+                    }),
                 Tables\Actions\ViewAction::make()
                     ->label('Detalle'),
                 Tables\Actions\EditAction::make()

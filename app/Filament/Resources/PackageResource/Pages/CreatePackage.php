@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\PackageResource\Pages;
 
 use App\Filament\Resources\PackageResource;
+use App\Models\Movimiento;
 use App\Models\Package;
 use App\Services\TicketTermico;
 use Filament\Notifications\Notification;
@@ -16,7 +17,7 @@ class CreatePackage extends CreateRecord
 
     /**
      * Crea un registro por cada paquete de la lista. Todos comparten el mismo
-     * número de recibo (lote) y cada uno tiene su propio código.
+     * número de recibo (lote) y cada uno tiene su propio código y su movimiento de caja.
      */
     protected function handleRecordCreation(array $data): Model
     {
@@ -43,6 +44,19 @@ class CreatePackage extends CreateRecord
                         'lote' => 'R-' . str_pad((string) $paquete->id, 5, '0', STR_PAD_LEFT),
                     ]);
                     $primero = $paquete;
+                }
+
+                // Libro de caja: el cobro al registrar
+                if ((float) $paquete->costo_almacenaje > 0) {
+                    Movimiento::create([
+                        'tipo' => 'registro',
+                        'package_id' => $paquete->id,
+                        'codigo' => $paquete->codigo,
+                        'lote' => $paquete->lote,
+                        'monto' => $paquete->costo_almacenaje,
+                        'metodo' => $paquete->metodo_pago,
+                        'concepto' => 'Costo de almacenaje (primeros ' . config('encarbox.periodo_dias') . ' días)',
+                    ]);
                 }
             }
 

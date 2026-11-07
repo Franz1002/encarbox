@@ -13,7 +13,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class ReportePorFecha extends Page
 {
     protected static ?string $navigationIcon = 'heroicon-o-chart-bar';
-    protected static ?string $navigationLabel = 'Reportes';
+    //protected static ?string $navigationLabel = 'Reportes';
+        protected static ?string $navigationLabel = 'Reporte antiguo';
     protected static ?string $title = 'Reportes';
 
     protected static string $view = 'filament.pages.reporte-por-fecha';
