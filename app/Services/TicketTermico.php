@@ -11,6 +11,8 @@ use Mike42\Escpos\CapabilityProfile;
 use Mike42\Escpos\EscposImage;
 use Mike42\Escpos\PrintConnectors\WindowsPrintConnector;
 use Mike42\Escpos\Printer;
+use App\Models\CierreCaja;
+use App\Models\Movimiento;
 
 class TicketTermico
 {
@@ -653,5 +655,113 @@ class TicketTermico
 
         $this->p->feed(2);
         $this->p->cut();
+    }
+    /**
+     * Comprobante de cierre de caja, con líneas de firma.
+     */
+    public static function imprimirCierre(CierreCaja $cierre): void
+    {
+        $ticket = new self();
+
+        try {
+            $ticket->comprobanteCierre($cierre);
+        } finally {
+            $ticket->p->close();
+        }
+    }
+
+    private function comprobanteCierre(CierreCaja $cierre): void
+    {
+        $c = $cierre->comoCalculo();
+
+        $this->encabezado();
+
+        $this->centrado('CIERRE DE CAJA', true);
+        $this->izqDer('Fecha', $cierre->created_at->format('d/m/Y H:i'));
+        $this->izqDer('Cajero', $cierre->user_nombre ?: '-');
+
+        if ($cierre->primer_fecha && $cierre->ultima_fecha) {
+            $this->parrafo(
+                'Periodo: ' . $cierre->primer_fecha->format('d/m H:i') . ' al '
+                . $cierre->ultima_fecha->format('d/m H:i') . ' (' . $cierre->movimientos . ' mov.)'
+            );
+        }
+
+        $this->linea();
+
+        // Cobros por tipo, en efectivo y por QR
+        $this->filaTres('Cobros', 'Efectivo', 'QR');
+        $totalEfectivo = 0.0;
+        $totalQr = 0.0;
+
+        foreach (Movimiento::TIPOS as $tipo => $etiqueta) {
+            $fila = $c['por_tipo'][$tipo] ?? null;
+
+            if (!$fila || (int) ($fila['n'] ?? 0) === 0) {
+                continue;
+            }
+
+            $totalEfectivo += (float) $fila['efectivo'];
+            $totalQr += (float) $fila['qr'];
+
+            $this->filaTres(
+                $etiqueta,
+                number_format((float) $fila['efectivo'], 2, '.', ''),
+                number_format((float) $fila['qr'], 2, '.', '')
+            );
+        }
+
+        $this->p->setEmphasis(true);
+        $this->filaTres('TOTAL', number_format($totalEfectivo, 2, '.', ''), number_format($totalQr, 2, '.', ''));
+        $this->p->setEmphasis(false);
+        $this->linea();
+
+        $this->izqDer('Fondo inicial', $this->bs($c['fondo_inicial']));
+        $this->izqDer('+ Efectivo cobrado', $this->bs($c['efectivo_cobrado']));
+        $this->izqDer('= Efectivo esperado', $this->bs($c['efectivo_esperado']));
+        $this->izqDer('Efectivo contado', $this->bs($c['efectivo_contado']));
+
+        $diferencia = (float) $c['diferencia'];
+        $textoDiferencia = abs($diferencia) < 0.005
+            ? 'CUADRA'
+            : ($diferencia > 0 ? 'SOBRAN ' : 'FALTAN ') . $this->bs(abs($diferencia));
+
+        $this->p->setEmphasis(true);
+        $this->izqDer('DIFERENCIA', $textoDiferencia);
+        $this->p->setEmphasis(false);
+        $this->linea();
+
+        $this->izqDer('Retiro de caja', $this->bs($c['retiro']));
+        $this->izqDer('Queda en caja', $this->bs($c['fondo_final']));
+
+        if ($c['qr_verificado'] !== null) {
+            $this->linea();
+            $this->izqDer('QR esperado', $this->bs($c['qr_esperado']));
+            $this->izqDer('QR verificado', $this->bs($c['qr_verificado']));
+            $this->izqDer('Diferencia QR', $this->bs((float) $c['qr_diferencia']));
+        }
+
+        if (filled($cierre->nota)) {
+            $this->linea();
+            $this->parrafo('Nota: ' . $cierre->nota);
+        }
+
+        $this->p->text("\n\n");
+        $this->p->text("________________    ________________\n");
+        $this->p->text("Cajero              Recibe\n");
+
+        $this->p->feed(2);
+        $this->p->cut();
+    }
+
+    /** Una fila con tres columnas: etiqueta a la izquierda y dos valores a la derecha. */
+    private function filaTres(string $a, string $b, string $c): void
+    {
+        $this->p->text(
+            str_pad(mb_substr($a, 0, 20), 20)
+            . str_pad($b, 14, ' ', STR_PAD_LEFT)
+            . str_pad($c, 14, ' ', STR_PAD_LEFT)
+            . "\n"
+        );
     }
 }
