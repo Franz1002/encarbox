@@ -34,6 +34,7 @@ class Package extends Model
         'domicilio_repartidor',
         'domicilio_repartidor_id',
         'valor_declarado',
+        'contiene_valores',
         'observaciones',
         'ubicacion',
         'costo_almacenaje',
@@ -55,6 +56,7 @@ class Package extends Model
     protected $casts = [
         'costo_almacenaje' => 'decimal:2',
         'valor_declarado' => 'decimal:2',
+        'contiene_valores' => 'boolean',
         'domicilio_monto' => 'decimal:2',
         'recargo_calculado' => 'decimal:2',
         'recargo_cobrado' => 'decimal:2',

@@ -99,6 +99,21 @@ class PackageResource extends Resource
             Forms\Components\Toggle::make('fragil')
                 ->label('Frágil'),
 
+            Forms\Components\Toggle::make('contiene_valores')
+                ->label('Contiene valores (dinero, joyas, documentos)')
+                ->helperText('Solo en sobre o caja cerrada. El valor declarado es la responsabilidad máxima.')
+                ->live(),
+
+            Forms\Components\TextInput::make('valor_declarado')
+                ->label('Valor declarado')
+                ->numeric()
+                ->prefix('Bs.')
+                ->required(fn(Get $get) => (bool) $get('contiene_valores'))
+                ->minValue(fn(Get $get) => $get('contiene_valores') ? 1 : 0)
+                ->helperText(fn(Get $get) => $get('contiene_valores')
+                    ? 'Obligatorio cuando el paquete contiene valores.'
+                    : 'Opcional. Sin valor declarado, la responsabilidad máxima es Bs 100.'),
+
             Forms\Components\Toggle::make('domicilio')
                 ->label('Entrega a domicilio')
                 ->live(),
@@ -123,10 +138,6 @@ class PackageResource extends Resource
                 ->schema([
                     Forms\Components\TextInput::make('destinatario_ci')
                         ->label('Carnet del destinatario'),
-                    Forms\Components\TextInput::make('valor_declarado')
-                        ->label('Valor declarado')
-                        ->numeric()
-                        ->prefix('Bs.'),
                     Forms\Components\Textarea::make('observaciones')
                         ->label('Observaciones')
                         ->rows(2)
@@ -234,7 +245,7 @@ class PackageResource extends Resource
                         ->columnSpanFull()
                         ->visible(fn($record) => (bool) $record->domicilio),
                     \Filament\Infolists\Components\TextEntry::make('costo_almacenaje')->label('Tarifa de almacenaje')->money('BOB'),
-
+                    \Filament\Infolists\Components\IconEntry::make('contiene_valores')->label('Contiene valores')->boolean(),
                     \Filament\Infolists\Components\TextEntry::make('valor_declarado')->label('Valor declarado')->money('BOB')->placeholder('—'),
                     \Filament\Infolists\Components\TextEntry::make('observaciones')->label('Observaciones')->placeholder('—'),
                 ])->columns(2),
