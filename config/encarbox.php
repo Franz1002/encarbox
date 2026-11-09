@@ -34,4 +34,25 @@ return [
     'terminos' => [
         // 'No nos responsabilizamos por contenido no declarado.',
     ],
+
+    // Datos del sitio público (página web)
+    // Datos del sitio público (página web)
+    'sitio' => [
+        'nombre' => 'Encarbox',
+        'lema' => 'Custodia y entrega de encomiendas',
+        'eslogan' => 'Tú vendes, nosotros entregamos.',
+        'direccion' => 'Calle Colombia #235, entre calles Baptista y España',
+        'horario' => 'Lunes a domingo, de 8:00 a 18:00',
+        'whatsapp' => '59162208746',
+        'telefonos' => ['62208746', '67547583'],
+        'mapa_url' => 'https://www.google.com/maps/search/?api=1&query=-17.391183,-66.157566',
+        'mapa_embed' => 'https://maps.google.com/maps?q=-17.391183,-66.157566&z=17&output=embed',
+        'redes' => [
+            'Instagram' => env('SITIO_INSTAGRAM', ''),
+            'Facebook' => env('SITIO_FACEBOOK', ''),
+            'TikTok' => env('SITIO_TIKTOK', ''),
+        ],
+        'titular_legal' => env('SITIO_TITULAR_LEGAL', ''),
+        'nit' => env('SITIO_NIT', ''),
+    ],
 ];
