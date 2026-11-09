@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Route;
 
 // Sitio público
 Route::view('/', 'publico.inicio')->name('inicio');
+Route::view('/privacidad', 'publico.privacidad')->name('privacidad');
 
 Route::get('/ticket/{package}', function (Package $package) {
     return $package->generarTicketPdf()->stream();

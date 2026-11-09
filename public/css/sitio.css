@@ -52,3 +52,10 @@ img{max-width:100%;display:block}
 .pie .enlaces{margin-top:12px;display:flex;gap:18px;flex-wrap:wrap}
 .pie a{color:var(--verde)}
 .pie .legal{margin-top:10px;font-size:.82rem;opacity:.8}
+
+.texto-legal{max-width:760px}
+.texto-legal h1{font-size:2rem;margin-bottom:4px}
+.texto-legal .actualizado{color:#4b5a86;font-size:.9rem;margin-bottom:28px}
+.texto-legal h2{font-size:1.2rem;margin:28px 0 8px}
+.texto-legal p,.texto-legal li{margin-bottom:8px}
+.texto-legal ul{padding-left:22px}
