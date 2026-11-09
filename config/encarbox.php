@@ -31,8 +31,17 @@ return [
     'costo_por_defecto' => (float) env('COSTO_POR_DEFECTO', 3),
 
     // Líneas de términos al pie del ticket (se definen con los socios)
+    // Líneas de términos al pie del ticket (versión corta de /terminos)
     'terminos' => [
-        // 'No nos responsabilizamos por contenido no declarado.',
+        'El almacenaje lo paga el destinatario al retirar,',
+        'por cada ' . (int) env('PERIODO_DIAS', 7) . ' dias o fraccion.',
+        'Retiro con codigo y celular del destinatario.',
+        'Plazo maximo de custodia: 30 dias.',
+        'No revisamos el contenido. No respondemos por',
+        'contenido no declarado. Sin valor declarado,',
+        'responsabilidad maxima Bs 100.',
+        'Valores (dinero, joyas, documentos): solo en',
+        'sobre cerrado y con valor declarado.',
     ],
 
     // Datos del sitio público (página web)
