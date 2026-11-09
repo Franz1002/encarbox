@@ -99,6 +99,21 @@ class PackageResource extends Resource
             Forms\Components\Toggle::make('fragil')
                 ->label('Frágil'),
 
+            Forms\Components\Toggle::make('contiene_valores')
+                ->label('Contiene valores (dinero, joyas, documentos)')
+                ->helperText('Solo en sobre o caja cerrada. El valor declarado es la responsabilidad máxima.')
+                ->live(),
+
+            Forms\Components\TextInput::make('valor_declarado')
+                ->label('Valor declarado')
+                ->numeric()
+                ->prefix('Bs.')
+                ->required(fn(Get $get) => (bool) $get('contiene_valores'))
+                ->minValue(fn(Get $get) => $get('contiene_valores') ? 1 : 0)
+                ->helperText(fn(Get $get) => $get('contiene_valores')
+                    ? 'Obligatorio cuando el paquete contiene valores.'
+                    : 'Opcional. Sin valor declarado, la responsabilidad máxima es Bs 100.'),
+
             Forms\Components\Toggle::make('domicilio')
                 ->label('Entrega a domicilio')
                 ->live(),
@@ -123,10 +138,6 @@ class PackageResource extends Resource
                 ->schema([
                     Forms\Components\TextInput::make('destinatario_ci')
                         ->label('Carnet del destinatario'),
-                    Forms\Components\TextInput::make('valor_declarado')
-                        ->label('Valor declarado')
-                        ->numeric()
-                        ->prefix('Bs.'),
                     Forms\Components\Textarea::make('observaciones')
                         ->label('Observaciones')
                         ->rows(2)
@@ -234,7 +245,7 @@ class PackageResource extends Resource
                         ->columnSpanFull()
                         ->visible(fn($record) => (bool) $record->domicilio),
                     \Filament\Infolists\Components\TextEntry::make('costo_almacenaje')->label('Tarifa de almacenaje')->money('BOB'),
-
+                    \Filament\Infolists\Components\IconEntry::make('contiene_valores')->label('Contiene valores')->boolean(),
                     \Filament\Infolists\Components\TextEntry::make('valor_declarado')->label('Valor declarado')->money('BOB')->placeholder('—'),
                     \Filament\Infolists\Components\TextEntry::make('observaciones')->label('Observaciones')->placeholder('—'),
                 ])->columns(2),
@@ -332,6 +343,15 @@ class PackageResource extends Resource
                         'danger' => 'abandonado',
                     ]),
 
+                Tables\Columns\TextColumn::make('dias_custodia')
+                    ->label('Días')
+                    ->state(fn($record) => $record->estado === 'pendiente' ? $record->diasAlmacenaje() : null)
+                    ->placeholder('—')
+                    ->badge()
+                    ->color(fn($state) => $state > (int) config('encarbox.sitio.plazo_custodia_dias', 30)
+                        ? 'danger'
+                        : ($state > 7 ? 'warning' : 'gray')),
+
                 Tables\Columns\TextColumn::make('created_at')
                     ->label('Registrado')
                     ->fontFamily(FontFamily::Mono)
@@ -357,6 +377,12 @@ class PackageResource extends Resource
                         'entregado' => 'Entregado',
                         'abandonado' => 'Abandonado',
                     ]),
+                Tables\Filters\Filter::make('vencidos')
+                    ->label('Más de 30 días sin retirar')
+                    ->toggle()
+                    ->query(fn($query) => $query
+                        ->where('estado', 'pendiente')
+                        ->where('created_at', '<', now()->subDays((int) config('encarbox.sitio.plazo_custodia_dias', 30))->startOfDay())),
 
                 Tables\Filters\TernaryFilter::make('domicilio')
                     ->label('Domicilio')
@@ -541,5 +567,24 @@ class PackageResource extends Resource
             'create' => Pages\CreatePackage::route('/create'),
             'edit' => Pages\EditPackage::route('/{record}/edit'),
         ];
+    }
+    public static function getNavigationBadge(): ?string
+    {
+        $vencidos = static::getModel()::query()
+            ->where('estado', 'pendiente')
+            ->where('created_at', '<', now()->subDays((int) config('encarbox.sitio.plazo_custodia_dias', 30))->startOfDay())
+            ->count();
+
+        return $vencidos > 0 ? (string) $vencidos : null;
+    }
+
+    public static function getNavigationBadgeColor(): ?string
+    {
+        return 'danger';
+    }
+
+    public static function getNavigationBadgeTooltip(): ?string
+    {
+        return 'Paquetes con más de 30 días sin retirar';
     }
 }
