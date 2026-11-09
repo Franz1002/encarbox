@@ -56,7 +56,7 @@
                 $pendiente = $paquete->estado === 'pendiente';
                 $dias = $paquete->diasAlmacenaje();
                 $periodo = (int) config('encarbox.periodo_dias');
-                $semanasExtra = $paquete->semanasConRecargo();
+                $periodos = $paquete->periodosAlmacenaje();
                 $cobro = $this->cobro;
                 $cobradoEnEntrega = (float) $paquete->recargo_cobrado + ($paquete->domicilio ? (float) $paquete->domicilio_monto : 0);
             @endphp
@@ -114,12 +114,12 @@
                         </div>
                     @endif
                     <div class="eb-row">
-                        <span class="text-gray-500">Pagado al registrar</span>
-                        <span class="eb-mono font-semibold text-right" style="color:#e8a33d;">Bs. {{ number_format($paquete->costo_almacenaje, 2) }}</span>
+                        <span class="text-gray-500">Tarifa de almacenaje</span>
+                        <span class="eb-mono font-semibold text-right" style="color:#e8a33d;">Bs. {{ number_format($paquete->costo_almacenaje, 2) }} por {{ $periodo }} días</span>
                     </div>
                     <div class="eb-row">
                         <span class="text-gray-500">Días de almacenaje</span>
-                        <span class="font-medium text-right">{{ $dias }} (el costo cubre {{ $periodo }} días)</span>
+                        <span class="font-medium text-right">{{ $dias }}</span>
                     </div>
                     @if ($paquete->domicilio)
                         <div class="eb-row">
@@ -131,107 +131,103 @@
 
                 @if ($pendiente)
 
-                    {{-- Cobro en la entrega: recargo y domicilio --}}
-                    @if ($semanasExtra > 0 || $paquete->domicilio)
-                        <div style="border:1px solid rgba(232,163,61,.45); background:rgba(232,163,61,.10); border-radius:.5rem; padding:.75rem 1rem;">
-                            <p class="eb-eyebrow mb-2">Cobro en la entrega</p>
+                    {{-- Cobro al destinatario: almacenaje y domicilio --}}
+                    <div style="border:1px solid rgba(232,163,61,.45); background:rgba(232,163,61,.10); border-radius:.5rem; padding:.75rem 1rem;">
+                        <p class="eb-eyebrow mb-2">Cobro al destinatario</p>
 
-                            @if ($semanasExtra > 0)
-                                <div class="eb-row">
-                                    <div>
-                                        <span class="font-medium">Recargo por almacenaje</span>
-                                        <p class="text-xs text-gray-500">{{ $semanasExtra }} período(s) de {{ $periodo }} días × Bs. {{ number_format($paquete->costo_almacenaje, 2) }}</p>
-                                    </div>
-                                    <div class="flex gap-2" style="align-items:center;">
-                                        @if ($editarRecargo)
-                                            <input
-                                                type="text"
-                                                inputmode="decimal"
-                                                wire:model.live.debounce.400ms="recargoMonto"
-                                                class="fi-input eb-mono rounded-lg border-0 ring-1 ring-white/10 bg-black/20 px-3 py-2 text-right focus:ring-2 transition"
-                                                style="width:7rem;"
-                                            >
-                                            <x-filament::button size="xs" color="gray" wire:click="cancelarEdicionRecargo">
-                                                Cancelar
-                                            </x-filament::button>
-                                        @else
-                                            <span class="eb-mono font-semibold" style="color:#e8a33d;">Bs. {{ number_format($cobro['calculado'], 2) }}</span>
-                                            <x-filament::button size="xs" color="gray" icon="heroicon-o-pencil-square" wire:click="activarEdicionRecargo">
-                                                Editar
-                                            </x-filament::button>
-                                        @endif
-                                    </div>
-                                </div>
-
-                                @if ($editarRecargo)
-                                    <div style="padding:.25rem 0 .5rem;">
-                                        <p class="text-xs text-gray-500" style="margin-bottom:.25rem;">Calculado por el sistema: Bs. {{ number_format($cobro['calculado'], 2) }}. Si cambias el monto, el motivo es obligatorio.</p>
-                                        <input
-                                            type="text"
-                                            wire:model="recargoMotivo"
-                                            placeholder="Motivo del cambio de monto"
-                                            class="fi-input w-full rounded-lg border-0 ring-1 ring-white/10 bg-black/20 px-3 py-2 focus:ring-2 transition"
-                                        >
-                                    </div>
-                                @endif
-                            @endif
-
-                            @if ($paquete->domicilio)
-                                <div class="eb-row">
-                                    <div>
-                                        <span class="font-medium">Entrega a domicilio</span>
-                                        <p class="text-xs text-gray-500">{{ $paquete->domicilio_direccion }}</p>
-                                    </div>
-                                    <div class="flex gap-2" style="align-items:center;">
-                                        <span class="text-xs text-gray-500">Bs.</span>
-                                        <input
-                                            type="text"
-                                            inputmode="decimal"
-                                            wire:model.live.debounce.400ms="domicilioMonto"
-                                            class="fi-input eb-mono rounded-lg border-0 ring-1 ring-white/10 bg-black/20 px-3 py-2 text-right focus:ring-2 transition"
-                                            style="width:7rem;"
-                                        >
-                                    </div>
-                                </div>
-                                <div style="padding:.5rem 0;">
-                                    <p class="text-xs text-gray-500" style="margin-bottom:.25rem;">¿Quién lleva el paquete? (por defecto, tú)</p>
-                                    <select
-                                        wire:model="domicilioRepartidorId"
-                                        class="fi-input w-full rounded-lg border-0 ring-1 ring-white/10 bg-black/20 px-3 py-2 focus:ring-2 transition"
-                                        style="color-scheme: dark;"
+                        <div class="eb-row">
+                            <div>
+                                <span class="font-medium">Almacenaje</span>
+                                <p class="text-xs text-gray-500">{{ $periodos }} período(s) de {{ $periodo }} días × Bs. {{ number_format($paquete->costo_almacenaje, 2) }}</p>
+                            </div>
+                            <div class="flex gap-2" style="align-items:center;">
+                                @if ($editarAlmacenaje)
+                                    <input
+                                        type="text"
+                                        inputmode="decimal"
+                                        wire:model.live.debounce.400ms="almacenajeMonto"
+                                        class="fi-input eb-mono rounded-lg border-0 ring-1 ring-white/10 bg-black/20 px-3 py-2 text-right focus:ring-2 transition"
+                                        style="width:7rem;"
                                     >
-                                        @foreach ($this->repartidores as $id => $nombre)
-                                            <option value="{{ $id }}">{{ $nombre }}</option>
-                                        @endforeach
-                                    </select>
-                                </div>
-                            @endif
-
-                            <div style="border-top:1px solid rgba(255,255,255,.12); margin-top:.5rem; padding-top:.75rem;">
-                                <p class="eb-eyebrow mb-1">Total a cobrar hoy</p>
-                                <p class="eb-mono" style="font-size:1.5rem; font-weight:700; color:#e8a33d;">Bs. {{ number_format($cobro['total'], 2) }}</p>
-
-                                @if ($cobro['total'] > 0)
-                                    <div class="flex gap-2" style="margin-top:.75rem;">
-                                        @foreach ($metodos as $clave => $etiqueta)
-                                            <x-filament::button
-                                                size="sm"
-                                                wire:click="$set('metodoCobro', '{{ $clave }}')"
-                                                :color="$metodoCobro === $clave ? 'primary' : 'gray'"
-                                            >
-                                                {{ $etiqueta }}
-                                            </x-filament::button>
-                                        @endforeach
-                                    </div>
-
-                                    <label style="display:flex; align-items:center; gap:.5rem; margin-top:.75rem; cursor:pointer;">
-                                        <input type="checkbox" wire:model.live="cobroConfirmado" style="accent-color:#e8a33d; width:1.1rem; height:1.1rem;">
-                                        <span>Ya cobré Bs. {{ number_format($cobro['total'], 2) }}</span>
-                                    </label>
+                                    <x-filament::button size="xs" color="gray" wire:click="cancelarEdicionAlmacenaje">
+                                        Cancelar
+                                    </x-filament::button>
+                                @else
+                                    <span class="eb-mono font-semibold" style="color:#e8a33d;">Bs. {{ number_format($cobro['calculado'], 2) }}</span>
+                                    <x-filament::button size="xs" color="gray" icon="heroicon-o-pencil-square" wire:click="activarEdicionAlmacenaje">
+                                        Editar
+                                    </x-filament::button>
                                 @endif
                             </div>
                         </div>
-                    @endif
+
+                        @if ($editarAlmacenaje)
+                            <div style="padding:.25rem 0 .5rem;">
+                                <p class="text-xs text-gray-500" style="margin-bottom:.25rem;">Calculado por el sistema: Bs. {{ number_format($cobro['calculado'], 2) }}. Si cambias el monto, el motivo es obligatorio.</p>
+                                <input
+                                    type="text"
+                                    wire:model="almacenajeMotivo"
+                                    placeholder="Motivo del cambio de monto"
+                                    class="fi-input w-full rounded-lg border-0 ring-1 ring-white/10 bg-black/20 px-3 py-2 focus:ring-2 transition"
+                                >
+                            </div>
+                        @endif
+
+                        @if ($paquete->domicilio)
+                            <div class="eb-row">
+                                <div>
+                                    <span class="font-medium">Entrega a domicilio</span>
+                                    <p class="text-xs text-gray-500">{{ $paquete->domicilio_direccion }}</p>
+                                </div>
+                                <div class="flex gap-2" style="align-items:center;">
+                                    <span class="text-xs text-gray-500">Bs.</span>
+                                    <input
+                                        type="text"
+                                        inputmode="decimal"
+                                        wire:model.live.debounce.400ms="domicilioMonto"
+                                        class="fi-input eb-mono rounded-lg border-0 ring-1 ring-white/10 bg-black/20 px-3 py-2 text-right focus:ring-2 transition"
+                                        style="width:7rem;"
+                                    >
+                                </div>
+                            </div>
+                            <div style="padding:.5rem 0;">
+                                <p class="text-xs text-gray-500" style="margin-bottom:.25rem;">¿Quién lleva el paquete? (por defecto, tú)</p>
+                                <select
+                                    wire:model="domicilioRepartidorId"
+                                    class="fi-input w-full rounded-lg border-0 ring-1 ring-white/10 bg-black/20 px-3 py-2 focus:ring-2 transition"
+                                    style="color-scheme: dark;"
+                                >
+                                    @foreach ($this->repartidores as $id => $nombre)
+                                        <option value="{{ $id }}">{{ $nombre }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                        @endif
+
+                        <div style="border-top:1px solid rgba(255,255,255,.12); margin-top:.5rem; padding-top:.75rem;">
+                            <p class="eb-eyebrow mb-1">Total a cobrar hoy</p>
+                            <p class="eb-mono" style="font-size:1.5rem; font-weight:700; color:#e8a33d;">Bs. {{ number_format($cobro['total'], 2) }}</p>
+
+                            @if ($cobro['total'] > 0)
+                                <div class="flex gap-2" style="margin-top:.75rem;">
+                                    @foreach ($metodos as $clave => $etiqueta)
+                                        <x-filament::button
+                                            size="sm"
+                                            wire:click="$set('metodoCobro', '{{ $clave }}')"
+                                            :color="$metodoCobro === $clave ? 'primary' : 'gray'"
+                                        >
+                                            {{ $etiqueta }}
+                                        </x-filament::button>
+                                    @endforeach
+                                </div>
+
+                                <label style="display:flex; align-items:center; gap:.5rem; margin-top:.75rem; cursor:pointer;">
+                                    <input type="checkbox" wire:model.live="cobroConfirmado" style="accent-color:#e8a33d; width:1.1rem; height:1.1rem;">
+                                    <span>Ya cobré Bs. {{ number_format($cobro['total'], 2) }}</span>
+                                </label>
+                            @endif
+                        </div>
+                    </div>
 
                     {{-- Quién retira --}}
                     <div class="border-t border-white/10 pt-4">
@@ -312,22 +308,20 @@
                                 @if ($paquete->retirado_por_ci) (CI {{ $paquete->retirado_por_ci }}) @endif
                             </span>
                         </div>
-                        @if ((float) $paquete->recargo_cobrado > 0 || $paquete->recargo_motivo)
+                        <div class="eb-row">
+                            <span class="text-gray-500">Almacenaje cobrado</span>
+                            <span class="eb-mono font-semibold text-right" style="color:#e8a33d;">
+                                Bs. {{ number_format((float) $paquete->recargo_cobrado, 2) }}
+                                @if ($paquete->recargo_calculado !== null && (float) $paquete->recargo_calculado != (float) $paquete->recargo_cobrado)
+                                    (calculado Bs. {{ number_format($paquete->recargo_calculado, 2) }})
+                                @endif
+                            </span>
+                        </div>
+                        @if ($paquete->recargo_motivo)
                             <div class="eb-row">
-                                <span class="text-gray-500">Recargo cobrado</span>
-                                <span class="eb-mono font-semibold text-right" style="color:#e8a33d;">
-                                    Bs. {{ number_format($paquete->recargo_cobrado, 2) }}
-                                    @if ($paquete->recargo_calculado !== null && (float) $paquete->recargo_calculado != (float) $paquete->recargo_cobrado)
-                                        (calculado Bs. {{ number_format($paquete->recargo_calculado, 2) }})
-                                    @endif
-                                </span>
+                                <span class="text-gray-500">Motivo del cambio</span>
+                                <span class="font-medium text-right">{{ $paquete->recargo_motivo }}</span>
                             </div>
-                            @if ($paquete->recargo_motivo)
-                                <div class="eb-row">
-                                    <span class="text-gray-500">Motivo del cambio</span>
-                                    <span class="font-medium text-right">{{ $paquete->recargo_motivo }}</span>
-                                </div>
-                            @endif
                         @endif
                         @if ($paquete->domicilio)
                             <div class="eb-row">

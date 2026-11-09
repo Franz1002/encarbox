@@ -104,7 +104,7 @@ class InformeContador implements WithMultipleSheets
         foreach ($d['por_dia'] as $r) {
             $filas[] = [
                 Date::dateTimeToExcel($r['fecha']),
-                $r['registro'], $r['recargo'], $r['domicilio'], $r['ajuste'],
+                $r['almacenaje'], $r['recargo'], $r['domicilio'], $r['ajuste'],
                 $r['efectivo'], $r['qr'], $r['total'], $r['cantidad'],
             ];
         }
@@ -115,7 +115,7 @@ class InformeContador implements WithMultipleSheets
             $negrita[] = count($filas) + 2;
             $filas[] = [
                 'TOTAL',
-                $d['por_dia']->sum('registro'),
+                $d['por_dia']->sum('almacenaje'),
                 $d['por_dia']->sum('recargo'),
                 $d['por_dia']->sum('domicilio'),
                 $d['por_dia']->sum('ajuste'),

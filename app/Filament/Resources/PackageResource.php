@@ -74,16 +74,14 @@ class PackageResource extends Resource
                 ->required(),
 
             Forms\Components\TextInput::make('costo_almacenaje')
-                ->label('Costo')
+                ->label('Tarifa de almacenaje')
                 ->numeric()
+                ->minValue(0)
                 ->prefix('Bs.')
                 ->default(fn() => config('encarbox.costo_por_defecto'))
-                ->disabled(fn(string $operation) => $operation === 'edit')
-                ->helperText(fn(string $operation) => $operation === 'edit'
-                    ? 'No se puede cambiar: el cobro ya está en el libro de caja. Usa "Ajustar cobro" en la lista.'
-                    : 'Normalmente Bs 3; cámbialo según el tamaño. Cubre los primeros ' . config('encarbox.periodo_dias') . ' días.')
-                ->required()
-                ->live(onBlur: true),
+                ->disabled(fn(string $operation, ?\Illuminate\Database\Eloquent\Model $record) => $operation === 'edit' && $record?->estado === 'entregado')
+                ->helperText('Por cada ' . config('encarbox.periodo_dias') . ' días. Normalmente Bs 3; cámbiala según el tamaño. La paga el destinatario al retirar.')
+                ->required(),
 
             Forms\Components\ToggleButtons::make('estado_recepcion')
                 ->label('Estado al recibir')
@@ -199,25 +197,7 @@ class PackageResource extends Resource
                     ])
                     ->columns(2),
 
-                Forms\Components\Section::make('Cobro')
-                    ->icon('heroicon-o-banknotes')
-                    ->schema([
-                        Forms\Components\ToggleButtons::make('metodo_pago')
-                            ->label('Método de pago')
-                            ->options(self::METODOS_PAGO)
-                            ->default('efectivo')
-                            ->inline()
-                            ->required(),
-                        Forms\Components\Placeholder::make('total')
-                            ->label('Total a cobrar')
-                            ->content(fn(Get $get) => 'Bs. ' . number_format(
-                                collect($get('paquetes') ?? [])
-                                    ->sum(fn($p) => (float) ($p['costo_almacenaje'] ?? 0)),
-                                2
-                            ))
-                            ->visibleOn('create'),
-                    ])
-                    ->columns(2),
+
             ]);
     }
 
@@ -253,10 +233,8 @@ class PackageResource extends Resource
                         ->placeholder('—')
                         ->columnSpanFull()
                         ->visible(fn($record) => (bool) $record->domicilio),
-                    \Filament\Infolists\Components\TextEntry::make('costo_almacenaje')->label('Costo')->money('BOB'),
-                    \Filament\Infolists\Components\TextEntry::make('metodo_pago')
-                        ->label('Pagó con')
-                        ->formatStateUsing(fn($state) => self::METODOS_PAGO[$state] ?? $state),
+                    \Filament\Infolists\Components\TextEntry::make('costo_almacenaje')->label('Tarifa de almacenaje')->money('BOB'),
+
                     \Filament\Infolists\Components\TextEntry::make('valor_declarado')->label('Valor declarado')->money('BOB')->placeholder('—'),
                     \Filament\Infolists\Components\TextEntry::make('observaciones')->label('Observaciones')->placeholder('—'),
                 ])->columns(2),
@@ -288,8 +266,8 @@ class PackageResource extends Resource
                     \Filament\Infolists\Components\TextEntry::make('retirado_por')->label('Retiró')->placeholder('—'),
                     \Filament\Infolists\Components\TextEntry::make('retirado_por_ci')->label('Carnet de quien retiró')->placeholder('—'),
                     \Filament\Infolists\Components\TextEntry::make('dias_almacenaje')->label('Días de almacenaje')->placeholder('—'),
-                    \Filament\Infolists\Components\TextEntry::make('recargo_calculado')->label('Recargo calculado')->money('BOB')->placeholder('—'),
-                    \Filament\Infolists\Components\TextEntry::make('recargo_cobrado')->label('Recargo cobrado')->money('BOB')->placeholder('—'),
+                    \Filament\Infolists\Components\TextEntry::make('recargo_calculado')->label('Almacenaje calculado')->money('BOB')->placeholder('—'),
+                    \Filament\Infolists\Components\TextEntry::make('recargo_cobrado')->label('Almacenaje cobrado')->money('BOB')->placeholder('—'),
                     \Filament\Infolists\Components\TextEntry::make('recargo_motivo')->label('Motivo del cambio de monto')->placeholder('—'),
                     \Filament\Infolists\Components\TextEntry::make('domicilio_repartidor')->label('Quién lo llevó (domicilio)')->placeholder('—'),
                     \Filament\Infolists\Components\TextEntry::make('metodo_pago_entrega')
@@ -343,7 +321,7 @@ class PackageResource extends Resource
                     ->limit(30),
 
                 Tables\Columns\TextColumn::make('costo_almacenaje')
-                    ->label('Costo')
+                    ->label('Tarifa')
                     ->fontFamily(FontFamily::Mono)
                     ->money('BOB'),
 

@@ -21,8 +21,14 @@ class ResumenNegocio
             ->get();
 
         $r = [
-            'total' => 0.0, 'efectivo' => 0.0, 'qr' => 0.0, 'n' => 0,
-            'registro' => 0.0, 'recargo' => 0.0, 'domicilio' => 0.0, 'ajuste' => 0.0,
+            'total' => 0.0,
+            'efectivo' => 0.0,
+            'qr' => 0.0,
+            'n' => 0,
+            'registro' => 0.0,
+            'recargo' => 0.0,
+            'domicilio' => 0.0,
+            'ajuste' => 0.0,
         ];
 
         foreach ($filas as $fila) {
@@ -40,7 +46,7 @@ class ResumenNegocio
             }
         }
 
-        return array_map(fn ($valor) => is_float($valor) ? round($valor, 2) : $valor, $r);
+        return array_map(fn($valor) => is_float($valor) ? round($valor, 2) : $valor, $r);
     }
 
     /** Ingresos por día y tipo: dia => filas. */
@@ -111,7 +117,7 @@ class ResumenNegocio
             $indice = min(3, max(0, (int) ceil($dias / $periodo) - 1));
 
             $tramos[$indice]['n']++;
-            $recargo += $paquete->recargoPendiente();
+            $recargo += $paquete->almacenajeTotal();
 
             if ($indice === 3) {
                 $viejos++;
@@ -119,14 +125,14 @@ class ResumenNegocio
         }
 
         $masViejos = $pendientes
-            ->sortByDesc(fn ($p) => $p->diasAlmacenaje())
+            ->sortByDesc(fn($p) => $p->diasAlmacenaje())
             ->take(5)
-            ->map(fn ($p) => [
+            ->map(fn($p) => [
                 'codigo' => $p->codigo,
                 'destinatario' => $p->destinatario_nombre,
                 'casillero' => $p->ubicacion,
                 'dias' => $p->diasAlmacenaje(),
-                'recargo' => $p->recargoPendiente(),
+                'recargo' => $p->almacenajeTotal(),
             ])
             ->values();
 
@@ -175,7 +181,7 @@ class ResumenNegocio
         $nombres = User::whereIn('id', $ids)->pluck('name', 'id');
 
         return $ids
-            ->map(fn ($id) => [
+            ->map(fn($id) => [
                 'usuario' => $nombres->get($id, 'Usuario #' . $id),
                 'cobrado' => round((float) ($cobros->get($id)?->total ?? 0), 2),
                 'registrados' => (int) $registrados->get($id, 0),

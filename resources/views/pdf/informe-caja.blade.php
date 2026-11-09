@@ -77,7 +77,7 @@
         <thead>
             <tr>
                 <th>Fecha</th>
-                <th class="num">Registro</th>
+                <th class="num">Almacenaje</th>
                 <th class="num">Recargo</th>
                 <th class="num">Domicilio</th>
                 <th class="num">Ajuste</th>

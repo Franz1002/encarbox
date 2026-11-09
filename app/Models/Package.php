@@ -247,4 +247,17 @@ class Package extends Model
     {
         return round($this->semanasConRecargo() * (float) $this->costo_almacenaje, 2);
     }
+    /** Períodos de almacenaje que se cobran al retirar: el primero y los adicionales. */
+    public function periodosAlmacenaje(): int
+    {
+        $periodo = max(1, (int) config('encarbox.periodo_dias'));
+
+        return max(1, (int) ceil($this->diasAlmacenaje() / $periodo));
+    }
+
+    /** Almacenaje total a cobrar hoy al destinatario: la tarifa por cada período. */
+    public function almacenajeTotal(): float
+    {
+        return round($this->periodosAlmacenaje() * (float) $this->costo_almacenaje, 2);
+    }
 }

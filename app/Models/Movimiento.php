@@ -12,7 +12,7 @@ class Movimiento extends Model
     protected $table = 'movimientos';
 
     public const TIPOS = [
-        'registro' => 'Registro',
+        'registro' => 'Almacenaje',
         'recargo' => 'Recargo',
         'domicilio' => 'Domicilio',
         'ajuste' => 'Ajuste',
@@ -57,8 +57,8 @@ class Movimiento extends Model
         });
 
         // El libro de caja no se modifica ni se borra: las correcciones son "ajustes"
-        static::updating(fn () => false);
-        static::deleting(fn () => false);
+        static::updating(fn() => false);
+        static::deleting(fn() => false);
     }
 
     public function package(): BelongsTo
@@ -74,7 +74,7 @@ class Movimiento extends Model
     public function scopeEntreFechas(Builder $query, ?string $desde, ?string $hasta): Builder
     {
         return $query
-            ->when($desde, fn ($q) => $q->where('fecha', '>=', Carbon::parse($desde)->startOfDay()))
-            ->when($hasta, fn ($q) => $q->where('fecha', '<=', Carbon::parse($hasta)->endOfDay()));
+            ->when($desde, fn($q) => $q->where('fecha', '>=', Carbon::parse($desde)->startOfDay()))
+            ->when($hasta, fn($q) => $q->where('fecha', '<=', Carbon::parse($hasta)->endOfDay()));
     }
 }

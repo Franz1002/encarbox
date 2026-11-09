@@ -2,8 +2,8 @@
 
 namespace App\Filament\Pages;
 
-use App\Models\Package;
 use App\Models\Movimiento;
+use App\Models\Package;
 use App\Models\User;
 use App\Services\TicketTermico;
 use App\Support\Telefono;
@@ -29,12 +29,12 @@ class EntregaPaquete extends Page
     public string $retiraNombre = '';
     public string $retiraCi = '';
 
-    // Cobro en la entrega (recargo y domicilio)
+    // Cobro al destinatario: almacenaje (editable con motivo) y domicilio
     public string $metodoCobro = 'efectivo';     // efectivo | qr
     public bool $cobroConfirmado = false;
-    public bool $editarRecargo = false;
-    public string $recargoMonto = '';
-    public string $recargoMotivo = '';
+    public bool $editarAlmacenaje = false;
+    public string $almacenajeMonto = '';
+    public string $almacenajeMotivo = '';
     public string $domicilioRepartidorId = '';
     public string $domicilioMonto = '';
 
@@ -48,7 +48,7 @@ class EntregaPaquete extends Page
         $valor = strtoupper(trim($this->busqueda));
 
         // Si se escanea el adhesivo (REF-0457) se deja tal cual; si no, se asegura el prefijo ENB-
-        if ($valor !== '' && !str_contains($valor, 'REF') && !str_starts_with($valor, 'ENB-')) {
+        if ($valor !== '' && ! str_contains($valor, 'REF') && ! str_starts_with($valor, 'ENB-')) {
             $valor = 'ENB-' . $valor;
         }
 
@@ -58,7 +58,7 @@ class EntregaPaquete extends Page
     }
 
     // Si cambia un monto, hay que volver a confirmar el cobro
-    public function updatedRecargoMonto(): void
+    public function updatedAlmacenajeMonto(): void
     {
         $this->cobroConfirmado = false;
     }
@@ -87,23 +87,23 @@ class EntregaPaquete extends Page
     }
 
     /**
-     * Montos del cobro en la entrega: recargo (calculado o editado) y domicilio.
+     * Montos del cobro al destinatario: almacenaje (calculado o editado) y domicilio.
      */
     public function getCobroProperty(): array
     {
-        if (!$this->paquete) {
-            return ['calculado' => 0.0, 'recargo' => 0.0, 'domicilio' => 0.0, 'total' => 0.0];
+        if (! $this->paquete) {
+            return ['calculado' => 0.0, 'almacenaje' => 0.0, 'domicilio' => 0.0, 'total' => 0.0];
         }
 
-        $calculado = $this->paquete->recargoPendiente();
-        $recargo = $this->editarRecargo ? $this->numero($this->recargoMonto) : $calculado;
+        $calculado = $this->paquete->almacenajeTotal();
+        $almacenaje = $this->editarAlmacenaje ? $this->numero($this->almacenajeMonto) : $calculado;
         $domicilio = $this->paquete->domicilio ? $this->numero($this->domicilioMonto) : 0.0;
 
         return [
             'calculado' => $calculado,
-            'recargo' => $recargo,
+            'almacenaje' => $almacenaje,
             'domicilio' => $domicilio,
-            'total' => round($recargo + $domicilio, 2),
+            'total' => round($almacenaje + $domicilio, 2),
         ];
     }
 
@@ -130,7 +130,7 @@ class EntregaPaquete extends Page
             $this->paquete = Package::where('codigo', $valor)->first();
         }
 
-        if (!$this->paquete) {
+        if (! $this->paquete) {
             Notification::make()
                 ->title('No se encontró ningún paquete con ese código')
                 ->danger()
@@ -141,36 +141,36 @@ class EntregaPaquete extends Page
         $this->ocultarSugerencias = true;
     }
 
-    public function activarEdicionRecargo(): void
+    public function activarEdicionAlmacenaje(): void
     {
-        if (!$this->paquete) {
+        if (! $this->paquete) {
             return;
         }
 
-        $this->editarRecargo = true;
-        $this->recargoMonto = number_format($this->paquete->recargoPendiente(), 2, '.', '');
-        $this->recargoMotivo = '';
+        $this->editarAlmacenaje = true;
+        $this->almacenajeMonto = number_format($this->paquete->almacenajeTotal(), 2, '.', '');
+        $this->almacenajeMotivo = '';
         $this->cobroConfirmado = false;
     }
 
-    public function cancelarEdicionRecargo(): void
+    public function cancelarEdicionAlmacenaje(): void
     {
-        $this->editarRecargo = false;
-        $this->recargoMonto = '';
-        $this->recargoMotivo = '';
+        $this->editarAlmacenaje = false;
+        $this->almacenajeMonto = '';
+        $this->almacenajeMotivo = '';
         $this->cobroConfirmado = false;
     }
 
     public function confirmarEntrega(): void
     {
-        if (!$this->paquete) {
+        if (! $this->paquete) {
             return;
         }
 
         // Se vuelve a leer de la base para no confiar en datos viejos de la pantalla
         $paquete = Package::find($this->paquete->id);
 
-        if (!$paquete || $paquete->estado === 'entregado') {
+        if (! $paquete || $paquete->estado === 'entregado') {
             Notification::make()
                 ->title('Este paquete ya fue entregado anteriormente')
                 ->warning()
@@ -198,24 +198,24 @@ class EntregaPaquete extends Page
             return;
         }
 
-        // 3. Recargo por almacenaje (calculado, o editado con motivo)
-        $calculado = $paquete->recargoPendiente();
-        $recargo = $calculado;
+        // 3. Almacenaje (calculado, o editado con motivo)
+        $calculado = $paquete->almacenajeTotal();
+        $almacenaje = $calculado;
 
-        if ($this->editarRecargo) {
-            if (!is_numeric(str_replace(',', '.', trim($this->recargoMonto)))) {
-                $this->error('Escribe un monto válido para el recargo');
+        if ($this->editarAlmacenaje) {
+            if (! is_numeric(str_replace(',', '.', trim($this->almacenajeMonto)))) {
+                $this->error('Escribe un monto válido para el almacenaje');
 
                 return;
             }
 
-            $recargo = $this->numero($this->recargoMonto);
+            $almacenaje = $this->numero($this->almacenajeMonto);
         }
 
-        $montoModificado = abs($recargo - $calculado) > 0.001;
+        $montoModificado = abs($almacenaje - $calculado) > 0.001;
 
-        if ($montoModificado && mb_strlen(trim($this->recargoMotivo)) < 3) {
-            $this->error('Anota el motivo del cambio de monto del recargo');
+        if ($montoModificado && mb_strlen(trim($this->almacenajeMotivo)) < 3) {
+            $this->error('Anota el motivo del cambio de monto del almacenaje');
 
             return;
         }
@@ -227,7 +227,7 @@ class EntregaPaquete extends Page
         if ($paquete->domicilio) {
             $repartidor = User::where('activo', true)->find((int) $this->domicilioRepartidorId);
 
-            if (!$repartidor) {
+            if (! $repartidor) {
                 $this->error('Elige quién lleva el paquete a domicilio');
 
                 return;
@@ -235,7 +235,7 @@ class EntregaPaquete extends Page
 
             $monto = str_replace(',', '.', trim($this->domicilioMonto));
 
-            if ($monto !== '' && !is_numeric($monto)) {
+            if ($monto !== '' && ! is_numeric($monto)) {
                 $this->error('Escribe un monto válido para el domicilio');
 
                 return;
@@ -245,22 +245,25 @@ class EntregaPaquete extends Page
         }
 
         // 5. Cobro confirmado
-        $total = round($recargo + $domicilio, 2);
+        $total = round($almacenaje + $domicilio, 2);
 
-        if ($total > 0 && !$this->cobroConfirmado) {
+        if ($total > 0 && ! $this->cobroConfirmado) {
             $this->error('Cobra Bs ' . number_format($total, 2) . ' y márcalo antes de entregar');
 
             return;
         }
 
         $dias = $paquete->diasAlmacenaje();
+        $periodos = $paquete->periodosAlmacenaje();
 
-        $entregado = DB::transaction(function () use ($paquete, $retiraOtro, $calculado, $recargo, $montoModificado, $domicilio, $repartidor, $total, $dias) {
+        $entregado = DB::transaction(function () use ($paquete, $retiraOtro, $calculado, $almacenaje, $montoModificado, $domicilio, $repartidor, $total, $dias, $periodos) {
             $fresco = Package::lockForUpdate()->find($paquete->id);
 
             if ($fresco->estado === 'entregado') {
                 return false;
             }
+
+            $nota = $montoModificado ? trim($this->almacenajeMotivo) : null;
 
             $datos = [
                 'estado' => 'entregado',
@@ -269,9 +272,10 @@ class EntregaPaquete extends Page
                 'retirado_por' => $retiraOtro ? trim($this->retiraNombre) : $fresco->destinatario_nombre,
                 'retirado_por_ci' => $retiraOtro ? trim($this->retiraCi) : $fresco->destinatario_ci,
                 'dias_almacenaje' => $dias,
+                // Desde esta versión: almacenaje total cobrado al retirar (primer período + adicionales)
                 'recargo_calculado' => $calculado,
-                'recargo_cobrado' => $recargo,
-                'recargo_motivo' => $montoModificado ? trim($this->recargoMotivo) : null,
+                'recargo_cobrado' => $almacenaje,
+                'recargo_motivo' => $nota,
                 'metodo_pago_entrega' => $total > 0 ? $this->metodoCobro : null,
             ];
 
@@ -283,28 +287,52 @@ class EntregaPaquete extends Page
 
             $fresco->update($datos);
 
-            // Libro de caja: cada cobro de la entrega queda como un movimiento que no se modifica
-            $base = [
+            // Libro de caja. El almacenaje se divide en el primer período ("registro", que se
+            // muestra como "Almacenaje") y los períodos adicionales ("recargo"). Un monto
+            // reducido o perdonado se descuenta primero del recargo y luego del primer período.
+            $periodo = max(1, (int) config('encarbox.periodo_dias'));
+            $base = round((float) $fresco->costo_almacenaje, 2);
+            $lineaBase = round(min($almacenaje, $base), 2);
+            $lineaExtra = round($almacenaje - $lineaBase, 2);
+            $extraCalculado = round($calculado - $base, 2);
+
+            $referencia = [
                 'package_id' => $fresco->id,
                 'codigo' => $fresco->codigo,
                 'lote' => $fresco->lote,
             ];
 
-            // También se anota un recargo perdonado (monto 0), para que los socios lo vean
-            if ($recargo > 0 || $montoModificado) {
-                Movimiento::create(array_merge($base, [
+            if ($base > 0) {
+                $baseModificada = abs($lineaBase - $base) > 0.001;
+
+                Movimiento::create(array_merge($referencia, [
+                    'tipo' => 'registro',
+                    'monto' => $lineaBase,
+                    'metodo' => $lineaBase > 0 ? $this->metodoCobro : null,
+                    'concepto' => "Almacenaje (primeros {$periodo} días)",
+                    'calculado' => $base,
+                    'modificado' => $baseModificada,
+                    'nota' => $baseModificada ? $nota : null,
+                ]));
+            }
+
+            if ($extraCalculado > 0.001 || $lineaExtra > 0.001) {
+                $extraModificado = abs($lineaExtra - $extraCalculado) > 0.001;
+                $adicionales = max(0, $periodos - 1);
+
+                Movimiento::create(array_merge($referencia, [
                     'tipo' => 'recargo',
-                    'monto' => $recargo,
-                    'metodo' => $recargo > 0 ? $this->metodoCobro : null,
-                    'concepto' => "Recargo por almacenaje ({$dias} días)",
-                    'calculado' => $calculado,
-                    'modificado' => $montoModificado,
-                    'nota' => $montoModificado ? trim($this->recargoMotivo) : null,
+                    'monto' => $lineaExtra,
+                    'metodo' => $lineaExtra > 0 ? $this->metodoCobro : null,
+                    'concepto' => "Recargo por almacenaje ({$adicionales} período(s) adicional(es), {$dias} días)",
+                    'calculado' => $extraCalculado,
+                    'modificado' => $extraModificado,
+                    'nota' => $extraModificado ? $nota : null,
                 ]));
             }
 
             if ($domicilio > 0) {
-                Movimiento::create(array_merge($base, [
+                Movimiento::create(array_merge($referencia, [
                     'tipo' => 'domicilio',
                     'monto' => $domicilio,
                     'metodo' => $this->metodoCobro,
@@ -315,7 +343,7 @@ class EntregaPaquete extends Page
             return true;
         });
 
-        if (!$entregado) {
+        if (! $entregado) {
             Notification::make()
                 ->title('Este paquete ya fue entregado anteriormente')
                 ->warning()
@@ -324,14 +352,14 @@ class EntregaPaquete extends Page
             return;
         }
 
-        // El comprobante impreso es para quien retira en la oficina y pagó algo extra
-        if (!$paquete->domicilio && $total > 0) {
+        // El comprobante impreso es para quien retira en la oficina
+        if (! $paquete->domicilio && $total > 0) {
             $this->imprimirComprobante($paquete->id);
         }
 
         Notification::make()
             ->title('Paquete entregado correctamente')
-            ->body($total > 0 ? 'Cobrado en la entrega: Bs ' . number_format($total, 2) : null)
+            ->body($total > 0 ? 'Cobrado al destinatario: Bs ' . number_format($total, 2) : null)
             ->success()
             ->send();
 
@@ -341,11 +369,11 @@ class EntregaPaquete extends Page
     }
 
     /**
-     * Reimprime el comprobante de un paquete ya entregado con cobro en la entrega.
+     * Reimprime el comprobante de un paquete ya entregado con cobro.
      */
     public function reimprimirComprobante(): void
     {
-        if (!$this->paquete || $this->paquete->estado !== 'entregado') {
+        if (! $this->paquete || $this->paquete->estado !== 'entregado') {
             return;
         }
 
@@ -377,7 +405,7 @@ class EntregaPaquete extends Page
      */
     private function imprimirComprobante(int $packageId): void
     {
-        if (!config('encarbox.imprimir_al_registrar')) {
+        if (! config('encarbox.imprimir_al_registrar')) {
             return;
         }
 
@@ -416,9 +444,9 @@ class EntregaPaquete extends Page
         $this->retiraCi = '';
         $this->metodoCobro = 'efectivo';
         $this->cobroConfirmado = false;
-        $this->editarRecargo = false;
-        $this->recargoMonto = '';
-        $this->recargoMotivo = '';
+        $this->editarAlmacenaje = false;
+        $this->almacenajeMonto = '';
+        $this->almacenajeMotivo = '';
         // Por defecto, quien lleva el paquete es quien tiene la sesión iniciada
         $this->domicilioRepartidorId = (string) ($this->paquete?->domicilio_repartidor_id ?? auth()->id());
         $this->domicilioMonto = ($this->paquete && $this->paquete->domicilio_monto !== null)

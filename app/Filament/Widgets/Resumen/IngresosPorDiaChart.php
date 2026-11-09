@@ -44,7 +44,7 @@ class IngresosPorDiaChart extends ChartWidget
         })->all();
 
         $datasets = [
-            ['label' => 'Registro', 'data' => $serie('registro'), 'backgroundColor' => '#7fae87'],
+            ['label' => 'Almacenaje', 'data' => $serie('registro'), 'backgroundColor' => '#7fae87'],
             ['label' => 'Recargo', 'data' => $serie('recargo'), 'backgroundColor' => '#e8a33d'],
             ['label' => 'Domicilio', 'data' => $serie('domicilio'), 'backgroundColor' => '#64748b'],
         ];

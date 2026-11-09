@@ -141,8 +141,9 @@ class TicketTermico
         }
 
         $this->linea();
-        $this->izqDer('Costo', $this->bs((float) $paquete->costo_almacenaje));
-        $this->p->text('PAGADO (' . $this->metodoPago($paquete) . ")\n");
+        $this->izqDer('Almacenaje (' . config('encarbox.periodo_dias') . ' dias)', $this->bs((float) $paquete->costo_almacenaje));
+        $this->parrafo('Lo paga el destinatario al retirar.');
+
         if ($paquete->domicilio) {
             $monto = $paquete->domicilio_monto !== null
                 ? $this->bs((float) $paquete->domicilio_monto)
@@ -151,6 +152,7 @@ class TicketTermico
             $this->izqDer('Entrega a domicilio', $monto);
             $this->p->text("(se cobra al entregar)\n");
         }
+
         $this->linea();
 
         $this->centrado('CODIGO DE RETIRO');
@@ -199,11 +201,7 @@ class TicketTermico
         }
 
         $this->linea();
-        $total = $paquetes->sum(fn($p) => (float) $p->costo_almacenaje);
-        $this->izqDer('TOTAL', $this->bs($total));
-        $this->p->text('PAGADO (' . $this->metodoPago($paquetes->first()) . ")\n");
-        $this->linea();
-
+        $this->parrafo('Almacenaje (monto a la derecha, por ' . config('encarbox.periodo_dias') . ' dias): lo paga cada destinatario al retirar.');
         $this->parrafo('Cada destinatario debe presentar su código y su número de celular.');
     }
 
@@ -212,7 +210,7 @@ class TicketTermico
         $this->linea();
 
         $periodo = config('encarbox.periodo_dias');
-        $this->parrafo("El costo cubre los primeros {$periodo} días. Después se cobra el mismo monto por cada {$periodo} días adicionales.");
+        $this->parrafo("La tarifa cubre {$periodo} días de almacenaje. Pasado ese plazo se cobra de nuevo la misma tarifa por cada {$periodo} días adicionales.");
 
         foreach (config('encarbox.terminos', []) as $linea) {
             $this->parrafo($linea);
@@ -225,6 +223,71 @@ class TicketTermico
         $this->p->cut();
     }
 
+    private function comprobanteEntrega(Package $paquete): void
+    {
+        $paquete->loadMissing('entregadoPor');
+
+        $costo = (float) $paquete->costo_almacenaje;
+        $almacenaje = (float) $paquete->recargo_cobrado; // almacenaje total cobrado al retirar
+        $domicilio = $paquete->domicilio ? (float) $paquete->domicilio_monto : 0.0;
+        $total = $almacenaje + $domicilio;
+
+        $periodo = max(1, (int) config('encarbox.periodo_dias'));
+        $periodos = max(1, (int) ceil(((int) $paquete->dias_almacenaje) / $periodo));
+
+        $this->encabezado();
+
+        $this->centrado('COMPROBANTE DE ENTREGA', true);
+        $this->izqDer('Fecha', ($paquete->fecha_entrega ?? now())->format('d/m/Y H:i'));
+        $this->linea();
+
+        $this->izqDer('Paquete #' . str_pad((string) $paquete->id, 4, '0', STR_PAD_LEFT), $paquete->codigo);
+        $this->parrafo('Destinatario: ' . $paquete->destinatario_nombre);
+
+        $retiro = $paquete->retirado_por ?: $paquete->destinatario_nombre;
+        if ($paquete->retirado_por_ci) {
+            $retiro .= ' (CI ' . $paquete->retirado_por_ci . ')';
+        }
+        $this->parrafo('Retiro: ' . $retiro);
+
+        if ($paquete->domicilio) {
+            $this->parrafo('Domicilio: ' . ($paquete->domicilio_direccion ?: '-'));
+
+            if ($paquete->domicilio_repartidor) {
+                $this->parrafo('Lo llevo: ' . $paquete->domicilio_repartidor);
+            }
+        }
+
+        $this->linea();
+
+        $this->izqDer('Ingreso: ' . $paquete->created_at->format('d/m/Y'), 'Dias: ' . (int) $paquete->dias_almacenaje);
+        $this->izqDer('Almacenaje (' . $periodos . ' x ' . $this->bs($costo) . ')', $this->bs($almacenaje));
+
+        if (abs($almacenaje - ($periodos * $costo)) > 0.001) {
+            $this->parrafo('(monto ajustado)');
+        }
+
+        if ($domicilio > 0) {
+            $this->izqDer('Entrega a domicilio', $this->bs($domicilio));
+        }
+
+        $this->linea();
+
+        $this->p->setEmphasis(true);
+        $this->izqDer('TOTAL COBRADO', $this->bs($total));
+        $this->p->setEmphasis(false);
+
+        if ($paquete->metodo_pago_entrega) {
+            $this->p->text('Pago: ' . (PackageResource::METODOS_PAGO[$paquete->metodo_pago_entrega] ?? $paquete->metodo_pago_entrega) . "\n");
+        }
+
+        $this->linea();
+        $this->p->text('Entregado por: ' . ($paquete->entregadoPor?->name ?? '-') . "\n");
+        $this->centrado('Gracias por confiar en Encarbox');
+
+        $this->p->feed(2);
+        $this->p->cut();
+    }
     // ------------------------------------------------------------------
     // TALÓN PARA PEGAR EN EL PAQUETE
     // (sin código de retiro, celulares ni costos; el QR lleva la referencia)
@@ -594,68 +657,6 @@ class TicketTermico
         }
     }
 
-    private function comprobanteEntrega(Package $paquete): void
-    {
-        $paquete->loadMissing('entregadoPor');
-
-        $costo = (float) $paquete->costo_almacenaje;
-        $recargo = (float) $paquete->recargo_cobrado;
-        $domicilio = $paquete->domicilio ? (float) $paquete->domicilio_monto : 0.0;
-        $total = $recargo + $domicilio;
-
-        $this->encabezado();
-
-        $this->centrado('COMPROBANTE DE ENTREGA', true);
-        $this->izqDer('Fecha', ($paquete->fecha_entrega ?? now())->format('d/m/Y H:i'));
-        $this->linea();
-
-        $this->izqDer('Paquete #' . str_pad((string) $paquete->id, 4, '0', STR_PAD_LEFT), $paquete->codigo);
-        $this->parrafo('Destinatario: ' . $paquete->destinatario_nombre);
-
-        $retiro = $paquete->retirado_por ?: $paquete->destinatario_nombre;
-        if ($paquete->retirado_por_ci) {
-            $retiro .= ' (CI ' . $paquete->retirado_por_ci . ')';
-        }
-        $this->parrafo('Retiro: ' . $retiro);
-
-        if ($paquete->domicilio) {
-            $this->parrafo('Domicilio: ' . ($paquete->domicilio_direccion ?: '-'));
-
-            if ($paquete->domicilio_repartidor) {
-                $this->parrafo('Lo llevo: ' . $paquete->domicilio_repartidor);
-            }
-        }
-
-        $this->linea();
-
-        $this->izqDer('Ingreso: ' . $paquete->created_at->format('d/m/Y'), 'Dias: ' . (int) $paquete->dias_almacenaje);
-        $this->izqDer('Costo inicial (ya pagado)', $this->bs($costo));
-
-        if ($recargo > 0) {
-            $this->izqDer('Recargo por almacenaje', $this->bs($recargo));
-        }
-
-        if ($domicilio > 0) {
-            $this->izqDer('Entrega a domicilio', $this->bs($domicilio));
-        }
-
-        $this->linea();
-
-        $this->p->setEmphasis(true);
-        $this->izqDer('TOTAL COBRADO HOY', $this->bs($total));
-        $this->p->setEmphasis(false);
-
-        if ($paquete->metodo_pago_entrega) {
-            $this->p->text('Pago: ' . (PackageResource::METODOS_PAGO[$paquete->metodo_pago_entrega] ?? $paquete->metodo_pago_entrega) . "\n");
-        }
-
-        $this->linea();
-        $this->p->text('Entregado por: ' . ($paquete->entregadoPor?->name ?? '-') . "\n");
-        $this->centrado('Gracias por confiar en Encarbox');
-
-        $this->p->feed(2);
-        $this->p->cut();
-    }
     /**
      * Comprobante de cierre de caja, con líneas de firma.
      */

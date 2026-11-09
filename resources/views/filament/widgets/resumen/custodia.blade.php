@@ -18,7 +18,7 @@
         @endforeach
 
         <div style="margin-top:1rem; padding:.75rem 1rem; border-radius:.5rem; border:1px solid rgba(232,163,61,.45); background:rgba(232,163,61,.10);">
-            <div style="font-size:.75rem; opacity:.7; text-transform:uppercase; letter-spacing:.05em;">Recargos acumulados por cobrar</div>
+            <div style="font-size:.75rem; opacity:.7; text-transform:uppercase; letter-spacing:.05em;">Almacenaje por cobrar</div>
             <div style="font-family:monospace; font-size:1.4rem; font-weight:700; color:#e8a33d;">Bs {{ number_format($c['recargo_por_cobrar'], 2) }}</div>
             <div style="font-size:.75rem; opacity:.6;">Lo que se cobraría hoy si todos retiraran ahora</div>
         </div>
