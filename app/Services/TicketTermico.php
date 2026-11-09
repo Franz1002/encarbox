@@ -210,7 +210,7 @@ class TicketTermico
         $this->linea();
 
         $periodo = config('encarbox.periodo_dias');
-        $this->parrafo("La tarifa cubre {$periodo} días de almacenaje. Pasado ese plazo se cobra de nuevo la misma tarifa por cada {$periodo} días adicionales.");
+        $this->parrafo("La tarifa cubre {$periodo} días de almacenaje.");
 
         foreach (config('encarbox.terminos', []) as $linea) {
             $this->parrafo($linea);
