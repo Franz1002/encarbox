@@ -343,6 +343,15 @@ class PackageResource extends Resource
                         'danger' => 'abandonado',
                     ]),
 
+                Tables\Columns\TextColumn::make('dias_custodia')
+                    ->label('Días')
+                    ->state(fn($record) => $record->estado === 'pendiente' ? $record->diasAlmacenaje() : null)
+                    ->placeholder('—')
+                    ->badge()
+                    ->color(fn($state) => $state > (int) config('encarbox.sitio.plazo_custodia_dias', 30)
+                        ? 'danger'
+                        : ($state > 7 ? 'warning' : 'gray')),
+
                 Tables\Columns\TextColumn::make('created_at')
                     ->label('Registrado')
                     ->fontFamily(FontFamily::Mono)
@@ -368,6 +377,12 @@ class PackageResource extends Resource
                         'entregado' => 'Entregado',
                         'abandonado' => 'Abandonado',
                     ]),
+                Tables\Filters\Filter::make('vencidos')
+                    ->label('Más de 30 días sin retirar')
+                    ->toggle()
+                    ->query(fn($query) => $query
+                        ->where('estado', 'pendiente')
+                        ->where('created_at', '<', now()->subDays((int) config('encarbox.sitio.plazo_custodia_dias', 30))->startOfDay())),
 
                 Tables\Filters\TernaryFilter::make('domicilio')
                     ->label('Domicilio')
@@ -552,5 +567,24 @@ class PackageResource extends Resource
             'create' => Pages\CreatePackage::route('/create'),
             'edit' => Pages\EditPackage::route('/{record}/edit'),
         ];
+    }
+    public static function getNavigationBadge(): ?string
+    {
+        $vencidos = static::getModel()::query()
+            ->where('estado', 'pendiente')
+            ->where('created_at', '<', now()->subDays((int) config('encarbox.sitio.plazo_custodia_dias', 30))->startOfDay())
+            ->count();
+
+        return $vencidos > 0 ? (string) $vencidos : null;
+    }
+
+    public static function getNavigationBadgeColor(): ?string
+    {
+        return 'danger';
+    }
+
+    public static function getNavigationBadgeTooltip(): ?string
+    {
+        return 'Paquetes con más de 30 días sin retirar';
     }
 }
