@@ -17,7 +17,8 @@ class InformeContador implements WithMultipleSheets
     public function __construct(
         private string $desde,
         private string $hasta,
-    ) {}
+    ) {
+    }
 
     public function sheets(): array
     {
@@ -99,31 +100,40 @@ class InformeContador implements WithMultipleSheets
 
     private function hojaPorDia(array $d): HojaTabla
     {
+        // El almacenaje se guarda con el tipo 'registro' (etiqueta "Almacenaje")
+        $valor = fn(array $r, string $clave): float => (float) match ($clave) {
+            'almacenaje' => $r['registro'] ?? $r['almacenaje'] ?? 0,
+            default => $r[$clave] ?? 0,
+        };
+
+        $columnas = ['almacenaje', 'recargo', 'domicilio', 'ajuste', 'efectivo', 'qr', 'total'];
+
         $filas = [];
 
         foreach ($d['por_dia'] as $r) {
-            $filas[] = [
-                Date::dateTimeToExcel($r['fecha']),
-                $r['almacenaje'], $r['recargo'], $r['domicilio'], $r['ajuste'],
-                $r['efectivo'], $r['qr'], $r['total'], $r['cantidad'],
-            ];
+            $fila = [Date::dateTimeToExcel($r['fecha'])];
+
+            foreach ($columnas as $clave) {
+                $fila[] = $valor($r, $clave);
+            }
+
+            $fila[] = (int) ($r['cantidad'] ?? 0);
+            $filas[] = $fila;
         }
 
         $negrita = [];
 
         if ($filas) {
             $negrita[] = count($filas) + 2;
-            $filas[] = [
-                'TOTAL',
-                $d['por_dia']->sum('almacenaje'),
-                $d['por_dia']->sum('recargo'),
-                $d['por_dia']->sum('domicilio'),
-                $d['por_dia']->sum('ajuste'),
-                $d['por_dia']->sum('efectivo'),
-                $d['por_dia']->sum('qr'),
-                $d['por_dia']->sum('total'),
-                $d['por_dia']->sum('cantidad'),
-            ];
+
+            $total = ['TOTAL'];
+
+            foreach ($columnas as $clave) {
+                $total[] = $d['por_dia']->sum(fn($r) => $valor($r, $clave));
+            }
+
+            $total[] = $d['por_dia']->sum(fn($r) => (int) ($r['cantidad'] ?? 0));
+            $filas[] = $total;
         }
 
         $dinero = array_fill_keys(['B', 'C', 'D', 'E', 'F', 'G', 'H'], self::DINERO);
