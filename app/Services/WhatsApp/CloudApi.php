@@ -2,6 +2,7 @@
 
 namespace App\Services\WhatsApp;
 
+use App\Models\WhatsappMensaje;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
@@ -9,8 +10,13 @@ use RuntimeException;
 class CloudApi
 {
     /** Envía una plantilla aprobada. $componentes lleva las variables, encabezado y botones. */
-    public function enviarPlantilla(string $telefono, string $plantilla, string $idioma = 'es', array $componentes = []): array
-    {
+    public function enviarPlantilla(
+        string $telefono,
+        string $plantilla,
+        string $idioma = 'es',
+        array $componentes = [],
+        ?int $packageId = null,
+    ): array {
         $template = [
             'name'     => $plantilla,
             'language' => ['code' => $idioma],
@@ -25,27 +31,46 @@ class CloudApi
             'to'                => $this->numero($telefono),
             'type'              => 'template',
             'template'          => $template,
-        ]);
+        ], $packageId);
     }
 
     /** Texto libre: solo funciona dentro de las 24 h desde el último mensaje del cliente. */
-    public function enviarTexto(string $telefono, string $texto): array
+    public function enviarTexto(string $telefono, string $texto, ?int $packageId = null): array
     {
         return $this->enviar([
             'messaging_product' => 'whatsapp',
             'to'                => $this->numero($telefono),
             'type'              => 'text',
             'text'              => ['body' => $texto, 'preview_url' => false],
-        ]);
+        ], $packageId);
     }
 
-    private function enviar(array $payload): array
+    private function enviar(array $payload, ?int $packageId): array
     {
         $respuesta = $this->http()->post(config('services.whatsapp.phone_number_id') . '/messages', $payload);
 
+        $registro = [
+            'package_id' => $packageId,
+            'direccion'  => 'saliente',
+            'telefono'   => $payload['to'],
+            'tipo'       => $payload['type'],
+            'plantilla'  => $payload['template']['name'] ?? null,
+            'contenido'  => $payload['text']['body'] ?? null,
+            'payload'    => $payload,
+        ];
+
         if ($respuesta->failed()) {
-            throw new RuntimeException('WhatsApp: ' . ($respuesta->json('error.message') ?? $respuesta->body()));
+            $error = $respuesta->json('error.message') ?? $respuesta->body();
+
+            WhatsappMensaje::create($registro + ['estado' => 'failed', 'error' => $error]);
+
+            throw new RuntimeException('WhatsApp: ' . $error);
         }
+
+        WhatsappMensaje::create($registro + [
+            'wamid'  => $respuesta->json('messages.0.id'),
+            'estado' => 'sent',
+        ]);
 
         return $respuesta->json();
     }
