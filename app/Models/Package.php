@@ -107,6 +107,10 @@ class Package extends Model
     {
         return $this->belongsTo(User::class, 'entregado_por');
     }
+    public function repartidor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'domicilio_repartidor_id');
+    }
 
     public function scopeEntreFechas(Builder $query, ?string $desde, ?string $hasta): Builder
     {
