@@ -22,9 +22,10 @@ class Domicilio
         return $dia;
     }
 
-    /** "martes 11/11" */
+  
+    /** "11 de noviembre" */
     public static function fechaLegible(CarbonInterface $fecha): string
     {
-        return Carbon::instance($fecha)->locale('es')->isoFormat('dddd DD/MM');
+        return Carbon::instance($fecha)->locale('es')->isoFormat('D [de] MMMM');
     }
 }
