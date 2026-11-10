@@ -7,6 +7,7 @@ use App\Models\WhatsappMensaje;
 use App\Services\WhatsApp\AvisosWhatsapp;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use App\Models\WhatsappBaja;
 
 class EnviarAvisoWhatsapp implements ShouldQueue
 {
@@ -25,7 +26,10 @@ class EnviarAvisoWhatsapp implements ShouldQueue
     {
         $paquete = Package::find($this->packageId);
 
-        if (! $paquete || $paquete->estado !== 'pendiente' || ! $paquete->destinatario_telefono) {
+        if (!$paquete || $paquete->estado !== 'pendiente' || !$paquete->destinatario_telefono) {
+            return;
+        }
+        if (WhatsappBaja::estaDeBaja($paquete->destinatario_telefono)) {
             return;
         }
 

@@ -45,6 +45,21 @@ class CloudApi
         ], $packageId);
     }
 
+    /** Mensaje con el botón "Enviar ubicación" de WhatsApp (solo dentro de las 24 h). */
+    public function enviarPedidoUbicacion(string $telefono, string $texto, ?int $packageId = null): array
+    {
+        return $this->enviar([
+            'messaging_product' => 'whatsapp',
+            'to' => $this->numero($telefono),
+            'type' => 'interactive',
+            'interactive' => [
+                'type' => 'location_request_message',
+                'body' => ['text' => $texto],
+                'action' => ['name' => 'send_location'],
+            ],
+        ], $packageId);
+    }
+
     /** Sube un PDF a Meta y devuelve su ID, para usarlo como encabezado de una plantilla. */
     public function subirDocumento(string $contenido, string $nombreArchivo): string
     {
@@ -72,7 +87,7 @@ class CloudApi
             'telefono' => $payload['to'],
             'tipo' => $payload['type'],
             'plantilla' => $payload['template']['name'] ?? null,
-            'contenido' => $payload['text']['body'] ?? null,
+            'contenido' => $payload['text']['body'] ?? $payload['interactive']['body']['text'] ?? null,
             'payload' => $payload,
         ];
 

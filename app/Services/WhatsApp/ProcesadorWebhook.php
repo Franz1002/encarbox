@@ -2,6 +2,8 @@
 
 namespace App\Services\WhatsApp;
 
+use App\Models\Package;
+use App\Models\WhatsappBaja;
 use App\Models\WhatsappMensaje;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -72,10 +74,80 @@ class ProcesadorWebhook
             ],
         );
 
-        // Meta a veces repite el mismo aviso: solo respondemos la primera vez
-        if ($registro->wasRecentlyCreated && in_array($tipo, self::RESPONDER_A, true)) {
+        // Meta a veces repite el mismo aviso: solo actuamos la primera vez
+        if (! $registro->wasRecentlyCreated) {
+            return;
+        }
+
+        if ($tipo === 'button') {
+            $this->responderBoton($registro, (string) ($m['button']['payload'] ?? ''));
+
+            return;
+        }
+
+        if (in_array($tipo, self::RESPONDER_A, true)) {
             $this->responderAutomatico($registro->telefono);
         }
+    }
+
+    /** Botones de la plantilla. El payload es "ACCION:ID_DEL_PAQUETE". */
+    private function responderBoton(WhatsappMensaje $registro, string $payload): void
+    {
+        [$accion, $id] = array_pad(explode(':', $payload, 2), 2, null);
+
+        $telefono = $registro->telefono;
+        $paquete = $id ? Package::find((int) $id) : null;
+
+        // Solo aceptamos el paquete si es de quien responde
+        if ($paquete && WhatsappBaja::normalizar($paquete->destinatario_telefono) !== $telefono) {
+            $paquete = null;
+        }
+
+        if ($paquete) {
+            $registro->update(['package_id' => $paquete->id]);
+        }
+
+        $codigo = $paquete?->codigo ? " {$paquete->codigo}" : '';
+        $sitio = config('encarbox.sitio');
+
+        try {
+            match ($accion) {
+                'OFICINA' => $this->api->enviarTexto(
+                    $telefono,
+                    "Perfecto. Puede retirar su paquete{$codigo} en nuestra oficina.\n\n"
+                    . "Dirección: {$sitio['direccion']}.\n"
+                    . "Horario: {$sitio['horario']}.\n\n"
+                    . 'Presente su número de paquete y su número de celular. El almacenaje se paga al retirar.',
+                    $paquete?->id,
+                ),
+                'DOMICILIO' => $this->api->enviarPedidoUbicacion(
+                    $telefono,
+                    "Con gusto se lo llevamos. Para coordinar la entrega de su paquete{$codigo}, "
+                    . 'toque el botón de abajo y comparta la ubicación donde desea recibirlo.',
+                    $paquete?->id,
+                ),
+                'BAJA' => $this->darDeBaja($telefono, $paquete),
+                default => null,
+            };
+        } catch (Throwable $e) {
+            Log::warning("WhatsApp botón {$accion}: " . $e->getMessage());
+        }
+    }
+
+    private function darDeBaja(string $telefono, ?Package $paquete): array
+    {
+        WhatsappBaja::firstOrCreate(
+            ['telefono' => WhatsappBaja::normalizar($telefono)],
+            ['package_id' => $paquete?->id, 'origen' => 'boton'],
+        );
+
+        return $this->api->enviarTexto(
+            $telefono,
+            "Listo, no le enviaremos más avisos por este medio.\n\n"
+            . 'Si tiene un paquete pendiente, puede retirarlo en nuestra oficina con su número de paquete y su celular. '
+            . 'Consultas: WhatsApp 62208746.',
+            $paquete?->id,
+        );
     }
 
     /** Indica el número de consultas, como máximo una vez cada 24 horas por cliente. */
