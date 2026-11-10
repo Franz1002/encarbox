@@ -18,7 +18,7 @@ class CloudApi
         ?int $packageId = null,
     ): array {
         $template = [
-            'name'     => $plantilla,
+            'name' => $plantilla,
             'language' => ['code' => $idioma],
         ];
 
@@ -28,9 +28,9 @@ class CloudApi
 
         return $this->enviar([
             'messaging_product' => 'whatsapp',
-            'to'                => $this->numero($telefono),
-            'type'              => 'template',
-            'template'          => $template,
+            'to' => $this->numero($telefono),
+            'type' => 'template',
+            'template' => $template,
         ], $packageId);
     }
 
@@ -39,10 +39,27 @@ class CloudApi
     {
         return $this->enviar([
             'messaging_product' => 'whatsapp',
-            'to'                => $this->numero($telefono),
-            'type'              => 'text',
-            'text'              => ['body' => $texto, 'preview_url' => false],
+            'to' => $this->numero($telefono),
+            'type' => 'text',
+            'text' => ['body' => $texto, 'preview_url' => false],
         ], $packageId);
+    }
+
+    /** Sube un PDF a Meta y devuelve su ID, para usarlo como encabezado de una plantilla. */
+    public function subirDocumento(string $contenido, string $nombreArchivo): string
+    {
+        $respuesta = $this->http()
+            ->attach('file', $contenido, $nombreArchivo, ['Content-Type' => 'application/pdf'])
+            ->post(config('services.whatsapp.phone_number_id') . '/media', [
+                'messaging_product' => 'whatsapp',
+                'type' => 'application/pdf',
+            ]);
+
+        if ($respuesta->failed() || !$respuesta->json('id')) {
+            throw new RuntimeException('WhatsApp (subir PDF): ' . ($respuesta->json('error.message') ?? $respuesta->body()));
+        }
+
+        return $respuesta->json('id');
     }
 
     private function enviar(array $payload, ?int $packageId): array
@@ -51,12 +68,12 @@ class CloudApi
 
         $registro = [
             'package_id' => $packageId,
-            'direccion'  => 'saliente',
-            'telefono'   => $payload['to'],
-            'tipo'       => $payload['type'],
-            'plantilla'  => $payload['template']['name'] ?? null,
-            'contenido'  => $payload['text']['body'] ?? null,
-            'payload'    => $payload,
+            'direccion' => 'saliente',
+            'telefono' => $payload['to'],
+            'tipo' => $payload['type'],
+            'plantilla' => $payload['template']['name'] ?? null,
+            'contenido' => $payload['text']['body'] ?? null,
+            'payload' => $payload,
         ];
 
         if ($respuesta->failed()) {
@@ -68,7 +85,7 @@ class CloudApi
         }
 
         WhatsappMensaje::create($registro + [
-            'wamid'  => $respuesta->json('messages.0.id'),
+            'wamid' => $respuesta->json('messages.0.id'),
             'estado' => 'sent',
         ]);
 
@@ -79,7 +96,7 @@ class CloudApi
     {
         $token = config('services.whatsapp.token');
 
-        if (! $token || ! config('services.whatsapp.phone_number_id')) {
+        if (!$token || !config('services.whatsapp.phone_number_id')) {
             throw new RuntimeException('WhatsApp: faltan WHATSAPP_TOKEN o WHATSAPP_PHONE_NUMBER_ID en el .env');
         }
 

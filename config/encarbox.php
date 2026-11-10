@@ -7,7 +7,15 @@ return [
     // Respuesta automática del número de avisos (máximo una vez cada 24 h por cliente)
     'whatsapp_respuesta_automatica' => "Hola, este número solo envía avisos automáticos de Encarbox.\n\n"
         . "Para consultas escríbenos al WhatsApp 62208746:\nhttps://wa.me/59162208746",
+    // API oficial de WhatsApp (V2). Separado de whatsapp_enabled, que era el sistema antiguo.
+    'whatsapp_api_enabled' => env('WHATSAPP_API_ENABLED', false),
 
+    // Plantillas aprobadas por Meta
+    'whatsapp_plantillas' => [
+        'idioma' => 'es',
+        'aviso_con_pdf' => env('WA_PLANTILLA_AVISO_PDF', 'aviso_paquete_con_pdf'),
+        'aviso_solo_texto' => env('WA_PLANTILLA_AVISO_TEXTO', 'aviso_paquete_destinatario'),
+    ],
     // Imprimir solos el ticket y los talones al registrar (apágalo si no hay impresora)
     'imprimir_al_registrar' => env('IMPRIMIR_AL_REGISTRAR', true),
 
