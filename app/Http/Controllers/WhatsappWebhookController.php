@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\WhatsApp\ProcesadorWebhook;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
+use Throwable;
 
 class WhatsappWebhookController extends Controller
 {
@@ -23,7 +25,7 @@ class WhatsappWebhookController extends Controller
     }
 
     /** Meta envía aquí los estados (entregado, leído) y los mensajes que escriben los clientes. */
-    public function recibir(Request $request)
+    public function recibir(Request $request, ProcesadorWebhook $procesador)
     {
         $secreto = (string) config('services.whatsapp.app_secret');
         $esperada = 'sha256=' . hash_hmac('sha256', $request->getContent(), $secreto);
@@ -34,7 +36,12 @@ class WhatsappWebhookController extends Controller
             return response('Invalid signature', 401);
         }
 
-        Log::info('WhatsApp webhook', $request->json()->all());
+        try {
+            $procesador->procesar($request->json()->all());
+        } catch (Throwable $e) {
+            // Respondemos 200 igual: si no, Meta reintenta el mismo aviso muchas veces.
+            Log::error('WhatsApp webhook: ' . $e->getMessage());
+        }
 
         return response('EVENT_RECEIVED', 200);
     }
