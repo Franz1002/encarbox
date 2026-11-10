@@ -3,11 +3,20 @@
 namespace App\Services\WhatsApp;
 
 use App\Models\WhatsappMensaje;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 class ProcesadorWebhook
 {
     /** Los estados solo avanzan: un "leído" no vuelve a "entregado". */
     private const ORDEN = ['sent' => 1, 'delivered' => 2, 'read' => 3];
+
+    /** Tipos de mensaje que reciben la respuesta automática (los botones se manejan aparte). */
+    private const RESPONDER_A = ['text', 'image', 'audio', 'video', 'document', 'sticker'];
+
+    public function __construct(private CloudApi $api)
+    {
+    }
 
     public function procesar(array $datos): void
     {
@@ -50,7 +59,7 @@ class ProcesadorWebhook
             default       => null,
         };
 
-        WhatsappMensaje::firstOrCreate(
+        $registro = WhatsappMensaje::firstOrCreate(
             ['wamid' => $m['id']],
             [
                 'direccion' => 'entrante',
@@ -62,6 +71,37 @@ class ProcesadorWebhook
                 'payload'   => $m,
             ],
         );
+
+        // Meta a veces repite el mismo aviso: solo respondemos la primera vez
+        if ($registro->wasRecentlyCreated && in_array($tipo, self::RESPONDER_A, true)) {
+            $this->responderAutomatico($registro->telefono);
+        }
+    }
+
+    /** Indica el número de consultas, como máximo una vez cada 24 horas por cliente. */
+    private function responderAutomatico(string $telefono): void
+    {
+        $texto = (string) config('encarbox.whatsapp_respuesta_automatica');
+
+        if ($telefono === '' || $texto === '') {
+            return;
+        }
+
+        $yaRespondido = WhatsappMensaje::where('direccion', 'saliente')
+            ->where('telefono', $telefono)
+            ->where('contenido', $texto)
+            ->where('created_at', '>=', now()->subDay())
+            ->exists();
+
+        if ($yaRespondido) {
+            return;
+        }
+
+        try {
+            $this->api->enviarTexto($telefono, $texto);
+        } catch (Throwable $e) {
+            Log::warning('WhatsApp respuesta automática: ' . $e->getMessage());
+        }
     }
 
     private function actualizarEstado(array $s): void

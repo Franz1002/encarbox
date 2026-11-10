@@ -4,6 +4,10 @@ return [
     // V1: apagado. En la V2 se enciende cuando la API oficial de WhatsApp esté lista.
     'whatsapp_enabled' => env('WHATSAPP_ENABLED', false),
 
+    // Respuesta automática del número de avisos (máximo una vez cada 24 h por cliente)
+    'whatsapp_respuesta_automatica' => "Hola, este número solo envía avisos automáticos de Encarbox.\n\n"
+        . "Para consultas escríbenos al WhatsApp 62208746:\nhttps://wa.me/59162208746",
+
     // Imprimir solos el ticket y los talones al registrar (apágalo si no hay impresora)
     'imprimir_al_registrar' => env('IMPRIMIR_AL_REGISTRAR', true),
 
@@ -31,7 +35,7 @@ return [
     'costo_por_defecto' => (float) env('COSTO_POR_DEFECTO', 3),
 
     // Líneas de términos al pie del ticket (se definen con los socios)
-        // Líneas de términos al pie del ticket (lo completo está en /terminos del sitio)
+    // Líneas de términos al pie del ticket (lo completo está en /terminos del sitio)
     'terminos' => [
         'Retiro con codigo y celular del destinatario.',
         'No respondemos por contenido no declarado.',
