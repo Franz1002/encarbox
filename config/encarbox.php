@@ -31,7 +31,7 @@ return [
         'nombre' => 'ENCARBOX',
         'lema' => 'Custodia y entrega de encomiendas',
         'direccion' => 'Calle Colombia #235 (Baptista y España)',
-        'horario' => 'Lun a Dom 8:00 a 18:00',
+        'horario' => 'Lunes a sábado, de 8:00 a 20:00',
         'celular' => '62208746',
     ],
 
@@ -56,7 +56,7 @@ return [
         'lema' => 'Custodia y entrega de encomiendas',
         'eslogan' => 'Tú vendes, nosotros entregamos.',
         'direccion' => 'Calle Colombia #235, entre calles Baptista y España',
-        'horario' => 'Lunes a domingo, de 8:00 a 18:00',
+        'horario' => 'Lunes a sábado, de 8:00 a 20:00',
         'whatsapp' => '59162208746',
         'telefonos' => ['62208746', '67547583'],
         'mapa_url' => 'https://www.google.com/maps/search/?api=1&query=-17.391183,-66.157566',
