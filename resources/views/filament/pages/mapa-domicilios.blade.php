@@ -1,0 +1,196 @@
+<x-filament-panels::page>
+    @php
+        // ?v= cambia cada vez que se modifica el archivo, así el navegador no usa una copia vieja
+        $v = fn(string $archivo) => asset($archivo) . '?v=' . filemtime(public_path($archivo));
+    @endphp
+
+    @assets
+    <link rel="stylesheet" href="{{ $v('vendor/leaflet/leaflet.css') }}">
+    <link rel="stylesheet" href="{{ $v('css/mapa-encarbox.css') }}">
+    <link rel="stylesheet" href="{{ $v('css/mapa-domicilios.css') }}">
+    <script src="{{ $v('vendor/leaflet/leaflet.js') }}"></script>
+    <script src="{{ $v('js/mapa-encarbox.js') }}"></script>
+    <script src="{{ $v('js/mapa-domicilios.js') }}"></script>
+    @endassets
+
+    <div class="me-dom" wire:ignore x-data="mapaDomicilios(@js($config))">
+        {{-- Filtros --}}
+        <div class="me-dom-filtros">
+            <div class="me-dom-dia">
+                <x-filament::input.wrapper class="me-dom-fecha">
+                    <x-filament::input type="date" x-model="fecha" aria-label="Día de entrega" />
+                </x-filament::input.wrapper>
+                <x-filament::button color="gray" x-on:click="fecha = hoy">Hoy</x-filament::button>
+                <x-filament::button color="gray" x-on:click="fecha = siguiente">
+                    <span x-text="etiquetaSiguiente"></span>
+                </x-filament::button>
+            </div>
+
+            <x-filament::input.wrapper class="me-dom-repartidor">
+                <x-filament::input.select x-model="repartidor" aria-label="Repartidor">
+                    <option value="">Todos los repartidores</option>
+                    <option value="{{ auth()->id() }}">Mis entregas</option>
+                    <option value="sin">Sin repartidor</option>
+                    @foreach ($repartidores as $id => $nombre)
+                        <option value="{{ $id }}">{{ $nombre }}</option>
+                    @endforeach
+                </x-filament::input.select>
+            </x-filament::input.wrapper>
+
+            <div class="me-dom-checks">
+                <label class="me-dom-check">
+                    <x-filament::input.checkbox x-model="verEntregados" />
+                    <span>Ver entregados</span>
+                </label>
+                <label class="me-dom-check">
+                    <x-filament::input.checkbox x-model="verZonas" />
+                    <span>Ver zonas de precio</span>
+                </label>
+            </div>
+        </div>
+
+        {{-- Resumen del día --}}
+        <div class="me-dom-resumen">
+            <span class="me-dom-titulo" x-text="titulo"></span>
+            <template x-for="e in resumen" :key="e.clave">
+                <span class="me-dom-estado" :class="{ hueco: e.hueco }" :style="'--c:' + e.color"
+                    x-text="e.etiqueta + ': ' + e.total"></span>
+            </template>
+            <span class="me-dom-hora" x-show="cargado"
+                x-text="error ? 'Sin conexión, reintentando…' : 'Actualizado ' + actualizado"></span>
+        </div>
+
+        <div class="me-dom-grid">
+            {{-- Mapa y ficha del paquete elegido --}}
+            <div class="me-dom-mapa">
+                <div x-ref="mapa" class="mapa-encarbox" :class="{ ubicando: ubicando !== null }"></div>
+
+                <div class="me-dom-aviso" x-show="ubicando !== null" x-cloak>
+                    <span
+                        x-text="'Toca el mapa donde vive ' + (paqueteUbicando ? paqueteUbicando.nombre : 'el cliente')"></span>
+                    <button type="button" x-on:click="ubicando = null">Cancelar</button>
+                </div>
+
+                <template x-if="actual && ubicando === null">
+                    <div class="me-dom-ficha" :style="'--c:' + estado(actual).color">
+                        <button type="button" class="me-dom-cerrar" x-on:click="cerrar()" aria-label="Cerrar">×</button>
+
+                        <div class="me-dom-cab">
+                            <span class="me-dom-num" x-show="actual.parada" x-text="actual.parada"></span>
+                            <span class="me-dom-codigo" x-text="actual.codigo"></span>
+                            <span class="me-dom-estado" :class="{ hueco: estado(actual).hueco }"
+                                x-text="estado(actual).etiqueta"></span>
+                        </div>
+                        <div class="me-dom-nombre" x-text="actual.nombre"></div>
+                        <div class="me-dom-dir" x-show="actual.direccion" x-text="actual.direccion"></div>
+                        <div class="me-dom-meta" x-text="detalle(actual)"></div>
+
+                        <div class="me-dom-botones"
+                            x-show="! confirmarNoEstaba && (actual.entregar || actual.no_estaba)">
+                            <x-filament::button tag="a" color="success" icon="heroicon-m-check-circle"
+                                x-show="actual.entregar" x-bind:href="actual.entregar">
+                                Entregar
+                            </x-filament::button>
+                            <x-filament::button color="danger" outlined icon="heroicon-m-x-circle"
+                                x-show="actual.no_estaba" x-on:click="confirmarNoEstaba = true">
+                                No estaba
+                            </x-filament::button>
+                        </div>
+
+                        <div class="me-dom-confirmar" x-show="confirmarNoEstaba">
+                            <p>¿El cliente no estaba? No hay segundo intento: el paquete vuelve a la oficina.</p>
+                            <div class="me-dom-botones">
+                                <x-filament::button color="danger" x-on:click="marcarNoEstaba(actual.id)">Sí, no
+                                    estaba</x-filament::button>
+                                <x-filament::button color="gray"
+                                    x-on:click="confirmarNoEstaba = false">Cancelar</x-filament::button>
+                            </div>
+                        </div>
+
+                        <div class="me-dom-acciones">
+                            <a x-show="actual.llamar" :href="actual.llamar">Llamar</a>
+                            <a x-show="actual.whatsapp" :href="actual.whatsapp" target="_blank"
+                                rel="noopener">WhatsApp</a>
+                            <a x-show="actual.llegar" :href="actual.llegar" target="_blank" rel="noopener">Cómo
+                                llegar</a>
+                            <a x-show="actual.ver" :href="actual.ver">Ver paquete</a>
+                            <button type="button" x-on:click="empezarUbicar(actual.id)"
+                                x-text="actual.lat === null ? 'Ubicar en el mapa' : 'Corregir ubicación'"></button>
+                        </div>
+                    </div>
+                </template>
+            </div>
+
+            {{-- Lista: primero la ruta en orden, luego lo demás --}}
+            <div class="me-dom-lista" x-ref="lista">
+                <div class="me-dom-ruta" x-show="ruta.length">
+                    <span class="me-dom-sub">Ruta sugerida</span>
+                    <span x-text="resumenRuta"></span>
+                    <div class="me-dom-tramos">
+                        <template x-for="t in tramos" :key="t.url">
+                            <x-filament::button tag="a" size="sm" color="gray" icon="heroicon-m-map" target="_blank"
+                                rel="noopener" x-bind:href="t.url">
+                                <span x-text="t.etiqueta"></span>
+                            </x-filament::button>
+                        </template>
+                    </div>
+                </div>
+
+                <template x-for="p in ruta" :key="p.id">
+                    <article class="me-dom-item" :class="{ sel: p.id === seleccionado }"
+                        :style="'--c:' + estado(p).color" :data-id="p.id" x-on:click="seleccionar(p.id)">
+                        <div class="me-dom-cab">
+                            <span class="me-dom-num" :class="{ hueco: estado(p).hueco }" x-text="p.parada"></span>
+                            <span class="me-dom-codigo" x-text="p.codigo"></span>
+                            <span class="me-dom-estado" :class="{ hueco: estado(p).hueco }"
+                                x-text="estado(p).etiqueta"></span>
+                        </div>
+                        <div class="me-dom-nombre" x-text="p.nombre"></div>
+                        <div class="me-dom-dir" x-show="p.direccion" x-text="p.direccion"></div>
+                        <div class="me-dom-meta" x-text="detalle(p)"></div>
+                    </article>
+                </template>
+
+                <p class="me-dom-sub" x-show="otros.length" x-text="'Fuera de la ruta (' + otros.length + ')'"></p>
+
+                <template x-for="p in otros" :key="p.id">
+                    <article class="me-dom-item" :class="{ sel: p.id === seleccionado }"
+                        :style="'--c:' + estado(p).color" :data-id="p.id" x-on:click="seleccionar(p.id)">
+                        <div class="me-dom-cab">
+                            <span class="me-dom-num chico" :class="{ hueco: estado(p).hueco }" x-text="glifo(p)"></span>
+                            <span class="me-dom-codigo" x-text="p.codigo"></span>
+                            <span class="me-dom-estado" :class="{ hueco: estado(p).hueco }"
+                                x-text="estado(p).etiqueta"></span>
+                        </div>
+                        <div class="me-dom-nombre" x-text="p.nombre"></div>
+                        <div class="me-dom-dir" x-show="p.direccion" x-text="p.direccion"></div>
+                        <div class="me-dom-meta" x-text="detalle(p)"></div>
+                    </article>
+                </template>
+
+                <p class="me-dom-sub" x-show="sinUbicacion.length"
+                    x-text="'Sin ubicación (' + sinUbicacion.length + ')'"></p>
+
+                <template x-for="p in sinUbicacion" :key="p.id">
+                    <article class="me-dom-item" :class="{ sel: p.id === seleccionado }"
+                        :style="'--c:' + estado(p).color" :data-id="p.id" x-on:click="seleccionar(p.id)">
+                        <div class="me-dom-cab">
+                            <span class="me-dom-codigo" x-text="p.codigo"></span>
+                            <span class="me-dom-estado" :class="{ hueco: estado(p).hueco }"
+                                x-text="estado(p).etiqueta"></span>
+                        </div>
+                        <div class="me-dom-nombre" x-text="p.nombre"></div>
+                        <div class="me-dom-dir" x-show="p.direccion" x-text="p.direccion"></div>
+                        <div class="me-dom-meta" x-text="detalle(p)"></div>
+                        <div class="me-dom-acciones">
+                            <button type="button" x-on:click.stop="empezarUbicar(p.id)">Ubicar en el mapa</button>
+                        </div>
+                    </article>
+                </template>
+
+                <div class="me-dom-vacio" x-show="cargado && visibles.length === 0">No hay domicilios para este día.
+                </div>
+            </div>
+        </div>
+    </div>
+</x-filament-panels::page>
