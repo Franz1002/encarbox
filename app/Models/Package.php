@@ -30,6 +30,10 @@ class Package extends Model
         'fragil',
         'domicilio',
         'domicilio_direccion',
+        'domicilio_lat',
+        'domicilio_lng',
+        'domicilio_estado',
+        'domicilio_fecha',
         'domicilio_monto',
         'domicilio_repartidor',
         'domicilio_repartidor_id',
@@ -58,6 +62,9 @@ class Package extends Model
         'valor_declarado' => 'decimal:2',
         'contiene_valores' => 'boolean',
         'domicilio_monto' => 'decimal:2',
+        'domicilio_lat' => 'decimal:7',
+        'domicilio_lng' => 'decimal:7',
+        'domicilio_fecha' => 'date',
         'recargo_calculado' => 'decimal:2',
         'recargo_cobrado' => 'decimal:2',
         'bultos' => 'integer',
@@ -234,6 +241,16 @@ class Package extends Model
         $fin = $this->fecha_entrega ?? now();
 
         return max(0, (int) $this->created_at->copy()->startOfDay()->diffInDays($fin->copy()->startOfDay()));
+    }
+
+    /** Enlace a Google Maps con la ubicación que compartió el cliente. */
+    public function domicilioMapaUrl(): ?string
+    {
+        if ($this->domicilio_lat === null || $this->domicilio_lng === null) {
+            return null;
+        }
+
+        return 'https://www.google.com/maps/search/?api=1&query=' . $this->domicilio_lat . ',' . $this->domicilio_lng;
     }
 
     /** Períodos adicionales (semanas) que ya pasaron del primero, el que se pagó al registrar. */

@@ -5,6 +5,7 @@ namespace App\Services\WhatsApp;
 use App\Models\Package;
 use App\Models\WhatsappBaja;
 use App\Models\WhatsappMensaje;
+use App\Support\Domicilio;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -79,8 +80,22 @@ class ProcesadorWebhook
             return;
         }
 
-        if ($tipo === 'button') {
-            $this->responderBoton($registro, (string) ($m['button']['payload'] ?? ''));
+        try {
+            if ($tipo === 'button') {
+                $this->responderBoton($registro, (string) ($m['button']['payload'] ?? ''));
+
+                return;
+            }
+
+            if ($tipo === 'location' && $this->recibirUbicacion($registro, $m['location'] ?? [])) {
+                return;
+            }
+
+            if ($tipo === 'text' && $this->recibirReferencia($registro)) {
+                return;
+            }
+        } catch (Throwable $e) {
+            Log::warning("WhatsApp ({$tipo}): " . $e->getMessage());
 
             return;
         }
@@ -110,28 +125,100 @@ class ProcesadorWebhook
         $codigo = $paquete?->codigo ? " {$paquete->codigo}" : '';
         $sitio = config('encarbox.sitio');
 
-        try {
-            match ($accion) {
-                'OFICINA' => $this->api->enviarTexto(
-                    $telefono,
-                    "Perfecto. Puede retirar su paquete{$codigo} en nuestra oficina.\n\n"
-                    . "Dirección: {$sitio['direccion']}.\n"
-                    . "Horario: {$sitio['horario']}.\n\n"
-                    . 'Presente su número de paquete y su número de celular. El almacenaje se paga al retirar.',
-                    $paquete?->id,
-                ),
-                'DOMICILIO' => $this->api->enviarPedidoUbicacion(
-                    $telefono,
-                    "Con gusto se lo llevamos. Para coordinar la entrega de su paquete{$codigo}, "
-                    . 'toque el botón de abajo y comparta la ubicación donde desea recibirlo.',
-                    $paquete?->id,
-                ),
-                'BAJA' => $this->darDeBaja($telefono, $paquete),
-                default => null,
-            };
-        } catch (Throwable $e) {
-            Log::warning("WhatsApp botón {$accion}: " . $e->getMessage());
+        match ($accion) {
+            'OFICINA' => $this->api->enviarTexto(
+                $telefono,
+                "Perfecto. Puede retirar su paquete{$codigo} en nuestra oficina.\n\n"
+                . "Dirección: {$sitio['direccion']}.\n"
+                . "Horario: {$sitio['horario']}.\n\n"
+                . 'Presente su número de paquete y su número de celular. El almacenaje se paga al retirar.',
+                $paquete?->id,
+            ),
+            'DOMICILIO' => $this->pedirUbicacion($telefono, $paquete, $codigo),
+            'BAJA' => $this->darDeBaja($telefono, $paquete),
+            default => null,
+        };
+    }
+
+    private function pedirUbicacion(string $telefono, ?Package $paquete, string $codigo): array
+    {
+        $paquete?->update(['domicilio_estado' => 'esperando_ubicacion']);
+
+        return $this->api->enviarPedidoUbicacion(
+            $telefono,
+            "Con gusto se lo llevamos. Para coordinar la entrega de su paquete{$codigo}, "
+            . 'toque el botón de abajo y comparta la ubicación donde desea recibirlo.',
+            $paquete?->id,
+        );
+    }
+
+    /** Guarda la ubicación en el paquete que la esperaba y pide la referencia. */
+    private function recibirUbicacion(WhatsappMensaje $registro, array $ubicacion): bool
+    {
+        $paquete = $this->paqueteEsperando($registro->telefono, 'esperando_ubicacion');
+
+        if (! $paquete || ! isset($ubicacion['latitude'], $ubicacion['longitude'])) {
+            return false;
         }
+
+        $paquete->update([
+            'domicilio_lat'    => $ubicacion['latitude'],
+            'domicilio_lng'    => $ubicacion['longitude'],
+            'domicilio_estado' => 'esperando_referencia',
+        ]);
+
+        $registro->update(['package_id' => $paquete->id]);
+
+        $this->api->enviarTexto(
+            $registro->telefono,
+            "Gracias, recibimos su ubicación.\n\n"
+            . 'Ahora escriba una referencia del lugar (por ejemplo: casa de dos pisos, portón negro, frente a la tienda).',
+            $paquete->id,
+        );
+
+        return true;
+    }
+
+    /** El texto que llega después de la ubicación es la referencia: con eso queda pedido el domicilio. */
+    private function recibirReferencia(WhatsappMensaje $registro): bool
+    {
+        $paquete = $this->paqueteEsperando($registro->telefono, 'esperando_referencia');
+
+        if (! $paquete) {
+            return false;
+        }
+
+        $referencia = mb_substr(trim((string) $registro->contenido), 0, 300);
+        $fecha = Domicilio::siguienteDiaHabil();
+
+        $paquete->update([
+            'domicilio'           => true,
+            'domicilio_direccion' => trim(($paquete->domicilio_direccion ? $paquete->domicilio_direccion . "\n" : '')
+                . 'Referencia del cliente: ' . $referencia),
+            'domicilio_estado'    => 'solicitado',
+            'domicilio_fecha'     => $fecha,
+        ]);
+
+        $registro->update(['package_id' => $paquete->id]);
+
+        $this->api->enviarTexto(
+            $registro->telefono,
+            'Listo, registramos su pedido de entrega a domicilio para el ' . Domicilio::fechaLegible($fecha) . ".\n\n"
+            . "Antes de la entrega le confirmaremos el costo por este medio.\n"
+            . 'Consultas: WhatsApp 62208746.',
+            $paquete->id,
+        );
+
+        return true;
+    }
+
+    private function paqueteEsperando(string $telefono, string $estado): ?Package
+    {
+        return Package::where('estado', 'pendiente')
+            ->where('domicilio_estado', $estado)
+            ->whereIn('destinatario_telefono', ['+' . $telefono, $telefono])
+            ->latest('updated_at')
+            ->first();
     }
 
     private function darDeBaja(string $telefono, ?Package $paquete): array
