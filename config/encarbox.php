@@ -34,6 +34,11 @@ return [
         'horario' => 'Lunes a sábado, de 8:00 a 20:00',
         'celular' => '62208746',
     ],
+    // Ubicación de la oficina (para medir la distancia de los domicilios)
+    'oficina' => [
+        'lat' => -17.391183,
+        'lng' => -66.157566,
+    ],
 
     // Almacenaje: el costo del paquete cubre este número de días. Pasado ese plazo
     // se cobra de nuevo el mismo costo por cada período adicional.
