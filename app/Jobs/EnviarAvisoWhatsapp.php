@@ -1,0 +1,45 @@
+<?php
+
+namespace App\Jobs;
+
+use App\Models\Package;
+use App\Models\WhatsappMensaje;
+use App\Services\WhatsApp\AvisosWhatsapp;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Queue\Queueable;
+
+class EnviarAvisoWhatsapp implements ShouldQueue
+{
+    use Queueable;
+
+    /** Intentos si Meta falla: al minuto y a los 5 minutos. */
+    public int $tries = 3;
+
+    public array $backoff = [60, 300];
+
+    public function __construct(public int $packageId)
+    {
+    }
+
+    public function handle(AvisosWhatsapp $avisos): void
+    {
+        $paquete = Package::find($this->packageId);
+
+        if (! $paquete || $paquete->estado !== 'pendiente' || ! $paquete->destinatario_telefono) {
+            return;
+        }
+
+        // Si ya se envió un aviso que no falló, no se repite (por ejemplo, en un reintento)
+        $yaEnviado = WhatsappMensaje::where('package_id', $paquete->id)
+            ->where('direccion', 'saliente')
+            ->whereIn('plantilla', array_values(config('encarbox.whatsapp_plantillas')))
+            ->where('estado', '!=', 'failed')
+            ->exists();
+
+        if ($yaEnviado) {
+            return;
+        }
+
+        $avisos->avisarDestinatario($paquete);
+    }
+}

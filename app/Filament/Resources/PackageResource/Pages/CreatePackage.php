@@ -9,6 +9,7 @@ use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use App\Jobs\EnviarAvisoWhatsapp;
 
 class CreatePackage extends CreateRecord
 {
@@ -38,7 +39,7 @@ class CreatePackage extends CreateRecord
                     ['lote' => $primero?->lote]
                 ));
 
-                if (! $primero) {
+                if (!$primero) {
                     $paquete->update([
                         'lote' => 'R-' . str_pad((string) $paquete->id, 5, '0', STR_PAD_LEFT),
                     ]);
@@ -68,6 +69,7 @@ class CreatePackage extends CreateRecord
     {
         $this->imprimirTickets();
         $this->enviarWhatsapp();
+        $this->avisarDestinatarios();
     }
 
     /**
@@ -76,7 +78,7 @@ class CreatePackage extends CreateRecord
      */
     private function imprimirTickets(): void
     {
-        if (! config('encarbox.imprimir_al_registrar')) {
+        if (!config('encarbox.imprimir_al_registrar')) {
             return;
         }
 
@@ -96,7 +98,7 @@ class CreatePackage extends CreateRecord
 
     private function enviarWhatsapp(): void
     {
-        if (! config('encarbox.whatsapp_enabled')) {
+        if (!config('encarbox.whatsapp_enabled')) {
             return;
         }
 
@@ -115,5 +117,21 @@ class CreatePackage extends CreateRecord
                 ->persistent()
                 ->send();
         }
+    }
+
+    /**
+     * API oficial (V2): deja en cola un aviso por cada paquete del recibo.
+     * Se envía en segundo plano, así el registro y la impresión no esperan.
+     */
+    private function avisarDestinatarios(): void
+    {
+        if (!config('encarbox.whatsapp_api_enabled')) {
+            return;
+        }
+
+        Package::where('lote', $this->record->lote)
+            ->whereNotNull('destinatario_telefono')
+            ->pluck('id')
+            ->each(fn(int $id) => EnviarAvisoWhatsapp::dispatch($id));
     }
 }
