@@ -4,6 +4,7 @@ use App\Models\Package;
 use App\Models\WhatsappConversation;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\WhatsappWebhookController;
 
 // Sitio público
 Route::view('/', 'publico.inicio')->name('inicio');
@@ -13,6 +14,15 @@ Route::view('/terminos', 'publico.terminos')->name('terminos');
 Route::get('/ticket/{package}', function (Package $package) {
     return $package->generarTicketPdf()->stream();
 })->middleware('auth')->name('ticket.show');
+
+// Webhook de la API oficial de WhatsApp (Meta)
+Route::get('/webhook/whatsapp', [WhatsappWebhookController::class, 'verificar'])->name('whatsapp.verificar');
+Route::post('/webhook/whatsapp', [WhatsappWebhookController::class, 'recibir'])
+    ->name('whatsapp.recibir')
+    ->withoutMiddleware([
+        \Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class,
+        \Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class,
+    ]);
 
 // Webhook de WhatsApp: solo existe cuando WHATSAPP_ENABLED=true (apagado en la V1)
 if (config('encarbox.whatsapp_enabled')) {
