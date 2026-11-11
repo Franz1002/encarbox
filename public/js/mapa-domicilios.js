@@ -27,6 +27,16 @@ window.mapaDomicilios = function (cfg) {
     }
     function mayuscula(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
     function pantallaAncha() { return window.matchMedia('(min-width: 1024px)').matches; }
+    // ¿La vista con ese centro (en píxeles del acercamiento z) cabe dentro de los límites del mapa?
+    function cabeLaVista(m, centro, z) {
+        var limites = m.options.maxBounds;
+        if (!limites) return true;
+        var medio = m.getSize().divideBy(2);
+        var so = m.project(limites.getSouthWest(), z);
+        var ne = m.project(limites.getNorthEast(), z);
+        return centro.x - medio.x >= so.x && centro.x + medio.x <= ne.x
+            && centro.y - medio.y >= ne.y && centro.y + medio.y <= so.y;
+    }
 
     var hoy = new Date();
     var siguiente = masDias(hoy, 1);
@@ -52,6 +62,9 @@ window.mapaDomicilios = function (cfg) {
         seleccionado: null,
         ubicando: null,
         confirmarNoEstaba: false,
+        repartidores: cfg.repartidores || [],
+        repartidorMasivo: '',
+        asignando: false,
         cargado: false,
         error: false,
         actualizado: '',
@@ -63,6 +76,17 @@ window.mapaDomicilios = function (cfg) {
         get ruta() { return this.visibles.filter(function (p) { return p.parada !== null; }); },
         get otros() { return this.visibles.filter(function (p) { return p.lat !== null && p.parada === null; }); },
         get sinUbicacion() { return this.visibles.filter(function (p) { return p.lat === null; }); },
+        // Por entregar que todavía no tienen repartidor
+        get sinAsignar() {
+            return this.visibles.filter(function (p) { return p.estado === 'programado' && p.repartidor_id === null; });
+        },
+        // Con "Todos los repartidores", la ruta puede juntar paquetes de personas distintas
+        get rutaMezclada() {
+            if (this.repartidor !== '') return false;
+            var grupos = {};
+            this.ruta.forEach(function (p) { grupos[p.repartidor_id === null ? 'sin' : p.repartidor_id] = true; });
+            return Object.keys(grupos).length > 1;
+        },
         get actual() {
             var id = this.seleccionado;
             return this.paquetes.find(function (p) { return p.id === id; }) || null;
@@ -246,13 +270,38 @@ window.mapaDomicilios = function (cfg) {
             return lista.map(function (p) { return [p.lat, p.lng]; });
         },
 
-        // Lleva el punto a la parte de arriba del mapa, para que la ficha no lo tape.
+        // Lleva el punto a la franja del mapa que queda libre arriba de la ficha.
         verArriba(lat, lng, zoom) {
             var m = mapa.map;
+            var tam = m.getSize();
+            var y = tam.y * 0.3;
+            var ficha = this.$refs.ficha;
+            if (ficha) {
+                var libre = ficha.getBoundingClientRect().top - m.getContainer().getBoundingClientRect().top;
+                y = Math.min(y, Math.max(32, libre / 2));
+            }
+            var baja = L.point(0, tam.y / 2 - y); // el centro del mapa queda más abajo que el punto
+
+            // El mapa tiene límites: si a este acercamiento no puede bajar tanto, se acerca más.
             var z = zoom || m.getZoom();
-            var centro = m.unproject(m.project([lat, lng], z).add([0, m.getSize().y * 0.2]), z);
+            if (z < 15 && !cabeLaVista(m, m.project([lat, lng], z).add(baja), z)) z = 15;
+
+            var centro = m.unproject(m.project([lat, lng], z).add(baja), z);
             if (reducido) m.setView(centro, z);
             else m.flyTo(centro, z, { duration: 0.6 });
+        },
+
+        // ¿La ficha tapa este punto del mapa?
+        tapado(lat, lng) {
+            var ficha = this.$refs.ficha;
+            if (!ficha) return false;
+            var m = mapa.map;
+            var base = m.getContainer().getBoundingClientRect();
+            var caja = ficha.getBoundingClientRect();
+            var punto = m.latLngToContainerPoint([lat, lng]);
+            var x = base.left + punto.x;
+            var y = base.top + punto.y;
+            return x > caja.left - 24 && x < caja.right + 24 && y > caja.top - 28;
         },
 
         estado(p) { return ESTADOS[p.estado] || ESTADOS.programado; },
@@ -279,17 +328,17 @@ window.mapaDomicilios = function (cfg) {
             var p = this.actual;
             if (!p) return;
 
-            if (p.lat !== null) {
-                if (desdeLista !== false) {
-                    this.verArriba(p.lat, p.lng, Math.max(mapa.map.getZoom(), 15));
-                } else {
-                    // Tocado en el mapa: solo se mueve si quedaría debajo de la ficha.
-                    var y = mapa.map.latLngToContainerPoint([p.lat, p.lng]).y;
-                    if (y > mapa.map.getSize().y * 0.5) this.verArriba(p.lat, p.lng);
-                }
-            }
-
+            // Con la ficha ya dibujada, se acomoda el mapa para que no tape el punto elegido.
             this.$nextTick(function () {
+                if (p.lat !== null) {
+                    if (desdeLista !== false) {
+                        self.verArriba(p.lat, p.lng, Math.max(mapa.map.getZoom(), 15));
+                    } else if (self.tapado(p.lat, p.lng)) {
+                        // Tocado en el mapa: solo se mueve si quedó debajo de la ficha.
+                        self.verArriba(p.lat, p.lng);
+                    }
+                }
+
                 if (pantallaAncha()) {
                     var item = self.$refs.lista.querySelector('[data-id="' + id + '"]');
                     if (item) item.scrollIntoView({ block: 'nearest', behavior: reducido ? 'auto' : 'smooth' });
@@ -309,6 +358,35 @@ window.mapaDomicilios = function (cfg) {
             var ok = await this.$wire.noEstaba(id);
             await this.cargar();
             if (ok) this.seleccionar(id, false);
+        },
+
+        // Opciones del selector de la ficha: sin repartidor (0), los usuarios activos y, si hace falta, el actual
+        opcionesRepartidor(p) {
+            var lista = [{ id: 0, nombre: 'Sin repartidor' }].concat(this.repartidores);
+            var falta = p && p.repartidor_id !== null && !this.repartidores.some(function (r) { return r.id === p.repartidor_id; });
+            if (falta) lista.push({ id: p.repartidor_id, nombre: p.repartidor || 'Usuario inactivo' });
+            return lista;
+        },
+
+        async asignar(id, valor) {
+            var repartidorId = parseInt(valor, 10);
+            await this.$wire.asignar(id, repartidorId > 0 ? repartidorId : null);
+            await this.cargar();
+        },
+
+        // Asigna de una vez todos los "por entregar" de la lista que no tienen repartidor
+        async asignarTodos() {
+            var ids = this.sinAsignar.map(function (p) { return p.id; });
+            if (!ids.length || this.repartidorMasivo === '' || this.asignando) return;
+
+            this.asignando = true;
+            try {
+                await this.$wire.asignarVarios(ids, parseInt(this.repartidorMasivo, 10));
+                this.repartidorMasivo = '';
+                await this.cargar();
+            } finally {
+                this.asignando = false;
+            }
         },
 
         empezarUbicar(id) {

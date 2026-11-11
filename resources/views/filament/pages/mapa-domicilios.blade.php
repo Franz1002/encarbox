@@ -1,16 +1,16 @@
 <x-filament-panels::page>
     @php
         // ?v= cambia cada vez que se modifica el archivo, así el navegador no usa una copia vieja
-        $v = fn(string $archivo) => asset($archivo) . '?v=' . filemtime(public_path($archivo));
+        $v = fn (string $archivo) => asset($archivo) . '?v=' . filemtime(public_path($archivo));
     @endphp
 
     @assets
-    <link rel="stylesheet" href="{{ $v('vendor/leaflet/leaflet.css') }}">
-    <link rel="stylesheet" href="{{ $v('css/mapa-encarbox.css') }}">
-    <link rel="stylesheet" href="{{ $v('css/mapa-domicilios.css') }}">
-    <script src="{{ $v('vendor/leaflet/leaflet.js') }}"></script>
-    <script src="{{ $v('js/mapa-encarbox.js') }}"></script>
-    <script src="{{ $v('js/mapa-domicilios.js') }}"></script>
+        <link rel="stylesheet" href="{{ $v('vendor/leaflet/leaflet.css') }}">
+        <link rel="stylesheet" href="{{ $v('css/mapa-encarbox.css') }}">
+        <link rel="stylesheet" href="{{ $v('css/mapa-domicilios.css') }}">
+        <script src="{{ $v('vendor/leaflet/leaflet.js') }}"></script>
+        <script src="{{ $v('js/mapa-encarbox.js') }}"></script>
+        <script src="{{ $v('js/mapa-domicilios.js') }}"></script>
     @endassets
 
     <div class="me-dom" wire:ignore x-data="mapaDomicilios(@js($config))">
@@ -53,11 +53,9 @@
         <div class="me-dom-resumen">
             <span class="me-dom-titulo" x-text="titulo"></span>
             <template x-for="e in resumen" :key="e.clave">
-                <span class="me-dom-estado" :class="{ hueco: e.hueco }" :style="'--c:' + e.color"
-                    x-text="e.etiqueta + ': ' + e.total"></span>
+                <span class="me-dom-estado" :class="{ hueco: e.hueco }" :style="'--c:' + e.color" x-text="e.etiqueta + ': ' + e.total"></span>
             </template>
-            <span class="me-dom-hora" x-show="cargado"
-                x-text="error ? 'Sin conexión, reintentando…' : 'Actualizado ' + actualizado"></span>
+            <span class="me-dom-hora" x-show="cargado" x-text="error ? 'Sin conexión, reintentando…' : 'Actualizado ' + actualizado"></span>
         </div>
 
         <div class="me-dom-grid">
@@ -66,33 +64,39 @@
                 <div x-ref="mapa" class="mapa-encarbox" :class="{ ubicando: ubicando !== null }"></div>
 
                 <div class="me-dom-aviso" x-show="ubicando !== null" x-cloak>
-                    <span
-                        x-text="'Toca el mapa donde vive ' + (paqueteUbicando ? paqueteUbicando.nombre : 'el cliente')"></span>
+                    <span x-text="'Toca el mapa donde vive ' + (paqueteUbicando ? paqueteUbicando.nombre : 'el cliente')"></span>
                     <button type="button" x-on:click="ubicando = null">Cancelar</button>
                 </div>
 
                 <template x-if="actual && ubicando === null">
-                    <div class="me-dom-ficha" :style="'--c:' + estado(actual).color">
+                    <div class="me-dom-ficha" x-ref="ficha" :style="'--c:' + estado(actual).color">
                         <button type="button" class="me-dom-cerrar" x-on:click="cerrar()" aria-label="Cerrar">×</button>
 
                         <div class="me-dom-cab">
                             <span class="me-dom-num" x-show="actual.parada" x-text="actual.parada"></span>
                             <span class="me-dom-codigo" x-text="actual.codigo"></span>
-                            <span class="me-dom-estado" :class="{ hueco: estado(actual).hueco }"
-                                x-text="estado(actual).etiqueta"></span>
+                            <span class="me-dom-estado" :class="{ hueco: estado(actual).hueco }" x-text="estado(actual).etiqueta"></span>
                         </div>
                         <div class="me-dom-nombre" x-text="actual.nombre"></div>
                         <div class="me-dom-dir" x-show="actual.direccion" x-text="actual.direccion"></div>
                         <div class="me-dom-meta" x-text="detalle(actual)"></div>
 
-                        <div class="me-dom-botones"
-                            x-show="! confirmarNoEstaba && (actual.entregar || actual.no_estaba)">
-                            <x-filament::button tag="a" color="success" icon="heroicon-m-check-circle"
-                                x-show="actual.entregar" x-bind:href="actual.entregar">
+                        <label class="me-dom-asignar" x-show="actual.asignar">
+                            <span>Repartidor</span>
+                            <x-filament::input.wrapper>
+                                <x-filament::input.select x-on:change="asignar(actual.id, $event.target.value)">
+                                    <template x-for="r in opcionesRepartidor(actual)" :key="'r' + r.id">
+                                        <option :value="r.id" x-text="r.nombre" :selected="r.id === (actual.repartidor_id || 0)"></option>
+                                    </template>
+                                </x-filament::input.select>
+                            </x-filament::input.wrapper>
+                        </label>
+
+                        <div class="me-dom-botones" x-show="! confirmarNoEstaba && (actual.entregar || actual.no_estaba)">
+                            <x-filament::button tag="a" color="success" icon="heroicon-m-check-circle" x-show="actual.entregar" x-bind:href="actual.entregar">
                                 Entregar
                             </x-filament::button>
-                            <x-filament::button color="danger" outlined icon="heroicon-m-x-circle"
-                                x-show="actual.no_estaba" x-on:click="confirmarNoEstaba = true">
+                            <x-filament::button color="danger" outlined icon="heroicon-m-x-circle" x-show="actual.no_estaba" x-on:click="confirmarNoEstaba = true">
                                 No estaba
                             </x-filament::button>
                         </div>
@@ -100,22 +104,17 @@
                         <div class="me-dom-confirmar" x-show="confirmarNoEstaba">
                             <p>¿El cliente no estaba? No hay segundo intento: el paquete vuelve a la oficina.</p>
                             <div class="me-dom-botones">
-                                <x-filament::button color="danger" x-on:click="marcarNoEstaba(actual.id)">Sí, no
-                                    estaba</x-filament::button>
-                                <x-filament::button color="gray"
-                                    x-on:click="confirmarNoEstaba = false">Cancelar</x-filament::button>
+                                <x-filament::button color="danger" x-on:click="marcarNoEstaba(actual.id)">Sí, no estaba</x-filament::button>
+                                <x-filament::button color="gray" x-on:click="confirmarNoEstaba = false">Cancelar</x-filament::button>
                             </div>
                         </div>
 
                         <div class="me-dom-acciones">
                             <a x-show="actual.llamar" :href="actual.llamar">Llamar</a>
-                            <a x-show="actual.whatsapp" :href="actual.whatsapp" target="_blank"
-                                rel="noopener">WhatsApp</a>
-                            <a x-show="actual.llegar" :href="actual.llegar" target="_blank" rel="noopener">Cómo
-                                llegar</a>
+                            <a x-show="actual.whatsapp" :href="actual.whatsapp" target="_blank" rel="noopener">WhatsApp</a>
+                            <a x-show="actual.llegar" :href="actual.llegar" target="_blank" rel="noopener">Cómo llegar</a>
                             <a x-show="actual.ver" :href="actual.ver">Ver paquete</a>
-                            <button type="button" x-on:click="empezarUbicar(actual.id)"
-                                x-text="actual.lat === null ? 'Ubicar en el mapa' : 'Corregir ubicación'"></button>
+                            <button type="button" x-on:click="empezarUbicar(actual.id)" x-text="actual.lat === null ? 'Ubicar en el mapa' : 'Corregir ubicación'"></button>
                         </div>
                     </div>
                 </template>
@@ -123,13 +122,32 @@
 
             {{-- Lista: primero la ruta en orden, luego lo demás --}}
             <div class="me-dom-lista" x-ref="lista">
+                {{-- Asignar de una vez los que todavía no tienen repartidor --}}
+                <div class="me-dom-masivo" x-show="sinAsignar.length" x-cloak>
+                    <span class="me-dom-sub">Asignar repartidor</span>
+                    <span x-text="sinAsignar.length === 1 ? 'Hay 1 paquete por entregar sin repartidor.' : 'Hay ' + sinAsignar.length + ' paquetes por entregar sin repartidor.'"></span>
+                    <div class="me-dom-masivo-fila">
+                        <x-filament::input.wrapper>
+                            <x-filament::input.select x-model="repartidorMasivo" aria-label="Repartidor para los paquetes sin asignar">
+                                <option value="">Elegir repartidor</option>
+                                @foreach ($config['repartidores'] as $r)
+                                    <option value="{{ $r['id'] }}">{{ $r['nombre'] }}</option>
+                                @endforeach
+                            </x-filament::input.select>
+                        </x-filament::input.wrapper>
+                        <x-filament::button x-on:click="asignarTodos()" x-bind:class="{ 'me-dom-apagado': repartidorMasivo === '' || asignando }" x-bind:aria-disabled="repartidorMasivo === '' || asignando">
+                            <span x-text="sinAsignar.length === 1 ? 'Asignar' : 'Asignar los ' + sinAsignar.length"></span>
+                        </x-filament::button>
+                    </div>
+                </div>
+
                 <div class="me-dom-ruta" x-show="ruta.length">
                     <span class="me-dom-sub">Ruta sugerida</span>
                     <span x-text="resumenRuta"></span>
+                    <span class="me-dom-nota" x-show="rutaMezclada">Esta ruta junta los paquetes de todos. Para ver la de un repartidor, elígelo en el filtro de arriba.</span>
                     <div class="me-dom-tramos">
                         <template x-for="t in tramos" :key="t.url">
-                            <x-filament::button tag="a" size="sm" color="gray" icon="heroicon-m-map" target="_blank"
-                                rel="noopener" x-bind:href="t.url">
+                            <x-filament::button tag="a" size="sm" color="gray" icon="heroicon-m-map" target="_blank" rel="noopener" x-bind:href="t.url">
                                 <span x-text="t.etiqueta"></span>
                             </x-filament::button>
                         </template>
@@ -137,13 +155,11 @@
                 </div>
 
                 <template x-for="p in ruta" :key="p.id">
-                    <article class="me-dom-item" :class="{ sel: p.id === seleccionado }"
-                        :style="'--c:' + estado(p).color" :data-id="p.id" x-on:click="seleccionar(p.id)">
+                    <article class="me-dom-item" :class="{ sel: p.id === seleccionado }" :style="'--c:' + estado(p).color" :data-id="p.id" x-on:click="seleccionar(p.id)">
                         <div class="me-dom-cab">
                             <span class="me-dom-num" :class="{ hueco: estado(p).hueco }" x-text="p.parada"></span>
                             <span class="me-dom-codigo" x-text="p.codigo"></span>
-                            <span class="me-dom-estado" :class="{ hueco: estado(p).hueco }"
-                                x-text="estado(p).etiqueta"></span>
+                            <span class="me-dom-estado" :class="{ hueco: estado(p).hueco }" x-text="estado(p).etiqueta"></span>
                         </div>
                         <div class="me-dom-nombre" x-text="p.nombre"></div>
                         <div class="me-dom-dir" x-show="p.direccion" x-text="p.direccion"></div>
@@ -154,13 +170,11 @@
                 <p class="me-dom-sub" x-show="otros.length" x-text="'Fuera de la ruta (' + otros.length + ')'"></p>
 
                 <template x-for="p in otros" :key="p.id">
-                    <article class="me-dom-item" :class="{ sel: p.id === seleccionado }"
-                        :style="'--c:' + estado(p).color" :data-id="p.id" x-on:click="seleccionar(p.id)">
+                    <article class="me-dom-item" :class="{ sel: p.id === seleccionado }" :style="'--c:' + estado(p).color" :data-id="p.id" x-on:click="seleccionar(p.id)">
                         <div class="me-dom-cab">
                             <span class="me-dom-num chico" :class="{ hueco: estado(p).hueco }" x-text="glifo(p)"></span>
                             <span class="me-dom-codigo" x-text="p.codigo"></span>
-                            <span class="me-dom-estado" :class="{ hueco: estado(p).hueco }"
-                                x-text="estado(p).etiqueta"></span>
+                            <span class="me-dom-estado" :class="{ hueco: estado(p).hueco }" x-text="estado(p).etiqueta"></span>
                         </div>
                         <div class="me-dom-nombre" x-text="p.nombre"></div>
                         <div class="me-dom-dir" x-show="p.direccion" x-text="p.direccion"></div>
@@ -168,16 +182,13 @@
                     </article>
                 </template>
 
-                <p class="me-dom-sub" x-show="sinUbicacion.length"
-                    x-text="'Sin ubicación (' + sinUbicacion.length + ')'"></p>
+                <p class="me-dom-sub" x-show="sinUbicacion.length" x-text="'Sin ubicación (' + sinUbicacion.length + ')'"></p>
 
                 <template x-for="p in sinUbicacion" :key="p.id">
-                    <article class="me-dom-item" :class="{ sel: p.id === seleccionado }"
-                        :style="'--c:' + estado(p).color" :data-id="p.id" x-on:click="seleccionar(p.id)">
+                    <article class="me-dom-item" :class="{ sel: p.id === seleccionado }" :style="'--c:' + estado(p).color" :data-id="p.id" x-on:click="seleccionar(p.id)">
                         <div class="me-dom-cab">
                             <span class="me-dom-codigo" x-text="p.codigo"></span>
-                            <span class="me-dom-estado" :class="{ hueco: estado(p).hueco }"
-                                x-text="estado(p).etiqueta"></span>
+                            <span class="me-dom-estado" :class="{ hueco: estado(p).hueco }" x-text="estado(p).etiqueta"></span>
                         </div>
                         <div class="me-dom-nombre" x-text="p.nombre"></div>
                         <div class="me-dom-dir" x-show="p.direccion" x-text="p.direccion"></div>
@@ -188,8 +199,7 @@
                     </article>
                 </template>
 
-                <div class="me-dom-vacio" x-show="cargado && visibles.length === 0">No hay domicilios para este día.
-                </div>
+                <div class="me-dom-vacio" x-show="cargado && visibles.length === 0">No hay domicilios para este día.</div>
             </div>
         </div>
     </div>

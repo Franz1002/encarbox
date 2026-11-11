@@ -29,8 +29,8 @@
 /* Página */
 .me-dom { display: grid; gap: 1rem; }
 .me-dom-filtros { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1rem; }
-.me-dom-dia { display: flex; gap: 0.5rem; }
-.me-dom-fecha { width: 11rem; }
+.me-dom-dia { display: flex; flex-wrap: wrap; gap: 0.5rem; min-width: 0; }
+.me-dom-fecha { flex: 0 1 11rem; min-width: 0; }
 .me-dom-repartidor { min-width: 14rem; }
 .me-dom-checks { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
 .me-dom-check { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 2.25rem; font-size: 0.875rem; color: rgb(var(--gray-950)); cursor: pointer; }
@@ -59,9 +59,10 @@
   .me-dom-lista { max-height: 70vh; min-height: 420px; overflow-y: auto; padding: 2px 0.375rem 2px 2px; }
 }
 
-/* En el celular: mapa un poco más bajo para llegar fácil a la lista */
+/* En el celular: mapa un poco más bajo para llegar fácil a la lista.
+   Al saltar al mapa, la barra de arriba del panel no lo tapa. */
 @media (max-width: 1023px) {
-  .me-dom .mapa-encarbox { height: 62vh; min-height: 380px; }
+  .me-dom .mapa-encarbox { height: 62vh; min-height: 380px; scroll-margin-top: 4.5rem; }
   .me-dom-repartidor { flex: 1 1 14rem; }
 }
 
@@ -103,6 +104,7 @@
 /* Ficha del paquete elegido, sobre el mapa */
 .me-dom-ficha {
   position: absolute; left: 0.5rem; right: 0.5rem; bottom: 1.5rem; z-index: 5;
+  max-height: calc(100% - 5.5rem); overflow-y: auto; overscroll-behavior: contain;
   padding-right: 2.25rem;
   box-shadow: 0 10px 25px -5px rgba(0, 18, 72, 0.3), 0 0 0 1px rgba(3, 7, 18, 0.08);
 }
@@ -116,8 +118,19 @@
 }
 .me-dom-cerrar:hover { background: rgba(3, 7, 18, 0.05); color: rgb(var(--gray-600)); }
 .me-dom-botones { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.375rem; }
-.me-dom-botones > * { flex: 1 1 8rem; }
+.me-dom-botones > * { flex: 1 1 7rem; }
 .me-dom-confirmar { display: grid; gap: 0.25rem; margin-top: 0.375rem; padding: 0.625rem 0.75rem; border-radius: 0.5rem; background: rgba(220, 38, 38, 0.08); font-size: 0.8125rem; color: rgb(var(--gray-700)); }
+
+/* Asignar repartidor: en la ficha (uno) y arriba de la lista (varios a la vez) */
+.me-dom-asignar { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.25rem; font-size: 0.8125rem; font-weight: 600; color: rgb(var(--gray-700)); }
+.me-dom-asignar > span { flex: none; }
+.me-dom-asignar > div { flex: 1 1 auto; min-width: 0; }
+.me-dom-masivo { display: grid; gap: 0.25rem; padding: 0.75rem 0.875rem; border-radius: 0.75rem; background: rgba(var(--primary-500), 0.1); font-size: 0.8125rem; color: rgb(var(--gray-700)); }
+.me-dom-masivo .me-dom-sub { margin-top: 0; color: rgb(var(--gray-700)); }
+.me-dom-masivo-fila { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.25rem; }
+.me-dom-masivo-fila > :first-child { flex: 1 1 11rem; min-width: 0; }
+.me-dom-apagado { opacity: 0.5; pointer-events: none; }
+.me-dom-nota { font-size: 0.75rem; color: rgb(var(--gray-500)); }
 
 /* Aviso mientras se marca una ubicación */
 .me-dom-aviso {
@@ -144,6 +157,11 @@
 .dark .me-dom-dir,
 .dark .me-dom-ruta,
 .dark .me-dom-confirmar { color: rgb(var(--gray-300)); }
+.dark .me-dom-asignar,
+.dark .me-dom-masivo,
+.dark .me-dom-masivo .me-dom-sub { color: rgb(var(--gray-200)); }
+.dark .me-dom-masivo { background: rgba(var(--primary-400), 0.14); }
+.dark .me-dom-nota { color: rgb(var(--gray-400)); }
 .dark .me-dom-vacio { border-color: rgba(255, 255, 255, 0.15); color: rgb(var(--gray-400)); }
 .dark .me-dom-item,
 .dark .me-dom-ficha { background: rgb(var(--gray-900)); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1); }

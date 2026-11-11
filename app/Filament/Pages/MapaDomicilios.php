@@ -40,17 +40,18 @@ class MapaDomicilios extends Page
 
     protected function getViewData(): array
     {
+        $activos = User::query()->where('activo', true)->orderBy('name')->pluck('name', 'id');
+
         return [
-            'repartidores' => User::query()
-                ->where('activo', true)
-                ->whereKeyNot(auth()->id())
-                ->orderBy('name')
-                ->pluck('name', 'id'),
+            // Para el filtro: los demás usuarios (el propio aparece como "Mis entregas")
+            'repartidores' => $activos->except(auth()->id()),
             'config' => [
                 'datos' => asset('mapa/cochabamba.json'),
                 'oficina' => config('encarbox.oficina'),
                 'estados' => EstadoDomicilio::paraMapa(),
                 'zonas' => TarifaDomicilio::config(),
+                // Para asignar: todos los usuarios activos
+                'repartidores' => $activos->map(fn ($nombre, $id) => ['id' => (int) $id, 'nombre' => $nombre])->values()->all(),
             ],
         ];
     }
@@ -155,6 +156,87 @@ class MapaDomicilios extends Page
         return true;
     }
 
+    /** Asigna un repartidor a un domicilio pendiente, o se lo quita si llega vacío. */
+    #[Renderless]
+    public function asignar(int $id, ?int $repartidorId = null): bool
+    {
+        $paquete = Package::query()
+            ->where('domicilio', true)
+            ->where('estado', '!=', 'entregado')
+            ->find($id);
+
+        if (! $paquete) {
+            Notification::make()->title('Ese paquete ya no está pendiente')->warning()->send();
+
+            return false;
+        }
+
+        $repartidor = $repartidorId ? User::query()->where('activo', true)->find($repartidorId) : null;
+
+        if ($repartidorId && ! $repartidor) {
+            Notification::make()->title('Ese usuario no está activo')->danger()->send();
+
+            return false;
+        }
+
+        // Ya lo tenía esa persona (o ya estaba sin repartidor): no hay nada que cambiar
+        if ((int) $paquete->domicilio_repartidor_id === (int) $repartidor?->id) {
+            return true;
+        }
+
+        $datos = [
+            'domicilio_repartidor_id' => $repartidor?->id,
+            'domicilio_repartidor' => $repartidor?->name,
+        ];
+
+        // Si el repartidor anterior ya había salido a ruta, el nuevo todavía no salió
+        if ($paquete->domicilio_estado === 'en_ruta') {
+            $datos['domicilio_estado'] = 'programado';
+        }
+
+        $paquete->update($datos);
+
+        Notification::make()
+            ->title($repartidor ? 'Asignado a ' . $repartidor->name : 'Quedó sin repartidor')
+            ->body($paquete->codigo . ' · ' . $paquete->destinatario_nombre)
+            ->success()
+            ->send();
+
+        return true;
+    }
+
+    /** Asigna un repartidor a varios domicilios por entregar que todavía no tienen. */
+    #[Renderless]
+    public function asignarVarios(array $ids, int $repartidorId): int
+    {
+        $repartidor = User::query()->where('activo', true)->find($repartidorId);
+        $ids = array_slice(array_values(array_unique(array_filter(array_map('intval', $ids)))), 0, 300);
+
+        if (! $repartidor || $ids === []) {
+            Notification::make()->title('No se pudo asignar')->danger()->send();
+
+            return 0;
+        }
+
+        $cantidad = Package::query()
+            ->whereKey($ids)
+            ->where('domicilio', true)
+            ->where('estado', '!=', 'entregado')
+            ->whereNull('domicilio_repartidor_id')
+            ->where(fn (Builder $q) => $q->where('domicilio_estado', 'programado')->orWhereNull('domicilio_estado')->orWhere('domicilio_estado', ''))
+            ->update([
+                'domicilio_repartidor_id' => $repartidor->id,
+                'domicilio_repartidor' => $repartidor->name,
+            ]);
+
+        Notification::make()
+            ->title($cantidad === 1 ? '1 paquete asignado a ' . $repartidor->name : "{$cantidad} paquetes asignados a {$repartidor->name}")
+            ->success()
+            ->send();
+
+        return $cantidad;
+    }
+
     private function datosPaquete(Package $p): array
     {
         $estado = EstadoDomicilio::de($p);
@@ -184,10 +266,12 @@ class MapaDomicilios extends Page
             'orden' => EstadoDomicilio::orden($estado),
             'sin_fecha' => $p->domicilio_fecha === null,
             'repartidor' => $p->repartidor?->name ?? $p->domicilio_repartidor,
+            'repartidor_id' => $p->domicilio_repartidor_id !== null ? (int) $p->domicilio_repartidor_id : null,
             'entregado' => $p->fecha_entrega?->copy()->setTimezone(self::ZONA_HORARIA)->format('H:i'),
             'llegar' => $ubicado ? 'https://www.google.com/maps/dir/?api=1&destination=' . $p->domicilio_lat . ',' . $p->domicilio_lng : null,
             'entregar' => $pendiente ? EntregaPaquete::getUrl(['paquete' => $p->id, 'desde' => static::DESDE]) : null,
             'no_estaba' => $pendiente && in_array($estado, self::EN_RUTA, true),
+            'asignar' => $pendiente,
             'ver' => $this->urlPaquete($p),
         ];
     }
