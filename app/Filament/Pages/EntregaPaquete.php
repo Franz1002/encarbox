@@ -38,8 +38,9 @@ class EntregaPaquete extends Page
     public string $domicilioRepartidorId = '';
     public string $domicilioMonto = '';
 
-    // Si se abrió desde el mapa de domicilios, al entregar se vuelve al mapa
+    // Si se abrió desde el mapa de domicilios o desde Mi ruta, al entregar se vuelve ahí
     public bool $volverAlMapa = false;
+    public bool $volverARuta = false;
 
     public function mount(): void
     {
@@ -50,6 +51,7 @@ class EntregaPaquete extends Page
 
         if ($id > 0) {
             $this->volverAlMapa = request()->query('desde') === 'mapa';
+            $this->volverARuta = request()->query('desde') === 'ruta';
             $this->seleccionar($id);
         }
     }
@@ -59,7 +61,7 @@ class EntregaPaquete extends Page
         $valor = strtoupper(trim($this->busqueda));
 
         // Si se escanea el adhesivo (REF-0457) se deja tal cual; si no, se asegura el prefijo ENB-
-        if ($valor !== '' && !str_contains($valor, 'REF') && !str_starts_with($valor, 'ENB-')) {
+        if ($valor !== '' && ! str_contains($valor, 'REF') && ! str_starts_with($valor, 'ENB-')) {
             $valor = 'ENB-' . $valor;
         }
 
@@ -102,7 +104,7 @@ class EntregaPaquete extends Page
      */
     public function getCobroProperty(): array
     {
-        if (!$this->paquete) {
+        if (! $this->paquete) {
             return ['calculado' => 0.0, 'almacenaje' => 0.0, 'domicilio' => 0.0, 'total' => 0.0];
         }
 
@@ -141,7 +143,7 @@ class EntregaPaquete extends Page
             $this->paquete = Package::where('codigo', $valor)->first();
         }
 
-        if (!$this->paquete) {
+        if (! $this->paquete) {
             Notification::make()
                 ->title('No se encontró ningún paquete con ese código')
                 ->danger()
@@ -154,7 +156,7 @@ class EntregaPaquete extends Page
 
     public function activarEdicionAlmacenaje(): void
     {
-        if (!$this->paquete) {
+        if (! $this->paquete) {
             return;
         }
 
@@ -174,14 +176,14 @@ class EntregaPaquete extends Page
 
     public function confirmarEntrega(): void
     {
-        if (!$this->paquete) {
+        if (! $this->paquete) {
             return;
         }
 
         // Se vuelve a leer de la base para no confiar en datos viejos de la pantalla
         $paquete = Package::find($this->paquete->id);
 
-        if (!$paquete || $paquete->estado === 'entregado') {
+        if (! $paquete || $paquete->estado === 'entregado') {
             Notification::make()
                 ->title('Este paquete ya fue entregado anteriormente')
                 ->warning()
@@ -214,7 +216,7 @@ class EntregaPaquete extends Page
         $almacenaje = $calculado;
 
         if ($this->editarAlmacenaje) {
-            if (!is_numeric(str_replace(',', '.', trim($this->almacenajeMonto)))) {
+            if (! is_numeric(str_replace(',', '.', trim($this->almacenajeMonto)))) {
                 $this->error('Escribe un monto válido para el almacenaje');
 
                 return;
@@ -238,7 +240,7 @@ class EntregaPaquete extends Page
         if ($paquete->domicilio) {
             $repartidor = User::where('activo', true)->find((int) $this->domicilioRepartidorId);
 
-            if (!$repartidor) {
+            if (! $repartidor) {
                 $this->error('Elige quién lleva el paquete a domicilio');
 
                 return;
@@ -246,7 +248,7 @@ class EntregaPaquete extends Page
 
             $monto = str_replace(',', '.', trim($this->domicilioMonto));
 
-            if ($monto !== '' && !is_numeric($monto)) {
+            if ($monto !== '' && ! is_numeric($monto)) {
                 $this->error('Escribe un monto válido para el domicilio');
 
                 return;
@@ -258,7 +260,7 @@ class EntregaPaquete extends Page
         // 5. Cobro confirmado
         $total = round($almacenaje + $domicilio, 2);
 
-        if ($total > 0 && !$this->cobroConfirmado) {
+        if ($total > 0 && ! $this->cobroConfirmado) {
             $this->error('Cobra Bs ' . number_format($total, 2) . ' y márcalo antes de entregar');
 
             return;
@@ -355,7 +357,7 @@ class EntregaPaquete extends Page
             return true;
         });
 
-        if (!$entregado) {
+        if (! $entregado) {
             Notification::make()
                 ->title('Este paquete ya fue entregado anteriormente')
                 ->warning()
@@ -365,7 +367,7 @@ class EntregaPaquete extends Page
         }
 
         // El comprobante impreso es para quien retira en la oficina
-        if (!$paquete->domicilio && $total > 0) {
+        if (! $paquete->domicilio && $total > 0) {
             $this->imprimirComprobante($paquete->id);
         }
 
@@ -381,6 +383,12 @@ class EntregaPaquete extends Page
             return;
         }
 
+        if ($this->volverARuta) {
+            $this->redirect(MiRuta::getUrl(['modo' => 'mapa']));
+
+            return;
+        }
+
         $this->paquete = null;
         $this->busqueda = 'ENB-';
         $this->limpiarFormulario();
@@ -391,7 +399,7 @@ class EntregaPaquete extends Page
      */
     public function reimprimirComprobante(): void
     {
-        if (!$this->paquete || $this->paquete->estado !== 'entregado') {
+        if (! $this->paquete || $this->paquete->estado !== 'entregado') {
             return;
         }
 
@@ -423,7 +431,7 @@ class EntregaPaquete extends Page
      */
     private function imprimirComprobante(int $packageId): void
     {
-        if (!config('encarbox.imprimir_al_registrar')) {
+        if (! config('encarbox.imprimir_al_registrar')) {
             return;
         }
 

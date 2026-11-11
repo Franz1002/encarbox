@@ -30,10 +30,13 @@ class MapaDomicilios extends Page
 
     protected static string $view = 'filament.pages.mapa-domicilios';
 
-    private const ZONA_HORARIA = 'America/La_Paz';
+    protected const ZONA_HORARIA = 'America/La_Paz';
 
     /** Estados que entran en la ruta del repartidor. */
-    private const EN_RUTA = ['en_ruta', 'programado'];
+    protected const EN_RUTA = ['en_ruta', 'programado'];
+
+    /** Página a la que vuelve la entrega: "mapa" aquí, "ruta" en Mi ruta. */
+    protected const DESDE = 'mapa';
 
     protected function getViewData(): array
     {
@@ -183,7 +186,7 @@ class MapaDomicilios extends Page
             'repartidor' => $p->repartidor?->name ?? $p->domicilio_repartidor,
             'entregado' => $p->fecha_entrega?->copy()->setTimezone(self::ZONA_HORARIA)->format('H:i'),
             'llegar' => $ubicado ? 'https://www.google.com/maps/dir/?api=1&destination=' . $p->domicilio_lat . ',' . $p->domicilio_lng : null,
-            'entregar' => $pendiente ? EntregaPaquete::getUrl(['paquete' => $p->id, 'desde' => 'mapa']) : null,
+            'entregar' => $pendiente ? EntregaPaquete::getUrl(['paquete' => $p->id, 'desde' => static::DESDE]) : null,
             'no_estaba' => $pendiente && in_array($estado, self::EN_RUTA, true),
             'ver' => $this->urlPaquete($p),
         ];

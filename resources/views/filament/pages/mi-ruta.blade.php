@@ -1,0 +1,163 @@
+<x-filament-panels::page>
+    @php
+        // ?v= cambia cada vez que se modifica el archivo, así el navegador no usa una copia vieja
+        $v = fn (string $archivo) => asset($archivo) . '?v=' . filemtime(public_path($archivo));
+    @endphp
+
+    @assets
+        <link rel="stylesheet" href="{{ $v('vendor/leaflet/leaflet.css') }}">
+        <link rel="stylesheet" href="{{ $v('css/mapa-encarbox.css') }}">
+        <link rel="stylesheet" href="{{ $v('css/mapa-domicilios.css') }}">
+        <link rel="stylesheet" href="{{ $v('css/mi-ruta.css') }}">
+        <script src="{{ $v('vendor/leaflet/leaflet.js') }}"></script>
+        <script src="{{ $v('js/mapa-encarbox.js') }}"></script>
+        <script src="{{ $v('js/mi-ruta.js') }}"></script>
+    @endassets
+
+    <div class="mr" wire:ignore x-data="miRuta(@js($config))">
+        {{-- Resumen del día y botones principales --}}
+        <div class="mr-cabecera">
+            <div class="mr-titulos">
+                <p class="me-dom-titulo" x-text="titulo"></p>
+                <p class="mr-resumen" x-show="resumenRuta" x-text="resumenRuta"></p>
+            </div>
+            <div class="mr-botones-cab">
+                <x-filament::button size="lg" icon="heroicon-m-truck" x-show="porSalir > 0" x-on:click="salir()" x-bind:disabled="saliendo">
+                    <span x-text="'Salir a ruta (' + porSalir + ')'"></span>
+                </x-filament::button>
+                <x-filament::button size="lg" color="gray" icon="heroicon-m-arrows-pointing-out" x-show="ruta.length || hechos.length" x-on:click="abrirMapa()">
+                    Ver mapa
+                </x-filament::button>
+            </div>
+        </div>
+
+        {{-- Mapa: pequeño en la página o a pantalla completa --}}
+        <div class="mr-mapa" :class="{ 'mr-pantalla': pantalla }">
+            <div x-ref="mapa" class="mapa-encarbox"></div>
+
+            <div class="mr-barra" x-show="pantalla" x-cloak>
+                <button type="button" class="mr-salir" x-on:click="cerrarMapa()" aria-label="Volver a la lista">
+                    <span aria-hidden="true">←</span> Lista
+                </button>
+                <span class="mr-barra-texto" x-text="ruta.length === 0 ? 'Ruta terminada' : (ruta.length === 1 ? 'Falta 1 entrega' : 'Faltan ' + ruta.length + ' entregas')"></span>
+            </div>
+
+            <div class="mr-hoja" x-show="pantalla && actual" x-cloak x-ref="hoja">
+                <template x-if="actual">
+                    <div class="mr-parada" :style="'--c:' + estado(actual).color">
+                        <div class="me-dom-cab">
+                            <span class="me-dom-num" x-show="actual.parada" x-text="actual.parada"></span>
+                            <span class="mr-parada-titulo" x-text="actual.parada ? 'Parada ' + actual.parada + ' de ' + ruta.length : actual.codigo"></span>
+                            <span class="me-dom-estado" :class="{ hueco: estado(actual).hueco }" x-text="estado(actual).etiqueta"></span>
+                        </div>
+                        <div class="mr-nombre" x-text="actual.nombre"></div>
+                        <div class="mr-dir" x-show="actual.direccion" x-text="actual.direccion"></div>
+                        <div class="me-dom-meta" x-text="detalle(actual)"></div>
+
+                        <div class="me-dom-botones" x-show="! confirmarNoEstaba && (actual.entregar || actual.no_estaba)">
+                            <x-filament::button tag="a" size="lg" color="success" icon="heroicon-m-check-circle" x-show="actual.entregar" x-bind:href="actual.entregar">
+                                Entregar
+                            </x-filament::button>
+                            <x-filament::button size="lg" color="danger" outlined icon="heroicon-m-x-circle" x-show="actual.no_estaba" x-on:click="confirmarNoEstaba = true">
+                                No estaba
+                            </x-filament::button>
+                        </div>
+
+                        <div class="me-dom-confirmar" x-show="confirmarNoEstaba">
+                            <p>¿El cliente no estaba? No hay segundo intento: el paquete vuelve a la oficina.</p>
+                            <div class="me-dom-botones">
+                                <x-filament::button color="danger" x-on:click="marcarNoEstaba(actual.id)">Sí, no estaba</x-filament::button>
+                                <x-filament::button color="gray" x-on:click="confirmarNoEstaba = false">Cancelar</x-filament::button>
+                            </div>
+                        </div>
+
+                        <div class="mr-contacto">
+                            <x-filament::button tag="a" size="sm" color="gray" icon="heroicon-m-map" target="_blank" rel="noopener" x-show="actual.llegar" x-bind:href="actual.llegar">
+                                Cómo llegar
+                            </x-filament::button>
+                            <x-filament::button tag="a" size="sm" color="gray" icon="heroicon-m-phone" x-show="actual.llamar" x-bind:href="actual.llamar">
+                                Llamar
+                            </x-filament::button>
+                            <x-filament::button tag="a" size="sm" color="gray" icon="heroicon-m-chat-bubble-left-right" target="_blank" rel="noopener" x-show="actual.whatsapp" x-bind:href="actual.whatsapp">
+                                WhatsApp
+                            </x-filament::button>
+                        </div>
+
+                        <div class="mr-nav" x-show="actual.parada">
+                            <button type="button" x-on:click="mover(-1)" x-bind:disabled="indice <= 0">‹ Anterior</button>
+                            <span x-text="(indice + 1) + ' / ' + ruta.length"></span>
+                            <button type="button" x-on:click="mover(1)" x-bind:disabled="indice >= ruta.length - 1">Siguiente ›</button>
+                        </div>
+                    </div>
+                </template>
+            </div>
+        </div>
+
+        {{-- Lista del día --}}
+        <div class="mr-lista">
+            <div class="me-dom-ruta" x-show="ruta.length">
+                <span class="me-dom-sub">Ruta de hoy</span>
+                <div class="me-dom-tramos">
+                    <template x-for="t in tramos" :key="t.url">
+                        <x-filament::button tag="a" size="sm" color="gray" icon="heroicon-m-map" target="_blank" rel="noopener" x-bind:href="t.url">
+                            <span x-text="t.etiqueta"></span>
+                        </x-filament::button>
+                    </template>
+                </div>
+            </div>
+
+            <template x-for="p in ruta" :key="p.id">
+                <article class="me-dom-item" :style="'--c:' + estado(p).color" x-on:click="abrirMapa(p.id)">
+                    <div class="me-dom-cab">
+                        <span class="me-dom-num" x-text="p.parada"></span>
+                        <span class="me-dom-nombre" x-text="p.nombre"></span>
+                        <span class="me-dom-estado" x-text="estado(p).etiqueta"></span>
+                    </div>
+                    <div class="me-dom-dir" x-show="p.direccion" x-text="p.direccion"></div>
+                    <div class="me-dom-meta" x-text="detalle(p)"></div>
+                </article>
+            </template>
+
+            <p class="me-dom-sub" x-show="sinUbicacion.length" x-text="'Sin ubicación en el mapa (' + sinUbicacion.length + ')'"></p>
+            <template x-for="p in sinUbicacion" :key="p.id">
+                <article class="me-dom-item" :style="'--c:' + estado(p).color">
+                    <div class="me-dom-cab">
+                        <span class="me-dom-nombre" x-text="p.nombre"></span>
+                        <span class="me-dom-estado" :class="{ hueco: estado(p).hueco }" x-text="estado(p).etiqueta"></span>
+                    </div>
+                    <div class="me-dom-dir" x-show="p.direccion" x-text="p.direccion"></div>
+                    <div class="me-dom-meta" x-text="detalle(p)"></div>
+                    <div class="me-dom-acciones">
+                        <a x-show="p.entregar" :href="p.entregar">Entregar</a>
+                        <a x-show="p.llamar" :href="p.llamar">Llamar</a>
+                        <a x-show="p.whatsapp" :href="p.whatsapp" target="_blank" rel="noopener">WhatsApp</a>
+                    </div>
+                </article>
+            </template>
+
+            <p class="me-dom-sub" x-show="sinPagar.length" x-text="'Aún sin pagar (' + sinPagar.length + ')'"></p>
+            <template x-for="p in sinPagar" :key="p.id">
+                <article class="me-dom-item" :style="'--c:' + estado(p).color" x-on:click="p.lat !== null && abrirMapa(p.id)">
+                    <div class="me-dom-cab">
+                        <span class="me-dom-nombre" x-text="p.nombre"></span>
+                        <span class="me-dom-estado" :class="{ hueco: estado(p).hueco }" x-text="estado(p).etiqueta"></span>
+                    </div>
+                    <div class="me-dom-dir" x-show="p.direccion" x-text="p.direccion"></div>
+                </article>
+            </template>
+
+            <p class="me-dom-sub" x-show="hechos.length" x-text="'Terminados (' + hechos.length + ')'"></p>
+            <template x-for="p in hechos" :key="p.id">
+                <article class="me-dom-item mr-hecho" :style="'--c:' + estado(p).color" x-on:click="p.lat !== null && abrirMapa(p.id)">
+                    <div class="me-dom-cab">
+                        <span class="me-dom-num chico" x-text="glifo(p)"></span>
+                        <span class="me-dom-nombre" x-text="p.nombre"></span>
+                        <span class="me-dom-estado" x-text="estado(p).etiqueta + (p.entregado ? ' ' + p.entregado : '')"></span>
+                    </div>
+                </article>
+            </template>
+
+            <div class="me-dom-vacio" x-show="cargado && paquetes.length === 0">No tienes domicilios asignados para hoy.</div>
+        </div>
+    </div>
+</x-filament-panels::page>
