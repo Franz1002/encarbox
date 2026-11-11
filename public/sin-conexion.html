@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#001147">
+    <title>Sin conexión · Encarbox</title>
+    <style>
+        html, body { height: 100%; margin: 0; }
+        body {
+            display: grid; place-items: center; box-sizing: border-box; padding: 1.5rem;
+            background: #001147; color: #ffffff; text-align: center;
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        }
+        img { width: 96px; height: 96px; }
+        h1 { margin: 1.25rem 0 0.5rem; font-size: 1.375rem; }
+        p { margin: 0 auto; max-width: 22rem; line-height: 1.5; color: #c9d1e6; }
+        button {
+            margin-top: 1.5rem; padding: 0.75rem 1.75rem; border: 0; border-radius: 0.625rem;
+            background: #01eb92; color: #001147; font: inherit; font-weight: 700; cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+    <main>
+        <img src="/img/pwa/icono-192.png" alt="">
+        <h1>Sin conexión</h1>
+        <p>No se pudo abrir Encarbox. Revisa los datos o el Wi-Fi del celular y vuelve a intentar.</p>
+        <button type="button" onclick="location.reload()">Reintentar</button>
+    </main>
+</body>
+</html>
