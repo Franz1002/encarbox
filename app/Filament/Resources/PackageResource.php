@@ -130,7 +130,7 @@ class PackageResource extends Resource
                 ->numeric()
                 ->minValue(0)
                 ->prefix('Bs.')
-                ->helperText('Monto acordado. Se cobra al entregar y se puede cambiar en ese momento.')
+                ->helperText('Monto acordado. Se cobra por QR antes de la entrega, desde el Mapa de domicilios.')
                 ->visible(fn(Get $get) => (bool) $get('domicilio')),
 
             Forms\Components\Section::make('Más datos (opcional)')

@@ -21,7 +21,13 @@ class EstadoDomicilio
         'vencido' => ['Pago vencido', '#6b7280', true],
     ];
 
-    /** Lo entregado manda; un domicilio cargado a mano (sin estado) está "Por entregar". */
+    /** Ya está pagado y va en la ruta del repartidor. */
+    public const EN_RUTA = ['en_ruta', 'programado'];
+
+    /**
+     * Lo entregado manda. El domicilio se paga antes de la entrega: uno cargado a mano
+     * (sin estado) o con un estado desconocido todavía está "Por cobrar".
+     */
     public static function de(Package $paquete): string
     {
         if ($paquete->estado === 'entregado') {
@@ -29,10 +35,6 @@ class EstadoDomicilio
         }
 
         $estado = (string) $paquete->domicilio_estado;
-
-        if ($estado === '') {
-            return 'programado';
-        }
 
         return array_key_exists($estado, self::ESTADOS) ? $estado : 'solicitado';
     }

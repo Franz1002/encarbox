@@ -5,11 +5,21 @@ namespace App\Filament\Pages;
 use App\Filament\Resources\PackageResource;
 use App\Models\Package;
 use App\Models\User;
+use App\Services\CobroDomicilio;
 use App\Services\TarifaDomicilio;
+use App\Support\Domicilio;
 use App\Support\EstadoDomicilio;
 use App\Support\Ruta;
+use Filament\Actions\Action;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Hidden;
+use Filament\Forms\Components\Placeholder;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Form;
+use Filament\Forms\Get;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Filament\Support\Enums\MaxWidth;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Livewire\Attributes\Renderless;
@@ -31,9 +41,6 @@ class MapaDomicilios extends Page
     protected static string $view = 'filament.pages.mapa-domicilios';
 
     protected const ZONA_HORARIA = 'America/La_Paz';
-
-    /** Estados que entran en la ruta del repartidor. */
-    protected const EN_RUTA = ['en_ruta', 'programado'];
 
     /** Página a la que vuelve la entrega: "mapa" aquí, "ruta" en Mi ruta. */
     protected const DESDE = 'mapa';
@@ -57,7 +64,9 @@ class MapaDomicilios extends Page
     }
 
     /**
-     * Domicilios de un día, más los que aún no tienen fecha si el día es hoy o después.
+     * Domicilios de un día. Lo entregado se ve el día en que se entregó. Lo pendiente, el día
+     * que tiene programado; hoy se suma todo lo que quedó de días anteriores y lo que falta
+     * resolver (por cobrar, esperando pago, vencido, no estaba), para que nada se pierda de vista.
      * Los que hay que entregar y tienen ubicación llevan su número de parada en la ruta sugerida.
      */
     #[Renderless]
@@ -66,16 +75,28 @@ class MapaDomicilios extends Page
         $fecha = $this->fechaValida($fecha);
         $hoy = now(self::ZONA_HORARIA)->toDateString();
 
+        CobroDomicilio::vencer();
+
         $paquetes = Package::query()
             ->with('repartidor:id,name')
             ->where('domicilio', true)
             ->where(function (Builder $q) use ($fecha, $hoy) {
-                $q->whereDate('domicilio_fecha', $fecha)
-                    ->orWhere(fn (Builder $q) => $q->whereNull('domicilio_fecha')->whereDate('fecha_entrega', $fecha));
+                $q->where(fn (Builder $q) => $q->where('estado', 'entregado')->whereDate('fecha_entrega', $fecha))
+                    ->orWhere(function (Builder $q) use ($fecha, $hoy) {
+                        $q->where('estado', '!=', 'entregado')->where(function (Builder $q) use ($fecha, $hoy) {
+                            $q->whereDate('domicilio_fecha', $fecha);
 
-                if ($fecha >= $hoy) {
-                    $q->orWhere(fn (Builder $q) => $q->whereNull('domicilio_fecha')->where('estado', '!=', 'entregado'));
-                }
+                            if ($fecha >= $hoy) {
+                                $q->orWhereNull('domicilio_fecha');
+                            }
+
+                            if ($fecha === $hoy) {
+                                $q->orWhereDate('domicilio_fecha', '<', $hoy)
+                                    ->orWhereNull('domicilio_estado')
+                                    ->orWhereNotIn('domicilio_estado', EstadoDomicilio::EN_RUTA);
+                            }
+                        });
+                    });
             })
             ->when($repartidor === 'sin', fn (Builder $q) => $q->whereNull('domicilio_repartidor_id'))
             ->when(ctype_digit((string) $repartidor), fn (Builder $q) => $q->where('domicilio_repartidor_id', (int) $repartidor))
@@ -84,7 +105,7 @@ class MapaDomicilios extends Page
             ->map(fn (Package $p) => $this->datosPaquete($p));
 
         $paradas = $paquetes
-            ->filter(fn (array $p) => in_array($p['estado'], self::EN_RUTA, true) && $p['lat'] !== null)
+            ->filter(fn (array $p) => in_array($p['estado'], EstadoDomicilio::EN_RUTA, true) && $p['lat'] !== null)
             ->map(fn (array $p) => [$p['lat'], $p['lng']])
             ->all();
         $oficina = config('encarbox.oficina');
@@ -223,7 +244,7 @@ class MapaDomicilios extends Page
             ->where('domicilio', true)
             ->where('estado', '!=', 'entregado')
             ->whereNull('domicilio_repartidor_id')
-            ->where(fn (Builder $q) => $q->where('domicilio_estado', 'programado')->orWhereNull('domicilio_estado')->orWhere('domicilio_estado', ''))
+            ->where('domicilio_estado', 'programado')
             ->update([
                 'domicilio_repartidor_id' => $repartidor->id,
                 'domicilio_repartidor' => $repartidor->name,
@@ -235,6 +256,182 @@ class MapaDomicilios extends Page
             ->send();
 
         return $cantidad;
+    }
+
+    /** Ventana "Cobrar": fija el monto del domicilio y abre el plazo de 24 horas para pagar. */
+    public function cobrarAction(): Action
+    {
+        return Action::make('cobrar')
+            ->modalHeading('Cobrar domicilio')
+            ->modalDescription(fn (array $arguments): ?string => $this->tituloPaquete($arguments))
+            ->modalSubmitActionLabel('Cobrar')
+            ->modalWidth(MaxWidth::Medium)
+            ->mountUsing(function (Form $form, array $arguments, Action $action): void {
+                $paquete = $this->paqueteDomicilio($arguments);
+
+                if (! $paquete || ! CobroDomicilio::puedeCobrar($paquete)) {
+                    Notification::make()->title('Ese paquete ya no se puede cobrar')->warning()->send();
+                    $action->cancel();
+                }
+
+                $sugerido = $paquete->domicilio_lat !== null && $paquete->domicilio_lng !== null
+                    ? TarifaDomicilio::sugerir((float) $paquete->domicilio_lat, (float) $paquete->domicilio_lng)['precio'] ?? null
+                    : null;
+                $monto = $paquete->domicilio_monto ?? $sugerido;
+
+                $form->fill([
+                    'paquete' => $paquete->id,
+                    'domicilio' => $monto !== null ? (string) (float) $monto : null,
+                    'sugerido' => $sugerido,
+                ]);
+            })
+            ->form([
+                Hidden::make('paquete'),
+                Hidden::make('sugerido'),
+                TextInput::make('domicilio')
+                    ->label('Monto del domicilio')
+                    ->prefix('Bs')
+                    ->numeric()
+                    ->minValue(0)
+                    ->maxValue(999)
+                    ->required()
+                    ->live(debounce: 400)
+                    ->helperText(fn (Get $get): ?string => filled($get('sugerido'))
+                        ? 'Sugerido por la zona: ' . CobroDomicilio::bs((float) $get('sugerido')) . '.'
+                        : 'Este paquete todavía no tiene ubicación en el mapa: no hay precio sugerido.'),
+                Placeholder::make('total')
+                    ->label('Total que paga el cliente')
+                    ->content(function (Get $get): string {
+                        $paquete = Package::find((int) $get('paquete'));
+
+                        if (! $paquete) {
+                            return '—';
+                        }
+
+                        $cobro = CobroDomicilio::calcular($paquete, (float) $get('domicilio'));
+
+                        return CobroDomicilio::bs($cobro['total'])
+                            . ($cobro['almacenaje'] > 0 ? ' (incluye ' . CobroDomicilio::bs($cobro['almacenaje']) . ' de almacenaje)' : '')
+                            . '. Tiene ' . CobroDomicilio::HORAS_PARA_PAGAR . ' horas para pagar.';
+                    }),
+            ])
+            ->action(function (array $data): void {
+                $paquete = $this->paqueteDomicilio($data);
+                $cobro = $paquete ? CobroDomicilio::cobrar($paquete, (float) $data['domicilio']) : null;
+
+                if (! $cobro) {
+                    Notification::make()->title('Ese paquete ya no se puede cobrar')->warning()->send();
+                } elseif ($cobro['total'] <= 0) {
+                    // No hay nada que pagar: queda listo para entregar
+                    CobroDomicilio::confirmarPago($paquete, Domicilio::siguienteDiaHabil());
+                    Notification::make()->title('Sin costo: quedó por entregar')->body($paquete->codigo)->success()->send();
+                } else {
+                    Notification::make()
+                        ->title('Cobro de ' . CobroDomicilio::bs($cobro['total']) . ' registrado')
+                        ->body($paquete->codigo . ' queda esperando el pago. Envíale el QR y el monto al cliente.')
+                        ->success()
+                        ->send();
+                }
+
+                $this->dispatch('domicilios-cambio');
+            });
+    }
+
+    /** Ventana "Confirmar pago": entra al libro de caja como QR y el paquete queda por entregar. */
+    public function confirmarPagoAction(): Action
+    {
+        return Action::make('confirmarPago')
+            ->modalHeading('Confirmar pago')
+            ->modalDescription(fn (array $arguments): ?string => $this->tituloPaquete($arguments))
+            ->modalSubmitActionLabel('Confirmar pago')
+            ->modalWidth(MaxWidth::Medium)
+            ->color('success')
+            ->mountUsing(function (Form $form, array $arguments, Action $action): void {
+                $paquete = $this->paqueteDomicilio($arguments);
+
+                if (! $paquete || ! CobroDomicilio::puedeConfirmar($paquete)) {
+                    Notification::make()->title('Ese paquete no está esperando un pago')->warning()->send();
+                    $action->cancel();
+                }
+
+                $form->fill([
+                    'paquete' => $paquete->id,
+                    'fecha' => Domicilio::siguienteDiaHabil()->toDateString(),
+                ]);
+            })
+            ->form([
+                Hidden::make('paquete'),
+                Placeholder::make('monto')
+                    ->label('Monto que tiene que haber llegado por QR')
+                    ->content(function (Get $get): string {
+                        $paquete = Package::find((int) $get('paquete'));
+
+                        return $paquete ? CobroDomicilio::detalle($paquete) . '. Revisa el banco antes de confirmar.' : '—';
+                    }),
+                TextInput::make('referencia')
+                    ->label('Comprobante o nombre de quien pagó')
+                    ->placeholder('Opcional')
+                    ->maxLength(120),
+                DatePicker::make('fecha')
+                    ->label('Fecha de entrega')
+                    ->required()
+                    ->minDate(fn () => now(self::ZONA_HORARIA)->startOfDay())
+                    ->helperText('Por defecto, el siguiente día hábil.'),
+            ])
+            ->action(function (array $data): void {
+                $paquete = $this->paqueteDomicilio($data);
+                $entrega = Carbon::parse($data['fecha'], self::ZONA_HORARIA)->startOfDay();
+
+                if ($paquete && CobroDomicilio::confirmarPago($paquete, $entrega, $data['referencia'] ?? null)) {
+                    Notification::make()
+                        ->title('Pago confirmado')
+                        ->body($paquete->codigo . ' se entrega el ' . Domicilio::fechaLegible($entrega) . '.')
+                        ->success()
+                        ->send();
+                } else {
+                    Notification::make()->title('Ese paquete no está esperando un pago')->warning()->send();
+                }
+
+                $this->dispatch('domicilios-cambio');
+            });
+    }
+
+    /** Quita el domicilio: el paquete queda para retirar en la oficina. */
+    public function quitarDomicilioAction(): Action
+    {
+        return Action::make('quitarDomicilio')
+            ->requiresConfirmation()
+            ->modalHeading('Quitar el domicilio')
+            ->modalDescription(fn (array $arguments): string => collect([$this->tituloPaquete($arguments), 'El paquete queda para retirar en la oficina.'])->filter()->implode('. '))
+            ->modalSubmitActionLabel('Quitar domicilio')
+            ->color('danger')
+            ->action(function (array $arguments): void {
+                $paquete = $this->paqueteDomicilio($arguments);
+
+                if ($paquete && CobroDomicilio::quitar($paquete)) {
+                    Notification::make()->title('Queda para retirar en oficina')->body($paquete->codigo)->success()->send();
+                } else {
+                    Notification::make()->title('A ese paquete no se le puede quitar el domicilio')->warning()->send();
+                }
+
+                $this->dispatch('domicilios-cambio');
+            });
+    }
+
+    /** El paquete a domicilio pendiente que indica la ventana (por "paquete" => id). */
+    private function paqueteDomicilio(array $datos): ?Package
+    {
+        return Package::query()
+            ->where('domicilio', true)
+            ->where('estado', '!=', 'entregado')
+            ->find((int) ($datos['paquete'] ?? 0));
+    }
+
+    private function tituloPaquete(array $datos): ?string
+    {
+        $paquete = $this->paqueteDomicilio($datos);
+
+        return $paquete ? $paquete->codigo . ' · ' . $paquete->destinatario_nombre : null;
     }
 
     private function datosPaquete(Package $p): array
@@ -265,13 +462,24 @@ class MapaDomicilios extends Page
             'estado' => $estado,
             'orden' => EstadoDomicilio::orden($estado),
             'sin_fecha' => $p->domicilio_fecha === null,
+            'tocado_hoy' => $p->updated_at?->toDateString() === now(self::ZONA_HORARIA)->toDateString(),
             'repartidor' => $p->repartidor?->name ?? $p->domicilio_repartidor,
             'repartidor_id' => $p->domicilio_repartidor_id !== null ? (int) $p->domicilio_repartidor_id : null,
             'entregado' => $p->fecha_entrega?->copy()->setTimezone(self::ZONA_HORARIA)->format('H:i'),
             'llegar' => $ubicado ? 'https://www.google.com/maps/dir/?api=1&destination=' . $p->domicilio_lat . ',' . $p->domicilio_lng : null,
-            'entregar' => $pendiente ? EntregaPaquete::getUrl(['paquete' => $p->id, 'desde' => static::DESDE]) : null,
-            'no_estaba' => $pendiente && in_array($estado, self::EN_RUTA, true),
+            // Se entrega lo que ya está pagado; lo demás primero se cobra
+            'entregar' => $pendiente && in_array($estado, [...EstadoDomicilio::EN_RUTA, 'no_estaba'], true)
+                ? EntregaPaquete::getUrl(['paquete' => $p->id, 'desde' => static::DESDE])
+                : null,
+            'no_estaba' => $pendiente && in_array($estado, EstadoDomicilio::EN_RUTA, true),
             'asignar' => $pendiente,
+            'cobro' => CobroDomicilio::texto($p),
+            'cobrar' => CobroDomicilio::puedeCobrar($p),
+            'confirmar' => CobroDomicilio::puedeConfirmar($p),
+            'quitar' => CobroDomicilio::puedeQuitar($p),
+            'cobro_whatsapp' => $estado === 'esperando_pago' && $digitos !== ''
+                ? 'https://wa.me/' . $digitos . '?text=' . rawurlencode(CobroDomicilio::mensaje($p))
+                : null,
             'ver' => $this->urlPaquete($p),
         ];
     }

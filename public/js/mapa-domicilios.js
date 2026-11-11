@@ -360,6 +360,14 @@ window.mapaDomicilios = function (cfg) {
             if (ok) this.seleccionar(id, false);
         },
 
+        // Texto del botón de cobro según en qué quedó el paquete
+        textoCobrar(p) {
+            if (p.estado === 'esperando_pago') return 'Cambiar monto';
+            if (p.estado === 'vencido') return 'Volver a cobrar';
+            if (p.estado === 'no_estaba') return 'Cobrar otro domicilio';
+            return 'Cobrar';
+        },
+
         // Opciones del selector de la ficha: sin repartidor (0), los usuarios activos y, si hace falta, el actual
         opcionesRepartidor(p) {
             var lista = [{ id: 0, nombre: 'Sin repartidor' }].concat(this.repartidores);

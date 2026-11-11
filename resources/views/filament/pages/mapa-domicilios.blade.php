@@ -13,7 +13,7 @@
         <script src="{{ $v('js/mapa-domicilios.js') }}"></script>
     @endassets
 
-    <div class="me-dom" wire:ignore x-data="mapaDomicilios(@js($config))">
+    <div class="me-dom" wire:ignore x-data="mapaDomicilios(@js($config))" x-on:domicilios-cambio.window="cargar()">
         {{-- Filtros --}}
         <div class="me-dom-filtros">
             <div class="me-dom-dia">
@@ -92,6 +92,21 @@
                             </x-filament::input.wrapper>
                         </label>
 
+                        {{-- Cobro por adelantado: cobrar, confirmar el pago --}}
+                        <p class="me-dom-cobro" x-show="actual.cobro" x-text="actual.cobro"></p>
+
+                        <div class="me-dom-botones" x-show="actual.cobrar || actual.confirmar">
+                            <x-filament::button color="success" icon="heroicon-m-banknotes" x-show="actual.confirmar" x-on:click="$wire.mountAction('confirmarPago', { paquete: actual.id })">
+                                Confirmar pago
+                            </x-filament::button>
+                            <x-filament::button icon="heroicon-m-qr-code" x-show="actual.cobrar && ! actual.confirmar" x-on:click="$wire.mountAction('cobrar', { paquete: actual.id })">
+                                <span x-text="textoCobrar(actual)"></span>
+                            </x-filament::button>
+                            <x-filament::button color="gray" x-show="actual.cobrar && actual.confirmar" x-on:click="$wire.mountAction('cobrar', { paquete: actual.id })">
+                                <span x-text="textoCobrar(actual)"></span>
+                            </x-filament::button>
+                        </div>
+
                         <div class="me-dom-botones" x-show="! confirmarNoEstaba && (actual.entregar || actual.no_estaba)">
                             <x-filament::button tag="a" color="success" icon="heroicon-m-check-circle" x-show="actual.entregar" x-bind:href="actual.entregar">
                                 Entregar
@@ -110,11 +125,13 @@
                         </div>
 
                         <div class="me-dom-acciones">
+                            <a x-show="actual.cobro_whatsapp" :href="actual.cobro_whatsapp" target="_blank" rel="noopener">Enviar cobro por WhatsApp</a>
                             <a x-show="actual.llamar" :href="actual.llamar">Llamar</a>
-                            <a x-show="actual.whatsapp" :href="actual.whatsapp" target="_blank" rel="noopener">WhatsApp</a>
+                            <a x-show="actual.whatsapp && ! actual.cobro_whatsapp" :href="actual.whatsapp" target="_blank" rel="noopener">WhatsApp</a>
                             <a x-show="actual.llegar" :href="actual.llegar" target="_blank" rel="noopener">Cómo llegar</a>
                             <a x-show="actual.ver" :href="actual.ver">Ver paquete</a>
                             <button type="button" x-on:click="empezarUbicar(actual.id)" x-text="actual.lat === null ? 'Ubicar en el mapa' : 'Corregir ubicación'"></button>
+                            <button type="button" x-show="actual.quitar" x-on:click="$wire.mountAction('quitarDomicilio', { paquete: actual.id })">Quitar domicilio</button>
                         </div>
                     </div>
                 </template>

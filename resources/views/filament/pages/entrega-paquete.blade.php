@@ -139,6 +139,9 @@
                             <div>
                                 <span class="font-medium">Almacenaje</span>
                                 <p class="text-xs text-gray-500">{{ $periodos }} período(s) de {{ $periodo }} días × Bs. {{ number_format($paquete->costo_almacenaje, 2) }}</p>
+                                @if ($cobro['adelantado'] > 0)
+                                    <p class="text-xs text-gray-500">Ya pagó Bs. {{ number_format($cobro['adelantado'], 2) }} por adelantado.</p>
+                                @endif
                             </div>
                             <div class="flex gap-2" style="align-items:center;">
                                 @if ($editarAlmacenaje)
@@ -178,18 +181,39 @@
                                 <div>
                                     <span class="font-medium">Entrega a domicilio</span>
                                     <p class="text-xs text-gray-500">{{ $paquete->domicilio_direccion }}</p>
+                                    @if ($cobro['prepago'])
+                                        <p class="text-xs text-gray-500">{{ \App\Services\CobroDomicilio::texto($paquete) }}</p>
+                                    @else
+                                        <p class="text-xs text-gray-500">Este domicilio todavía no está pagado. Lo normal es cobrarlo por QR antes de salir.</p>
+                                    @endif
                                 </div>
                                 <div class="flex gap-2" style="align-items:center;">
-                                    <span class="text-xs text-gray-500">Bs.</span>
-                                    <input
-                                        type="text"
-                                        inputmode="decimal"
-                                        wire:model.live.debounce.400ms="domicilioMonto"
-                                        class="fi-input eb-mono rounded-lg border-0 ring-1 ring-white/10 bg-black/20 px-3 py-2 text-right focus:ring-2 transition"
-                                        style="width:7rem;"
-                                    >
+                                    @if ($cobro['prepago'])
+                                        <span class="eb-mono font-semibold" style="color:#e8a33d;">Pagado</span>
+                                    @else
+                                        <span class="text-xs text-gray-500">Bs.</span>
+                                        <input
+                                            type="text"
+                                            inputmode="decimal"
+                                            wire:model.live.debounce.400ms="domicilioMonto"
+                                            class="fi-input eb-mono rounded-lg border-0 ring-1 ring-white/10 bg-black/20 px-3 py-2 text-right focus:ring-2 transition"
+                                            style="width:7rem;"
+                                        >
+                                    @endif
                                 </div>
                             </div>
+                            @if (\App\Services\CobroDomicilio::puedeQuitar($paquete))
+                                <div style="padding-bottom:.25rem;">
+                                    <x-filament::button
+                                        size="xs"
+                                        color="gray"
+                                        wire:click="quitarDomicilio"
+                                        wire:confirm="¿El cliente vino a la oficina? El paquete deja de ser a domicilio."
+                                    >
+                                        Retira en oficina: quitar el domicilio
+                                    </x-filament::button>
+                                </div>
+                            @endif
                             <div style="padding:.5rem 0;">
                                 <p class="text-xs text-gray-500" style="margin-bottom:.25rem;">¿Quién lleva el paquete? (por defecto, tú)</p>
                                 <select
@@ -207,6 +231,9 @@
                         <div style="border-top:1px solid rgba(255,255,255,.12); margin-top:.5rem; padding-top:.75rem;">
                             <p class="eb-eyebrow mb-1">Total a cobrar hoy</p>
                             <p class="eb-mono" style="font-size:1.5rem; font-weight:700; color:#e8a33d;">Bs. {{ number_format($cobro['total'], 2) }}</p>
+                            @if ($cobro['prepago'] && $cobro['total'] <= 0)
+                                <p class="text-xs text-gray-500">Ya está pagado por adelantado: no se cobra nada.</p>
+                            @endif
 
                             @if ($cobro['total'] > 0)
                                 <div class="flex gap-2" style="margin-top:.75rem;">

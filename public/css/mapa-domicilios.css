@@ -29,8 +29,8 @@
 /* Página */
 .me-dom { display: grid; gap: 1rem; }
 .me-dom-filtros { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1rem; }
-.me-dom-dia { display: flex; flex-wrap: wrap; gap: 0.5rem; min-width: 0; }
-.me-dom-fecha { flex: 0 1 11rem; min-width: 0; }
+.me-dom-dia { display: flex; gap: 0.5rem; }
+.me-dom-fecha { width: 11rem; }
 .me-dom-repartidor { min-width: 14rem; }
 .me-dom-checks { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
 .me-dom-check { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 2.25rem; font-size: 0.875rem; color: rgb(var(--gray-950)); cursor: pointer; }
@@ -64,6 +64,12 @@
 @media (max-width: 1023px) {
   .me-dom .mapa-encarbox { height: 62vh; min-height: 380px; scroll-margin-top: 4.5rem; }
   .me-dom-repartidor { flex: 1 1 14rem; }
+}
+
+/* En celulares muy angostos, los botones del día bajan a otra línea en vez de salirse */
+@media (max-width: 359px) {
+  .me-dom-dia { flex-wrap: wrap; }
+  .me-dom-fecha { flex: 1 1 9rem; width: auto; min-width: 0; }
 }
 
 .me-dom-item,
@@ -121,6 +127,9 @@
 .me-dom-botones > * { flex: 1 1 7rem; }
 .me-dom-confirmar { display: grid; gap: 0.25rem; margin-top: 0.375rem; padding: 0.625rem 0.75rem; border-radius: 0.5rem; background: rgba(220, 38, 38, 0.08); font-size: 0.8125rem; color: rgb(var(--gray-700)); }
 
+/* Cobro por adelantado: qué se cobró y hasta cuándo, o cuándo pagó */
+.me-dom-cobro { margin-top: 0.25rem; padding: 0.5rem 0.625rem; border-radius: 0.5rem; background: rgba(217, 119, 6, 0.1); font-size: 0.8125rem; color: rgb(var(--gray-700)); }
+
 /* Asignar repartidor: en la ficha (uno) y arriba de la lista (varios a la vez) */
 .me-dom-asignar { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.25rem; font-size: 0.8125rem; font-weight: 600; color: rgb(var(--gray-700)); }
 .me-dom-asignar > span { flex: none; }
@@ -157,6 +166,7 @@
 .dark .me-dom-dir,
 .dark .me-dom-ruta,
 .dark .me-dom-confirmar { color: rgb(var(--gray-300)); }
+.dark .me-dom-cobro { background: rgba(245, 158, 11, 0.14); color: rgb(var(--gray-200)); }
 .dark .me-dom-asignar,
 .dark .me-dom-masivo,
 .dark .me-dom-masivo .me-dom-sub { color: rgb(var(--gray-200)); }

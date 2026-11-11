@@ -5,6 +5,7 @@ namespace App\Filament\Pages;
 use App\Models\Movimiento;
 use App\Models\Package;
 use App\Models\User;
+use App\Services\CobroDomicilio;
 use App\Services\TicketTermico;
 use App\Support\Telefono;
 use Filament\Notifications\Notification;
@@ -101,22 +102,26 @@ class EntregaPaquete extends Page
 
     /**
      * Montos del cobro al destinatario: almacenaje (calculado o editado) y domicilio.
+     * Lo que ya pagó por adelantado (QR) no se vuelve a cobrar.
      */
     public function getCobroProperty(): array
     {
         if (! $this->paquete) {
-            return ['calculado' => 0.0, 'almacenaje' => 0.0, 'domicilio' => 0.0, 'total' => 0.0];
+            return ['calculado' => 0.0, 'almacenaje' => 0.0, 'domicilio' => 0.0, 'total' => 0.0, 'adelantado' => 0.0, 'prepago' => false];
         }
 
-        $calculado = $this->paquete->almacenajeTotal();
+        $prepago = CobroDomicilio::pagado($this->paquete);
+        $calculado = $this->almacenajePendiente($this->paquete);
         $almacenaje = $this->editarAlmacenaje ? $this->numero($this->almacenajeMonto) : $calculado;
-        $domicilio = $this->paquete->domicilio ? $this->numero($this->domicilioMonto) : 0.0;
+        $domicilio = ($this->paquete->domicilio && ! $prepago) ? $this->numero($this->domicilioMonto) : 0.0;
 
         return [
             'calculado' => $calculado,
             'almacenaje' => $almacenaje,
             'domicilio' => $domicilio,
             'total' => round($almacenaje + $domicilio, 2),
+            'adelantado' => round((float) $this->paquete->almacenaje_pagado, 2),
+            'prepago' => $prepago,
         ];
     }
 
@@ -161,7 +166,7 @@ class EntregaPaquete extends Page
         }
 
         $this->editarAlmacenaje = true;
-        $this->almacenajeMonto = number_format($this->paquete->almacenajeTotal(), 2, '.', '');
+        $this->almacenajeMonto = number_format($this->almacenajePendiente($this->paquete), 2, '.', '');
         $this->almacenajeMotivo = '';
         $this->cobroConfirmado = false;
     }
@@ -211,8 +216,10 @@ class EntregaPaquete extends Page
             return;
         }
 
-        // 3. Almacenaje (calculado, o editado con motivo)
-        $calculado = $paquete->almacenajeTotal();
+        // 3. Almacenaje (calculado, o editado con motivo). Lo pagado por adelantado ya no se cobra.
+        $prepago = CobroDomicilio::pagado($paquete);
+        $adelantado = round((float) $paquete->almacenaje_pagado, 2);
+        $calculado = $this->almacenajePendiente($paquete);
         $almacenaje = $calculado;
 
         if ($this->editarAlmacenaje) {
@@ -246,15 +253,18 @@ class EntregaPaquete extends Page
                 return;
             }
 
-            $monto = str_replace(',', '.', trim($this->domicilioMonto));
+            // Si el domicilio ya se pagó por adelantado, aquí no se cobra
+            if (! $prepago) {
+                $monto = str_replace(',', '.', trim($this->domicilioMonto));
 
-            if ($monto !== '' && ! is_numeric($monto)) {
-                $this->error('Escribe un monto válido para el domicilio');
+                if ($monto !== '' && ! is_numeric($monto)) {
+                    $this->error('Escribe un monto válido para el domicilio');
 
-                return;
+                    return;
+                }
+
+                $domicilio = $this->numero($this->domicilioMonto);
             }
-
-            $domicilio = $this->numero($this->domicilioMonto);
         }
 
         // 5. Cobro confirmado
@@ -269,7 +279,7 @@ class EntregaPaquete extends Page
         $dias = $paquete->diasAlmacenaje();
         $periodos = $paquete->periodosAlmacenaje();
 
-        $entregado = DB::transaction(function () use ($paquete, $retiraOtro, $calculado, $almacenaje, $montoModificado, $domicilio, $repartidor, $total, $dias, $periodos) {
+        $entregado = DB::transaction(function () use ($paquete, $retiraOtro, $calculado, $almacenaje, $montoModificado, $domicilio, $repartidor, $total, $dias, $periodos, $prepago, $adelantado) {
             $fresco = Package::lockForUpdate()->find($paquete->id);
 
             if ($fresco->estado === 'entregado') {
@@ -285,15 +295,19 @@ class EntregaPaquete extends Page
                 'retirado_por' => $retiraOtro ? trim($this->retiraNombre) : $fresco->destinatario_nombre,
                 'retirado_por_ci' => $retiraOtro ? trim($this->retiraCi) : $fresco->destinatario_ci,
                 'dias_almacenaje' => $dias,
-                // Desde esta versión: almacenaje total cobrado al retirar (primer período + adicionales)
-                'recargo_calculado' => $calculado,
-                'recargo_cobrado' => $almacenaje,
+                // Almacenaje total del paquete (primer período + adicionales), contando lo pagado por adelantado
+                'recargo_calculado' => round($calculado + $adelantado, 2),
+                'recargo_cobrado' => round($almacenaje + $adelantado, 2),
                 'recargo_motivo' => $nota,
-                'metodo_pago_entrega' => $total > 0 ? $this->metodoCobro : null,
+                'metodo_pago_entrega' => $total > 0 ? $this->metodoCobro : ($prepago ? 'qr' : null),
             ];
 
             if ($fresco->domicilio && $repartidor) {
-                $datos['domicilio_monto'] = $domicilio;
+                // El monto de un domicilio pagado por adelantado no se toca
+                if (! $prepago) {
+                    $datos['domicilio_monto'] = $domicilio;
+                }
+
                 $datos['domicilio_repartidor_id'] = $repartidor->id;
                 $datos['domicilio_repartidor'] = $repartidor->name;
                 $datos['domicilio_estado'] = 'entregado';
@@ -304,8 +318,9 @@ class EntregaPaquete extends Page
             // Libro de caja. El almacenaje se divide en el primer período ("registro", que se
             // muestra como "Almacenaje") y los períodos adicionales ("recargo"). Un monto
             // reducido o perdonado se descuenta primero del recargo y luego del primer período.
+            // Lo que ya entró a caja por adelantado no se vuelve a anotar.
             $periodo = max(1, (int) config('encarbox.periodo_dias'));
-            $base = round((float) $fresco->costo_almacenaje, 2);
+            $base = max(0.0, round((float) $fresco->costo_almacenaje - $adelantado, 2));
             $lineaBase = round(min($almacenaje, $base), 2);
             $lineaExtra = round($almacenaje - $lineaBase, 2);
             $extraCalculado = round($calculado - $base, 2);
@@ -395,6 +410,33 @@ class EntregaPaquete extends Page
     }
 
     /**
+     * El cliente vino a la oficina: el paquete deja de ser a domicilio.
+     * Solo se puede si ese domicilio no está pagado y en camino.
+     */
+    public function quitarDomicilio(): void
+    {
+        if (! $this->paquete) {
+            return;
+        }
+
+        $paquete = Package::find($this->paquete->id);
+
+        if (! $paquete || ! CobroDomicilio::quitar($paquete)) {
+            $this->error('A este paquete no se le puede quitar el domicilio');
+
+            return;
+        }
+
+        $this->paquete = $paquete->refresh();
+        $this->limpiarFormulario();
+
+        Notification::make()
+            ->title('Queda para retirar en oficina')
+            ->success()
+            ->send();
+    }
+
+    /**
      * Reimprime el comprobante de un paquete ya entregado con cobro.
      */
     public function reimprimirComprobante(): void
@@ -447,6 +489,19 @@ class EntregaPaquete extends Page
                 ->persistent()
                 ->send();
         }
+    }
+
+    /**
+     * Almacenaje que falta cobrar: lo calculado menos lo que ya pagó por adelantado.
+     * En una entrega a domicilio ya pagada no se cobra nada en la puerta.
+     */
+    private function almacenajePendiente(Package $paquete): float
+    {
+        if (CobroDomicilio::pagado($paquete) && in_array($paquete->domicilio_estado, ['programado', 'en_ruta'], true)) {
+            return 0.0;
+        }
+
+        return max(0.0, round($paquete->almacenajeTotal() - (float) $paquete->almacenaje_pagado, 2));
     }
 
     private function error(string $mensaje): void

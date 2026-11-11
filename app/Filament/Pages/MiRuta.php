@@ -28,14 +28,19 @@ class MiRuta extends MapaDomicilios
 
     protected const DESDE = 'ruta';
 
-    /** Mis domicilios de hoy, con la ruta numerada. */
+    /**
+     * Mis domicilios de hoy, con la ruta numerada.
+     * Los "no estaba" de días anteriores son asunto de la oficina: aquí no se muestran.
+     */
     #[Renderless]
     public function misDomicilios(): array
     {
-        return $this->cargar(now(self::ZONA_HORARIA)->toDateString(), (string) auth()->id());
+        $mios = $this->cargar(now(self::ZONA_HORARIA)->toDateString(), (string) auth()->id());
+
+        return array_values(array_filter($mios, fn (array $p) => $p['estado'] !== 'no_estaba' || $p['tocado_hoy']));
     }
 
-    /** Pasa a "En ruta" mis domicilios de hoy que están por entregar. */
+    /** Pasa a "En ruta" mis domicilios por entregar (ya pagados) de hoy y los que quedaron de antes. */
     #[Renderless]
     public function salirARuta(): int
     {
@@ -45,8 +50,8 @@ class MiRuta extends MapaDomicilios
             ->where('domicilio', true)
             ->where('domicilio_repartidor_id', auth()->id())
             ->where('estado', '!=', 'entregado')
-            ->where(fn (Builder $q) => $q->whereDate('domicilio_fecha', $hoy)->orWhereNull('domicilio_fecha'))
-            ->where(fn (Builder $q) => $q->where('domicilio_estado', 'programado')->orWhereNull('domicilio_estado')->orWhere('domicilio_estado', ''))
+            ->where('domicilio_estado', 'programado')
+            ->where(fn (Builder $q) => $q->whereDate('domicilio_fecha', '<=', $hoy)->orWhereNull('domicilio_fecha'))
             ->update(['domicilio_estado' => 'en_ruta']);
 
         Notification::make()
