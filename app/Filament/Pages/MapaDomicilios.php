@@ -6,6 +6,7 @@ use App\Filament\Resources\PackageResource;
 use App\Models\Package;
 use App\Models\User;
 use App\Services\CobroDomicilio;
+use App\Services\QrCobro;
 use App\Services\TarifaDomicilio;
 use App\Support\Domicilio;
 use App\Support\EstadoDomicilio;
@@ -77,6 +78,9 @@ class MapaDomicilios extends Page
 
         CobroDomicilio::vencer();
 
+        // Un QR vencido no se le manda al cliente
+        $qr = QrCobro::vencido() ? null : QrCobro::url();
+
         $paquetes = Package::query()
             ->with('repartidor:id,name')
             ->where('domicilio', true)
@@ -102,7 +106,7 @@ class MapaDomicilios extends Page
             ->when(ctype_digit((string) $repartidor), fn (Builder $q) => $q->where('domicilio_repartidor_id', (int) $repartidor))
             ->limit(300)
             ->get()
-            ->map(fn (Package $p) => $this->datosPaquete($p));
+            ->map(fn (Package $p) => $this->datosPaquete($p, $qr));
 
         $paradas = $paquetes
             ->filter(fn (array $p) => in_array($p['estado'], EstadoDomicilio::EN_RUTA, true) && $p['lat'] !== null)
@@ -434,7 +438,8 @@ class MapaDomicilios extends Page
         return $paquete ? $paquete->codigo . ' · ' . $paquete->destinatario_nombre : null;
     }
 
-    private function datosPaquete(Package $p): array
+    /** $qr: dirección del QR de cobro vigente, para tenerlo a mano mientras se espera el pago. */
+    private function datosPaquete(Package $p, ?string $qr = null): array
     {
         $estado = EstadoDomicilio::de($p);
         $ubicado = $p->domicilio_lat !== null && $p->domicilio_lng !== null;
@@ -480,6 +485,7 @@ class MapaDomicilios extends Page
             'cobro_whatsapp' => $estado === 'esperando_pago' && $digitos !== ''
                 ? 'https://wa.me/' . $digitos . '?text=' . rawurlencode(CobroDomicilio::mensaje($p))
                 : null,
+            'qr' => $estado === 'esperando_pago' ? $qr : null,
             'ver' => $this->urlPaquete($p),
         ];
     }

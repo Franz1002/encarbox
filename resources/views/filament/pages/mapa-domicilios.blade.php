@@ -126,6 +126,7 @@
 
                         <div class="me-dom-acciones">
                             <a x-show="actual.cobro_whatsapp" :href="actual.cobro_whatsapp" target="_blank" rel="noopener">Enviar cobro por WhatsApp</a>
+                            <a x-show="actual.qr" :href="actual.qr" target="_blank" rel="noopener">Ver QR</a>
                             <a x-show="actual.llamar" :href="actual.llamar">Llamar</a>
                             <a x-show="actual.whatsapp && ! actual.cobro_whatsapp" :href="actual.whatsapp" target="_blank" rel="noopener">WhatsApp</a>
                             <a x-show="actual.llegar" :href="actual.llegar" target="_blank" rel="noopener">Cómo llegar</a>
