@@ -8,6 +8,7 @@ use App\Models\WhatsappMensaje;
 use App\Services\CobroDomicilio;
 use App\Services\ComprobantePago;
 use App\Support\Domicilio;
+use App\Support\EstadoDomicilio;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -149,6 +150,11 @@ class ProcesadorWebhook
 
     private function pedirUbicacion(string $telefono, ?Package $paquete, string $codigo): array
     {
+        // Un domicilio que ya está cobrado, pagado o entregado no se empieza de nuevo
+        if ($paquete && ($respuesta = $this->domicilioEnMarcha($paquete)) !== null) {
+            return $this->api->enviarTexto($telefono, $respuesta, $paquete->id);
+        }
+
         $paquete?->update(['domicilio_estado' => 'esperando_ubicacion']);
 
         return $this->api->enviarPedidoUbicacion(
@@ -157,6 +163,52 @@ class ProcesadorWebhook
             . 'toque el botón de abajo y comparta la ubicación donde desea recibirlo.',
             $paquete?->id,
         );
+    }
+
+    /**
+     * Lo que se le responde al cliente que toca "Quiero domicilio" en un paquete cuyo domicilio
+     * ya está en marcha. Null si todavía hay que pedirle la ubicación.
+     */
+    private function domicilioEnMarcha(Package $paquete): ?string
+    {
+        $codigo = $paquete->codigo;
+
+        if ($paquete->estado === 'entregado') {
+            return "Su paquete {$codigo} ya fue entregado.";
+        }
+
+        $estado = EstadoDomicilio::de($paquete);
+
+        // Ya envió su comprobante: falta que lo revisemos
+        if (in_array($estado, CobroDomicilio::SE_CONFIRMA, true) && ComprobantePago::tiene($paquete)) {
+            return "Ya recibimos su comprobante del paquete {$codigo}. "
+                . 'En cuanto verifiquemos el pago le confirmaremos la entrega por este medio.';
+        }
+
+        // El plazo venció o no lo encontramos en casa: ya tenemos su dirección,
+        // así que vuelve a "Por cobrar" para que el personal le envíe un cobro nuevo
+        if (in_array($estado, ['vencido', 'no_estaba'], true)) {
+            $paquete->update(['domicilio_estado' => 'solicitado']);
+
+            return $estado === 'vencido'
+                ? "Con gusto. El plazo para pagar la entrega de su paquete {$codigo} ya había vencido: le enviaremos un nuevo cobro por este medio."
+                : "Con gusto. Le confirmaremos por este medio el costo de una nueva entrega de su paquete {$codigo}.";
+        }
+
+        $plazo = CobroDomicilio::plazo($paquete);
+        $dia = $paquete->domicilio_fecha
+            ? ' el ' . Carbon::parse($paquete->domicilio_fecha)->locale('es')->isoFormat('dddd D [de] MMMM')
+            : '';
+
+        return match ($estado) {
+            'esperando_pago' => "Ya tenemos su pedido de entrega a domicilio del paquete {$codigo}.\n\n"
+                . 'El costo es ' . CobroDomicilio::detalle($paquete) . '. Puede pagar con el QR que le enviamos'
+                . ($plazo ? " hasta el {$plazo}" : '') . "; después envíenos el comprobante por este medio.\n\n"
+                . 'Si necesita el QR de nuevo, escríbanos al 62208746 o al 67547583.',
+            'programado' => "Su pago ya está confirmado. Entregaremos su paquete {$codigo}{$dia}.",
+            'en_ruta' => "Su paquete {$codigo} ya está en camino. Le pedimos estar atento.",
+            default => null,
+        };
     }
 
     /** Guarda la ubicación en el paquete que la esperaba y pide la referencia. */

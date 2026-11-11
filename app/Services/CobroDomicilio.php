@@ -311,6 +311,12 @@ class CobroDomicilio
             . 'Con el pago confirmado, entregaremos su paquete el siguiente día hábil.';
     }
 
+    /** Hasta cuándo puede pagar el cobro actual: "12 de noviembre a las 11:05". Null si no tiene plazo. */
+    public static function plazo(Package $p): ?string
+    {
+        return $p->domicilio_vence_at ? self::fechaHora(Carbon::parse($p->domicilio_vence_at)) : null;
+    }
+
     /** El mensaje para el cliente cuando su pago quedó confirmado: cuánto pagó y qué día se entrega. */
     public static function mensajePagoConfirmado(Package $p): string
     {
