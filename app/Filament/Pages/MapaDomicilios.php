@@ -6,8 +6,10 @@ use App\Filament\Resources\PackageResource;
 use App\Models\Package;
 use App\Models\User;
 use App\Services\CobroDomicilio;
+use App\Services\ComprobantePago;
 use App\Services\QrCobro;
 use App\Services\TarifaDomicilio;
+use App\Services\WhatsApp\CobroWhatsapp;
 use App\Support\Domicilio;
 use App\Support\EstadoDomicilio;
 use App\Support\Ruta;
@@ -18,11 +20,13 @@ use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Form;
 use Filament\Forms\Get;
+use Filament\Notifications\Actions\Action as AccionDeAviso;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Support\Enums\MaxWidth;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\HtmlString;
 use Livewire\Attributes\Renderless;
 
 class MapaDomicilios extends Page
@@ -105,8 +109,12 @@ class MapaDomicilios extends Page
             ->when($repartidor === 'sin', fn (Builder $q) => $q->whereNull('domicilio_repartidor_id'))
             ->when(ctype_digit((string) $repartidor), fn (Builder $q) => $q->where('domicilio_repartidor_id', (int) $repartidor))
             ->limit(300)
-            ->get()
-            ->map(fn (Package $p) => $this->datosPaquete($p, $qr));
+            ->get();
+
+        // Cómo van los cobros enviados por WhatsApp (si llegaron, si se leyeron), en una sola consulta
+        $envios = CobroWhatsapp::estados($paquetes);
+
+        $paquetes = $paquetes->map(fn (Package $p) => $this->datosPaquete($p, $qr, $envios));
 
         $paradas = $paquetes
             ->filter(fn (array $p) => in_array($p['estado'], EstadoDomicilio::EN_RUTA, true) && $p['lat'] !== null)
@@ -314,9 +322,33 @@ class MapaDomicilios extends Page
 
                         $cobro = CobroDomicilio::calcular($paquete, (float) $get('domicilio'));
 
+                        if ($cobro['total'] <= 0) {
+                            return 'Bs 0. No hay nada que pagar.';
+                        }
+
                         return CobroDomicilio::bs($cobro['total'])
                             . ($cobro['almacenaje'] > 0 ? ' (incluye ' . CobroDomicilio::bs($cobro['almacenaje']) . ' de almacenaje)' : '')
                             . '. Tiene ' . CobroDomicilio::HORAS_PARA_PAGAR . ' horas para pagar.';
+                    }),
+                Placeholder::make('envio')
+                    ->label('Envío al cliente')
+                    ->visible(fn (): bool => CobroWhatsapp::activo())
+                    ->content(function (Get $get): string {
+                        $paquete = Package::find((int) $get('paquete'));
+
+                        if (! $paquete) {
+                            return '—';
+                        }
+
+                        if (CobroDomicilio::calcular($paquete, (float) $get('domicilio'))['total'] <= 0) {
+                            return 'No hace falta: el paquete queda listo para entregar.';
+                        }
+
+                        $motivo = CobroWhatsapp::impedimento($paquete);
+
+                        return $motivo === null
+                            ? 'Al cobrar, el sistema le envía el QR y el monto por WhatsApp.'
+                            : 'No se va a enviar solo: ' . lcfirst($motivo) . ' Tendrás que enviárselo a mano.';
                     }),
             ])
             ->action(function (array $data): void {
@@ -330,15 +362,98 @@ class MapaDomicilios extends Page
                     CobroDomicilio::confirmarPago($paquete, Domicilio::siguienteDiaHabil());
                     Notification::make()->title('Sin costo: quedó por entregar')->body($paquete->codigo)->success()->send();
                 } else {
-                    Notification::make()
-                        ->title('Cobro de ' . CobroDomicilio::bs($cobro['total']) . ' registrado')
-                        ->body($paquete->codigo . ' queda esperando el pago. Envíale el QR y el monto al cliente.')
-                        ->success()
-                        ->send();
+                    // Se le envía al cliente el QR con el monto; si no se puede, el aviso dice por qué
+                    $envio = app(CobroWhatsapp::class)->enviar($paquete);
+
+                    $this->avisarCobro($paquete, CobroDomicilio::bs($cobro['total']), $envio);
                 }
 
                 $this->dispatch('domicilios-cambio');
             });
+    }
+
+    /** Avisa cómo quedó un cobro recién hecho: enviado por WhatsApp, o pendiente de enviarlo a mano. */
+    private function avisarCobro(Package $paquete, string $total, array $envio): void
+    {
+        if ($envio['enviado']) {
+            Notification::make()
+                ->title("Cobro de {$total} enviado por WhatsApp")
+                ->body($paquete->codigo . ' queda esperando el pago.')
+                ->success()
+                ->send();
+        } elseif ($envio['motivo'] === null) {
+            // Sin envío automático: lo envía el personal
+            Notification::make()
+                ->title("Cobro de {$total} registrado")
+                ->body($paquete->codigo . ' queda esperando el pago. Envíale el QR y el monto al cliente.')
+                ->success()
+                ->send();
+        } else {
+            Notification::make()
+                ->title("Cobro de {$total} registrado, pero no se envió")
+                ->body($envio['motivo'] . ' Envíaselo a mano desde la ficha del paquete.')
+                ->warning()
+                ->persistent()
+                ->send();
+        }
+    }
+
+    /** Envía (o reenvía) por WhatsApp el cobro de un paquete que espera el pago. */
+    #[Renderless]
+    public function enviarCobro(int $id): bool
+    {
+        $paquete = $this->paqueteDomicilio(['paquete' => $id]);
+
+        if (! $paquete || EstadoDomicilio::de($paquete) !== 'esperando_pago') {
+            Notification::make()->title('Ese paquete no está esperando un pago')->warning()->send();
+
+            return false;
+        }
+
+        // Un doble toque no manda dos mensajes seguidos
+        $reciente = filled($paquete->domicilio_cobro_wamid)
+            && $paquete->domicilio_cobro_enviado_at !== null
+            && Carbon::parse($paquete->domicilio_cobro_enviado_at)->gt(now()->subMinute());
+
+        if ($reciente) {
+            Notification::make()->title('El cobro se acaba de enviar')->body('Espera un minuto para reenviarlo.')->warning()->send();
+
+            return false;
+        }
+
+        $envio = app(CobroWhatsapp::class)->enviar($paquete);
+
+        if ($envio['enviado']) {
+            Notification::make()->title('Cobro enviado por WhatsApp')->body($paquete->codigo . ' · ' . $paquete->destinatario_nombre)->success()->send();
+        } else {
+            Notification::make()
+                ->title('No se pudo enviar el cobro')
+                ->body(($envio['motivo'] ?? 'El envío automático por WhatsApp está apagado.') . ' Envíaselo a mano.')
+                ->warning()
+                ->send();
+        }
+
+        return $envio['enviado'];
+    }
+
+    /** El personal abrió WhatsApp para enviar el cobro a mano: queda anotado como enviado. */
+    #[Renderless]
+    public function cobroEnviadoAMano(int $id): bool
+    {
+        $paquete = $this->paqueteDomicilio(['paquete' => $id]);
+
+        if (! $paquete) {
+            return false;
+        }
+
+        // Si el sistema ya lo envió y el mensaje no falló, eso es lo que queda anotado
+        $wamid = $paquete->domicilio_cobro_wamid;
+
+        if (filled($wamid) && (CobroWhatsapp::estados([$paquete])[$wamid] ?? null) !== 'failed') {
+            return true;
+        }
+
+        return CobroDomicilio::registrarEnvio($paquete);
     }
 
     /** Ventana "Confirmar pago": entra al libro de caja como QR y el paquete queda por entregar. */
@@ -372,6 +487,10 @@ class MapaDomicilios extends Page
 
                         return $paquete ? CobroDomicilio::detalle($paquete) . '. Revisa el banco antes de confirmar.' : '—';
                     }),
+                Placeholder::make('comprobante')
+                    ->label('Comprobante que envió el cliente')
+                    ->visible(fn (Get $get): bool => ($p = Package::find((int) $get('paquete'))) !== null && ComprobantePago::tiene($p))
+                    ->content(fn (Get $get): HtmlString => $this->vistaComprobante(Package::find((int) $get('paquete')))),
                 TextInput::make('referencia')
                     ->label('Comprobante o nombre de quien pagó')
                     ->placeholder('Opcional')
@@ -387,17 +506,68 @@ class MapaDomicilios extends Page
                 $entrega = Carbon::parse($data['fecha'], self::ZONA_HORARIA)->startOfDay();
 
                 if ($paquete && CobroDomicilio::confirmarPago($paquete, $entrega, $data['referencia'] ?? null)) {
-                    Notification::make()
-                        ->title('Pago confirmado')
-                        ->body($paquete->codigo . ' se entrega el ' . Domicilio::fechaLegible($entrega) . '.')
-                        ->success()
-                        ->send();
+                    $this->avisarPagoConfirmado($paquete->refresh(), $entrega);
                 } else {
                     Notification::make()->title('Ese paquete no está esperando un pago')->warning()->send();
                 }
 
                 $this->dispatch('domicilios-cambio');
             });
+    }
+
+    /** Con el pago confirmado, se le avisa al cliente por WhatsApp qué día se entrega. */
+    private function avisarPagoConfirmado(Package $paquete, Carbon $entrega): void
+    {
+        $aviso = app(CobroWhatsapp::class)->avisarPago($paquete);
+        $resumen = $paquete->codigo . ' se entrega el ' . Domicilio::fechaLegible($entrega) . '.';
+
+        if ($aviso['enviado']) {
+            Notification::make()->title('Pago confirmado')->body($resumen . ' Se le avisó al cliente por WhatsApp.')->success()->send();
+
+            return;
+        }
+
+        if ($aviso['motivo'] === null) {
+            // Sin envío automático: como siempre
+            Notification::make()->title('Pago confirmado')->body($resumen)->success()->send();
+
+            return;
+        }
+
+        $digitos = preg_replace('/\D+/', '', (string) $paquete->destinatario_telefono);
+        $digitos = strlen($digitos) === 8 ? '591' . $digitos : $digitos;
+
+        Notification::make()
+            ->title('Pago confirmado, pero no se le avisó al cliente')
+            ->body($resumen . ' ' . $aviso['motivo'])
+            ->warning()
+            ->persistent()
+            ->actions($digitos === '' ? [] : [
+                AccionDeAviso::make('avisar')
+                    ->label('Avisarle a mano')
+                    ->button()
+                    ->url('https://wa.me/' . $digitos . '?text=' . rawurlencode(CobroDomicilio::mensajePagoConfirmado($paquete)), shouldOpenInNewTab: true),
+            ])
+            ->send();
+    }
+
+    /** El comprobante dentro de la ventana: la imagen (o un enlace si es PDF) y a qué hora llegó. */
+    private function vistaComprobante(?Package $paquete): HtmlString
+    {
+        $url = $paquete ? ComprobantePago::url($paquete) : null;
+
+        if ($url === null) {
+            return new HtmlString('—');
+        }
+
+        $pie = e(ComprobantePago::texto($paquete));
+        $url = e($url);
+
+        return new HtmlString(
+            ComprobantePago::esImagen($paquete)
+                ? "<a href=\"{$url}\" target=\"_blank\" rel=\"noopener\" class=\"me-dom-vista\"><img src=\"{$url}\" alt=\"Comprobante de pago\"></a><span class=\"me-dom-vista-pie\">{$pie} Tócalo para verlo en grande.</span>"
+                : "<a href=\"{$url}\" target=\"_blank\" rel=\"noopener\" class=\"me-dom-vista-enlace\">Abrir el comprobante</a><span class=\"me-dom-vista-pie\">{$pie}</span>"
+        );
     }
 
     /** Quita el domicilio: el paquete queda para retirar en la oficina. */
@@ -438,10 +608,18 @@ class MapaDomicilios extends Page
         return $paquete ? $paquete->codigo . ' · ' . $paquete->destinatario_nombre : null;
     }
 
-    /** $qr: dirección del QR de cobro vigente, para tenerlo a mano mientras se espera el pago. */
-    private function datosPaquete(Package $p, ?string $qr = null): array
+    /**
+     * $qr: dirección del QR de cobro vigente, para tenerlo a mano mientras se espera el pago.
+     * $envios: cómo van los mensajes de cobro enviados por WhatsApp (ID del mensaje => estado).
+     */
+    private function datosPaquete(Package $p, ?string $qr = null, array $envios = []): array
     {
         $estado = EstadoDomicilio::de($p);
+        // En pantalla, un cobro pendiente con comprobante se muestra como "Pago por confirmar"
+        $visible = EstadoDomicilio::enMapa($p);
+        $porConfirmar = $visible === EstadoDomicilio::POR_CONFIRMAR;
+        // Con el comprobante en mano ya no importa cómo fue el envío del cobro
+        $envio = $porConfirmar ? null : CobroDomicilio::envio($p, $envios[$p->domicilio_cobro_wamid ?? ''] ?? null);
         $ubicado = $p->domicilio_lat !== null && $p->domicilio_lng !== null;
         $sugerencia = $ubicado ? TarifaDomicilio::sugerir((float) $p->domicilio_lat, (float) $p->domicilio_lng) : null;
         $pendiente = $p->estado !== 'entregado';
@@ -464,8 +642,8 @@ class MapaDomicilios extends Page
             'km' => $sugerencia['km'] ?? null,
             'monto' => $p->domicilio_monto !== null ? (float) $p->domicilio_monto : null,
             'sugerido' => $sugerencia['precio'] ?? null,
-            'estado' => $estado,
-            'orden' => EstadoDomicilio::orden($estado),
+            'estado' => $visible,
+            'orden' => EstadoDomicilio::orden($visible),
             'sin_fecha' => $p->domicilio_fecha === null,
             'tocado_hoy' => $p->updated_at?->toDateString() === now(self::ZONA_HORARIA)->toDateString(),
             'repartidor' => $p->repartidor?->name ?? $p->domicilio_repartidor,
@@ -480,12 +658,27 @@ class MapaDomicilios extends Page
             'asignar' => $pendiente,
             'cobro' => CobroDomicilio::texto($p),
             'cobrar' => CobroDomicilio::puedeCobrar($p),
+            'cobrar_texto' => match ($estado) {
+                'esperando_pago' => 'Cambiar monto',
+                'vencido' => 'Volver a cobrar',
+                'no_estaba' => 'Cobrar otro domicilio',
+                default => 'Cobrar',
+            },
             'confirmar' => CobroDomicilio::puedeConfirmar($p),
             'quitar' => CobroDomicilio::puedeQuitar($p),
-            'cobro_whatsapp' => $estado === 'esperando_pago' && $digitos !== ''
+            // Para enviarle el cobro; con el comprobante ya recibido no hace falta
+            'cobro_whatsapp' => $estado === 'esperando_pago' && ! $porConfirmar && $digitos !== ''
                 ? 'https://wa.me/' . $digitos . '?text=' . rawurlencode(CobroDomicilio::mensaje($p))
                 : null,
-            'qr' => $estado === 'esperando_pago' ? $qr : null,
+            'qr' => $estado === 'esperando_pago' && ! $porConfirmar ? $qr : null,
+            // El envío del cobro: si ya salió, si falta, y si el sistema lo puede enviar por su cuenta
+            'envio' => $envio['texto'] ?? null,
+            'envio_alerta' => $envio['alerta'] ?? false,
+            'cobro_enviado' => $envio['enviado'] ?? false,
+            'cobro_auto' => $estado === 'esperando_pago' && ! $porConfirmar && CobroWhatsapp::activo(),
+            // El comprobante que envió el cliente por WhatsApp
+            'comprobante' => ComprobantePago::texto($p),
+            'comprobante_url' => ComprobantePago::url($p),
             'ver' => $this->urlPaquete($p),
         ];
     }

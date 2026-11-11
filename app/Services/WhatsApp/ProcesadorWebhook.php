@@ -5,7 +5,10 @@ namespace App\Services\WhatsApp;
 use App\Models\Package;
 use App\Models\WhatsappBaja;
 use App\Models\WhatsappMensaje;
+use App\Services\CobroDomicilio;
+use App\Services\ComprobantePago;
 use App\Support\Domicilio;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -92,6 +95,10 @@ class ProcesadorWebhook
             }
 
             if ($tipo === 'text' && $this->recibirReferencia($registro)) {
+                return;
+            }
+
+            if (in_array($tipo, ['image', 'document'], true) && $this->recibirComprobante($registro, $m[$tipo] ?? [])) {
                 return;
             }
         } catch (Throwable $e) {
@@ -210,6 +217,52 @@ class ProcesadorWebhook
         );
 
         return true;
+    }
+
+    /**
+     * Una foto o un PDF de quien tiene un cobro pendiente es su comprobante de pago:
+     * queda anotado en el paquete para que el personal lo revise y confirme el pago.
+     */
+    private function recibirComprobante(WhatsappMensaje $registro, array $archivo): bool
+    {
+        $paquete = $this->paqueteConCobro($registro->telefono);
+
+        if (! $paquete || empty($archivo['id'])) {
+            return false;
+        }
+
+        // Si manda varias fotos seguidas, se le responde una sola vez
+        $reciente = $paquete->domicilio_comprobante_at !== null
+            && Carbon::parse($paquete->domicilio_comprobante_at)->gt(now()->subMinutes(5));
+
+        ComprobantePago::anotar($paquete, (string) $archivo['id']);
+        $registro->update(['package_id' => $paquete->id]);
+
+        if (! $reciente) {
+            $this->api->enviarTexto(
+                $registro->telefono,
+                "Recibimos su comprobante del paquete {$paquete->codigo}.\n\n"
+                . 'Vamos a verificar el pago y le confirmaremos la entrega por este medio.',
+                $paquete->id,
+            );
+        }
+
+        // El archivo se baja al final: si WhatsApp tarda, el cliente ya tiene su respuesta
+        ComprobantePago::bajar($paquete, $this->api);
+
+        return true;
+    }
+
+    /** El paquete de ese celular con un cobro pendiente; primero el que todavía no tiene comprobante. */
+    private function paqueteConCobro(string $telefono): ?Package
+    {
+        return Package::where('estado', 'pendiente')
+            ->where('domicilio', true)
+            ->whereIn('domicilio_estado', CobroDomicilio::SE_CONFIRMA)
+            ->whereIn('destinatario_telefono', ['+' . $telefono, $telefono])
+            ->orderByRaw('domicilio_comprobante_at is not null')
+            ->latest('domicilio_cobrado_at')
+            ->first();
     }
 
     private function paqueteEsperando(string $telefono, string $estado): ?Package

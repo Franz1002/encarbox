@@ -129,6 +129,21 @@
 
 /* Cobro por adelantado: qué se cobró y hasta cuándo, o cuándo pagó */
 .me-dom-cobro { margin-top: 0.25rem; padding: 0.5rem 0.625rem; border-radius: 0.5rem; background: rgba(217, 119, 6, 0.1); font-size: 0.8125rem; color: rgb(var(--gray-700)); }
+/* Cómo va el envío del cobro al cliente; en rojo cuando falta enviarlo */
+.me-dom-envio { font-size: 0.8125rem; color: rgb(var(--gray-600)); }
+.me-dom-envio.alerta { font-weight: 600; color: rgb(var(--danger-600)); }
+.me-dom-acciones button:disabled { opacity: 0.5; cursor: default; text-decoration: none; }
+/* El cliente ya envió su comprobante: falta revisarlo y confirmar el pago */
+.me-dom-comprobante { font-size: 0.8125rem; font-weight: 600; color: #0e7490; }
+/* El comprobante dentro de la ventana "Confirmar pago" */
+.me-dom-vista { display: block; width: fit-content; max-width: 100%; padding: 0.25rem; border-radius: 0.5rem; background: #ffffff; box-shadow: 0 0 0 1px rgba(3, 7, 18, 0.1); }
+.me-dom-vista img { display: block; max-width: 100%; max-height: 18rem; width: auto; height: auto; border-radius: 0.25rem; }
+.me-dom-vista-enlace { font-weight: 600; color: rgb(var(--primary-600)); text-decoration: underline; }
+.me-dom-vista-pie { display: block; margin-top: 0.375rem; font-size: 0.8125rem; color: rgb(var(--gray-500)); }
+/* En el celular, más bajo para que el botón de confirmar quede a la vista */
+@media (max-width: 480px) {
+  .me-dom-vista img { max-height: 13rem; }
+}
 
 /* Asignar repartidor: en la ficha (uno) y arriba de la lista (varios a la vez) */
 .me-dom-asignar { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.25rem; font-size: 0.8125rem; font-weight: 600; color: rgb(var(--gray-700)); }
@@ -167,6 +182,11 @@
 .dark .me-dom-ruta,
 .dark .me-dom-confirmar { color: rgb(var(--gray-300)); }
 .dark .me-dom-cobro { background: rgba(245, 158, 11, 0.14); color: rgb(var(--gray-200)); }
+.dark .me-dom-envio { color: rgb(var(--gray-400)); }
+.dark .me-dom-envio.alerta { color: rgb(var(--danger-400)); }
+.dark .me-dom-comprobante { color: #22d3ee; }
+.dark .me-dom-vista-enlace { color: rgb(var(--primary-400)); }
+.dark .me-dom-vista-pie { color: rgb(var(--gray-400)); }
 .dark .me-dom-asignar,
 .dark .me-dom-masivo,
 .dark .me-dom-masivo .me-dom-sub { color: rgb(var(--gray-200)); }

@@ -14,6 +14,7 @@ class EstadoDomicilio
     public const ESTADOS = [
         'en_ruta' => ['En ruta', '#7c3aed', false],
         'programado' => ['Por entregar', '#2563eb', false],
+        'por_confirmar' => ['Pago por confirmar', '#0e7490', false],
         'solicitado' => ['Por cobrar', '#d97706', false],
         'esperando_pago' => ['Esperando pago', '#d97706', true],
         'no_estaba' => ['No estaba', '#dc2626', false],
@@ -23,6 +24,12 @@ class EstadoDomicilio
 
     /** Ya está pagado y va en la ruta del repartidor. */
     public const EN_RUTA = ['en_ruta', 'programado'];
+
+    /**
+     * "Pago por confirmar" no se guarda en el paquete: es como se muestra un cobro pendiente
+     * cuando el cliente ya envió su comprobante y falta que alguien lo revise.
+     */
+    public const POR_CONFIRMAR = 'por_confirmar';
 
     /**
      * Lo entregado manda. El domicilio se paga antes de la entrega: uno cargado a mano
@@ -36,7 +43,17 @@ class EstadoDomicilio
 
         $estado = (string) $paquete->domicilio_estado;
 
-        return array_key_exists($estado, self::ESTADOS) ? $estado : 'solicitado';
+        return array_key_exists($estado, self::ESTADOS) && $estado !== self::POR_CONFIRMAR ? $estado : 'solicitado';
+    }
+
+    /** El estado tal como se muestra en el mapa y en las listas. */
+    public static function enMapa(Package $paquete): string
+    {
+        $estado = self::de($paquete);
+
+        return in_array($estado, ['esperando_pago', 'vencido'], true) && $paquete->domicilio_comprobante_at !== null
+            ? self::POR_CONFIRMAR
+            : $estado;
     }
 
     public static function orden(string $estado): int

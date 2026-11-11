@@ -65,6 +65,7 @@ window.mapaDomicilios = function (cfg) {
         repartidores: cfg.repartidores || [],
         repartidorMasivo: '',
         asignando: false,
+        enviando: false,
         cargado: false,
         error: false,
         actualizado: '',
@@ -308,7 +309,8 @@ window.mapaDomicilios = function (cfg) {
 
         glifo(p) { return GLIFOS[p.estado] || ''; },
 
-        detalle(p) {
+        // enFicha: la ficha ya muestra aparte cómo va el envío del cobro
+        detalle(p, enFicha) {
             var partes = [];
             if (p.km !== null) partes.push(MapaEncarbox.km1(p.km * 1000));
             if (p.monto !== null) partes.push(MapaEncarbox.bs(p.monto));
@@ -317,6 +319,7 @@ window.mapaDomicilios = function (cfg) {
             if (p.sin_fecha) partes.push('Sin fecha');
             if (p.entregado) partes.push('Entregado ' + p.entregado);
             if (p.telefono) partes.push(p.telefono);
+            if (p.envio_alerta && !enFicha) partes.push('Cobro sin enviar');
             return partes.join(' · ');
         },
 
@@ -360,12 +363,26 @@ window.mapaDomicilios = function (cfg) {
             if (ok) this.seleccionar(id, false);
         },
 
-        // Texto del botón de cobro según en qué quedó el paquete
-        textoCobrar(p) {
-            if (p.estado === 'esperando_pago') return 'Cambiar monto';
-            if (p.estado === 'vencido') return 'Volver a cobrar';
-            if (p.estado === 'no_estaba') return 'Cobrar otro domicilio';
-            return 'Cobrar';
+        // Texto del botón de cobro según en qué quedó el paquete (lo decide el sistema)
+        textoCobrar(p) { return p.cobrar_texto || 'Cobrar'; },
+
+        // El sistema envía (o reenvía) el cobro por WhatsApp
+        async enviarCobro(id) {
+            if (this.enviando) return;
+
+            this.enviando = true;
+            try {
+                await this.$wire.enviarCobro(id);
+                await this.cargar();
+            } finally {
+                this.enviando = false;
+            }
+        },
+
+        // Al abrir WhatsApp para enviarlo a mano, el cobro queda anotado como enviado
+        async cobroAMano(id) {
+            await this.$wire.cobroEnviadoAMano(id);
+            await this.cargar();
         },
 
         // Opciones del selector de la ficha: sin repartidor (0), los usuarios activos y, si hace falta, el actual

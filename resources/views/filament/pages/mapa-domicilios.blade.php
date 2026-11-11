@@ -79,7 +79,7 @@
                         </div>
                         <div class="me-dom-nombre" x-text="actual.nombre"></div>
                         <div class="me-dom-dir" x-show="actual.direccion" x-text="actual.direccion"></div>
-                        <div class="me-dom-meta" x-text="detalle(actual)"></div>
+                        <div class="me-dom-meta" x-text="detalle(actual, true)"></div>
 
                         <label class="me-dom-asignar" x-show="actual.asignar">
                             <span>Repartidor</span>
@@ -94,6 +94,8 @@
 
                         {{-- Cobro por adelantado: cobrar, confirmar el pago --}}
                         <p class="me-dom-cobro" x-show="actual.cobro" x-text="actual.cobro"></p>
+                        <p class="me-dom-envio" :class="{ alerta: actual.envio_alerta }" x-show="actual.envio" x-text="actual.envio"></p>
+                        <p class="me-dom-comprobante" x-show="actual.comprobante" x-text="actual.comprobante"></p>
 
                         <div class="me-dom-botones" x-show="actual.cobrar || actual.confirmar">
                             <x-filament::button color="success" icon="heroicon-m-banknotes" x-show="actual.confirmar" x-on:click="$wire.mountAction('confirmarPago', { paquete: actual.id })">
@@ -125,8 +127,11 @@
                         </div>
 
                         <div class="me-dom-acciones">
-                            <a x-show="actual.cobro_whatsapp" :href="actual.cobro_whatsapp" target="_blank" rel="noopener">Enviar cobro por WhatsApp</a>
+                            {{-- El sistema envía el cobro por WhatsApp; "a mano" abre WhatsApp con el texto listo --}}
+                            <button type="button" x-show="actual.cobro_auto" x-bind:disabled="enviando" x-on:click="enviarCobro(actual.id)" x-text="actual.cobro_enviado ? 'Reenviar cobro' : 'Enviar cobro'"></button>
+                            <a x-show="actual.cobro_whatsapp" :href="actual.cobro_whatsapp" target="_blank" rel="noopener" x-on:click="cobroAMano(actual.id)" x-text="actual.cobro_auto ? 'Enviar a mano' : 'Enviar cobro por WhatsApp'"></a>
                             <a x-show="actual.qr" :href="actual.qr" target="_blank" rel="noopener">Ver QR</a>
+                            <a x-show="actual.comprobante_url" :href="actual.comprobante_url" target="_blank" rel="noopener">Ver comprobante</a>
                             <a x-show="actual.llamar" :href="actual.llamar">Llamar</a>
                             <a x-show="actual.whatsapp && ! actual.cobro_whatsapp" :href="actual.whatsapp" target="_blank" rel="noopener">WhatsApp</a>
                             <a x-show="actual.llegar" :href="actual.llegar" target="_blank" rel="noopener">Cómo llegar</a>

@@ -2,6 +2,7 @@
 
 namespace App\Providers\Filament;
 
+use App\Http\Controllers\ComprobanteController;
 use App\Http\Controllers\QrCobroController;
 use Filament\Enums\ThemeMode;
 use Filament\Http\Middleware\Authenticate;
@@ -70,6 +71,10 @@ class AdminPanelProvider extends PanelProvider
             ->authenticatedRoutes(function (): void {
                 // El QR de cobro no está en la carpeta pública: solo lo ve quien inició sesión
                 Route::get('qr-cobro/imagen', QrCobroController::class)->name('qr-cobro.imagen');
+                // El comprobante de pago que envió el cliente por WhatsApp
+                Route::get('domicilios/{paquete}/comprobante', ComprobanteController::class)
+                    ->whereNumber('paquete')
+                    ->name('domicilio.comprobante');
             });
     }
 }

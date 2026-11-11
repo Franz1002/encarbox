@@ -60,18 +60,73 @@ class CloudApi
         ], $packageId);
     }
 
+    /** Imagen con un texto debajo. Como el texto libre, solo funciona dentro de las 24 h. */
+    public function enviarImagen(string $telefono, string $mediaId, ?string $texto = null, ?int $packageId = null): array
+    {
+        return $this->enviar([
+            'messaging_product' => 'whatsapp',
+            'to' => $this->numero($telefono),
+            'type' => 'image',
+            'image' => array_filter(['id' => $mediaId, 'caption' => $texto]),
+        ], $packageId);
+    }
+
     /** Sube un PDF a Meta y devuelve su ID, para usarlo como encabezado de una plantilla. */
     public function subirDocumento(string $contenido, string $nombreArchivo): string
     {
+        return $this->subir($contenido, $nombreArchivo, 'application/pdf', 'subir PDF');
+    }
+
+    /** Sube una imagen (PNG o JPG) a Meta y devuelve su ID, para enviarla con enviarImagen(). */
+    public function subirImagen(string $contenido, string $nombreArchivo, string $mime): string
+    {
+        return $this->subir($contenido, $nombreArchivo, $mime, 'subir imagen');
+    }
+
+    /**
+     * Baja un archivo que envió un cliente (una foto, un PDF). Meta lo entrega en dos pasos:
+     * primero la dirección del archivo, que dura unos minutos, y después el archivo.
+     *
+     * @return array{contenido: string, mime: string}
+     */
+    public function descargarMedia(string $mediaId, int $maxBytes = 10485760): array
+    {
+        $datos = $this->http()->get($mediaId);
+
+        if ($datos->failed() || !$datos->json('url')) {
+            throw new RuntimeException('WhatsApp (ubicar archivo): ' . ($datos->json('error.message') ?? $datos->body()));
+        }
+
+        if ((int) $datos->json('file_size') > $maxBytes) {
+            throw new RuntimeException('WhatsApp (bajar archivo): el archivo pesa demasiado.');
+        }
+
+        $archivo = Http::withToken(config('services.whatsapp.token'))
+            ->withUserAgent('curl/8.4.0')
+            ->timeout(30)
+            ->get($datos->json('url'));
+
+        if ($archivo->failed() || str_starts_with((string) $archivo->header('Content-Type'), 'text/html')) {
+            throw new RuntimeException('WhatsApp (bajar archivo): respuesta ' . $archivo->status());
+        }
+
+        return [
+            'contenido' => $archivo->body(),
+            'mime' => strtolower(trim(explode(';', (string) $datos->json('mime_type'))[0])),
+        ];
+    }
+
+    private function subir(string $contenido, string $nombreArchivo, string $mime, string $paso): string
+    {
         $respuesta = $this->http()
-            ->attach('file', $contenido, $nombreArchivo, ['Content-Type' => 'application/pdf'])
+            ->attach('file', $contenido, $nombreArchivo, ['Content-Type' => $mime])
             ->post(config('services.whatsapp.phone_number_id') . '/media', [
                 'messaging_product' => 'whatsapp',
-                'type' => 'application/pdf',
+                'type' => $mime,
             ]);
 
         if ($respuesta->failed() || !$respuesta->json('id')) {
-            throw new RuntimeException('WhatsApp (subir PDF): ' . ($respuesta->json('error.message') ?? $respuesta->body()));
+            throw new RuntimeException("WhatsApp ({$paso}): " . ($respuesta->json('error.message') ?? $respuesta->body()));
         }
 
         return $respuesta->json('id');
@@ -87,7 +142,10 @@ class CloudApi
             'telefono' => $payload['to'],
             'tipo' => $payload['type'],
             'plantilla' => $payload['template']['name'] ?? null,
-            'contenido' => $payload['text']['body'] ?? $payload['interactive']['body']['text'] ?? null,
+            'contenido' => $payload['text']['body']
+                ?? $payload['interactive']['body']['text']
+                ?? $payload['image']['caption']
+                ?? null,
             'payload' => $payload,
         ];
 

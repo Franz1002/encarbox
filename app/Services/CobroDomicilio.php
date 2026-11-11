@@ -87,7 +87,15 @@ class CobroDomicilio
         $cobro = self::calcular($p, $domicilio);
         $ahora = now();
 
-        $p->forceFill([
+        // Si solo cambia el monto, el comprobante que ya envió el cliente se conserva.
+        // Un cobro nuevo (por ejemplo, después de un "no estaba") empieza sin comprobante.
+        $esNuevo = ! in_array(EstadoDomicilio::de($p), self::SE_CONFIRMA, true);
+
+        $p->forceFill(($esNuevo ? [
+            'domicilio_comprobante_at' => null,
+            'domicilio_comprobante' => null,
+            'domicilio_comprobante_media' => null,
+        ] : []) + [
             'domicilio_monto' => $cobro['domicilio'],
             'domicilio_almacenaje' => $cobro['almacenaje'],
             'domicilio_estado' => 'esperando_pago',
@@ -95,9 +103,65 @@ class CobroDomicilio
             'domicilio_vence_at' => $ahora->copy()->addHours(self::HORAS_PARA_PAGAR),
             'domicilio_pagado_at' => null,
             'domicilio_pago_ref' => null,
+            // Un cobro nuevo (o con otro monto) todavía no se le envió al cliente
+            'domicilio_cobro_enviado_at' => null,
+            'domicilio_cobro_wamid' => null,
         ])->save();
 
         return $cobro;
+    }
+
+    /**
+     * Anota que el cobro ya se le envió al cliente.
+     * $wamid: el mensaje de WhatsApp con el que lo envió el sistema; null si lo envió el personal a mano.
+     */
+    public static function registrarEnvio(Package $p, ?string $wamid = null): bool
+    {
+        if (! self::pendiente($p) || EstadoDomicilio::de($p) !== 'esperando_pago') {
+            return false;
+        }
+
+        $p->forceFill([
+            'domicilio_cobro_enviado_at' => now(),
+            'domicilio_cobro_wamid' => $wamid,
+        ])->save();
+
+        return true;
+    }
+
+    /**
+     * Cómo va el envío del cobro, para la ficha. Null si el paquete no está esperando un pago.
+     * $estadoMensaje: cómo va el mensaje de WhatsApp (sent, delivered, read, failed), si lo envió el sistema.
+     *
+     * @return array{texto: string, alerta: bool, enviado: bool}|null
+     */
+    public static function envio(Package $p, ?string $estadoMensaje = null): ?array
+    {
+        if (! self::pendiente($p) || EstadoDomicilio::de($p) !== 'esperando_pago') {
+            return null;
+        }
+
+        if ($p->domicilio_cobro_enviado_at === null) {
+            return ['texto' => 'Falta enviarle el cobro al cliente.', 'alerta' => true, 'enviado' => false];
+        }
+
+        $cuando = self::cuando(Carbon::parse($p->domicilio_cobro_enviado_at));
+
+        if (blank($p->domicilio_cobro_wamid)) {
+            return ['texto' => "Cobro enviado a mano {$cuando}.", 'alerta' => false, 'enviado' => true];
+        }
+
+        if ($estadoMensaje === 'failed') {
+            return ['texto' => 'El cobro no le llegó por WhatsApp. Envíaselo a mano.', 'alerta' => true, 'enviado' => false];
+        }
+
+        $llego = match ($estadoMensaje) {
+            'delivered' => ' Le llegó.',
+            'read' => ' Ya lo leyó.',
+            default => '',
+        };
+
+        return ['texto' => "Cobro enviado por WhatsApp {$cuando}.{$llego}", 'alerta' => false, 'enviado' => true];
     }
 
     /**
@@ -188,6 +252,8 @@ class CobroDomicilio
             'domicilio_vence_at' => null,
             'domicilio_pagado_at' => null,
             'domicilio_almacenaje' => null,
+            'domicilio_cobro_enviado_at' => null,
+            'domicilio_cobro_wamid' => null,
             'domicilio_repartidor_id' => null,
             'domicilio_repartidor' => null,
         ])->save();
@@ -245,6 +311,19 @@ class CobroDomicilio
             . 'Con el pago confirmado, entregaremos su paquete el siguiente día hábil.';
     }
 
+    /** El mensaje para el cliente cuando su pago quedó confirmado: cuánto pagó y qué día se entrega. */
+    public static function mensajePagoConfirmado(Package $p): string
+    {
+        $total = self::bs(round((float) $p->domicilio_monto + (float) $p->domicilio_almacenaje, 2));
+        $dia = $p->domicilio_fecha
+            ? ' el ' . Carbon::parse($p->domicilio_fecha)->locale('es')->isoFormat('dddd D [de] MMMM')
+            : '';
+
+        return 'Hola, ' . trim((string) $p->destinatario_nombre) . ". Confirmamos su pago de {$total}.\n\n"
+            . "Entregaremos su paquete {$p->codigo}{$dia} en la dirección que nos indicó.\n\n"
+            . 'Le pedimos estar atento ese día. Para cualquier consulta, nuestros números son 62208746 y 67547583.';
+    }
+
     /** "Bs 18 (domicilio Bs 15 + almacenaje Bs 3)" */
     public static function detalle(Package $p): string
     {
@@ -267,6 +346,12 @@ class CobroDomicilio
     private static function fechaHora(CarbonInterface $fecha): string
     {
         return Domicilio::fechaLegible($fecha) . ' a las ' . $fecha->format('H:i');
+    }
+
+    /** "a las 11:05" si fue hoy; si no, "el 12 de noviembre a las 11:05" */
+    private static function cuando(CarbonInterface $fecha): string
+    {
+        return $fecha->isToday() ? 'a las ' . $fecha->format('H:i') : 'el ' . self::fechaHora($fecha);
     }
 
     private static function pendiente(Package $p): bool
