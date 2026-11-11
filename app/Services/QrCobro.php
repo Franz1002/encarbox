@@ -33,6 +33,9 @@ class QrCobro
     /** Con menos píxeles de lado que esto, el QR puede no leerse. */
     public const LADO_MINIMO = 300;
 
+    /** Con más píxeles de lado que esto, WhatsApp rechaza la imagen. */
+    public const LADO_MAXIMO = 4096;
+
     /** Desde cuántos días antes se avisa que el QR está por vencer. */
     public const DIAS_DE_AVISO = 7;
 
@@ -157,6 +160,11 @@ class QrCobro
                 . self::LADO_MINIMO . ' píxeles de lado.';
         }
 
+        if (max($info[0], $info[1]) > self::LADO_MAXIMO) {
+            return 'La imagen es demasiado grande para WhatsApp: como máximo ' . self::LADO_MAXIMO
+                . ' píxeles de lado. Sirve una captura de pantalla del QR.';
+        }
+
         return null;
     }
 
@@ -177,9 +185,18 @@ class QrCobro
         $anterior = Ajuste::obtener(self::CLAVE);
 
         $nombre = 'qr-' . now()->format('Ymd-His') . '-' . Str::lower(Str::random(6)) . '.' . self::TIPOS[$info['mime']];
-        $ruta = $archivo->storeAs(self::CARPETA, $nombre, ['disk' => self::DISCO]);
+        $ruta = self::CARPETA . '/' . $nombre;
 
-        if (! $ruta || ! $disco->exists($ruta)) {
+        // Si hace falta, la imagen se guarda como la pide WhatsApp; si no, tal como se subió
+        $lista = self::paraWhatsapp((string) $archivo->getRealPath(), $info);
+
+        if ($lista !== null) {
+            $disco->put($ruta, $lista);
+        } else {
+            $archivo->storeAs(self::CARPETA, $nombre, ['disk' => self::DISCO]);
+        }
+
+        if (! $disco->exists($ruta)) {
             throw new RuntimeException('No se pudo guardar la imagen del QR.');
         }
 
@@ -201,6 +218,47 @@ class QrCobro
         }
 
         return $datos;
+    }
+
+    /**
+     * WhatsApp pide imágenes de 8 bits en RGB, y un fondo transparente puede salir negro en el
+     * celular del cliente. Un PNG que no es RGB liso (con transparencia, con paleta o en grises)
+     * se vuelve a armar sobre fondo blanco; un JPG que no está en RGB, también.
+     *
+     * Devuelve la imagen nueva, o null si la original ya sirve o no se puede convertir aquí.
+     */
+    private static function paraWhatsapp(string $ruta, array $info): ?string
+    {
+        $esPng = $info['mime'] === 'image/png';
+
+        if ($esPng) {
+            // En un PNG, el byte 24 es la profundidad y el 25 el tipo de color (2 = RGB)
+            $cabecera = (string) @file_get_contents($ruta, false, null, 0, 26);
+            $yaSirve = strlen($cabecera) === 26 && ord($cabecera[24]) === 8 && ord($cabecera[25]) === 2;
+        } else {
+            $yaSirve = (int) ($info['channels'] ?? 3) === 3;
+        }
+
+        // Sin GD no se puede convertir, y una imagen enorme no entra en memoria: queda como está
+        if ($yaSirve || ! function_exists('imagecreatefromstring') || $info[0] * $info[1] > 8_000_000) {
+            return null;
+        }
+
+        $original = @imagecreatefromstring((string) @file_get_contents($ruta));
+
+        if (! $original) {
+            return null;
+        }
+
+        $lienzo = imagecreatetruecolor($info[0], $info[1]);
+        imagefill($lienzo, 0, 0, imagecolorallocate($lienzo, 255, 255, 255));
+        imagecopy($lienzo, $original, 0, 0, 0, 0, $info[0], $info[1]);
+
+        ob_start();
+        $esPng ? imagepng($lienzo, null, 9) : imagejpeg($lienzo, null, 92);
+        $nueva = (string) ob_get_clean();
+
+        return $nueva !== '' && strlen($nueva) <= self::MAX_MB * 1000 * 1000 ? $nueva : null;
     }
 
     /** Cambia solo la fecha de vencimiento del QR vigente (null = sin fecha). */
