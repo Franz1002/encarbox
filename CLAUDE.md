@@ -1,0 +1,139 @@
+# Encarbox
+
+Sistema de Encarbox (Cochabamba, Bolivia), un negocio de custodia de encomiendas: el remitente deja un paquete y el destinatario lo retira en la oficina o pide que se lo lleven a domicilio. También recibe y entrega pedidos de otros negocios.
+
+- Laravel 12 + Filament 3.3 + MySQL, en XAMPP sobre Windows. La terminal es Git Bash. Usa la API de Filament 3, no la de la versión 4.
+- Panel en `/admin`, en español y con tema oscuro. Roles (Spatie): `admin` y `cajero`; se pregunta con `auth()->user()?->hasRole('admin')`.
+- Zona horaria `America/La_Paz`. Los montos se escriben `Bs 18` o `Bs 18.50` (`CobroDomicilio::bs`).
+- Lo desarrolla Franz, que además atiende en la oficina. Lo usan cuatro personas: Franz y tres socios.
+
+## Cómo trabajar con Franz
+
+- Siempre en español, paso a paso, con instrucciones cortas y directas. Antes de un cambio grande, di en una línea qué vas a tocar.
+- Una función por commit, con mensaje en español: `feat: …`, `fix: …`, `docs: …`.
+- No hagas `git commit` ni `git push`, ni cambies o unas ramas, sin que Franz lo pida. Al terminar un cambio dile qué cambió, cómo probarlo y qué commit propones (archivos y mensaje).
+- Franz prueba a mano, en el navegador y con WhatsApp real. No hay pruebas automáticas de estos flujos. Antes de darle algo por terminado pasa `php -l` por cada archivo PHP que tocaste y `node --check` por cada `.js`.
+- El servidor, la cola y el túnel suelen estar abiertos en ventanas de Franz. Pregunta antes de arrancar otros.
+- Rama de trabajo: `feature/mapa-domicilios` (la V2). La PC de la oficina usa la V1, rama `release/v1`.
+- Textos para clientes: de "usted", cortos y corteses. Textos del panel, para el personal: de "tú", claros y sin tecnicismos.
+- Fechas escritas "11 de noviembre" (`App\Support\Domicilio::fechaLegible`) y horas en 24 h ("14:52").
+- Comentarios del código en español y explicando el porqué, como en el resto del proyecto.
+
+## Seguridad (no negociable)
+
+- No leas, muestres ni copies el `.env`. `.claude/settings.json` bloquea su lectura: no quites esa regla ni la rodees.
+- No imprimas valores secretos de la configuración: el token de WhatsApp, la clave secreta de la app, el token de verificación, contraseñas. No van a una conversación, a una captura ni a git.
+- Los nombres de las variables se ven en `config/services.php` y `config/encarbox.php` (cada `env('…')`). Para saber si una está puesta sin ver su valor: `php artisan tinker --execute="echo filled(config('services.whatsapp.token')) ? 'ok' : 'falta';"`
+- Del log (`storage/logs/laravel.log`) lee solo lo necesario, con `tail` o `grep`.
+- La base de la laptop tiene los paquetes de prueba de Franz. Nada de `migrate:fresh`, `migrate:refresh`, `db:wipe` ni borrados masivos sin que lo pida.
+- La PC de la oficina es la que atiende a los clientes: ahí solo se hace `git pull`, nunca commits, y antes de actualizarla se respalda la base de datos.
+- El QR de cobro y los comprobantes de pago se guardan en `storage/app` (disco `local`), fuera de git y de la carpeta pública. Que sigan así.
+- No vuelques en la conversación celulares ni nombres de clientes más allá de lo que haga falta para el problema.
+
+## Comandos
+
+```bash
+php artisan serve --port=8001                        # el sistema: http://127.0.0.1:8001/admin
+php artisan queue:work                               # la cola (base de datos); sin ella no salen los avisos al registrar
+php artisan optimize:clear                           # después de tocar el .env o config/
+php artisan migrate                                  # migraciones pendientes
+php artisan db:seed --class=DomiciliosPruebaSeeder   # 20 domicilios de prueba para el mapa
+php artisan whatsapp:aviso ENB-XXXXXX                # envía el aviso de un paquete sin pasar por la cola
+php artisan whatsapp:prueba 591XXXXXXXX              # mensaje de prueba por la API
+php artisan ticket:prueba                            # prueba de la impresora térmica
+cloudflared tunnel --url http://127.0.0.1:8001       # túnel para que Meta llegue al webhook
+```
+
+Si `php` no aparece en la terminal de la sesión, prueba con `/c/xampp/php/php.exe`.
+
+## Reglas del negocio
+
+- Al registrar no se cobra nada. El destinatario paga el almacenaje al retirar: la tarifa del paquete (Bs 3 por defecto, editable) por cada período de 7 días que empezó (`config('encarbox.periodo_dias')`).
+- Entrega en oficina: se verifica con el código del paquete (`ENB-XXXXXX`) y el celular del destinatario. Queda anotado quién entregó.
+- Domicilio: se paga por adelantado con QR, el domicilio y el almacenaje juntos. El monto lo fija el personal (hay un precio sugerido por zonas). Plazo de pago: 24 horas. En la puerta no se cobra.
+- La entrega es el siguiente día hábil, de lunes a sábado (`Domicilio::siguienteDiaHabil`).
+- Si el cliente no está, no hay segundo intento: el paquete vuelve a la oficina y un nuevo domicilio se paga de nuevo.
+- El sistema no lee el comprobante: quien confirma el pago mira antes el banco.
+- El libro de caja (`movimientos`) y los cierres de caja no se editan ni se borran. Una corrección es un movimiento de tipo `ajuste`.
+- Horario: lunes a sábado, de 8:00 a 20:00. Números para consultas: 62208746 y 67547583.
+
+## Dónde está cada cosa
+
+- `app/Models/Package.php`: el paquete. `estado` es `pendiente`, `entregado` o `abandonado`; lo del domicilio va en las columnas `domicilio_*`.
+- `app/Filament/Resources/PackageResource.php` y `PackageResource/Pages/CreatePackage.php`: registro (varios paquetes por recibo; `lote` = `R-00123`), impresión y aviso por WhatsApp.
+- `app/Filament/Pages/EntregaPaquete.php`: entrega en oficina o a domicilio, y su cobro.
+- `app/Filament/Pages/MapaDomicilios.php`, con `resources/views/filament/pages/mapa-domicilios.blade.php`, `public/js/mapa-domicilios.js` y `public/css/mapa-domicilios.css`: el mapa del día. Cobrar, enviar el cobro, confirmar el pago, asignar repartidor.
+- `app/Filament/Pages/MiRuta.php` (hereda del mapa) y `public/js/mi-ruta.js`: vista del repartidor en el celular.
+- `app/Filament/Pages/ZonasDomicilio.php` y `app/Services/TarifaDomicilio.php`: anillos de distancia y precio sugerido.
+- `app/Filament/Pages/QrDeCobro.php` y `app/Services/QrCobro.php`: subir y reemplazar el QR de cobro.
+- `app/Services/CobroDomicilio.php`: reglas del cobro, textos para el cliente y movimientos de caja.
+- `app/Services/ComprobantePago.php`: el comprobante que envía el cliente.
+- `app/Support/EstadoDomicilio.php`: estados del domicilio, con etiqueta y color. `app/Support/Ruta.php`: orden de las paradas.
+- `app/Services/WhatsApp/`: `CloudApi` (llamadas a Meta), `AvisosWhatsapp` (plantilla del aviso), `CobroWhatsapp` (cobro y pago confirmado) y `ProcesadorWebhook` (todo lo que llega).
+- `app/Http/Controllers/WhatsappWebhookController.php`: `GET` y `POST /webhook/whatsapp`.
+- `app/Models/Movimiento.php`, `app/Models/CierreCaja.php`, `app/Services/InformeCaja.php` y `app/Exports/`: libro de caja, cierre e informe para el contador.
+- `app/Services/TicketTermico.php`: tickets y talones en la térmica de 80 mm (impresora compartida de Windows).
+- `app/Models/Ajuste.php`: ajustes clave-valor con caché (`Ajuste::obtener`, `Ajuste::guardar`).
+- `config/encarbox.php`: datos del negocio, oficina, plantillas e interruptores. `config/services.php`, clave `whatsapp`: credenciales.
+- `public/js/mapa-encarbox.js`, `public/mapa/cochabamba.json` y `public/vendor/leaflet/`: mapa propio con datos de OpenStreetMap, sin servicio externo.
+- `resources/views/publico/`: sitio web público. `public/manifest.json`, `public/sw.js` y `app/Providers/PwaServiceProvider.php`: instalación como app en el celular.
+
+## Domicilio: estados y cobro por QR
+
+Estados en `packages.domicilio_estado`: `esperando_ubicacion` → `esperando_referencia` (los pone el webhook mientras el cliente pide el domicilio) → `solicitado` (Por cobrar) → `esperando_pago` → `programado` (Por entregar) → `en_ruta` → paquete `entregado`. Aparte: `vencido` (24 horas sin pago) y `no_estaba`.
+
+- "Pago por confirmar" (`por_confirmar`) no se guarda: es un `esperando_pago` o `vencido` con `domicilio_comprobante_at` puesto. Para mostrar usa `EstadoDomicilio::enMapa()`; para decidir, `EstadoDomicilio::de()`.
+- Recorrido: el cliente toca "Quiero domicilio" en el aviso, comparte su ubicación y escribe una referencia. El personal pulsa **Cobrar** en el mapa y el sistema le envía el QR con el monto y el plazo. El cliente responde con la foto o el PDF del comprobante. El personal pulsa **Confirmar pago**: entra al libro de caja con método `qr` y al cliente le llega el día de entrega.
+- Los cobros se vencen al cargar el mapa (`CobroDomicilio::vencer()`). Todavía no hay tarea programada.
+- Si el cliente vuelve a tocar "Quiero domicilio", un domicilio cobrado, pagado o entregado no se reinicia (`ProcesadorWebhook::domicilioEnMarcha`). Con `vencido` o `no_estaba` vuelve a `solicitado`.
+
+## WhatsApp (API oficial de Meta)
+
+- Hay dos interruptores en `config/encarbox.php`. `whatsapp_api_enabled` (`WHATSAPP_API_ENABLED`) es la API oficial, la que se usa. `whatsapp_enabled` es el servicio viejo en Node (puerto 3001), que ya no se usa: su código sigue en `Package.php` y en `CreatePackage.php`; no lo amplíes.
+- Solo una plantilla aprobada puede iniciar una conversación. El texto libre, la imagen del QR y el pedido de ubicación solo salen si el cliente escribió en las últimas 24 horas (`CobroWhatsapp::puedeResponder`). Si no se puede, el personal usa **Enviar a mano** (enlace `wa.me`).
+- El aviso de paquete lleva tres botones; su respuesta llega como `ACCION:ID_DEL_PAQUETE`, con `OFICINA`, `DOMICILIO` o `BAJA`.
+- Todo mensaje que entra o sale queda en `whatsapp_mensajes` (`direccion` `entrante` o `saliente`, `wamid`, `estado`). Ahí los teléfonos van solo con dígitos (`591…`); en `packages` van en E.164 (`+591…`, `App\Support\Telefono`).
+- Quien pidió la baja está en `whatsapp_bajas`: no recibe avisos ni cobros automáticos.
+- El webhook valida la firma `X-Hub-Signature-256` con la clave secreta de la app. Si no coincide, anota "WhatsApp webhook: firma inválida" en el log y responde 401.
+- En la laptop, Meta llega por un túnel de Cloudflare cuya dirección cambia cada vez. Franz pega `https://….trycloudflare.com/webhook/whatsapp` en Meta (WhatsApp → Configuración → Webhook) y pulsa "Verificar y guardar".
+- Por ahora se usa el número de prueba de Meta: solo escribe a los celulares de su lista (máximo 5).
+- Límites de Meta: el texto bajo una imagen, 1024 caracteres; las imágenes, JPG o PNG de 8 bits en RGB y hasta 5 MB.
+
+## Trampas conocidas
+
+- Las columnas nuevas de `packages` (`domicilio_cobrado_at`, `domicilio_vence_at`, `domicilio_pagado_at`, `domicilio_pago_ref`, `domicilio_almacenaje`, `almacenaje_pagado`, `domicilio_cobro_*`, `domicilio_comprobante*`) no están en `$fillable` ni en `$casts`. Se guardan con `forceFill([...])->save()` y sus fechas se leen con `Carbon::parse()`. `update()` las ignora sin avisar.
+- `Movimiento` y `CierreCaja` rechazan `update` y `delete`.
+- `Ajuste::obtener` guarda en caché para siempre: los ajustes se cambian solo con `Ajuste::guardar`.
+- `FileUpload` de Filament: no uses `->validationMessages()`, porque pone el mismo texto en todas sus reglas internas. Para un archivo que no va a la carpeta pública: `->storeFiles(false)` y una regla propia con closure (mira `QrDeCobro.php`).
+- Las páginas con mapa llaman a métodos Livewire marcados con `#[Renderless]`, que devuelven arreglos. El dibujo lo hace el JavaScript de `public/js/` sobre un bloque `wire:ignore`.
+- El JavaScript y el CSS de `public/js/` y `public/css/` se sirven tal cual, con `?v=` según la fecha del archivo: no hay que compilar nada. El tema del panel ya está compilado, así que una pantalla nueva lleva su propio CSS en `public/css/` en vez de clases nuevas de Tailwind.
+- Los archivos privados se ven por rutas con sesión, definidas en `AdminPanelProvider` con `authenticatedRoutes()`: `filament.admin.qr-cobro.imagen` y `filament.admin.domicilio.comprobante`.
+- Hay archivos con fin de línea CRLF y otros con LF. Respeta el de cada archivo; no los conviertas.
+- La cola usa el código que cargó `queue:work` al arrancar: después de cambiar algo de los avisos hay que reiniciarla.
+
+## Estado al 11 de noviembre de 2026
+
+Hecho y probado en la laptop: registro con ticket térmico, entrega con cobro, libro y cierre de caja, informe para el contador, usuarios, sitio web público, mapa de domicilios, zonas y precios y Mi ruta. Con WhatsApp real (número de prueba de Meta): aviso de paquete por plantilla, pedido de domicilio (botón, ubicación y referencia), cobro por QR con envío automático, comprobante del cliente y confirmación del pago con aviso.
+
+Al retomar, mira `git status`. Si quedan cambios sin commit del 11 de noviembre (`QrCobro.php`, la migración `2026_11_11_150000`, `ProcesadorWebhook.php`, `CobroDomicilio.php`), son trabajo terminado: avísale a Franz para que los guarde. Lo último que se tocó fue que "Quiero domicilio" no reinicie un domicilio ya cobrado; si Franz no lo probó en WhatsApp, es lo primero a comprobar.
+
+Pendiente para usarlo de verdad:
+
+- Subir la rama a GitHub y unirla. Franz decide a cuál y cuándo.
+- Hosting con dominio y HTTPS (plan: Hostinger). Sin eso el webhook depende del túnel. Ahí hay que dejar corriendo la cola y decidir cómo se imprime en la térmica.
+- Número propio de Encarbox en Meta: verificar el negocio, publicar la app, volver a crear las plantillas y sacar un token permanente.
+- Actualizar la PC de la oficina: respaldo, `git pull`, migraciones, `.env`, subir el QR y dejar la cola.
+
+Mejoras anotadas:
+
+- Plantilla de cobro aprobada por Meta, para clientes que no escribieron en las últimas 24 horas.
+- Vencer los cobros con una tarea programada y recordarle al cliente antes de que venza.
+- Decidir qué pasa si un cliente con la entrega pagada toca "Retiro en oficina". Hoy solo recibe la dirección y el domicilio sigue igual.
+- Poner el horario nuevo en la web pública y en los tickets.
+- Aviso al remitente cuando se entrega, y recordatorio si el paquete no se recoge.
+- El enlace "Enviar cobro" se ve aunque el sistema no pueda enviarlo; lo explica al pulsarlo.
+- En celulares de 360 px de ancho, la ventana de confirmar pago pide un pequeño desplazamiento.
+- Mapa: las etiquetas de los anillos se pisan con el mapa alejado, y falta cuidar el doble toque en "Salir a ruta".
+- Costo del domicilio calculado por distancia real: idea para una V3.
+
+Cuando algo de esta lista se termine o se decida, actualiza esta sección.
