@@ -1,0 +1,105 @@
+/* La app en el celular: la barra de abajo y el aviso para instalarla.
+   Se ven solo en pantallas angostas, donde el panel esconde su menú lateral.
+   Usan los colores del panel (--eb-…), así siguen el tema claro y el oscuro. */
+
+.eb-barra,
+.eb-instalar { display: none; }
+
+@media (max-width: 1023px) {
+  :root { --eb-barra-alto: 3.75rem; }
+
+  /* Lo último de cada página queda por encima de la barra, no debajo */
+  .fi-main-ctn { padding-bottom: calc(var(--eb-barra-alto) + env(safe-area-inset-bottom)); }
+
+  /* Entregar paquete: el contenido se ajusta al ancho de la pantalla y el campo de búsqueda se achica.
+     (El contenedor va centrado con márgenes automáticos, y así toma el ancho de lo que lleva adentro.) */
+  .eb-entrega { min-width: 0; width: 100%; }
+  .eb-entrega input { min-width: 0; }
+
+  /* Va por debajo del menú lateral, de las ventanas y del mapa a pantalla completa: todos la tapan */
+  .eb-barra {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+    display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
+    height: calc(var(--eb-barra-alto) + env(safe-area-inset-bottom));
+    padding: 0 0.25rem env(safe-area-inset-bottom);
+    background: var(--eb-surface);
+    border-top: 1px solid var(--eb-border);
+  }
+
+  .eb-barra-boton {
+    display: grid; justify-items: center; align-content: center; gap: 0.1875rem;
+    min-width: 0; padding: 0 0.125rem;
+    color: var(--eb-text-muted);
+    font-size: 0.6875rem; font-weight: 600; line-height: 1.15;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+  .eb-barra-boton:focus-visible { outline: 2px solid var(--eb-accent); outline-offset: -4px; border-radius: 0.75rem; }
+
+  /* El ícono va sobre una pastilla: es lo que se pinta en el acceso de la página abierta */
+  .eb-barra-pastilla {
+    position: relative; display: grid; place-items: center;
+    width: 3.5rem; max-width: 100%; height: 1.75rem; border-radius: 999px;
+    transition: background-color 0.15s ease;
+  }
+  .eb-barra-icono { width: 1.375rem; height: 1.375rem; }
+  .eb-barra-texto { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .eb-barra-boton:active .eb-barra-pastilla { background: var(--eb-hover); }
+  .eb-barra-activo { color: var(--eb-accent); }
+  .eb-barra-activo .eb-barra-pastilla,
+  .eb-barra-activo:active .eb-barra-pastilla { background: var(--eb-accent-soft); }
+
+  /* El número de avisos (cobros sin pagar en el mapa), pegado al ícono */
+  .eb-barra-insignia {
+    position: absolute; top: -0.3125rem; left: calc(50% + 0.25rem);
+    display: grid; place-items: center;
+    min-width: 1.125rem; height: 1.125rem; padding: 0 0.3125rem; border-radius: 999px;
+    background: var(--eb-danger); color: var(--eb-surface);
+    font-size: 0.6875rem; font-weight: 700; line-height: 1;
+    box-shadow: 0 0 0 2px var(--eb-surface);
+  }
+
+  /* Aviso para instalar la app: una tarjeta justo arriba de la barra */
+  .eb-instalar {
+    position: fixed; left: 0.75rem; right: 0.75rem; z-index: 20;
+    bottom: calc(var(--eb-barra-alto) + env(safe-area-inset-bottom) + 0.75rem);
+    display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0.625rem 0.75rem;
+    padding: 0.75rem 0.875rem; border-radius: 0.875rem;
+    background: var(--eb-surface); color: var(--eb-text);
+    border: 1px solid var(--eb-border-strong);
+    box-shadow: 0 12px 28px -8px rgba(0, 0, 0, 0.35);
+  }
+  .eb-instalar-icono { width: 2.75rem; height: 2.75rem; border-radius: 0.625rem; }
+  .eb-instalar-texto { display: grid; gap: 0.125rem; font-size: 0.8125rem; line-height: 1.35; color: var(--eb-text-muted); }
+  .eb-instalar-texto strong { font-size: 0.9375rem; font-weight: 700; color: var(--eb-text); }
+  .eb-instalar-botones { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 0.5rem; }
+  .eb-instalar-botones button {
+    min-height: 2.5rem; padding: 0 1rem; border-radius: 0.625rem;
+    font-size: 0.875rem; font-weight: 700;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .eb-instalar-no { color: var(--eb-text-muted); }
+  .eb-instalar-no:active { background: var(--eb-hover); }
+  .eb-instalar-si { background: rgb(var(--primary-500)); color: var(--eb-ink); }
+  .eb-instalar-si:active { background: rgb(var(--primary-400)); }
+  .eb-instalar-botones button:focus-visible { outline: 2px solid var(--eb-accent); outline-offset: 2px; }
+}
+
+/* Entregar paquete en celulares angostos: los campos que van de a dos pasan a ir uno debajo del otro,
+   y "Confirmar entrega" queda a todo el ancho */
+@media (max-width: 479px) {
+  .eb-entrega-fila { flex-direction: column; }
+  .eb-entrega-fila > * { width: 100% !important; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eb-barra-pastilla { transition: none; }
+}
+
+/* Al imprimir desde el celular, ni la barra ni el aviso */
+@media print {
+  .eb-barra,
+  .eb-instalar { display: none !important; }
+  .fi-main-ctn { padding-bottom: 0 !important; }
+}

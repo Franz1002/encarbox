@@ -86,7 +86,9 @@ Si `php` no aparece en la terminal de la sesión, prueba con `/c/xampp/php/php.e
 - `app/Models/Ajuste.php`: ajustes clave-valor con caché (`Ajuste::obtener`, `Ajuste::guardar`).
 - `config/encarbox.php`: datos del negocio, oficina, plantillas e interruptores. `config/services.php`, clave `whatsapp`: credenciales.
 - `public/js/mapa-encarbox.js`, `public/mapa/cochabamba.json` y `public/vendor/leaflet/`: mapa propio con datos de OpenStreetMap, sin servicio externo.
-- `resources/views/publico/`: sitio web público. `public/manifest.json`, `public/sw.js` y `app/Providers/PwaServiceProvider.php`: instalación como app en el celular.
+- `resources/views/publico/`: sitio web público.
+- `app/Providers/PwaServiceProvider.php`, `resources/views/pwa/`, `app/Support/BarraMovil.php`, `public/css/app-movil.css`, `public/js/app-movil.js`, `public/manifest.json` y `public/sw.js`: el panel como app en el celular. Mira "La app en el celular".
+- `app/Filament/Pages/Auth/MiCuenta.php`: "Mi cuenta" (`/admin/mi-cuenta`), donde cada persona cambia su contraseña.
 
 ## Domicilio: estados y cobro por QR
 
@@ -98,6 +100,17 @@ Estados en `packages.domicilio_estado`: `esperando_ubicacion` → `esperando_ref
 - Cobros sin pagar: `CobroDomicilio::alerta()` devuelve `por_vencer` (23 horas o más sin pago, `HORAS_PARA_AVISAR`) o `vencido`; si el cliente ya mandó su comprobante no hay aviso. Se ve en tres lugares: un número al lado de "Mapa de domicilios" en el menú (`cuantosEnAlerta()`, se calcula al cargar cada página), el aviso "Cobros sin pagar" arriba del mapa y la línea del cobro destacada en la ficha. Un vencido sigue en aviso hasta que se resuelve: volver a cobrar, confirmar un pago que llegó tarde o quitar el domicilio.
 - Los cobros se vencen al cargar el mapa (`CobroDomicilio::vencer()`). Todavía no hay tarea programada.
 - Si el cliente vuelve a tocar "Quiero domicilio", un domicilio cobrado, pagado o entregado no se reinicia (`ProcesadorWebhook::domicilioEnMarcha`). Con `vencido` o `no_estaba` vuelve a `solicitado`.
+
+## La app en el celular (PWA)
+
+El panel se instala como app desde `https://encarbox.org/admin` (solo funciona con HTTPS) y abre en Mi ruta.
+
+- En pantallas de menos de 1024 px, donde el panel esconde su menú lateral, hay una barra fija abajo. La arma `BarraMovil::botones()` según el rol. Administrador: Mi ruta, Mapa (con el número de cobros sin pagar), Entregar, Paquetes y "Más", que abre el menú completo. Cajero, que es quien reparte: Mi ruta, Entregar, Paquetes y Mi cuenta. Un acceso que la persona no puede abrir no se muestra. El cajero conserva Inicio, Mapa de domicilios y Cierre de caja en el menú de arriba.
+- La barra y el aviso para instalar los agrega `PwaServiceProvider` al final de cada página (`resources/views/pwa/barra.blade.php`), solo con la sesión iniciada. El `<head>` (`pwa/head.blade.php`) lleva el manifiesto, el service worker y dos guiones cortos: uno hace que en el celular el menú lateral arranque cerrado y el otro guarda el aviso del navegador de que la app se puede instalar.
+- La barra va con `z-index: 20`: el menú lateral (30), las ventanas (40) y el mapa a pantalla completa de Mi ruta (40) la tapan. `.fi-main-ctn` lleva un margen abajo para que la barra no tape el final de las páginas. En la computadora no hay barra ni margen.
+- Aviso para instalar: en Android aparece cuando el navegador lo permite (`beforeinstallprompt`) y tiene el botón "Instalar"; en iPhone explica el paso de Compartir. No se muestra con la app ya abierta desde su ícono, y "Ahora no" lo esconde 30 días.
+- El service worker es mínimo a propósito: no guarda páginas del sistema, solo muestra `public/sin-conexion.html` cuando no hay red.
+- "Mi cuenta" reemplaza al perfil de Filament: muestra el nombre, el rol y el correo (los cambia un administrador en Usuarios) y cambia la contraseña pidiendo la actual. Al cambiarla se cierran las otras sesiones de esa persona.
 
 ## WhatsApp (API oficial de Meta)
 
@@ -146,6 +159,11 @@ El detalle de cómo se subió está en el documento del proyecto `claude/hosting
 - La migración `add_activo_to_users_table` crea los roles `admin` y `cajero`. Al llevar usuarios a una base nueva se importan `users` y `model_has_roles`; `roles` ya está y choca.
 - En un archivo de configuración no se pregunta por rutas de Windows con `is_file()`: se usa `PHP_OS_FAMILY`. En un hosting con carpetas restringidas esa pregunta puede tumbar todo el sistema.
 - Hay archivos con fin de línea CRLF y otros con LF. Respeta el de cada archivo; no los conviertas.
+- Un color propio para una columna no se arma con `[...Color::Cyan, 600 => '…']`: los tonos tienen claves numéricas (50, 100… 950) y `...` las cambia por 0, 1, 2…, con lo que la tabla no encuentra el tono y la página entera falla. Se usa `array_replace(Color::Cyan, [600 => '…'])`.
+- Los mensajes de validación de Laravel salen en inglés (no hay carpeta `lang/es`). En un formulario nuevo, cada campo lleva sus textos con `->validationMessages([...])`, como en `MiCuenta.php`.
+- En el celular, un `<input>` dentro de una fila `flex` no se achica solo: su ancho mínimo es el de unas 20 letras y empuja lo demás fuera de la pantalla. Necesita `min-width: 0`, y también su contenedor si va centrado con `mx-auto` (mira `.eb-entrega` en `css/app-movil.css`).
+- El tema oscuro del panel pone su borde a los botones grises con `!important` (`.dark .fi-btn-color-gray`). Para marcar uno de esos botones hace falta una regla más específica y también con `!important` (mira `.mr-dia-elegido` en `css/mi-ruta.css`).
+- El panel deja iniciar sesión 5 veces por minuto desde una misma conexión. Al probar con varios usuarios seguidos, el sexto intento se queda en la pantalla de inicio sin entrar.
 - La cola usa el código que cargó `queue:work` al arrancar: después de cambiar algo de los avisos hay que reiniciarla.
 
 ## Estado al 13 de noviembre de 2026
@@ -156,7 +174,9 @@ La rama `feature/mapa-domicilios` está en GitHub (repositorio privado desde el 
 
 WhatsApp quedó funcionando en el hosting ese mismo día, con el número de prueba de Meta: aviso con PDF, botón, ubicación, cobro con QR, comprobante y confirmación. El número propio de Encarbox (69769192) ya está agregado y verificado en Meta, con la app publicada; falta que Meta apruebe las plantillas copiadas a esa cuenta y que se cargue el medio de pago. Después se cambia de número en el hosting con `bash ~/whatsapp-claves.sh`.
 
-También ese día, a pedido de los socios: los mensajes al cliente ya no llevan fecha de entrega al pedir el domicilio ni detalle ni fecha límite en el cobro; el día de entrega se elige al confirmar el pago; Mi ruta deja mirar mañana u otra fecha; y el sistema avisa los cobros que llevan 23 horas o más sin pago. Probado con datos de prueba y un WhatsApp simulado.
+También ese día, a pedido de los socios: los mensajes al cliente ya no llevan fecha de entrega al pedir el domicilio ni detalle ni fecha límite en el cobro; el día de entrega se elige al confirmar el pago; Mi ruta deja mirar mañana u otra fecha; y el sistema avisa los cobros que llevan 23 horas o más sin pago. Probado con WhatsApp real en el hosting, menos el aviso de cobros, que se probó solo con datos de prueba.
+
+Y la app en el celular: la barra de abajo según el rol, "Mi cuenta" para cambiar la contraseña, el aviso para instalarla y "Entregar paquete" ajustado al ancho del celular. Probado en un celular simulado (Android y iPhone), con los dos roles y los temas claro y oscuro; falta instalarla en un celular de verdad. De paso se corrigió un error que tumbaba la lista de Paquetes cuando había un pago por confirmar.
 
 La impresión desde el hosting quedó funcionando ese mismo día con la térmica de la oficina: ticket de prueba, recibo con talón, comprobante de entrega y cierre de caja. En la PC de la oficina tiene que estar abierta la ventana "Impresora de Encarbox".
 
@@ -174,6 +194,9 @@ Pendiente para usarlo de verdad:
 
 Mejoras anotadas:
 
+- La app en el celular: la lista de Paquetes es una tabla que se desliza de lado; en el celular convendría verla como tarjetas. En iPhone falta revisar los márgenes de la barra con la app instalada (zona del gesto de inicio).
+- Si algún día reparte alguien que no es socio: quitarle de verdad el Mapa de domicilios y el Cierre de caja. Mi ruta hereda del mapa, así que hay que cerrar también las acciones heredadas (cobrar, confirmar pago, asignar), no solo esconder el menú.
+- Mensajes de validación en español para todo el panel (hoy salen en inglés, salvo en "Mi cuenta").
 - Plantilla de cobro aprobada por Meta, para clientes que no escribieron en las últimas 24 horas.
 - Vencer los cobros con una tarea programada. El aviso al personal a las 23 horas ya está; falta decidir si además se le recuerda al cliente.
 - El número de cobros sin pagar del menú se actualiza al cambiar de página, no solo: si hace falta, un aviso que llegue al celular.

@@ -4,7 +4,9 @@
         $metodos = \App\Filament\Resources\PackageResource::METODOS_PAGO;
     @endphp
 
-    <div class="max-w-2xl mx-auto space-y-4">
+    {{-- "eb-entrega": en el celular ocupa el ancho de la pantalla (css/app-movil.css). Sin eso, el campo de
+         búsqueda no se achica y toda la página queda más ancha que la pantalla, con "Buscar" cortado --}}
+    <div class="max-w-2xl mx-auto space-y-4 eb-entrega">
 
         {{-- Buscador --}}
         <div class="eb-card">
@@ -18,7 +20,7 @@
                         wire:keydown.enter="buscar"
                         placeholder="ENB-XXXXXX o escanea el adhesivo"
                         class="fi-input eb-mono flex-1 rounded-lg border-0 ring-1 eb-campo px-4 py-3 text-lg uppercase tracking-widest focus:ring-2 transition"
-                        style="--tw-ring-color: var(--eb-accent);"
+                        style="--tw-ring-color: var(--eb-accent); min-width: 0;"
                         autocomplete="off"
                         autofocus
                     >
@@ -281,7 +283,8 @@
                         @endif
 
                         @if ($quienRetira === 'otro')
-                            <div class="flex gap-2" style="margin-top:.75rem;">
+                            {{-- "eb-entrega-fila": en celulares angostos, un campo debajo del otro --}}
+                            <div class="flex gap-2 eb-entrega-fila" style="margin-top:.75rem;">
                                 <input
                                     type="text"
                                     wire:model="retiraNombre"
@@ -302,7 +305,8 @@
                     {{-- Verificación del celular y confirmación --}}
                     <div class="border-t eb-borde pt-4">
                         <p class="eb-eyebrow mb-2">Confirma el celular del destinatario para entregar</p>
-                        <div class="flex gap-2">
+                        {{-- En celulares angostos el botón va debajo del campo y a todo el ancho: es el toque principal de la pantalla --}}
+                        <div class="flex gap-2 eb-entrega-fila">
                             <input
                                 type="text"
                                 wire:model="telefonoVerificacion"
