@@ -71,6 +71,7 @@ Si `php` no aparece en la terminal de la sesión, prueba con `/c/xampp/php/php.e
 - `app/Services/CobroDomicilio.php`: reglas del cobro, textos para el cliente y movimientos de caja.
 - `app/Services/ComprobantePago.php`: el comprobante de pago que envía el cliente.
 - `app/Services/ComprobanteRemitente.php` y `resources/views/pdf/comprobante-remitente.blade.php`: el comprobante del remitente, un PDF por recibo con el destinatario, el celular y el código de cada paquete. Se abre desde la lista de paquetes ("Ver comprobante") y se envía por WhatsApp. Como lo recibe el cliente, lleva el logo (`public/img/logo-documentos.png`) y los colores de la marca, igual que el sitio web.
+- `resources/views/pdf/ticket.blade.php`: el ticket de un paquete para su destinatario (va con el aviso de WhatsApp y se abre con "Ver ticket"). Mismo logo y colores. Cambiar el diseño de estos PDF no toca las plantillas de Meta: el PDF que se sube al crear una plantilla es solo un ejemplo.
 - `app/Support/EstadoDomicilio.php`: estados del domicilio, con etiqueta y color. `app/Support/Ruta.php`: orden de las paradas.
 - `app/Services/WhatsApp/`: `CloudApi` (llamadas a Meta), `AvisosWhatsapp` (plantillas: el aviso al destinatario y el comprobante del remitente), `CobroWhatsapp` (cobro y pago confirmado) y `ProcesadorWebhook` (todo lo que llega).
 - `app/Http/Controllers/WhatsappWebhookController.php`: `GET` y `POST /webhook/whatsapp`.
