@@ -39,6 +39,7 @@ php artisan optimize:clear                           # después de tocar el .env
 php artisan migrate                                  # migraciones pendientes
 php artisan db:seed --class=DomiciliosPruebaSeeder   # 20 domicilios de prueba para el mapa
 php artisan whatsapp:aviso ENB-XXXXXX                # envía el aviso de un paquete sin pasar por la cola
+php artisan whatsapp:comprobante ENB-XXXXXX          # envía al remitente el comprobante de su recibo (sirve cualquier paquete del recibo)
 php artisan whatsapp:prueba 591XXXXXXXX              # mensaje de prueba por la API
 php artisan ticket:prueba                            # prueba de la impresora térmica
 cloudflared tunnel --url http://127.0.0.1:8001       # túnel para que Meta llegue al webhook
@@ -68,9 +69,10 @@ Si `php` no aparece en la terminal de la sesión, prueba con `/c/xampp/php/php.e
 - `app/Filament/Pages/ZonasDomicilio.php` y `app/Services/TarifaDomicilio.php`: anillos de distancia y precio sugerido.
 - `app/Filament/Pages/QrDeCobro.php` y `app/Services/QrCobro.php`: subir y reemplazar el QR de cobro.
 - `app/Services/CobroDomicilio.php`: reglas del cobro, textos para el cliente y movimientos de caja.
-- `app/Services/ComprobantePago.php`: el comprobante que envía el cliente.
+- `app/Services/ComprobantePago.php`: el comprobante de pago que envía el cliente.
+- `app/Services/ComprobanteRemitente.php` y `resources/views/pdf/comprobante-remitente.blade.php`: el comprobante del remitente, un PDF por recibo con el destinatario, el celular y el código de cada paquete. Se abre desde la lista de paquetes ("Ver comprobante") y se envía por WhatsApp. Como lo recibe el cliente, lleva el logo (`public/img/logo-documentos.png`) y los colores de la marca, igual que el sitio web.
 - `app/Support/EstadoDomicilio.php`: estados del domicilio, con etiqueta y color. `app/Support/Ruta.php`: orden de las paradas.
-- `app/Services/WhatsApp/`: `CloudApi` (llamadas a Meta), `AvisosWhatsapp` (plantilla del aviso), `CobroWhatsapp` (cobro y pago confirmado) y `ProcesadorWebhook` (todo lo que llega).
+- `app/Services/WhatsApp/`: `CloudApi` (llamadas a Meta), `AvisosWhatsapp` (plantillas: el aviso al destinatario y el comprobante del remitente), `CobroWhatsapp` (cobro y pago confirmado) y `ProcesadorWebhook` (todo lo que llega).
 - `app/Http/Controllers/WhatsappWebhookController.php`: `GET` y `POST /webhook/whatsapp`.
 - `app/Models/Movimiento.php`, `app/Models/CierreCaja.php`, `app/Services/InformeCaja.php` y `app/Exports/`: libro de caja, cierre e informe para el contador.
 - `app/Services/TicketTermico.php`: tickets y talones en la térmica de 80 mm (impresora compartida de Windows).
@@ -94,7 +96,9 @@ Estados en `packages.domicilio_estado`: `esperando_ubicacion` → `esperando_ref
 - Solo una plantilla aprobada puede iniciar una conversación. El texto libre, la imagen del QR y el pedido de ubicación solo salen si el cliente escribió en las últimas 24 horas (`CobroWhatsapp::puedeResponder`). Si no se puede, el personal usa **Enviar a mano** (enlace `wa.me`).
 - El aviso de paquete lleva tres botones; su respuesta llega como `ACCION:ID_DEL_PAQUETE`, con `OFICINA`, `DOMICILIO` o `BAJA`.
 - Todo mensaje que entra o sale queda en `whatsapp_mensajes` (`direccion` `entrante` o `saliente`, `wamid`, `estado`). Ahí los teléfonos van solo con dígitos (`591…`); en `packages` van en E.164 (`+591…`, `App\Support\Telefono`).
-- Quien pidió la baja está en `whatsapp_bajas`: no recibe avisos ni cobros automáticos.
+- Quien pidió la baja está en `whatsapp_bajas`: no recibe avisos, cobros automáticos ni comprobantes.
+- El comprobante del remitente usa la plantilla `comprobante_remitente`: encabezado con PDF y las variables `nombre_remitente`, `cantidad_paquetes` y `numero_recibo`, sin botones. Es un mensaje por recibo (no por paquete) y queda anotado en el primer paquete del recibo. Al registrar sale solo únicamente con `WHATSAPP_COMPROBANTE_REMITENTE=true`, además de `WHATSAPP_API_ENABLED`; "Enviar comprobante", en la lista de paquetes, lo reenvía.
+- En el texto de una plantilla no va la palabra "código": Meta la toma por un código de verificación, recomienda la categoría Autenticación (que no admite PDF ni texto propio) y rechaza la plantilla como Utilidad. En las plantillas se dice "número de paquete" o "número de recibo".
 - El webhook valida la firma `X-Hub-Signature-256` con la clave secreta de la app. Si no coincide, anota "WhatsApp webhook: firma inválida" en el log y responde 401.
 - En la laptop, Meta llega por un túnel de Cloudflare cuya dirección cambia cada vez. Franz pega `https://….trycloudflare.com/webhook/whatsapp` en Meta (WhatsApp → Configuración → Webhook) y pulsa "Verificar y guardar".
 - Por ahora se usa el número de prueba de Meta: solo escribe a los celulares de su lista (máximo 5).
@@ -125,6 +129,7 @@ Pendiente para usarlo de verdad:
 - Hosting con dominio y HTTPS (plan: Hostinger). Sin eso el webhook depende del túnel. Ahí hay que dejar corriendo la cola y decidir cómo se imprime en la térmica.
 - Número propio de Encarbox en Meta: verificar el negocio, publicar la app, volver a crear las plantillas y sacar un token permanente.
 - Actualizar la PC de la oficina: respaldo, `git pull`, migraciones, `.env`, subir el QR y dejar la cola.
+- Comprobante del remitente por WhatsApp (12 de noviembre): el código está hecho y probado con envíos simulados. Falta crear la plantilla `comprobante_remitente` en Meta, probarla con `whatsapp:comprobante` y encender `WHATSAPP_COMPROBANTE_REMITENTE`.
 
 Mejoras anotadas:
 

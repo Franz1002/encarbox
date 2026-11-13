@@ -10,6 +10,7 @@ use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use App\Jobs\EnviarAvisoWhatsapp;
+use App\Jobs\EnviarComprobanteRemitente;
 
 class CreatePackage extends CreateRecord
 {
@@ -69,6 +70,8 @@ class CreatePackage extends CreateRecord
     {
         $this->imprimirTickets();
         $this->enviarWhatsapp();
+        // El remitente está en el mostrador: su comprobante entra a la cola antes que los avisos
+        $this->enviarComprobanteAlRemitente();
         $this->avisarDestinatarios();
     }
 
@@ -117,6 +120,23 @@ class CreatePackage extends CreateRecord
                 ->persistent()
                 ->send();
         }
+    }
+
+    /**
+     * API oficial (V2): deja en cola el comprobante del remitente. Es uno por recibo, con el PDF
+     * de todos sus paquetes. Tiene su propio interruptor porque su plantilla se aprueba aparte en Meta.
+     */
+    private function enviarComprobanteAlRemitente(): void
+    {
+        if (!config('encarbox.whatsapp_api_enabled') || !config('encarbox.whatsapp_comprobante_remitente')) {
+            return;
+        }
+
+        if (blank($this->record->remitente_telefono)) {
+            return;
+        }
+
+        EnviarComprobanteRemitente::dispatch($this->record->id);
     }
 
     /**

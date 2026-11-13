@@ -3,6 +3,7 @@
 namespace App\Providers\Filament;
 
 use App\Http\Controllers\ComprobanteController;
+use App\Http\Controllers\ComprobanteRemitenteController;
 use App\Http\Controllers\QrCobroController;
 use Filament\Enums\ThemeMode;
 use Filament\Http\Middleware\Authenticate;
@@ -77,6 +78,10 @@ class AdminPanelProvider extends PanelProvider
                 Route::get('domicilios/{paquete}/comprobante', ComprobanteController::class)
                     ->whereNumber('paquete')
                     ->name('domicilio.comprobante');
+                // El comprobante del remitente: el PDF de un recibo, con los datos de sus destinatarios
+                Route::get('paquetes/{paquete}/comprobante-remitente', ComprobanteRemitenteController::class)
+                    ->whereNumber('paquete')
+                    ->name('paquete.comprobante-remitente');
             });
     }
 

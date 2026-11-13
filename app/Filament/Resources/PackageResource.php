@@ -7,7 +7,10 @@ use App\Filament\Resources\PackageResource\Pages;
 use App\Models\Package;
 use App\Models\Movimiento;
 use App\Services\CobroDomicilio;
+use App\Services\ComprobanteRemitente;
 use App\Services\TicketTermico;
+use App\Services\WhatsApp\AvisosWhatsapp;
+use App\Support\Domicilio;
 use App\Support\Telefono;
 use App\Support\VistaPaquetes;
 use Filament\Forms;
@@ -555,6 +558,45 @@ class PackageResource extends Resource
                         ->url(fn(Package $record) => route('ticket.show', $record))
                         ->openUrlInNewTab(),
 
+                    // El recibo completo del remitente: un PDF con el destinatario, el celular y el código de cada paquete
+                    Tables\Actions\Action::make('ver_comprobante')
+                        ->label('Ver comprobante')
+                        ->icon('heroicon-o-clipboard-document-list')
+                        ->url(fn (Package $record): string => route('filament.admin.paquete.comprobante-remitente', ['paquete' => $record->id]))
+                        ->openUrlInNewTab(),
+
+                    // Solo con la API oficial de WhatsApp encendida. Al registrar sale solo; esto es para reenviarlo.
+                    Tables\Actions\Action::make('enviar_comprobante')
+                        ->label('Enviar comprobante')
+                        ->icon('heroicon-o-paper-airplane')
+                        ->color('gray')
+                        ->visible(fn (): bool => (bool) config('encarbox.whatsapp_api_enabled'))
+                        ->requiresConfirmation()
+                        ->modalIcon('heroicon-o-paper-airplane')
+                        ->modalHeading('Enviar el comprobante al remitente')
+                        ->modalDescription(fn (Package $record): string => static::resumenComprobante($record))
+                        ->modalSubmitActionLabel('Enviar por WhatsApp')
+                        ->action(function (Package $record): void {
+                            $envio = app(AvisosWhatsapp::class)->enviarComprobante($record);
+
+                            if ($envio['enviado']) {
+                                Notification::make()
+                                    ->title('Comprobante enviado al remitente')
+                                    ->body($record->remitente_nombre . ' · ' . Telefono::corto($record->remitente_telefono))
+                                    ->success()
+                                    ->send();
+
+                                return;
+                            }
+
+                            Notification::make()
+                                ->title('No se pudo enviar el comprobante')
+                                ->body($envio['motivo'] . ' Puedes abrirlo con "Ver comprobante" y enviárselo a mano.')
+                                ->warning()
+                                ->persistent()
+                                ->send();
+                        }),
+
                     Tables\Actions\Action::make('reimprimir')
                         ->label('Reimprimir')
                         ->icon('heroicon-o-printer')
@@ -699,6 +741,22 @@ class PackageResource extends Resource
             $paquete->bultos > 1 ? $paquete->bultos . ' bultos' : null,
             $paquete->fragil ? 'Frágil' : null,
         ])->filter()->implode(' · ');
+    }
+
+    /** Lo que ve el personal antes de enviar el comprobante: a quién va, qué lleva y si ya se envió. */
+    protected static function resumenComprobante(Package $paquete): string
+    {
+        $paquetes = ComprobanteRemitente::paquetes($paquete);
+
+        $texto = 'Se enviará por WhatsApp a ' . $paquete->remitente_nombre
+            . ' (' . Telefono::corto($paquete->remitente_telefono) . ') el recibo '
+            . ComprobanteRemitente::numero($paquete) . ', con ' . ComprobanteRemitente::cantidad($paquetes->count()) . '.';
+
+        $ultimo = ComprobanteRemitente::ultimoEnvio($paquetes);
+
+        return $ultimo
+            ? $texto . ' Ya se le envió el ' . Domicilio::fechaLegible($ultimo->created_at) . ' a las ' . $ultimo->created_at->format('H:i') . '.'
+            : $texto;
     }
 
     public static function canEdit(\Illuminate\Database\Eloquent\Model $record): bool
