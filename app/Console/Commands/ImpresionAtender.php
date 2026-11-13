@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Services\ColaImpresion;
+use GuzzleHttp\Handler\CurlHandler;
 use Illuminate\Console\Command;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
@@ -40,6 +41,12 @@ class ImpresionAtender extends Command
     /** Mientras este archivo esté tomado, hay una ventana atendiendo la impresora en esta PC. */
     private $candado = null;
 
+    /**
+     * La conexión con el sistema, que se mantiene abierta entre una consulta y la siguiente.
+     * Abrir una nueva cada 3 segundos es más lento y falla más: cada apertura es una ocasión de tropezar.
+     */
+    private ?CurlHandler $conexion = null;
+
     public function handle(): int
     {
         $this->url = rtrim((string) config('encarbox.impresion_url'), '/');
@@ -58,6 +65,7 @@ class ImpresionAtender extends Command
         }
 
         $this->porAvisar = $this->leerPorAvisar();
+        $this->conexion = function_exists('curl_init') ? new CurlHandler() : null;
         $unaVez = (bool) $this->option('una-vez');
 
         $this->info('Impresora de Encarbox: "' . config('encarbox.impresora_tickets') . '" imprime lo que pide ' . $this->url);
@@ -68,6 +76,7 @@ class ImpresionAtender extends Command
 
         // null: todavía no se sabe. Sirve para avisar una sola vez cuando la conexión cambia.
         $conectado = null;
+        $fallosSeguidos = 0;
         $vueltas = 0;
 
         while (true) {
@@ -110,6 +119,8 @@ class ImpresionAtender extends Command
                     $conectado = true;
                 }
 
+                $fallosSeguidos = 0;
+
                 $imprimio = false;
                 $fallo = false;
 
@@ -120,6 +131,15 @@ class ImpresionAtender extends Command
                     $fallo = $fallo || $resultado === false;
                 }
             } catch (ConnectionException | RequestException $e) {
+                $fallosSeguidos++;
+
+                // Una consulta suelta que no llegó, estando conectado, no es un corte: se repite enseguida y sin alarma
+                if ($conectado === true && $fallosSeguidos === 1 && ! $unaVez) {
+                    sleep(self::SEGUNDOS_ENTRE_CONSULTAS);
+
+                    continue;
+                }
+
                 if ($conectado !== false) {
                     // Si el sistema respondió con un error, basta su número: el texto que trae es una página entera
                     $motivo = $e instanceof RequestException
@@ -230,7 +250,7 @@ class ImpresionAtender extends Command
         $clave = (string) config('encarbox.impresion_token');
 
         // La clave va dos veces: hay servidores que no le pasan el encabezado "Authorization" a PHP
-        return Http::baseUrl($this->url)
+        $pedido = Http::baseUrl($this->url)
             ->withToken($clave)
             ->withHeaders(['X-Encarbox-Clave' => $clave])
             ->withUserAgent('Encarbox-Impresora/1.0')
@@ -238,6 +258,9 @@ class ImpresionAtender extends Command
             ->connectTimeout(10)
             ->timeout(25)
             ->withOptions(['verify' => $this->certificados()]);
+
+        // Todos los pedidos salen por la misma conexión
+        return $this->conexion ? $pedido->setHandler($this->conexion) : $pedido;
     }
 
     /**
@@ -270,6 +293,17 @@ class ImpresionAtender extends Command
     private function anotar(string $texto, string $tipo = 'line'): void
     {
         $this->{$tipo}('[' . now()->format('H:i:s') . '] ' . $texto);
+
+        // Queda también en el registro de esta PC (storage/logs), para revisar después cuándo se cortó o qué no salió
+        try {
+            logger()->log(match ($tipo) {
+                'error' => 'error',
+                'warn' => 'warning',
+                default => 'info',
+            }, 'Impresora: ' . $texto);
+        } catch (\Throwable) {
+            // Si el registro no se puede escribir, la impresora sigue trabajando igual
+        }
     }
 
     private function archivoPorAvisar(): string

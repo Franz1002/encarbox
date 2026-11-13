@@ -121,6 +121,7 @@ El detalle de cómo se subió está en el documento del proyecto `claude/hosting
 - No hay procesos que queden corriendo: lo que haga falta repetir va con una tarea programada (cron) de Hostinger.
 - **Impresión.** El hosting no llega a la térmica de la oficina. Con `IMPRESION=cola`, `TicketTermico` arma el ticket igual que siempre (los mismos bytes) y `ColaImpresion` lo guarda en la tabla `impresiones`. En la PC de la oficina, `php artisan impresion:atender` (o doble clic en `impresora-encarbox.bat`) pregunta cada 3 segundos a `/api/impresion/pendientes`, imprime y avisa. Las dos partes comparten la clave `IMPRESION_TOKEN`; la PC de la oficina además tiene `IMPRESION_URL`. Sin `IMPRESION=cola` todo imprime directo, como siempre.
 - Un ticket que espera más de 3 horas vence y ya no sale solo. Si la PC de la oficina no está preguntando, el panel lo avisa al pedir la impresión.
+- La ventana de la oficina usa una sola conexión para todas sus consultas y, si una consulta suelta falla, la repite sin avisar. Lo que muestra queda también en el registro de esa PC (`storage/logs/laravel.log`, líneas con `Impresora:`): ahí se ve cuándo se cortó la conexión y qué se imprimió.
 - El talón se dibuja en el hosting con Liberation Sans (`resources/fuentes/`), que mide lo mismo que Arial.
 - Solo una PC atiende la impresora. Dos ventanas a la vez en la misma PC no se puede; dos PC distintas imprimirían repetido.
 
@@ -148,12 +149,13 @@ Hecho y probado en la laptop: registro con ticket térmico, entrega con cobro, l
 
 La rama `feature/mapa-domicilios` está en GitHub (repositorio privado desde el 13 de noviembre). Ese día el sistema se subió a Hostinger con una base nueva: solo los usuarios. Los paquetes y la caja que había en la PC de la oficina eran de prueba y quedaron allá, sin borrar. En el hosting la API de WhatsApp está apagada.
 
+La impresión desde el hosting quedó funcionando ese mismo día con la térmica de la oficina: ticket de prueba, recibo con talón, comprobante de entrega y cierre de caja. En la PC de la oficina tiene que estar abierta la ventana "Impresora de Encarbox".
+
 Al retomar, mira `git status`. Del 11 de noviembre quedó por comprobar en WhatsApp real que "Quiero domicilio" no reinicie un domicilio ya cobrado.
 
 Pendiente para usarlo de verdad:
 
 - Unir la rama a `main`. Franz decide cuándo.
-- Impresión desde el hosting (13 de noviembre): el código está hecho y probado con una impresora simulada. Falta probarlo con la térmica de la oficina.
 - WhatsApp en el hosting: las variables en su `.env`, el webhook `https://encarbox.org/webhook/whatsapp` en Meta (ya no hace falta el túnel) y una tarea programada (cron) que atienda la cola.
 - Antes de atender de verdad: vaciar los paquetes y la caja de prueba del hosting, cambiar las contraseñas de los usuarios, subir el QR de cobro y revisar zonas y precios.
 - Sacar `encarbox.sql` del repositorio: es un respaldo viejo con usuarios y paquetes.
@@ -172,6 +174,7 @@ Mejoras anotadas:
 - En celulares de 360 px de ancho, la ventana de confirmar pago pide un pequeño desplazamiento.
 - Mapa: las etiquetas de los anillos se pisan con el mapa alejado, y falta cuidar el doble toque en "Salir a ruta".
 - Impresión desde el hosting: mostrar en el panel si la PC de la oficina está conectada y los tickets que fallaron (hoy solo avisa al pedir una impresión con la oficina desconectada; los fallos se ven en la ventana de la oficina).
+- Impresión desde el hosting: el primer día la ventana de la oficina perdió la conexión 2 veces en 45 minutos (unos segundos una, un minuto y medio la otra) y volvió sola. Si sigue pasando, contar los cortes en el registro de esa PC antes de cambiar algo. También falta que la ventana se abra sola al encender la PC.
 - Mapa y Mi ruta: "Abrir la ruta en Google Maps", "Cómo llegar" y "WhatsApp" abren en la misma pestaña, porque su `target="_blank"` se pierde (mira Trampas conocidas). En el celular casi no se nota: se abre la aplicación.
 - Lista de entregas: si la piden, la misma lista en Excel (`app/Exports/`).
 - Costo del domicilio calculado por distancia real: idea para una V3.
