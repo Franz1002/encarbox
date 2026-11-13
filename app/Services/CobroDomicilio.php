@@ -15,12 +15,17 @@ use Illuminate\Support\Facades\DB;
  * El cliente paga el domicilio y el almacenaje antes de la entrega: en la puerta no se cobra nada.
  *
  * Por cobrar → (cobrar) → Esperando pago → (confirmar pago) → Por entregar.
- * Si pasan 24 horas sin pago queda en Pago vencido y se puede volver a cobrar.
+ * Si pasan 24 horas sin pago queda en Pago vencido y se puede volver a cobrar. Ese plazo es
+ * para ordenar el trabajo del personal: al cliente no se le dice una fecha límite.
+ * El día de entrega se elige al confirmar el pago; hasta entonces al cliente no se le promete ninguno.
  */
 class CobroDomicilio
 {
-    /** Plazo para pagar desde que se hace el cobro. */
+    /** Plazo para pagar desde que se hace el cobro. Es interno: al cliente no se le dice. */
     public const HORAS_PARA_PAGAR = 24;
+
+    /** Horas sin pago desde las que el sistema le avisa al personal que el cobro está por vencer. */
+    public const HORAS_PARA_AVISAR = 23;
 
     /** Estados en los que se puede cobrar o volver a cobrar. */
     public const SE_COBRA = ['solicitado', 'esperando_pago', 'vencido', 'no_estaba'];
@@ -261,6 +266,60 @@ class CobroDomicilio
         return true;
     }
 
+    /**
+     * Si el cobro pide atención del personal: "por_vencer" cuando lleva 23 horas o más sin pago,
+     * "vencido" cuando ya pasaron las 24. Null si no hay nada que avisar: es reciente, ya pagó
+     * o el cliente ya mandó su comprobante (eso se ve como "Pago por confirmar").
+     */
+    public static function alerta(Package $p): ?string
+    {
+        if (! self::pendiente($p)
+            || ! in_array(EstadoDomicilio::de($p), self::SE_CONFIRMA, true)
+            || $p->domicilio_comprobante_at !== null
+            || $p->domicilio_vence_at === null) {
+            return null;
+        }
+
+        $vence = Carbon::parse($p->domicilio_vence_at);
+
+        return match (true) {
+            $vence->lte(now()) => 'vencido',
+            $vence->lte(self::limiteDeAviso()) => 'por_vencer',
+            default => null,
+        };
+    }
+
+    /** Para el aviso de la página: "vence a las 17:40" o "venció el 12 de noviembre a las 11:05". Null si no hay nada que avisar. */
+    public static function alertaTexto(Package $p): ?string
+    {
+        $alerta = self::alerta($p);
+
+        if ($alerta === null) {
+            return null;
+        }
+
+        return ($alerta === 'vencido' ? 'venció ' : 'vence ') . self::cuando(Carbon::parse($p->domicilio_vence_at));
+    }
+
+    /** Cuántos cobros piden atención (por vencer o vencidos). Va en el menú, al lado de "Mapa de domicilios". */
+    public static function cuantosEnAlerta(): int
+    {
+        return Package::query()
+            ->where('domicilio', true)
+            ->where('estado', '!=', 'entregado')
+            ->whereIn('domicilio_estado', self::SE_CONFIRMA)
+            ->whereNull('domicilio_comprobante_at')
+            ->whereNotNull('domicilio_vence_at')
+            ->where('domicilio_vence_at', '<=', self::limiteDeAviso())
+            ->count();
+    }
+
+    /** Un cobro que vence antes de este momento ya lleva 23 horas o más sin pago. */
+    private static function limiteDeAviso(): Carbon
+    {
+        return now()->addHours(self::HORAS_PARA_PAGAR - self::HORAS_PARA_AVISAR);
+    }
+
     /** Pasa a "Pago vencido" los cobros que cumplieron el plazo sin pago. Devuelve cuántos. */
     public static function vencer(): int
     {
@@ -273,11 +332,11 @@ class CobroDomicilio
             ->update(['domicilio_estado' => 'vencido']);
     }
 
-    /** Una línea para la ficha: qué se cobró y hasta cuándo, o cuándo pagó. Null si no hay cobro. */
+    /** Una línea para la ficha (la lee el personal): qué se cobró y cuándo vence, o cuándo pagó. Null si no hay cobro. */
     public static function texto(Package $p): ?string
     {
         $estado = EstadoDomicilio::de($p);
-        $total = round((float) $p->domicilio_monto + (float) $p->domicilio_almacenaje, 2);
+        $total = self::total($p);
 
         if (self::pagado($p)) {
             $pago = self::bs($total) . ', el ' . Domicilio::fechaLegible(Carbon::parse($p->domicilio_pagado_at))
@@ -294,40 +353,61 @@ class CobroDomicilio
 
         $vence = self::fechaHora(Carbon::parse($p->domicilio_vence_at));
 
-        return $estado === 'vencido'
-            ? 'El cobro de ' . self::bs($total) . ' venció el ' . $vence . '.'
-            : 'Cobro de ' . self::detalle($p) . '. Puede pagar hasta el ' . $vence . '.';
+        if ($estado === 'vencido') {
+            return 'El cobro de ' . self::bs($total) . ' venció el ' . $vence . '.';
+        }
+
+        return 'Cobro de ' . self::detalle($p) . '. '
+            . (self::alerta($p) === 'por_vencer'
+                ? 'Lleva ' . self::HORAS_PARA_AVISAR . ' horas o más sin pagar: vence el ' . $vence . '.'
+                : 'Si no paga, vence el ' . $vence . '.');
     }
 
-    /** El mensaje para el cliente con el monto y el plazo. */
+    /**
+     * El mensaje para el cliente con lo que tiene que pagar. Va solo el total: sin el detalle de
+     * domicilio y almacenaje, sin fecha límite y sin prometer un día de entrega (ese día se le
+     * confirma cuando el pago está verificado).
+     */
     public static function mensaje(Package $p): string
     {
-        $plazo = $p->domicilio_vence_at ? self::fechaHora(Carbon::parse($p->domicilio_vence_at)) : null;
-
         return 'Hola, ' . trim((string) $p->destinatario_nombre) . ". Le escribimos de Encarbox.\n\n"
-            . "La entrega a domicilio de su paquete {$p->codigo} cuesta " . self::detalle($p) . ".\n\n"
-            . 'Puede pagar con el QR que le enviamos' . ($plazo ? " hasta el {$plazo}" : '') . '. '
-            . "Después de pagar, envíenos el comprobante por este medio.\n\n"
-            . 'Con el pago confirmado, entregaremos su paquete el siguiente día hábil.';
-    }
-
-    /** Hasta cuándo puede pagar el cobro actual: "12 de noviembre a las 11:05". Null si no tiene plazo. */
-    public static function plazo(Package $p): ?string
-    {
-        return $p->domicilio_vence_at ? self::fechaHora(Carbon::parse($p->domicilio_vence_at)) : null;
+            . "La entrega a domicilio de su paquete {$p->codigo} cuesta " . self::bs(self::total($p)) . ".\n\n"
+            . 'Puede pagar con el QR que le enviamos. Después de pagar, envíenos el comprobante por este medio.';
     }
 
     /** El mensaje para el cliente cuando su pago quedó confirmado: cuánto pagó y qué día se entrega. */
     public static function mensajePagoConfirmado(Package $p): string
     {
-        $total = self::bs(round((float) $p->domicilio_monto + (float) $p->domicilio_almacenaje, 2));
-        $dia = $p->domicilio_fecha
-            ? ' el ' . Carbon::parse($p->domicilio_fecha)->locale('es')->isoFormat('dddd D [de] MMMM')
-            : '';
+        $total = self::bs(self::total($p));
+        $dia = self::diaDeEntrega($p);
+        $esHoy = $p->domicilio_fecha !== null && Carbon::parse($p->domicilio_fecha)->isToday();
 
         return 'Hola, ' . trim((string) $p->destinatario_nombre) . ". Confirmamos su pago de {$total}.\n\n"
             . "Entregaremos su paquete {$p->codigo}{$dia} en la dirección que nos indicó.\n\n"
-            . 'Le pedimos estar atento ese día. Para cualquier consulta, nuestros números son 62208746 y 67547583.';
+            . 'Le pedimos estar atento' . ($esHoy ? '' : ' ese día')
+            . '. Para cualquier consulta, nuestros números son 62208746 y 67547583.';
+    }
+
+    /**
+     * El día de entrega como se le dice al cliente, listo para ir después de "su paquete ENB-…":
+     * " el sábado 14 de noviembre", o " hoy, viernes 13 de noviembre," si es hoy. Vacío si no tiene día.
+     */
+    public static function diaDeEntrega(Package $p): string
+    {
+        if ($p->domicilio_fecha === null) {
+            return '';
+        }
+
+        $fecha = Carbon::parse($p->domicilio_fecha);
+        $texto = $fecha->locale('es')->isoFormat('dddd D [de] MMMM');
+
+        return $fecha->isToday() ? " hoy, {$texto}," : " el {$texto}";
+    }
+
+    /** Lo que el cliente paga por adelantado: el domicilio más el almacenaje. */
+    public static function total(Package $p): float
+    {
+        return round((float) $p->domicilio_monto + (float) $p->domicilio_almacenaje, 2);
     }
 
     /** "Bs 18 (domicilio Bs 15 + almacenaje Bs 3)" */

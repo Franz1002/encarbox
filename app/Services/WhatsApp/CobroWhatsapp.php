@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
- * Envía al cliente, por la API de WhatsApp, el cobro del domicilio: el QR con el monto y el plazo.
+ * Envía al cliente, por la API de WhatsApp, el cobro del domicilio: el QR con el monto a pagar.
  *
  * Es un mensaje libre (no una plantilla): WhatsApp solo lo entrega si el cliente escribió
  * en las últimas 24 horas. Cuando no se puede, el personal lo envía a mano desde la ficha.

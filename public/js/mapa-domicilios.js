@@ -90,6 +90,26 @@ window.mapaDomicilios = function (cfg) {
         get sinAsignar() {
             return this.visibles.filter(function (p) { return p.estado === 'programado' && p.repartidor_id === null; });
         },
+        // Cobros que piden atención: llevan 23 horas o más sin pago ("por_vencer") o ya vencieron ("vencido")
+        get cobrosEnAlerta() {
+            return this.paquetes.filter(function (p) { return p.cobro_alerta; });
+        },
+        get textoAlertaCobros() {
+            var lista = this.cobrosEnAlerta;
+            var vencidos = lista.filter(function (p) { return p.cobro_alerta === 'vencido'; }).length;
+            var porVencer = lista.length - vencidos;
+            var partes = [];
+
+            if (porVencer) {
+                partes.push(porVencer === 1
+                    ? '1 cobro lleva ' + cfg.horas_aviso + ' horas o más sin pago'
+                    : porVencer + ' cobros llevan ' + cfg.horas_aviso + ' horas o más sin pago');
+            }
+            if (vencidos && porVencer) partes.push(vencidos === 1 ? '1 ya venció' : vencidos + ' ya vencieron');
+            if (vencidos && !porVencer) partes.push(vencidos === 1 ? '1 cobro venció sin pago' : vencidos + ' cobros vencieron sin pago');
+
+            return partes.join(' y ') + (lista.length === 1 ? '. Tócalo para verlo.' : '. Toca uno para verlo.');
+        },
         // Con "Todos los repartidores", la ruta puede juntar paquetes de personas distintas
         get rutaMezclada() {
             if (this.repartidor !== '') return false;
@@ -329,6 +349,8 @@ window.mapaDomicilios = function (cfg) {
             if (p.entregado) partes.push('Entregado ' + p.entregado);
             if (p.telefono) partes.push(p.telefono);
             if (p.envio_alerta && !enFicha) partes.push('Cobro sin enviar');
+            // El vencido ya lo dice su estado ("Pago vencido")
+            if (p.cobro_alerta === 'por_vencer' && !enFicha) partes.push('Cobro por vencer');
             return partes.join(' · ');
         },
 

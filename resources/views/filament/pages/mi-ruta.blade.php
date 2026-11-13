@@ -14,7 +14,19 @@
         <script src="{{ $v('js/mi-ruta.js') }}"></script>
     @endassets
 
-    <div class="mr" wire:ignore x-data="miRuta(@js($config))">
+    {{-- "yo": el usuario que inició sesión, para pedir su lista para firmar --}}
+    <div class="mr" wire:ignore x-data="miRuta(@js($config + ['yo' => auth()->id()]))">
+        {{-- El día que se mira. Hoy es para trabajar; mañana u otra fecha, para prepararse --}}
+        <div class="me-dom-dia mr-dia">
+            <x-filament::button color="gray" x-on:click="fecha = hoy" x-bind:class="{ 'mr-dia-elegido': esHoy }">Hoy</x-filament::button>
+            <x-filament::button color="gray" x-on:click="fecha = siguiente" x-bind:class="{ 'mr-dia-elegido': fecha === siguiente }">
+                <span x-text="botonSiguiente"></span>
+            </x-filament::button>
+            <x-filament::input.wrapper class="me-dom-fecha">
+                <x-filament::input type="date" x-model="fecha" aria-label="Otro día" />
+            </x-filament::input.wrapper>
+        </div>
+
         {{-- Resumen del día y botones principales --}}
         <div class="mr-cabecera">
             <div class="mr-titulos">
@@ -30,6 +42,10 @@
                 </x-filament::button>
             </div>
         </div>
+
+        <p class="mr-nota" x-show="! esHoy" x-cloak>
+            Estás mirando otro día: sirve para prepararte y sacar tu lista para firmar. Para salir a ruta y entregar, vuelve a Hoy.
+        </p>
 
         {{-- Mapa: pequeño en la página o a pantalla completa --}}
         <div class="mr-mapa" :class="{ 'mr-pantalla': pantalla }">
@@ -54,7 +70,8 @@
                         <div class="mr-dir" x-show="actual.direccion" x-text="actual.direccion"></div>
                         <div class="me-dom-meta" x-text="detalle(actual)"></div>
 
-                        <div class="me-dom-botones" x-show="! confirmarNoEstaba && (actual.entregar || actual.no_estaba)">
+                        {{-- Se entrega solo mirando hoy: otro día es para prepararse --}}
+                        <div class="me-dom-botones" x-show="esHoy && ! confirmarNoEstaba && (actual.entregar || actual.no_estaba)">
                             <x-filament::button tag="a" size="lg" color="success" icon="heroicon-m-check-circle" x-show="actual.entregar" x-bind:href="actual.entregar">
                                 Entregar
                             </x-filament::button>
@@ -97,15 +114,16 @@
         <div class="mr-lista">
             {{-- Se ve con cualquier paquete por entregar: los que no tienen ubicación no están en la ruta, pero sí en la lista para firmar --}}
             <div class="me-dom-ruta" x-show="ruta.length || sinUbicacion.length">
-                <span class="me-dom-sub">Ruta de hoy</span>
+                <span class="me-dom-sub" x-text="esHoy ? 'Ruta de hoy' : 'Ruta de ese día'"></span>
                 <div class="me-dom-tramos">
                     <template x-for="t in tramos" :key="t.url">
                         <x-filament::button tag="a" size="sm" color="gray" icon="heroicon-m-map" target="_blank" rel="noopener" x-bind:href="t.url">
                             <span x-text="t.etiqueta"></span>
                         </x-filament::button>
                     </template>
-                    {{-- PDF para imprimir con mis entregas de hoy: quien recibe firma en la fila de su paquete --}}
-                    <x-filament::button tag="a" size="sm" color="gray" icon="heroicon-m-clipboard-document-check" target="_blank" rel="noopener" :href="$config['lista'] . '?repartidor=' . auth()->id()">
+                    {{-- PDF para imprimir con mis entregas del día que estoy mirando: quien recibe firma en la fila de su paquete.
+                         El enlace lo arma la página (cambia con el día), así que "target" también va con x-bind: si no, se pierde --}}
+                    <x-filament::button tag="a" size="sm" color="gray" icon="heroicon-m-clipboard-document-check" rel="noopener" x-bind:href="urlLista" x-bind:target="'_blank'">
                         Lista para firmar
                     </x-filament::button>
                 </div>
@@ -133,7 +151,7 @@
                     <div class="me-dom-dir" x-show="p.direccion" x-text="p.direccion"></div>
                     <div class="me-dom-meta" x-text="detalle(p)"></div>
                     <div class="me-dom-acciones">
-                        <a x-show="p.entregar" :href="p.entregar">Entregar</a>
+                        <a x-show="esHoy && p.entregar" :href="p.entregar">Entregar</a>
                         <a x-show="p.llamar" :href="p.llamar">Llamar</a>
                         <a x-show="p.whatsapp" :href="p.whatsapp" target="_blank" rel="noopener">WhatsApp</a>
                     </div>
@@ -162,7 +180,7 @@
                 </article>
             </template>
 
-            <div class="me-dom-vacio" x-show="cargado && paquetes.length === 0">No tienes domicilios asignados para hoy.</div>
+            <div class="me-dom-vacio" x-show="cargado && paquetes.length === 0" x-text="textoVacio"></div>
         </div>
     </div>
 </x-filament-panels::page>

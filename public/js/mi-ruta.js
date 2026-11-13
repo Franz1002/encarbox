@@ -1,6 +1,7 @@
 /*
  * Mi ruta: los domicilios de hoy del repartidor, con el mapa a pantalla completa
  * y una parada a la vez. Se actualiza solo cada 20 segundos.
+ * Puede mirar mañana u otro día para prepararse; salir a ruta y entregar es solo desde hoy.
  */
 window.miRuta = function (cfg) {
     'use strict';
@@ -17,11 +18,26 @@ window.miRuta = function (cfg) {
     var fmtFecha = new Intl.DateTimeFormat('es-BO', { day: 'numeric', month: 'long' });
     var reducido = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+    function iso(d) {
+        return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    }
+    function masDias(d, n) {
+        var r = new Date(d);
+        r.setDate(r.getDate() + n);
+        return r;
+    }
+    function mayuscula(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+
+    var hoy = new Date();
+    var manana = masDias(hoy, 1);
+    var siguiente = manana.getDay() === 0 ? masDias(manana, 1) : manana; // los domingos no se entrega
+
     var mapa = null;
     var capa = null;
     var reloj = null;
     var enCurso = false;
     var repetir = false;
+    var encuadrarAlCargar = false;
     var alVolver = null;
     var vigiaHoja = null;
     var abrirAlCargar = new URLSearchParams(window.location.search).get('modo') === 'mapa';
@@ -29,6 +45,12 @@ window.miRuta = function (cfg) {
     function esta(lista, valor) { return lista.indexOf(valor) >= 0; }
 
     return {
+        hoy: iso(hoy),
+        siguiente: iso(siguiente),
+        etiquetaSiguiente: iso(siguiente) === iso(manana) ? 'Mañana' : mayuscula(fmtDia.format(siguiente)),
+        fecha: iso(hoy),
+        // Cuántas entregas ya pagadas tengo para el día siguiente: se ve en su botón
+        proximos: 0,
         paquetes: [],
         cargado: false,
         error: false,
@@ -37,9 +59,28 @@ window.miRuta = function (cfg) {
         confirmarNoEstaba: false,
         saliendo: false,
 
+        get esHoy() { return this.fecha === this.hoy; },
         get titulo() {
-            var d = new Date();
-            return 'Hoy, ' + fmtDia.format(d) + ' ' + fmtFecha.format(d);
+            if (!this.fecha) return '';
+            var d = new Date(this.fecha + 'T12:00:00');
+            var texto = fmtDia.format(d) + ' ' + fmtFecha.format(d);
+            if (this.esHoy) return 'Hoy, ' + texto;
+            return this.fecha === iso(manana) ? 'Mañana, ' + texto : mayuscula(texto);
+        },
+        // "Mañana (2)": el botón del día siguiente dice si ya hay algo que preparar
+        get botonSiguiente() {
+            return this.etiquetaSiguiente + (this.proximos ? ' (' + this.proximos + ')' : '');
+        },
+        // Sin nada para el día que se mira. Si es hoy y hay algo para el día siguiente, lo dice
+        get textoVacio() {
+            if (!this.esHoy) return 'No tienes domicilios asignados para ese día.';
+            if (!this.proximos) return 'No tienes domicilios asignados para hoy.';
+            var dia = this.etiquetaSiguiente === 'Mañana' ? 'mañana' : 'el ' + this.etiquetaSiguiente.toLowerCase();
+            return 'No tienes domicilios asignados para hoy. Para ' + dia + ' tienes ' + this.proximos + '.';
+        },
+        // La lista para firmar (PDF) con mis entregas del día que estoy mirando
+        get urlLista() {
+            return cfg.lista + '?fecha=' + encodeURIComponent(this.fecha) + '&repartidor=' + encodeURIComponent(cfg.yo);
         },
         get ruta() { return this.paquetes.filter(function (p) { return p.parada !== null; }); },
         get sinUbicacion() {
@@ -49,7 +90,11 @@ window.miRuta = function (cfg) {
         },
         get sinPagar() { return this.paquetes.filter(function (p) { return esta(SIN_PAGAR, p.estado); }); },
         get hechos() { return this.paquetes.filter(function (p) { return esta(TERMINADOS, p.estado); }); },
-        get porSalir() { return this.paquetes.filter(function (p) { return p.estado === 'programado'; }).length; },
+        // A ruta se sale solo con lo de hoy: mirando otro día no hay nada por salir
+        get porSalir() {
+            if (!this.esHoy) return 0;
+            return this.paquetes.filter(function (p) { return p.estado === 'programado'; }).length;
+        },
         get actual() {
             var id = this.actualId;
             return this.paquetes.find(function (p) { return p.id === id; }) || null;
@@ -132,24 +177,50 @@ window.miRuta = function (cfg) {
                 vigiaHoja.observe(this.$refs.hoja);
             }
             this.$watch('actualId', function () { self.confirmarNoEstaba = false; });
+            // Al cambiar de día se vuelve a pedir la lista y el mapa se acomoda a lo de ese día
+            this.$watch('fecha', function () {
+                self.actualId = null;
+                encuadrarAlCargar = true;
+                self.cargar();
+            });
         },
 
         async cargar() {
             if (!mapa) return;
+            // Si borran la fecha del campo, vuelve a hoy (eso dispara otra carga)
+            if (!this.fecha) { this.fecha = this.hoy; return; }
             if (enCurso) { repetir = true; return; }
 
             enCurso = true;
+            var pedida = this.fecha;
             try {
-                var datos = await this.$wire.misDomicilios();
+                // Los dos pedidos salen juntos: la lista del día que se mira y cuántos hay para el siguiente
+                var respuestas = await Promise.all([
+                    this.$wire.misDomicilios(pedida),
+                    this.$wire.cuantosTengo(this.siguiente),
+                ]);
+                var datos = respuestas[0];
                 if (!Array.isArray(datos)) throw new Error('Respuesta inesperada');
 
+                // Si mientras tanto cambiaron de día, esta respuesta es del día anterior: no se muestra y se pide de nuevo
+                if (pedida !== this.fecha) {
+                    repetir = true;
+                    return;
+                }
+
                 this.paquetes = datos;
+                this.proximos = parseInt(respuestas[1], 10) || 0;
                 this.error = false;
                 this.cargado = true;
                 if (this.actualId !== null && !this.actual) {
                     this.actualId = this.ruta.length ? this.ruta[0].id : null;
                 }
                 this.dibujar();
+
+                if (encuadrarAlCargar) {
+                    encuadrarAlCargar = false;
+                    this.encuadrar();
+                }
             } catch (e) {
                 this.error = true;
             } finally {

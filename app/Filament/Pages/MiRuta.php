@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Models\Package;
+use App\Support\EstadoDomicilio;
 use Filament\Notifications\Notification;
 use Illuminate\Database\Eloquent\Builder;
 use Livewire\Attributes\Renderless;
@@ -10,6 +11,7 @@ use Livewire\Attributes\Renderless;
 /**
  * Vista del repartidor: sus domicilios de hoy, el botón Salir a ruta
  * y el mapa a pantalla completa, parada por parada.
+ * También puede mirar mañana u otro día, para prepararse y sacar su lista para firmar.
  * Usa los mismos datos que el Mapa de domicilios.
  */
 class MiRuta extends MapaDomicilios
@@ -28,16 +30,43 @@ class MiRuta extends MapaDomicilios
 
     protected const DESDE = 'ruta';
 
+    /** El aviso de cobros por vencer va solo en "Mapa de domicilios": no es asunto de la ruta del repartidor. */
+    public static function getNavigationBadge(): ?string
+    {
+        return null;
+    }
+
     /**
-     * Mis domicilios de hoy, con la ruta numerada.
+     * Mis domicilios de un día (sin fecha, los de hoy), con la ruta numerada.
+     * Otro día es solo para mirar: se sale a ruta y se entrega desde "Hoy".
      * Los "no estaba" de días anteriores son asunto de la oficina: aquí no se muestran.
      */
     #[Renderless]
-    public function misDomicilios(): array
+    public function misDomicilios(?string $fecha = null): array
     {
-        $mios = $this->cargar(now(self::ZONA_HORARIA)->toDateString(), (string) auth()->id());
+        // cargar() revisa la fecha: si llega mal escrita, usa la de hoy
+        $mios = $this->cargar($fecha ?? now(self::ZONA_HORARIA)->toDateString(), (string) auth()->id());
 
         return array_values(array_filter($mios, fn (array $p) => $p['estado'] !== 'no_estaba' || $p['tocado_hoy']));
+    }
+
+    /**
+     * Cuántos domicilios ya pagados tengo para un día que todavía no llegó. Va en el botón
+     * "Mañana": así se ve que hay algo que preparar sin tener que entrar a mirar.
+     * Cuenta lo mismo que muestra la lista de ese día (los que no tienen fecha también salen ahí).
+     */
+    #[Renderless]
+    public function cuantosTengo(string $fecha): int
+    {
+        $fecha = $this->fechaValida($fecha);
+
+        return Package::query()
+            ->where('domicilio', true)
+            ->where('domicilio_repartidor_id', auth()->id())
+            ->where('estado', '!=', 'entregado')
+            ->whereIn('domicilio_estado', EstadoDomicilio::EN_RUTA)
+            ->where(fn (Builder $q) => $q->whereDate('domicilio_fecha', $fecha)->orWhereNull('domicilio_fecha'))
+            ->count();
     }
 
     /** Pasa a "En ruta" mis domicilios por entregar (ya pagados) de hoy y los que quedaron de antes. */

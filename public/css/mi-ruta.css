@@ -10,6 +10,19 @@
   .mr-botones-cab > * { flex: 1 1 10rem; }
 }
 .mr-lista { display: grid; gap: 0.5rem; }
+
+/* El día que se mira: Hoy, Mañana u otra fecha. El elegido lleva un borde del color principal */
+.mr-dia { flex-wrap: wrap; align-items: center; }
+.mr-dia .me-dom-fecha { flex: 1 1 9rem; width: auto; min-width: 0; max-width: 13rem; }
+.mr-dia-elegido { box-shadow: 0 0 0 2px rgb(var(--primary-500)); }
+/* El tema oscuro del panel le pone su propio borde a los botones grises (con !important): aquí manda el del día elegido */
+.dark .mr-dia .mr-dia-elegido { box-shadow: 0 0 0 2px rgb(var(--primary-400)) !important; }
+.mr-nota {
+  padding: 0.625rem 0.875rem; border-radius: 0.5rem;
+  background: rgba(var(--primary-500), 0.1);
+  font-size: 0.875rem; color: rgb(var(--gray-700));
+}
+.dark .mr-nota { background: rgba(var(--primary-400), 0.14); color: rgb(var(--gray-200)); }
 .mr-hecho { opacity: 0.75; }
 
 /* Mapa dentro de la página */

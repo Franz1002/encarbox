@@ -185,27 +185,24 @@ class ProcesadorWebhook
                 . 'En cuanto verifiquemos el pago le confirmaremos la entrega por este medio.';
         }
 
-        // El plazo venció o no lo encontramos en casa: ya tenemos su dirección,
-        // así que vuelve a "Por cobrar" para que el personal le envíe un cobro nuevo
+        // El cobro venció o no lo encontramos en casa: ya tenemos su dirección,
+        // así que vuelve a "Por cobrar" para que el personal le envíe un cobro nuevo.
+        // Al cliente nunca se le dijo un plazo: tampoco se le habla de uno vencido.
         if (in_array($estado, ['vencido', 'no_estaba'], true)) {
             $paquete->update(['domicilio_estado' => 'solicitado']);
 
             return $estado === 'vencido'
-                ? "Con gusto. El plazo para pagar la entrega de su paquete {$codigo} ya había vencido: le enviaremos un nuevo cobro por este medio."
+                ? "Con gusto. Le enviaremos de nuevo, por este medio, el cobro de la entrega de su paquete {$codigo}."
                 : "Con gusto. Le confirmaremos por este medio el costo de una nueva entrega de su paquete {$codigo}.";
         }
 
-        $plazo = CobroDomicilio::plazo($paquete);
-        $dia = $paquete->domicilio_fecha
-            ? ' el ' . Carbon::parse($paquete->domicilio_fecha)->locale('es')->isoFormat('dddd D [de] MMMM')
-            : '';
-
         return match ($estado) {
+            // Igual que en el cobro: solo el total, sin el detalle ni una fecha límite
             'esperando_pago' => "Ya tenemos su pedido de entrega a domicilio del paquete {$codigo}.\n\n"
-                . 'El costo es ' . CobroDomicilio::detalle($paquete) . '. Puede pagar con el QR que le enviamos'
-                . ($plazo ? " hasta el {$plazo}" : '') . "; después envíenos el comprobante por este medio.\n\n"
+                . 'El costo es ' . CobroDomicilio::bs(CobroDomicilio::total($paquete)) . '. Puede pagar con el QR que le enviamos; '
+                . "después envíenos el comprobante por este medio.\n\n"
                 . 'Si necesita el QR de nuevo, escríbanos al 62208746 o al 67547583.',
-            'programado' => "Su pago ya está confirmado. Entregaremos su paquete {$codigo}{$dia}.",
+            'programado' => "Su pago ya está confirmado. Entregaremos su paquete {$codigo}" . rtrim(CobroDomicilio::diaDeEntrega($paquete), ',') . '.',
             'en_ruta' => "Su paquete {$codigo} ya está en camino. Le pedimos estar atento.",
             default => null,
         };
@@ -260,9 +257,10 @@ class ProcesadorWebhook
 
         $registro->update(['package_id' => $paquete->id]);
 
+        // Sin fecha: el día de entrega se le confirma cuando su pago está verificado
         $this->api->enviarTexto(
             $registro->telefono,
-            'Listo, registramos su pedido de entrega a domicilio para el ' . Domicilio::fechaLegible($fecha) . ".\n\n"
+            "Listo, registramos su pedido de entrega a domicilio.\n\n"
             . "Antes de la entrega le confirmaremos el costo por este medio.\n"
             . 'Consultas: WhatsApp 62208746.',
             $paquete->id,

@@ -129,6 +129,8 @@
 
 /* Cobro por adelantado: qué se cobró y hasta cuándo, o cuándo pagó */
 .me-dom-cobro { margin-top: 0.25rem; padding: 0.5rem 0.625rem; border-radius: 0.5rem; background: rgba(217, 119, 6, 0.1); font-size: 0.8125rem; color: rgb(var(--gray-700)); }
+/* El cobro lleva 23 horas o más sin pago, o ya venció: se destaca */
+.me-dom-cobro.alerta { font-weight: 600; box-shadow: inset 0 0 0 1px rgba(217, 119, 6, 0.55); }
 /* Cómo va el envío del cobro al cliente; en rojo cuando falta enviarlo */
 .me-dom-envio { font-size: 0.8125rem; color: rgb(var(--gray-600)); }
 .me-dom-envio.alerta { font-weight: 600; color: rgb(var(--danger-600)); }
@@ -156,6 +158,19 @@
 .me-dom-apagado { opacity: 0.5; pointer-events: none; }
 .me-dom-nota { font-size: 0.75rem; color: rgb(var(--gray-500)); }
 
+/* Cobros que piden atención, arriba del mapa: uno por botón, para abrir su ficha */
+.me-dom-alerta { display: grid; gap: 0.25rem; padding: 0.75rem 0.875rem; border-radius: 0.75rem; background: rgba(217, 119, 6, 0.12); box-shadow: inset 0 0 0 1px rgba(217, 119, 6, 0.4); font-size: 0.8125rem; color: rgb(var(--gray-700)); }
+.me-dom-alerta .me-dom-sub { margin-top: 0; color: #92400e; }
+.me-dom-alerta-lista { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.25rem; }
+.me-dom-alerta-lista button {
+  display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.5rem;
+  max-width: 100%; min-height: 2.5rem; padding: 0.5rem 0.75rem;
+  border-radius: 0.5rem; background: #ffffff; box-shadow: 0 0 0 1px rgba(3, 7, 18, 0.1);
+  font-size: 0.8125rem; text-align: left; color: rgb(var(--gray-700));
+}
+.me-dom-alerta-lista button:hover { box-shadow: 0 0 0 1px rgba(3, 7, 18, 0.3); }
+.me-dom-alerta-hora { font-weight: 600; color: #92400e; }
+
 /* Aviso mientras se marca una ubicación */
 .me-dom-aviso {
   position: absolute; top: 0.75rem; left: 50%; transform: translateX(-50%); z-index: 5;
@@ -182,6 +197,12 @@
 .dark .me-dom-ruta,
 .dark .me-dom-confirmar { color: rgb(var(--gray-300)); }
 .dark .me-dom-cobro { background: rgba(245, 158, 11, 0.14); color: rgb(var(--gray-200)); }
+.dark .me-dom-cobro.alerta { box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.6); }
+.dark .me-dom-alerta { background: rgba(245, 158, 11, 0.14); box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.45); color: rgb(var(--gray-200)); }
+.dark .me-dom-alerta .me-dom-sub,
+.dark .me-dom-alerta-hora { color: #fbbf24; }
+.dark .me-dom-alerta-lista button { background: rgb(var(--gray-900)); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12); color: rgb(var(--gray-200)); }
+.dark .me-dom-alerta-lista button:hover { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.3); }
 .dark .me-dom-envio { color: rgb(var(--gray-400)); }
 .dark .me-dom-envio.alerta { color: rgb(var(--danger-400)); }
 .dark .me-dom-comprobante { color: #22d3ee; }

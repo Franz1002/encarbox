@@ -58,6 +58,21 @@
             <span class="me-dom-hora" x-show="cargado" x-text="error ? 'Sin conexión, reintentando…' : 'Actualizado ' + actualizado"></span>
         </div>
 
+        {{-- Cobros que piden atención: llevan 23 horas o más sin pago, o ya vencieron. Va arriba del mapa para verlo sin buscar --}}
+        <div class="me-dom-alerta" x-show="cobrosEnAlerta.length" x-cloak>
+            <span class="me-dom-sub">Cobros sin pagar</span>
+            <span x-text="textoAlertaCobros"></span>
+            <div class="me-dom-alerta-lista">
+                <template x-for="p in cobrosEnAlerta" :key="'alerta' + p.id">
+                    <button type="button" x-on:click="seleccionar(p.id)">
+                        <span class="me-dom-codigo" x-text="p.codigo"></span>
+                        <span x-text="p.nombre"></span>
+                        <span class="me-dom-alerta-hora" x-text="p.cobro_alerta_texto"></span>
+                    </button>
+                </template>
+            </div>
+        </div>
+
         <div class="me-dom-grid">
             {{-- Mapa y ficha del paquete elegido --}}
             <div class="me-dom-mapa">
@@ -93,7 +108,7 @@
                         </label>
 
                         {{-- Cobro por adelantado: cobrar, confirmar el pago --}}
-                        <p class="me-dom-cobro" x-show="actual.cobro" x-text="actual.cobro"></p>
+                        <p class="me-dom-cobro" :class="{ alerta: actual.cobro_alerta }" x-show="actual.cobro" x-text="actual.cobro"></p>
                         <p class="me-dom-envio" :class="{ alerta: actual.envio_alerta }" x-show="actual.envio" x-text="actual.envio"></p>
                         <p class="me-dom-comprobante" x-show="actual.comprobante" x-text="actual.comprobante"></p>
 

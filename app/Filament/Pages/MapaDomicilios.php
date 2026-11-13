@@ -18,6 +18,7 @@ use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\ToggleButtons;
 use Filament\Forms\Form;
 use Filament\Forms\Get;
 use Filament\Notifications\Actions\Action as AccionDeAviso;
@@ -45,6 +46,27 @@ class MapaDomicilios extends Page
 
     protected static string $view = 'filament.pages.mapa-domicilios';
 
+    /**
+     * En el menú, al lado de "Mapa de domicilios": cuántos cobros llevan 23 horas o más sin pago
+     * o ya vencieron. Así se ve desde cualquier pantalla, sin tener el mapa abierto.
+     */
+    public static function getNavigationBadge(): ?string
+    {
+        $cantidad = CobroDomicilio::cuantosEnAlerta();
+
+        return $cantidad > 0 ? (string) $cantidad : null;
+    }
+
+    public static function getNavigationBadgeColor(): ?string
+    {
+        return 'warning';
+    }
+
+    public static function getNavigationBadgeTooltip(): ?string
+    {
+        return 'Cobros que llevan ' . CobroDomicilio::HORAS_PARA_AVISAR . ' horas o más sin pago';
+    }
+
     protected const ZONA_HORARIA = 'America/La_Paz';
 
     /** Página a la que vuelve la entrega: "mapa" aquí, "ruta" en Mi ruta. */
@@ -66,6 +88,8 @@ class MapaDomicilios extends Page
                 'repartidores' => $activos->map(fn ($nombre, $id) => ['id' => (int) $id, 'nombre' => $nombre])->values()->all(),
                 // La lista de entregas en PDF, para imprimir y hacer firmar. La página le agrega el día y el repartidor
                 'lista' => route('filament.admin.domicilios.lista-entregas'),
+                // Desde cuántas horas sin pago se avisa que un cobro está por vencer
+                'horas_aviso' => CobroDomicilio::HORAS_PARA_AVISAR,
             ],
         ];
     }
@@ -330,7 +354,10 @@ class MapaDomicilios extends Page
 
                         return CobroDomicilio::bs($cobro['total'])
                             . ($cobro['almacenaje'] > 0 ? ' (incluye ' . CobroDomicilio::bs($cobro['almacenaje']) . ' de almacenaje)' : '')
-                            . '. Tiene ' . CobroDomicilio::HORAS_PARA_PAGAR . ' horas para pagar.';
+                            // Al cliente ya no se le dice el plazo: quien cobra tiene que saber que el aviso le llega a él
+                            . '. Al cliente le llega solo el total, sin fecha límite. Si pasan '
+                            . CobroDomicilio::HORAS_PARA_AVISAR . ' horas sin pago, el sistema te avisa; a las '
+                            . CobroDomicilio::HORAS_PARA_PAGAR . ' queda vencido.';
                     }),
                 Placeholder::make('envio')
                     ->label('Envío al cliente')
@@ -458,14 +485,19 @@ class MapaDomicilios extends Page
         return CobroDomicilio::registrarEnvio($paquete);
     }
 
-    /** Ventana "Confirmar pago": entra al libro de caja como QR y el paquete queda por entregar. */
+    /**
+     * Ventana "Confirmar pago": entra al libro de caja como QR y el paquete queda por entregar.
+     * Aquí se decide el día de entrega, que es el que se le avisa al cliente: lo normal es el
+     * siguiente día hábil, pero puede ser hoy mismo u otra fecha.
+     */
     public function confirmarPagoAction(): Action
     {
         return Action::make('confirmarPago')
             ->modalHeading('Confirmar pago')
             ->modalDescription(fn (array $arguments): ?string => $this->tituloPaquete($arguments))
             ->modalSubmitActionLabel('Confirmar pago')
-            ->modalWidth(MaxWidth::Medium)
+            // Un poco más ancha que la de cobrar: las tres opciones de día entran en una sola línea
+            ->modalWidth(MaxWidth::Large)
             ->color('success')
             ->mountUsing(function (Form $form, array $arguments, Action $action): void {
                 $paquete = $this->paqueteDomicilio($arguments);
@@ -477,6 +509,8 @@ class MapaDomicilios extends Page
 
                 $form->fill([
                     'paquete' => $paquete->id,
+                    'dia' => 'habil',
+                    // Por si elige "Otra fecha": empieza en el siguiente día hábil
                     'fecha' => Domicilio::siguienteDiaHabil()->toDateString(),
                 ]);
             })
@@ -497,15 +531,26 @@ class MapaDomicilios extends Page
                     ->label('Comprobante o nombre de quien pagó')
                     ->placeholder('Opcional')
                     ->maxLength(120),
+                ToggleButtons::make('dia')
+                    ->label('Día de entrega')
+                    ->options(fn (): array => $this->diasDeEntrega())
+                    ->inline()
+                    ->required()
+                    ->live()
+                    ->helperText('Es el día que se le avisa al cliente.'),
                 DatePicker::make('fecha')
                     ->label('Fecha de entrega')
-                    ->required()
-                    ->minDate(fn () => now(self::ZONA_HORARIA)->startOfDay())
-                    ->helperText('Por defecto, el siguiente día hábil.'),
+                    ->visible(fn (Get $get): bool => $get('dia') === 'otra')
+                    ->required(fn (Get $get): bool => $get('dia') === 'otra')
+                    ->minDate(fn () => now(self::ZONA_HORARIA)->startOfDay()),
             ])
             ->action(function (array $data): void {
                 $paquete = $this->paqueteDomicilio($data);
-                $entrega = Carbon::parse($data['fecha'], self::ZONA_HORARIA)->startOfDay();
+                $entrega = match ($data['dia'] ?? 'habil') {
+                    'hoy' => now(self::ZONA_HORARIA)->startOfDay(),
+                    'otra' => Carbon::parse($data['fecha'], self::ZONA_HORARIA)->startOfDay(),
+                    default => Domicilio::siguienteDiaHabil(),
+                };
 
                 if ($paquete && CobroDomicilio::confirmarPago($paquete, $entrega, $data['referencia'] ?? null)) {
                     $this->avisarPagoConfirmado($paquete->refresh(), $entrega);
@@ -515,6 +560,25 @@ class MapaDomicilios extends Page
 
                 $this->dispatch('domicilios-cambio');
             });
+    }
+
+    /**
+     * Los días que se ofrecen al confirmar un pago, con la fecha a la vista para no equivocarse:
+     * "Mañana, sábado 14" (o "Lunes 16" cuando mañana no se entrega), "Hoy, viernes 13" y "Otra fecha".
+     */
+    private function diasDeEntrega(): array
+    {
+        $hoy = now(self::ZONA_HORARIA)->startOfDay();
+        $habil = Domicilio::siguienteDiaHabil();
+        $dia = fn (Carbon $fecha): string => $fecha->locale('es')->isoFormat('dddd D');
+
+        return [
+            'habil' => $habil->toDateString() === $hoy->copy()->addDay()->toDateString()
+                ? 'Mañana, ' . $dia($habil)
+                : ucfirst($dia($habil)),
+            'hoy' => 'Hoy, ' . $dia($hoy),
+            'otra' => 'Otra fecha',
+        ];
     }
 
     /** Con el pago confirmado, se le avisa al cliente por WhatsApp qué día se entrega. */
@@ -659,6 +723,9 @@ class MapaDomicilios extends Page
             'no_estaba' => $pendiente && in_array($estado, EstadoDomicilio::EN_RUTA, true),
             'asignar' => $pendiente,
             'cobro' => CobroDomicilio::texto($p),
+            // "por_vencer" (23 horas o más sin pago), "vencido" o null: la página lo destaca
+            'cobro_alerta' => CobroDomicilio::alerta($p),
+            'cobro_alerta_texto' => CobroDomicilio::alertaTexto($p),
             'cobrar' => CobroDomicilio::puedeCobrar($p),
             'cobrar_texto' => match ($estado) {
                 'esperando_pago' => 'Cambiar monto',
@@ -696,7 +763,7 @@ class MapaDomicilios extends Page
         return null;
     }
 
-    private function fechaValida(string $fecha): string
+    protected function fechaValida(string $fecha): string
     {
         try {
             return Carbon::createFromFormat('Y-m-d', $fecha)->toDateString();

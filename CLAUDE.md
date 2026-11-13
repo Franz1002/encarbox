@@ -54,8 +54,9 @@ Si `php` no aparece en la terminal de la sesión, prueba con `/c/xampp/php/php.e
 
 - Al registrar no se cobra nada. El destinatario paga el almacenaje al retirar: la tarifa del paquete (Bs 3 por defecto, editable) por cada período de 7 días que empezó (`config('encarbox.periodo_dias')`).
 - Entrega en oficina: se verifica con el código del paquete (`ENB-XXXXXX`) y el celular del destinatario. Queda anotado quién entregó.
-- Domicilio: se paga por adelantado con QR, el domicilio y el almacenaje juntos. El monto lo fija el personal (hay un precio sugerido por zonas). Plazo de pago: 24 horas. En la puerta no se cobra.
-- La entrega es el siguiente día hábil, de lunes a sábado (`Domicilio::siguienteDiaHabil`).
+- Domicilio: se paga por adelantado con QR, el domicilio y el almacenaje juntos. El monto lo fija el personal (hay un precio sugerido por zonas). En la puerta no se cobra.
+- Al cliente se le dice solo el total a pagar: sin el detalle (domicilio + almacenaje), sin fecha límite y sin prometerle un día de entrega. El plazo de pago sigue siendo de 24 horas, pero es interno: sirve para ordenar el trabajo. A las 23 horas sin pago el sistema le avisa al personal.
+- El día de entrega se elige al confirmar el pago, y ese es el que se le avisa al cliente. Lo normal es el siguiente día hábil, de lunes a sábado (`Domicilio::siguienteDiaHabil`); también puede ser hoy u otra fecha.
 - Si el cliente no está, no hay segundo intento: el paquete vuelve a la oficina y un nuevo domicilio se paga de nuevo.
 - El sistema no lee el comprobante: quien confirma el pago mira antes el banco.
 - El libro de caja (`movimientos`) y los cierres de caja no se editan ni se borran. Una corrección es un movimiento de tipo `ajuste`.
@@ -68,14 +69,14 @@ Si `php` no aparece en la terminal de la sesión, prueba con `/c/xampp/php/php.e
 - `app/Support/VistaPaquetes.php`: las secciones de la lista de paquetes (Todos, Retiro en oficina, A domicilio, En ruta y Entregados). Son los submenús de "Paquetes": cada una es una página de `PackageResource/Pages/` que hereda de `ListPackages`, y su tabla sale de `PackageResource::tabla()`.
 - `app/Filament/Pages/EntregaPaquete.php`: entrega en oficina o a domicilio, y su cobro.
 - `app/Filament/Pages/MapaDomicilios.php`, con `resources/views/filament/pages/mapa-domicilios.blade.php`, `public/js/mapa-domicilios.js` y `public/css/mapa-domicilios.css`: el mapa del día. Cobrar, enviar el cobro, confirmar el pago, asignar repartidor.
-- `app/Filament/Pages/MiRuta.php` (hereda del mapa) y `public/js/mi-ruta.js`: vista del repartidor en el celular.
+- `app/Filament/Pages/MiRuta.php` (hereda del mapa) y `public/js/mi-ruta.js`: vista del repartidor en el celular. Abre en hoy. Con el botón "Mañana" (dice cuántas entregas pagadas tiene) o el campo de fecha mira otro día, solo para prepararse y sacar su lista para firmar: salir a ruta, entregar y "no estaba" son solo de hoy.
 - `app/Filament/Pages/ZonasDomicilio.php` y `app/Services/TarifaDomicilio.php`: anillos de distancia y precio sugerido.
 - `app/Filament/Pages/QrDeCobro.php` y `app/Services/QrCobro.php`: subir y reemplazar el QR de cobro.
 - `app/Services/CobroDomicilio.php`: reglas del cobro, textos para el cliente y movimientos de caja.
 - `app/Services/ComprobantePago.php`: el comprobante de pago que envía el cliente.
 - `app/Services/ComprobanteRemitente.php` y `resources/views/pdf/comprobante-remitente.blade.php`: el comprobante del remitente, un PDF por recibo con el destinatario, el celular y el código de cada paquete. Se abre desde la lista de paquetes ("Ver comprobante") y se envía por WhatsApp. Como lo recibe el cliente, lleva el logo (`public/img/logo-documentos.png`) y los colores de la marca, igual que el sitio web.
 - `resources/views/pdf/ticket.blade.php`: el ticket de un paquete para su destinatario (va con el aviso de WhatsApp y se abre con "Ver ticket"). Mismo logo y colores. Cambiar el diseño de estos PDF no toca las plantillas de Meta: el PDF que se sube al crear una plantilla es solo un ejemplo.
-- `app/Services/ListaEntregas.php`, `app/Http/Controllers/ListaEntregasController.php` y `resources/views/pdf/lista-entregas.blade.php`: la lista de entregas a domicilio de un día, en PDF (hoja carta acostada), para imprimir y que quien recibe anote su nombre y su carnet y firme. Se abre con "Lista para firmar" en el Mapa de domicilios (con el día y el repartidor del filtro) y en Mi ruta. Sale una lista por repartidor, con los paquetes ya pagados ("Por entregar" y "En ruta") en el orden de la ruta. Cada paquete va con el número de su adhesivo (`#0457`) y no con su código de retiro, porque la hoja pasa por las manos de todos los clientes de la ruta. Solo lee datos.
+- `app/Services/ListaEntregas.php`, `app/Http/Controllers/ListaEntregasController.php` y `resources/views/pdf/lista-entregas.blade.php`: la lista de entregas a domicilio de un día, en PDF (hoja carta acostada), para imprimir y que quien recibe anote su nombre y su carnet y firme. Se abre con "Lista para firmar" en el Mapa de domicilios (con el día y el repartidor del filtro) y en Mi ruta (con el día que se está mirando). Sale una lista por repartidor, con los paquetes ya pagados ("Por entregar" y "En ruta") en el orden de la ruta. Cada paquete va con el número de su adhesivo (`#0457`) y no con su código de retiro, porque la hoja pasa por las manos de todos los clientes de la ruta. Solo lee datos.
 - `app/Support/EstadoDomicilio.php`: estados del domicilio, con etiqueta y color. `app/Support/Ruta.php`: orden de las paradas.
 - `app/Services/WhatsApp/`: `CloudApi` (llamadas a Meta), `AvisosWhatsapp` (plantillas: el aviso al destinatario y el comprobante del remitente), `CobroWhatsapp` (cobro y pago confirmado) y `ProcesadorWebhook` (todo lo que llega).
 - `app/Http/Controllers/WhatsappWebhookController.php`: `GET` y `POST /webhook/whatsapp`.
@@ -92,7 +93,9 @@ Si `php` no aparece en la terminal de la sesión, prueba con `/c/xampp/php/php.e
 Estados en `packages.domicilio_estado`: `esperando_ubicacion` → `esperando_referencia` (los pone el webhook mientras el cliente pide el domicilio) → `solicitado` (Por cobrar) → `esperando_pago` → `programado` (Por entregar) → `en_ruta` → paquete `entregado`. Aparte: `vencido` (24 horas sin pago) y `no_estaba`.
 
 - "Pago por confirmar" (`por_confirmar`) no se guarda: es un `esperando_pago` o `vencido` con `domicilio_comprobante_at` puesto. Para mostrar usa `EstadoDomicilio::enMapa()`; para decidir, `EstadoDomicilio::de()`.
-- Recorrido: el cliente toca "Quiero domicilio" en el aviso, comparte su ubicación y escribe una referencia. El personal pulsa **Cobrar** en el mapa y el sistema le envía el QR con el monto y el plazo. El cliente responde con la foto o el PDF del comprobante. El personal pulsa **Confirmar pago**: entra al libro de caja con método `qr` y al cliente le llega el día de entrega.
+- Recorrido: el cliente toca "Quiero domicilio" en el aviso, comparte su ubicación y escribe una referencia. El personal pulsa **Cobrar** en el mapa y el sistema le envía el QR con el total a pagar. El cliente responde con la foto o el PDF del comprobante. El personal pulsa **Confirmar pago** y elige el día de entrega ("Mañana, sábado 14", "Hoy, viernes 13" u "Otra fecha"): entra al libro de caja con método `qr` y al cliente le llega ese día.
+- Los textos que recibe el cliente están en `CobroDomicilio` (`mensaje`, `mensajePagoConfirmado`, `diaDeEntrega`) y en `ProcesadorWebhook`. `CobroDomicilio::texto()` y `detalle()` son para el personal: ahí sí va el detalle del monto y cuándo vence.
+- Cobros sin pagar: `CobroDomicilio::alerta()` devuelve `por_vencer` (23 horas o más sin pago, `HORAS_PARA_AVISAR`) o `vencido`; si el cliente ya mandó su comprobante no hay aviso. Se ve en tres lugares: un número al lado de "Mapa de domicilios" en el menú (`cuantosEnAlerta()`, se calcula al cargar cada página), el aviso "Cobros sin pagar" arriba del mapa y la línea del cobro destacada en la ficha. Un vencido sigue en aviso hasta que se resuelve: volver a cobrar, confirmar un pago que llegó tarde o quitar el domicilio.
 - Los cobros se vencen al cargar el mapa (`CobroDomicilio::vencer()`). Todavía no hay tarea programada.
 - Si el cliente vuelve a tocar "Quiero domicilio", un domicilio cobrado, pagado o entregado no se reinicia (`ProcesadorWebhook::domicilioEnMarcha`). Con `vencido` o `no_estaba` vuelve a `solicitado`.
 
@@ -119,6 +122,8 @@ El detalle de cómo se subió está en el documento del proyecto `claude/hosting
 - La configuración queda en caché (`php artisan optimize`). Después de tocar el `.env` del hosting hay que volver a correr `php artisan optimize`; un `env()` fuera de `config/` devolvería vacío.
 - `proc_open` está desactivado: no sirve nada que lance otro proceso (los comandos que Composer corre al final, `queue:listen`, tareas programadas con `->command()`). Composer se usa con `--no-scripts`.
 - No hay procesos que queden corriendo: lo que haga falta repetir va con una tarea programada (cron) de Hostinger.
+- **WhatsApp.** La cola la atiende una tarea programada que corre cada minuto `~/cola-encarbox.sh` (`queue:work --stop-when-empty --max-time=50`): por eso el aviso al registrar un paquete puede tardar hasta un minuto. Lo que responde el webhook (botones, ubicación, comprobante) sale al instante. Meta llama a `https://encarbox.org/webhook/whatsapp`. Las claves de Meta se ponen con `bash ~/whatsapp-claves.sh`, que las pide sin mostrarlas y deja la configuración en caché.
+- Los guiones `~/actualizar-encarbox.sh`, `~/cola-encarbox.sh` y `~/whatsapp-claves.sh` están solo en el hosting, fuera del repositorio.
 - **Impresión.** El hosting no llega a la térmica de la oficina. Con `IMPRESION=cola`, `TicketTermico` arma el ticket igual que siempre (los mismos bytes) y `ColaImpresion` lo guarda en la tabla `impresiones`. En la PC de la oficina, `php artisan impresion:atender` (o doble clic en `impresora-encarbox.bat`) pregunta cada 3 segundos a `/api/impresion/pendientes`, imprime y avisa. Las dos partes comparten la clave `IMPRESION_TOKEN`; la PC de la oficina además tiene `IMPRESION_URL`. Sin `IMPRESION=cola` todo imprime directo, como siempre.
 - Un ticket que espera más de 3 horas vence y ya no sale solo. Si la PC de la oficina no está preguntando, el panel lo avisa al pedir la impresión.
 - La ventana de la oficina usa una sola conexión para todas sus consultas y, si una consulta suelta falla, la repite sin avisar. Lo que muestra queda también en el registro de esa PC (`storage/logs/laravel.log`, líneas con `Impresora:`): ahí se ve cuándo se cortó la conexión y qué se imprimió.
@@ -147,7 +152,11 @@ El detalle de cómo se subió está en el documento del proyecto `claude/hosting
 
 Hecho y probado en la laptop: registro con ticket térmico, entrega con cobro, libro y cierre de caja, informe para el contador, usuarios, sitio web público, mapa de domicilios, zonas y precios y Mi ruta. Con WhatsApp real (número de prueba de Meta): aviso de paquete por plantilla, pedido de domicilio (botón, ubicación y referencia), cobro por QR con envío automático, comprobante del cliente y confirmación del pago con aviso.
 
-La rama `feature/mapa-domicilios` está en GitHub (repositorio privado desde el 13 de noviembre). Ese día el sistema se subió a Hostinger con una base nueva: solo los usuarios. Los paquetes y la caja que había en la PC de la oficina eran de prueba y quedaron allá, sin borrar. En el hosting la API de WhatsApp está apagada.
+La rama `feature/mapa-domicilios` está en GitHub (repositorio privado desde el 13 de noviembre). Ese día el sistema se subió a Hostinger con una base nueva: solo los usuarios. Los paquetes y la caja que había en la PC de la oficina eran de prueba y quedaron allá, sin borrar.
+
+WhatsApp quedó funcionando en el hosting ese mismo día, con el número de prueba de Meta: aviso con PDF, botón, ubicación, cobro con QR, comprobante y confirmación. El número propio de Encarbox (69769192) ya está agregado y verificado en Meta, con la app publicada; falta que Meta apruebe las plantillas copiadas a esa cuenta y que se cargue el medio de pago. Después se cambia de número en el hosting con `bash ~/whatsapp-claves.sh`.
+
+También ese día, a pedido de los socios: los mensajes al cliente ya no llevan fecha de entrega al pedir el domicilio ni detalle ni fecha límite en el cobro; el día de entrega se elige al confirmar el pago; Mi ruta deja mirar mañana u otra fecha; y el sistema avisa los cobros que llevan 23 horas o más sin pago. Probado con datos de prueba y un WhatsApp simulado.
 
 La impresión desde el hosting quedó funcionando ese mismo día con la térmica de la oficina: ticket de prueba, recibo con talón, comprobante de entrega y cierre de caja. En la PC de la oficina tiene que estar abierta la ventana "Impresora de Encarbox".
 
@@ -156,17 +165,18 @@ Al retomar, mira `git status`. Del 11 de noviembre quedó por comprobar en Whats
 Pendiente para usarlo de verdad:
 
 - Unir la rama a `main`. Franz decide cuándo.
-- WhatsApp en el hosting: las variables en su `.env`, el webhook `https://encarbox.org/webhook/whatsapp` en Meta (ya no hace falta el túnel) y una tarea programada (cron) que atienda la cola.
-- Antes de atender de verdad: vaciar los paquetes y la caja de prueba del hosting, cambiar las contraseñas de los usuarios, subir el QR de cobro y revisar zonas y precios.
+- Antes de atender de verdad: vaciar los paquetes, la caja y los mensajes de prueba del hosting (las contraseñas, el QR de cobro y las zonas ya están).
+- Guardar en el repositorio los guiones que hoy están solo en el hosting.
 - Sacar `encarbox.sql` del repositorio: es un respaldo viejo con usuarios y paquetes.
-- Número propio de Encarbox en Meta: verificar el negocio, publicar la app, volver a crear las plantillas y sacar un token permanente.
-- Comprobante del remitente por WhatsApp (12 de noviembre): el código está hecho y probado con envíos simulados. Falta crear la plantilla `comprobante_remitente` en Meta, probarla con `whatsapp:comprobante` y encender `WHATSAPP_COMPROBANTE_REMITENTE`.
+- Número propio de Encarbox en Meta: esperar la aprobación de las plantillas, cargar el medio de pago y cambiar el número en el hosting. La verificación del negocio queda para después (sin ella Meta permite hasta 2 números).
+- Comprobante del remitente por WhatsApp (12 de noviembre): el código está hecho y probado con envíos simulados. La plantilla `comprobante_remitente` ya está creada en Meta, en revisión. Cuando la aprueben: probarla con `whatsapp:comprobante` y encender `WHATSAPP_COMPROBANTE_REMITENTE`.
 - Lista de entregas para firmar (13 de noviembre, pedido de un socio): hecha y probada con datos de prueba. Falta que los socios la usen en una ruta real y digan si quieren cambiar algo (por ejemplo, quitar el celular o agregar una columna).
 
 Mejoras anotadas:
 
 - Plantilla de cobro aprobada por Meta, para clientes que no escribieron en las últimas 24 horas.
-- Vencer los cobros con una tarea programada y recordarle al cliente antes de que venza.
+- Vencer los cobros con una tarea programada. El aviso al personal a las 23 horas ya está; falta decidir si además se le recuerda al cliente.
+- El número de cobros sin pagar del menú se actualiza al cambiar de página, no solo: si hace falta, un aviso que llegue al celular.
 - Decidir qué pasa si un cliente con la entrega pagada toca "Retiro en oficina". Hoy solo recibe la dirección y el domicilio sigue igual.
 - Poner el horario nuevo en la web pública y en los tickets.
 - Aviso al remitente cuando se entrega, y recordatorio si el paquete no se recoge.
