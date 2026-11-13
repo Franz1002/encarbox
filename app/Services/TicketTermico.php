@@ -142,7 +142,6 @@ class TicketTermico
 
         $this->linea();
         $this->izqDer('Almacenaje (' . config('encarbox.periodo_dias') . ' dias)', $this->bs((float) $paquete->costo_almacenaje));
-        $this->parrafo('Lo paga el destinatario al retirar.');
 
         if ($paquete->domicilio) {
             $monto = $paquete->domicilio_monto !== null
@@ -150,7 +149,10 @@ class TicketTermico
                 : 'a convenir';
 
             $this->izqDer('Entrega a domicilio', $monto);
-            $this->p->text("(se cobra al entregar)\n");
+            // En la puerta no se cobra: el domicilio y el almacenaje se pagan antes, juntos, por QR
+            $this->parrafo('Los paga el destinatario por adelantado con QR.');
+        } else {
+            $this->parrafo('Lo paga el destinatario al retirar.');
         }
 
         $this->linea();
@@ -202,6 +204,11 @@ class TicketTermico
 
         $this->linea();
         $this->parrafo('Almacenaje (monto a la derecha, por ' . config('encarbox.periodo_dias') . ' dias): lo paga cada destinatario al retirar.');
+
+        if ($paquetes->contains(fn (Package $paquete): bool => (bool) $paquete->domicilio)) {
+            $this->parrafo('Los domicilios se pagan por adelantado con QR.');
+        }
+
         $this->parrafo('Cada destinatario debe presentar su código y su número de celular.');
     }
 
