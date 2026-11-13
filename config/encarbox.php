@@ -55,17 +55,22 @@ return [
     ],
 
     // Datos del sitio público (página web)
-    // Datos del sitio público (página web)
     'sitio' => [
         'nombre' => 'Encarbox',
         'lema' => 'Custodia y entrega de encomiendas',
         'eslogan' => 'Tú vendes, nosotros entregamos.',
         'direccion' => 'Calle Colombia #235, entre calles Baptista y España',
         'horario' => 'Lunes a sábado, de 8:00 a 20:00',
+        // El mismo horario, para los buscadores (Google lo usa para decir si la oficina está
+        // abierta). Si cambia el de arriba, cambiar también estos tres.
+        'horario_dias' => ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+        'horario_abre' => '08:00',
+        'horario_cierra' => '20:00',
         'whatsapp' => '59162208746',
         'telefonos' => ['62208746', '67547583'],
         'mapa_url' => 'https://www.google.com/maps/search/?api=1&query=-17.391183,-66.157566',
-        'mapa_embed' => 'https://maps.google.com/maps?q=-17.391183,-66.157566&z=17&output=embed',
+        // Las direcciones de las redes se cargan en el .env. Una red sin dirección no aparece
+        // en el sitio; WhatsApp aparece siempre.
         'redes' => [
             'Instagram' => env('SITIO_INSTAGRAM', ''),
             'Facebook' => env('SITIO_FACEBOOK', ''),
