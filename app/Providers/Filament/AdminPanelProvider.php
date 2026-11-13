@@ -2,6 +2,7 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\Pages\Auth\MiCuenta;
 use App\Http\Controllers\ComprobanteController;
 use App\Http\Controllers\ComprobanteRemitenteController;
 use App\Http\Controllers\ListaEntregasController;
@@ -34,7 +35,8 @@ class AdminPanelProvider extends PanelProvider
             ->id('admin')
             ->path('admin')
             ->login()
-            ->profile()
+            // "Mi cuenta": cada persona cambia su contraseña. Va dentro del panel (con su menú), no en una página suelta
+            ->profile(MiCuenta::class, isSimple: false)
             ->brandName('EncarBox')
             ->brandLogo(fn() => view('filament.admin.logo'))
             ->brandLogoHeight('1.5rem')

@@ -79,7 +79,7 @@ class UserResource extends Resource
                         ->dehydrated(fn ($state) => filled($state))
                         ->helperText(fn (string $operation) => $operation === 'edit'
                             ? 'Déjala vacía para no cambiarla'
-                            : 'Mínimo 8 caracteres. Cada persona la cambia luego en "Mi perfil".'),
+                            : 'Mínimo 8 caracteres. Cada persona la cambia luego en "Mi cuenta".'),
 
                     Forms\Components\Select::make('rol')
                         ->label('Rol')
