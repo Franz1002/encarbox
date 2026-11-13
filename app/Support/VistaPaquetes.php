@@ -153,8 +153,10 @@ class VistaPaquetes
         $color = match ($clave) {
             'en_ruta' => Color::Violet,
             'programado' => Color::Blue,
-            // El 600 es el tono del texto en el tema claro: un punto más oscuro para que se lea
-            EstadoDomicilio::POR_CONFIRMAR => [...Color::Cyan, 600 => '14, 116, 144'],
+            // El 600 es el tono del texto en el tema claro: un punto más oscuro para que se lea.
+            // Va con array_replace y no con [...]: los tonos tienen claves numéricas (50, 100… 950) y
+            // "..." las cambia por 0, 1, 2…, con lo que la tabla no encuentra el tono y la página falla.
+            EstadoDomicilio::POR_CONFIRMAR => array_replace(Color::Cyan, [600 => '14, 116, 144']),
             'no_estaba' => 'danger',
             'vencido' => 'gray',
             default => 'warning',
