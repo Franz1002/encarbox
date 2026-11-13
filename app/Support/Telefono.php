@@ -39,6 +39,17 @@ class Telefono
     }
 
     /**
+     * El número como lo dice el personal: en Bolivia, los 8 dígitos sin el +591.
+     * Un número de otro país se deja con su código.
+     */
+    public static function corto(?string $numero): string
+    {
+        $numero = trim((string) $numero);
+
+        return preg_match('/^\+591(\d{8})$/', $numero, $partes) === 1 ? $partes[1] : $numero;
+    }
+
+    /**
      * Regla de validación reutilizable para los formularios de Filament.
      */
     public static function regla(): Closure
