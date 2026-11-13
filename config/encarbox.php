@@ -30,9 +30,25 @@ return [
     // Nombre con el que compartiste la impresora en Windows
     'impresora_tickets' => env('IMPRESORA_TICKETS', 'TICKET'),
 
-    // Fuentes para dibujar el talón (Windows las trae instaladas)
-    'fuente_regular' => env('FUENTE_REGULAR', 'C:/Windows/Fonts/arial.ttf'),
-    'fuente_negrita' => env('FUENTE_NEGRITA', 'C:/Windows/Fonts/arialbd.ttf'),
+    // Cómo llega el ticket a la térmica:
+    //  "directa": el sistema corre en la misma PC que tiene la impresora (como en la oficina sin hosting).
+    //  "cola": el sistema está en el hosting y no llega a la impresora. Deja cada ticket en espera y
+    //          la PC de la oficina lo pide y lo imprime con `php artisan impresion:atender`.
+    'impresion' => env('IMPRESION', 'directa'),
+
+    // Para la cola: la dirección del sistema en el hosting (solo hace falta en la PC de la oficina)
+    // y la clave que comparten el hosting y esa PC. La clave es secreta: va en los dos .env.
+    'impresion_url' => env('IMPRESION_URL'),
+    'impresion_token' => env('IMPRESION_TOKEN'),
+
+    // Fuentes para dibujar el talón. En Windows, Arial. En el hosting (Linux), Liberation Sans,
+    // que viene con el proyecto y mide lo mismo que Arial: el talón sale igual.
+    'fuente_regular' => env('FUENTE_REGULAR', PHP_OS_FAMILY === 'Windows'
+        ? 'C:/Windows/Fonts/arial.ttf'
+        : resource_path('fuentes/LiberationSans-Regular.ttf')),
+    'fuente_negrita' => env('FUENTE_NEGRITA', PHP_OS_FAMILY === 'Windows'
+        ? 'C:/Windows/Fonts/arialbd.ttf'
+        : resource_path('fuentes/LiberationSans-Bold.ttf')),
 
     // Datos que salen en el encabezado de los tickets
     'negocio' => [

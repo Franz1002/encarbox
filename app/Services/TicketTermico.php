@@ -9,7 +9,7 @@ use Endroid\QrCode\Writer\PngWriter;
 use Illuminate\Support\Collection;
 use Mike42\Escpos\CapabilityProfile;
 use Mike42\Escpos\EscposImage;
-use Mike42\Escpos\PrintConnectors\WindowsPrintConnector;
+use Mike42\Escpos\PrintConnectors\DummyPrintConnector;
 use Mike42\Escpos\Printer;
 use App\Models\CierreCaja;
 use App\Models\Movimiento;
@@ -30,10 +30,27 @@ class TicketTermico
 
     private Printer $p;
 
+    /** Con el sistema en el hosting el ticket no va a una impresora: se arma aquí y queda en espera. */
+    private ?DummyPrintConnector $memoria = null;
+
     private function __construct()
     {
-        $connector = new WindowsPrintConnector(config('encarbox.impresora_tickets'));
-        $this->p = new Printer($connector, CapabilityProfile::load('default'));
+        if (ColaImpresion::activa()) {
+            $this->memoria = new DummyPrintConnector();
+        }
+
+        $this->p = new Printer($this->memoria ?? ColaImpresion::conector(), CapabilityProfile::load('default'));
+    }
+
+    /**
+     * Se llama cuando el ticket ya está armado completo. Imprimiendo directo no hace nada: sale
+     * al cerrar la impresora. Con la cola, lo deja en espera para la PC de la oficina.
+     */
+    private function terminar(string $descripcion): void
+    {
+        if ($this->memoria !== null) {
+            ColaImpresion::encolar($descripcion, $this->memoria->getData());
+        }
     }
 
     /**
@@ -63,15 +80,63 @@ class TicketTermico
                 $ticket->recibo($paquetes);
             }
 
+            $talones = 0;
+
             if ($conTalones) {
                 foreach ($paquetes as $paquete) {
                     $bultos = max(1, (int) $paquete->bultos);
 
                     for ($i = 1; $i <= $bultos; $i++) {
                         $ticket->talon($paquete, $i, $bultos);
+                        $talones++;
                     }
                 }
             }
+
+            $recibo = $ticket->numeroRecibo($paquetes->first());
+            $cuantos = $talones === 1 ? '1 talón' : "{$talones} talones";
+
+            $ticket->terminar(match (true) {
+                $conRecibo && $talones > 0 => "Recibo {$recibo} con {$cuantos}",
+                $conRecibo => "Recibo {$recibo}",
+                default => ucfirst($cuantos) . " del recibo {$recibo}",
+            });
+        } finally {
+            $ticket->p->close();
+        }
+    }
+
+    /** Ticket para comprobar que la impresora responde (lo usa `php artisan ticket:prueba`). */
+    public static function imprimirPrueba(): void
+    {
+        $ticket = new self();
+
+        try {
+            $ticket->p->setJustification(Printer::JUSTIFY_CENTER);
+            $ticket->p->setEmphasis(true);
+            $ticket->p->text("E N C A R B O X\n");
+            $ticket->p->setEmphasis(false);
+            $ticket->p->text("Prueba de impresion\n");
+            $ticket->p->text(now()->format('d/m/Y H:i') . "\n");
+            $ticket->linea();
+
+            $ticket->p->setJustification(Printer::JUSTIFY_LEFT);
+            $ticket->p->text("Tildes: á é í ó ú ñ Ñ ¿ ¡\n");
+            $ticket->p->text("Monto: Bs. 12.50\n");
+            $ticket->p->text("Destinatario: Rosa Quispe\n");
+            $ticket->linea();
+
+            $ticket->p->setJustification(Printer::JUSTIFY_CENTER);
+            $ticket->p->text("CODIGO DE RETIRO\n");
+            $ticket->p->setTextSize(2, 2);
+            $ticket->p->text("ENB-7K4M2X\n");
+            $ticket->p->setTextSize(1, 1);
+            $ticket->p->qrCode('ENB-7K4M2X', Printer::QR_ECLEVEL_M, 6);
+
+            $ticket->p->feed(3);
+            $ticket->p->cut();
+
+            $ticket->terminar('Ticket de prueba');
         } finally {
             $ticket->p->close();
         }
@@ -659,6 +724,7 @@ class TicketTermico
 
         try {
             $ticket->comprobanteEntrega($paquete);
+            $ticket->terminar("Comprobante de entrega {$paquete->codigo}");
         } finally {
             $ticket->p->close();
         }
@@ -673,6 +739,7 @@ class TicketTermico
 
         try {
             $ticket->comprobanteCierre($cierre);
+            $ticket->terminar('Cierre de caja del ' . $cierre->created_at->format('d/m H:i'));
         } finally {
             $ticket->p->close();
         }

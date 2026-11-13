@@ -3,6 +3,7 @@
 Sistema de Encarbox (Cochabamba, Bolivia), un negocio de custodia de encomiendas: el remitente deja un paquete y el destinatario lo retira en la oficina o pide que se lo lleven a domicilio. También recibe y entrega pedidos de otros negocios.
 
 - Laravel 12 + Filament 3.3 + MySQL, en XAMPP sobre Windows. La terminal es Git Bash. Usa la API de Filament 3, no la de la versión 4.
+- Desde el 13 de noviembre de 2026 el sistema de verdad es el del hosting (Hostinger): `https://encarbox.org`, con el panel en `/admin`. Mira "Hosting".
 - Panel en `/admin`, en español. Tiene tres temas (claro, oscuro y el del equipo) y arranca en oscuro. Roles (Spatie): `admin` y `cajero`; se pregunta con `auth()->user()?->hasRole('admin')`.
 - Zona horaria `America/La_Paz`. Los montos se escriben `Bs 18` o `Bs 18.50` (`CobroDomicilio::bs`).
 - Lo desarrolla Franz, que además atiende en la oficina. Lo usan cuatro personas: Franz y tres socios.
@@ -14,7 +15,7 @@ Sistema de Encarbox (Cochabamba, Bolivia), un negocio de custodia de encomiendas
 - No hagas `git commit` ni `git push`, ni cambies o unas ramas, sin que Franz lo pida. Al terminar un cambio dile qué cambió, cómo probarlo y qué commit propones (archivos y mensaje).
 - Franz prueba a mano, en el navegador y con WhatsApp real. No hay pruebas automáticas de estos flujos. Antes de darle algo por terminado pasa `php -l` por cada archivo PHP que tocaste y `node --check` por cada `.js`.
 - El servidor, la cola y el túnel suelen estar abiertos en ventanas de Franz. Pregunta antes de arrancar otros.
-- Rama de trabajo: `feature/mapa-domicilios` (la V2). La PC de la oficina también la usa desde el 13 de noviembre de 2026. La V1 quedó en `release/v1` y en `main`, por si hay que volver atrás.
+- Rama de trabajo: `feature/mapa-domicilios` (la V2). Es la que usan el hosting y la PC de la oficina desde el 13 de noviembre de 2026. La V1 quedó en `release/v1` y en `main`.
 - Textos para clientes: de "usted", cortos y corteses. Textos del panel, para el personal: de "tú", claros y sin tecnicismos.
 - Fechas escritas "11 de noviembre" (`App\Support\Domicilio::fechaLegible`) y horas en 24 h ("14:52").
 - Comentarios del código en español y explicando el porqué, como en el resto del proyecto.
@@ -41,7 +42,9 @@ php artisan db:seed --class=DomiciliosPruebaSeeder   # 20 domicilios de prueba p
 php artisan whatsapp:aviso ENB-XXXXXX                # envía el aviso de un paquete sin pasar por la cola
 php artisan whatsapp:comprobante ENB-XXXXXX          # envía al remitente el comprobante de su recibo (sirve cualquier paquete del recibo)
 php artisan whatsapp:prueba 591XXXXXXXX              # mensaje de prueba por la API
-php artisan ticket:prueba                            # prueba de la impresora térmica
+php artisan ticket:prueba                            # prueba de la impresora térmica (en el hosting queda en espera y sale en la oficina)
+php artisan impresion:atender                        # en la PC de la oficina: imprime lo que pide el sistema del hosting
+~/actualizar-encarbox.sh                             # en el hosting, por SSH: baja lo último de GitHub, migra y optimiza
 cloudflared tunnel --url http://127.0.0.1:8001       # túnel para que Meta llegue al webhook
 ```
 
@@ -78,6 +81,7 @@ Si `php` no aparece en la terminal de la sesión, prueba con `/c/xampp/php/php.e
 - `app/Http/Controllers/WhatsappWebhookController.php`: `GET` y `POST /webhook/whatsapp`.
 - `app/Models/Movimiento.php`, `app/Models/CierreCaja.php`, `app/Services/InformeCaja.php` y `app/Exports/`: libro de caja, cierre e informe para el contador.
 - `app/Services/TicketTermico.php`: tickets y talones en la térmica de 80 mm (impresora compartida de Windows).
+- `app/Services/ColaImpresion.php`, `app/Models/Impresion.php`, `app/Http/Controllers/ImpresionController.php` (`routes/api.php`) y `app/Console/Commands/ImpresionAtender.php`: impresión con el sistema en el hosting. El hosting arma el ticket y lo deja en espera; la PC de la oficina lo pide y lo imprime. Mira "Hosting".
 - `app/Models/Ajuste.php`: ajustes clave-valor con caché (`Ajuste::obtener`, `Ajuste::guardar`).
 - `config/encarbox.php`: datos del negocio, oficina, plantillas e interruptores. `config/services.php`, clave `whatsapp`: credenciales.
 - `public/js/mapa-encarbox.js`, `public/mapa/cochabamba.json` y `public/vendor/leaflet/`: mapa propio con datos de OpenStreetMap, sin servicio externo.
@@ -106,6 +110,20 @@ Estados en `packages.domicilio_estado`: `esperando_ubicacion` → `esperando_ref
 - Por ahora se usa el número de prueba de Meta: solo escribe a los celulares de su lista (máximo 5).
 - Límites de Meta: el texto bajo una imagen, 1024 caracteres; las imágenes, JPG o PNG de 8 bits en RGB y hasta 5 MB.
 
+## Hosting (Hostinger)
+
+El detalle de cómo se subió está en el documento del proyecto `claude/hosting-hostinger.md`. Lo que hay que tener presente al programar:
+
+- El proyecto está en `~/domains/encarbox.org/sistema` y `public_html` es un enlace a `sistema/public`. El `.env` del hosting se armó allá y no está en ningún otro lado.
+- Para publicar un cambio: Franz lo sube a GitHub y en el hosting corre `~/actualizar-encarbox.sh`. Si el cambio trae una migración, tiene que poder correr sola y sin preguntar.
+- La configuración queda en caché (`php artisan optimize`). Después de tocar el `.env` del hosting hay que volver a correr `php artisan optimize`; un `env()` fuera de `config/` devolvería vacío.
+- `proc_open` está desactivado: no sirve nada que lance otro proceso (los comandos que Composer corre al final, `queue:listen`, tareas programadas con `->command()`). Composer se usa con `--no-scripts`.
+- No hay procesos que queden corriendo: lo que haga falta repetir va con una tarea programada (cron) de Hostinger.
+- **Impresión.** El hosting no llega a la térmica de la oficina. Con `IMPRESION=cola`, `TicketTermico` arma el ticket igual que siempre (los mismos bytes) y `ColaImpresion` lo guarda en la tabla `impresiones`. En la PC de la oficina, `php artisan impresion:atender` (o doble clic en `impresora-encarbox.bat`) pregunta cada 3 segundos a `/api/impresion/pendientes`, imprime y avisa. Las dos partes comparten la clave `IMPRESION_TOKEN`; la PC de la oficina además tiene `IMPRESION_URL`. Sin `IMPRESION=cola` todo imprime directo, como siempre.
+- Un ticket que espera más de 3 horas vence y ya no sale solo. Si la PC de la oficina no está preguntando, el panel lo avisa al pedir la impresión.
+- El talón se dibuja en el hosting con Liberation Sans (`resources/fuentes/`), que mide lo mismo que Arial.
+- Solo una PC atiende la impresora. Dos ventanas a la vez en la misma PC no se puede; dos PC distintas imprimirían repetido.
+
 ## Trampas conocidas
 
 - Las columnas nuevas de `packages` (`domicilio_cobrado_at`, `domicilio_vence_at`, `domicilio_pagado_at`, `domicilio_pago_ref`, `domicilio_almacenaje`, `almacenaje_pagado`, `domicilio_cobro_*`, `domicilio_comprobante*`) no están en `$fillable` ni en `$casts`. Se guardan con `forceFill([...])->save()` y sus fechas se leen con `Carbon::parse()`. `update()` las ignora sin avisar.
@@ -119,6 +137,8 @@ Estados en `packages.domicilio_estado`: `esperando_ubicacion` → `esperando_ref
 - La lista de entregas elige los paquetes de un día con la misma regla que el mapa (`ListaEntregas::paquetes()` repite la de `MapaDomicilios::cargar()` para lo que va en la ruta). Si cambia una, hay que cambiar la otra.
 - El botón de Filament (`<x-filament::button tag="a">`) solo escribe `target="_blank"` cuando recibe el `href` desde PHP. Si el enlace lo pone Alpine (`x-bind:href`), el `target` se pierde sin avisar: hay que ponerlo también con Alpine, `x-bind:target="'_blank'"`.
 - dompdf necesita la extensión GD de PHP para poner un PNG en un PDF (el logo, el QR del ticket). Sin GD falla con "The PHP GD extension is required".
+- La migración `add_activo_to_users_table` crea los roles `admin` y `cajero`. Al llevar usuarios a una base nueva se importan `users` y `model_has_roles`; `roles` ya está y choca.
+- En un archivo de configuración no se pregunta por rutas de Windows con `is_file()`: se usa `PHP_OS_FAMILY`. En un hosting con carpetas restringidas esa pregunta puede tumbar todo el sistema.
 - Hay archivos con fin de línea CRLF y otros con LF. Respeta el de cada archivo; no los conviertas.
 - La cola usa el código que cargó `queue:work` al arrancar: después de cambiar algo de los avisos hay que reiniciarla.
 
@@ -126,16 +146,18 @@ Estados en `packages.domicilio_estado`: `esperando_ubicacion` → `esperando_ref
 
 Hecho y probado en la laptop: registro con ticket térmico, entrega con cobro, libro y cierre de caja, informe para el contador, usuarios, sitio web público, mapa de domicilios, zonas y precios y Mi ruta. Con WhatsApp real (número de prueba de Meta): aviso de paquete por plantilla, pedido de domicilio (botón, ubicación y referencia), cobro por QR con envío automático, comprobante del cliente y confirmación del pago con aviso.
 
-La rama `feature/mapa-domicilios` está en GitHub. La PC de la oficina pasó a esa rama el 13 de noviembre, con respaldo de la base y las migraciones al día; ahí la API de WhatsApp está apagada.
+La rama `feature/mapa-domicilios` está en GitHub (repositorio privado desde el 13 de noviembre). Ese día el sistema se subió a Hostinger con una base nueva: solo los usuarios. Los paquetes y la caja que había en la PC de la oficina eran de prueba y quedaron allá, sin borrar. En el hosting la API de WhatsApp está apagada.
 
 Al retomar, mira `git status`. Del 11 de noviembre quedó por comprobar en WhatsApp real que "Quiero domicilio" no reinicie un domicilio ya cobrado.
 
 Pendiente para usarlo de verdad:
 
 - Unir la rama a `main`. Franz decide cuándo.
-- Hosting con dominio y HTTPS (plan: Hostinger). Sin eso el webhook depende del túnel. Ahí hay que dejar corriendo la cola y decidir cómo se imprime en la térmica.
+- Impresión desde el hosting (13 de noviembre): el código está hecho y probado con una impresora simulada. Falta probarlo con la térmica de la oficina.
+- WhatsApp en el hosting: las variables en su `.env`, el webhook `https://encarbox.org/webhook/whatsapp` en Meta (ya no hace falta el túnel) y una tarea programada (cron) que atienda la cola.
+- Antes de atender de verdad: vaciar los paquetes y la caja de prueba del hosting, cambiar las contraseñas de los usuarios, subir el QR de cobro y revisar zonas y precios.
+- Sacar `encarbox.sql` del repositorio: es un respaldo viejo con usuarios y paquetes.
 - Número propio de Encarbox en Meta: verificar el negocio, publicar la app, volver a crear las plantillas y sacar un token permanente.
-- En la oficina, cuando se encienda WhatsApp: las variables del `.env`, subir el QR de cobro y dejar la cola corriendo.
 - Comprobante del remitente por WhatsApp (12 de noviembre): el código está hecho y probado con envíos simulados. Falta crear la plantilla `comprobante_remitente` en Meta, probarla con `whatsapp:comprobante` y encender `WHATSAPP_COMPROBANTE_REMITENTE`.
 - Lista de entregas para firmar (13 de noviembre, pedido de un socio): hecha y probada con datos de prueba. Falta que los socios la usen en una ruta real y digan si quieren cambiar algo (por ejemplo, quitar el celular o agregar una columna).
 
@@ -149,6 +171,7 @@ Mejoras anotadas:
 - El enlace "Enviar cobro" se ve aunque el sistema no pueda enviarlo; lo explica al pulsarlo.
 - En celulares de 360 px de ancho, la ventana de confirmar pago pide un pequeño desplazamiento.
 - Mapa: las etiquetas de los anillos se pisan con el mapa alejado, y falta cuidar el doble toque en "Salir a ruta".
+- Impresión desde el hosting: mostrar en el panel si la PC de la oficina está conectada y los tickets que fallaron (hoy solo avisa al pedir una impresión con la oficina desconectada; los fallos se ven en la ventana de la oficina).
 - Mapa y Mi ruta: "Abrir la ruta en Google Maps", "Cómo llegar" y "WhatsApp" abren en la misma pestaña, porque su `target="_blank"` se pierde (mira Trampas conocidas). En el celular casi no se nota: se abre la aplicación.
 - Lista de entregas: si la piden, la misma lista en Excel (`app/Exports/`).
 - Costo del domicilio calculado por distancia real: idea para una V3.

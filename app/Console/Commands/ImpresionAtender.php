@@ -1,0 +1,293 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Services\ColaImpresion;
+use Illuminate\Console\Command;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\RequestException;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
+
+/**
+ * Corre en la PC de la oficina, la que tiene la térmica. Cada pocos segundos le pregunta al
+ * sistema del hosting qué tickets hay en espera, los imprime y le avisa cómo le fue.
+ *
+ * No usa la base de datos de esta PC: solo internet y la impresora. Necesita en el .env
+ * IMPRESION_URL (la dirección del sistema) e IMPRESION_TOKEN (la misma clave que el hosting).
+ */
+class ImpresionAtender extends Command
+{
+    protected $signature = 'impresion:atender {--una-vez : Imprime lo que haya en espera y termina}';
+
+    protected $description = 'En la PC de la oficina: imprime en la térmica los tickets que pide el sistema del hosting';
+
+    /** Cada cuánto pregunta cuando no hay nada que imprimir. */
+    private const SEGUNDOS_ENTRE_CONSULTAS = 3;
+
+    /** Cuánto espera para volver a intentar si no hay internet o la impresora falló. */
+    private const SEGUNDOS_SI_FALLA = 10;
+
+    private string $url = '';
+
+    /**
+     * Tickets que ya salieron por la impresora pero el sistema todavía no lo sabe (id => descripción).
+     * Se guardan en un archivo para no imprimirlos dos veces si esta ventana se cierra antes de avisar.
+     */
+    private array $porAvisar = [];
+
+    /** Mientras este archivo esté tomado, hay una ventana atendiendo la impresora en esta PC. */
+    private $candado = null;
+
+    public function handle(): int
+    {
+        $this->url = rtrim((string) config('encarbox.impresion_url'), '/');
+
+        if ($this->url === '' || blank(config('encarbox.impresion_token'))) {
+            $this->error('Faltan IMPRESION_URL e IMPRESION_TOKEN en el .env de esta PC.');
+
+            return self::FAILURE;
+        }
+
+        // Dos ventanas abiertas a la vez pedirían el mismo ticket y saldría repetido
+        if (! $this->tomarCandado()) {
+            $this->error('Ya hay otra ventana atendiendo la impresora en esta PC. Esta no hace falta: ciérrala.');
+
+            return self::FAILURE;
+        }
+
+        $this->porAvisar = $this->leerPorAvisar();
+        $unaVez = (bool) $this->option('una-vez');
+
+        $this->info('Impresora de Encarbox: "' . config('encarbox.impresora_tickets') . '" imprime lo que pide ' . $this->url);
+
+        if (! $unaVez) {
+            $this->line('Deja esta ventana abierta. Para terminar: Ctrl + C.');
+        }
+
+        // null: todavía no se sabe. Sirve para avisar una sola vez cuando la conexión cambia.
+        $conectado = null;
+        $vueltas = 0;
+
+        while (true) {
+            // Esta ventana queda abierta todo el día: cada tanto se libera la memoria que va quedando suelta
+            if (++$vueltas % 100 === 0) {
+                gc_collect_cycles();
+            }
+
+            try {
+                $this->avisarLoImpreso();
+
+                $respuesta = $this->sistema()->post('/api/impresion/pendientes');
+
+                if ($respuesta->status() === 403) {
+                    // El sistema responde en JSON y dice por qué. Si el rechazo no viene así, lo puso el hosting antes de llegar al sistema
+                    $this->error($respuesta->json() === null
+                        ? 'El hosting rechazó la consulta antes de que llegue al sistema (respuesta 403).'
+                        : (string) ($respuesta->json('message') ?: 'El sistema no aceptó la clave IMPRESION_TOKEN de esta PC.'));
+
+                    return self::FAILURE;
+                }
+
+                if ($respuesta->status() === 404) {
+                    $this->error('El sistema no tiene encendida la impresión en espera (IMPRESION=cola), o IMPRESION_URL está mal escrita.');
+
+                    return self::FAILURE;
+                }
+
+                $respuesta->throw();
+
+                $trabajos = $respuesta->json('trabajos');
+
+                // Una respuesta que no es la del sistema (la página de un wifi que pide entrar, por ejemplo) no cuenta como conexión
+                if (! is_array($trabajos)) {
+                    throw new ConnectionException('la respuesta no es la del sistema');
+                }
+
+                if ($conectado !== true) {
+                    $this->anotar('Conectado con el sistema. Esperando tickets…');
+                    $conectado = true;
+                }
+
+                $imprimio = false;
+                $fallo = false;
+
+                foreach ($trabajos as $trabajo) {
+                    $resultado = $this->atender((array) $trabajo);
+
+                    $imprimio = $imprimio || $resultado === true;
+                    $fallo = $fallo || $resultado === false;
+                }
+            } catch (ConnectionException | RequestException $e) {
+                if ($conectado !== false) {
+                    // Si el sistema respondió con un error, basta su número: el texto que trae es una página entera
+                    $motivo = $e instanceof RequestException
+                        ? 'el sistema respondió con el error ' . $e->response->status()
+                        : Str::limit(preg_replace('/\s+/', ' ', $e->getMessage()), 140);
+
+                    $this->anotar("Sin conexión con el sistema ({$motivo}). Sigo intentando…", 'warn');
+                    $conectado = false;
+                }
+
+                if ($unaVez) {
+                    return self::FAILURE;
+                }
+
+                sleep(self::SEGUNDOS_SI_FALLA);
+
+                continue;
+            }
+
+            if ($fallo) {
+                if ($unaVez) {
+                    return self::FAILURE;
+                }
+
+                // Algo anda mal con la impresora: se da un respiro antes de insistir
+                sleep(self::SEGUNDOS_SI_FALLA);
+            } elseif (! $imprimio) {
+                if ($unaVez) {
+                    // Si algo salió por la impresora y no se pudo avisar, no terminó bien
+                    return $this->porAvisar === [] ? self::SUCCESS : self::FAILURE;
+                }
+
+                sleep(self::SEGUNDOS_ENTRE_CONSULTAS);
+            }
+
+            // Si imprimió algo, vuelve a preguntar enseguida: avisa lo impreso y pide lo que siga en espera
+        }
+    }
+
+    /**
+     * Imprime un ticket y deja anotado que hay que avisar.
+     * Devuelve true si lo imprimió, false si la impresora falló y null si no había nada que hacer.
+     */
+    private function atender(array $trabajo): ?bool
+    {
+        $id = (int) ($trabajo['id'] ?? 0);
+        $descripcion = (string) ($trabajo['descripcion'] ?? 'Ticket');
+
+        // Ya salió por la impresora en una vuelta anterior y solo falta avisar: no se imprime dos veces
+        if ($id === 0 || isset($this->porAvisar[$id])) {
+            return null;
+        }
+
+        try {
+            $bytes = base64_decode((string) ($trabajo['datos'] ?? ''), true);
+
+            if ($bytes === false || $bytes === '') {
+                throw new \RuntimeException('El ticket llegó vacío.');
+            }
+
+            $this->imprimir($bytes);
+        } catch (\Throwable $e) {
+            $this->anotar("No se pudo imprimir: {$descripcion}. " . Str::limit($e->getMessage(), 160), 'error');
+
+            $this->sistema()->post("/api/impresion/{$id}/resultado", [
+                'impresa' => false,
+                'error' => Str::limit($e->getMessage(), 200),
+            ]);
+
+            return false;
+        }
+
+        $this->porAvisar[$id] = $descripcion;
+        $this->guardarPorAvisar();
+        $this->anotar("Impreso: {$descripcion}");
+
+        return true;
+    }
+
+    /** Manda a la impresora de esta PC los bytes tal como los armó el sistema. */
+    private function imprimir(string $bytes): void
+    {
+        $conector = ColaImpresion::conector();
+
+        try {
+            $conector->write($bytes);
+        } finally {
+            $conector->finalize();
+        }
+    }
+
+    /** Le avisa al sistema lo que ya salió por la impresora. Lo que no se pudo avisar queda para la próxima vuelta. */
+    private function avisarLoImpreso(): void
+    {
+        foreach (array_keys($this->porAvisar) as $id) {
+            $respuesta = $this->sistema()->post("/api/impresion/{$id}/resultado", ['impresa' => true]);
+
+            // Solo se da por avisado si quien responde es el sistema: si no, lo volvería a mandar y saldría repetido
+            if ($respuesta->successful() && $respuesta->json('ok') === true) {
+                unset($this->porAvisar[$id]);
+                $this->guardarPorAvisar();
+            }
+        }
+    }
+
+    private function sistema(): PendingRequest
+    {
+        $clave = (string) config('encarbox.impresion_token');
+
+        // La clave va dos veces: hay servidores que no le pasan el encabezado "Authorization" a PHP
+        return Http::baseUrl($this->url)
+            ->withToken($clave)
+            ->withHeaders(['X-Encarbox-Clave' => $clave])
+            ->withUserAgent('Encarbox-Impresora/1.0')
+            ->acceptJson()
+            ->connectTimeout(10)
+            ->timeout(25)
+            ->withOptions(['verify' => $this->certificados()]);
+    }
+
+    /**
+     * XAMPP a veces viene sin la lista de certificados configurada y PHP no puede comprobar el
+     * HTTPS del hosting. Si es así y XAMPP trae su lista, se usa esa; si no, lo que diga PHP.
+     */
+    private function certificados(): bool|string
+    {
+        if (PHP_OS_FAMILY !== 'Windows' || filled(ini_get('curl.cainfo')) || filled(ini_get('openssl.cafile'))) {
+            return true;
+        }
+
+        foreach (['C:/xampp/php/extras/ssl/cacert.pem', 'C:/xampp/apache/bin/curl-ca-bundle.crt'] as $lista) {
+            if (is_file($lista)) {
+                return $lista;
+            }
+        }
+
+        return true;
+    }
+
+    /** Toma el candado sin esperar. Se suelta solo cuando esta ventana se cierra. */
+    private function tomarCandado(): bool
+    {
+        $this->candado = @fopen(storage_path('app/impresion.candado'), 'c');
+
+        return $this->candado !== false && flock($this->candado, LOCK_EX | LOCK_NB);
+    }
+
+    private function anotar(string $texto, string $tipo = 'line'): void
+    {
+        $this->{$tipo}('[' . now()->format('H:i:s') . '] ' . $texto);
+    }
+
+    private function archivoPorAvisar(): string
+    {
+        return storage_path('app/impresion-por-avisar.json');
+    }
+
+    private function leerPorAvisar(): array
+    {
+        $guardado = is_file($this->archivoPorAvisar())
+            ? json_decode((string) file_get_contents($this->archivoPorAvisar()), true)
+            : null;
+
+        return is_array($guardado) ? $guardado : [];
+    }
+
+    private function guardarPorAvisar(): void
+    {
+        @file_put_contents($this->archivoPorAvisar(), json_encode($this->porAvisar));
+    }
+}

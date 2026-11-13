@@ -1,0 +1,38 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+/**
+ * Un ticket en espera de salir por la térmica de la oficina (mira App\Services\ColaImpresion).
+ */
+class Impresion extends Model
+{
+    protected $table = 'impresiones';
+
+    public const PENDIENTE = 'pendiente';
+
+    public const IMPRESA = 'impresa';
+
+    /** No se pudo imprimir después de varios intentos. */
+    public const FALLIDA = 'fallida';
+
+    /** Esperó demasiado: ya no sale sola. */
+    public const VENCIDA = 'vencida';
+
+    protected $fillable = [
+        'descripcion',
+        'datos',
+        'estado',
+        'intentos',
+        'error',
+        'user_id',
+        'impresa_at',
+    ];
+
+    protected $casts = [
+        'intentos' => 'integer',
+        'impresa_at' => 'datetime',
+    ];
+}
