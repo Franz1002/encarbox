@@ -3,7 +3,7 @@
 Sistema de Encarbox (Cochabamba, Bolivia), un negocio de custodia de encomiendas: el remitente deja un paquete y el destinatario lo retira en la oficina o pide que se lo lleven a domicilio. También recibe y entrega pedidos de otros negocios.
 
 - Laravel 12 + Filament 3.3 + MySQL, en XAMPP sobre Windows. La terminal es Git Bash. Usa la API de Filament 3, no la de la versión 4.
-- Panel en `/admin`, en español y con tema oscuro. Roles (Spatie): `admin` y `cajero`; se pregunta con `auth()->user()?->hasRole('admin')`.
+- Panel en `/admin`, en español. Tiene tres temas (claro, oscuro y el del equipo) y arranca en oscuro. Roles (Spatie): `admin` y `cajero`; se pregunta con `auth()->user()?->hasRole('admin')`.
 - Zona horaria `America/La_Paz`. Los montos se escriben `Bs 18` o `Bs 18.50` (`CobroDomicilio::bs`).
 - Lo desarrolla Franz, que además atiende en la oficina. Lo usan cuatro personas: Franz y tres socios.
 
@@ -61,6 +61,7 @@ Si `php` no aparece en la terminal de la sesión, prueba con `/c/xampp/php/php.e
 
 - `app/Models/Package.php`: el paquete. `estado` es `pendiente`, `entregado` o `abandonado`; lo del domicilio va en las columnas `domicilio_*`.
 - `app/Filament/Resources/PackageResource.php` y `PackageResource/Pages/CreatePackage.php`: registro (varios paquetes por recibo; `lote` = `R-00123`), impresión y aviso por WhatsApp.
+- `app/Support/VistaPaquetes.php`: las secciones de la lista de paquetes (Todos, Retiro en oficina, A domicilio, En ruta y Entregados). Son los submenús de "Paquetes": cada una es una página de `PackageResource/Pages/` que hereda de `ListPackages`, y su tabla sale de `PackageResource::tabla()`.
 - `app/Filament/Pages/EntregaPaquete.php`: entrega en oficina o a domicilio, y su cobro.
 - `app/Filament/Pages/MapaDomicilios.php`, con `resources/views/filament/pages/mapa-domicilios.blade.php`, `public/js/mapa-domicilios.js` y `public/css/mapa-domicilios.css`: el mapa del día. Cobrar, enviar el cobro, confirmar el pago, asignar repartidor.
 - `app/Filament/Pages/MiRuta.php` (hereda del mapa) y `public/js/mi-ruta.js`: vista del repartidor en el celular.
@@ -107,6 +108,7 @@ Estados en `packages.domicilio_estado`: `esperando_ubicacion` → `esperando_ref
 - `FileUpload` de Filament: no uses `->validationMessages()`, porque pone el mismo texto en todas sus reglas internas. Para un archivo que no va a la carpeta pública: `->storeFiles(false)` y una regla propia con closure (mira `QrDeCobro.php`).
 - Las páginas con mapa llaman a métodos Livewire marcados con `#[Renderless]`, que devuelven arreglos. El dibujo lo hace el JavaScript de `public/js/` sobre un bloque `wire:ignore`.
 - El JavaScript y el CSS de `public/js/` y `public/css/` se sirven tal cual, con `?v=` según la fecha del archivo: no hay que compilar nada. El tema del panel ya está compilado, así que una pantalla nueva lleva su propio CSS en `public/css/` en vez de clases nuevas de Tailwind.
+- Los colores propios del panel son variables `--eb-…`, definidas dos veces en `resources/css/filament/admin/theme.css`: en `:root` para el tema claro y en `.dark` para el oscuro. En las vistas no se escriben colores fijos (`#e8a33d`, `rgba(255,255,255,…)`): se usan esas variables. Lo que se cambie en ese archivo hay que repetirlo en el compilado, `public/css/filament/admin/theme.css`.
 - Los archivos privados se ven por rutas con sesión, definidas en `AdminPanelProvider` con `authenticatedRoutes()`: `filament.admin.qr-cobro.imagen` y `filament.admin.domicilio.comprobante`.
 - Hay archivos con fin de línea CRLF y otros con LF. Respeta el de cada archivo; no los conviertas.
 - La cola usa el código que cargó `queue:work` al arrancar: después de cambiar algo de los avisos hay que reiniciarla.
