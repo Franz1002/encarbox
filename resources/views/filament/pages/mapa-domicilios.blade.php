@@ -164,16 +164,22 @@
                     </div>
                 </div>
 
-                <div class="me-dom-ruta" x-show="ruta.length">
-                    <span class="me-dom-sub">Ruta sugerida</span>
-                    <span x-text="resumenRuta"></span>
-                    <span class="me-dom-nota" x-show="rutaMezclada">Esta ruta junta los paquetes de todos. Para ver la de un repartidor, elígelo en el filtro de arriba.</span>
+                {{-- Se ve con cualquier paquete por entregar: los que no tienen ubicación no están en la ruta, pero sí en la lista para firmar --}}
+                <div class="me-dom-ruta" x-show="porEntregar.length">
+                    <span class="me-dom-sub" x-show="ruta.length">Ruta sugerida</span>
+                    <span x-show="resumenRuta" x-text="resumenRuta"></span>
+                    <span class="me-dom-nota" x-show="rutaMezclada">Esta ruta junta los paquetes de todos. Para ver la de un repartidor, elígelo en el filtro de arriba. La lista para firmar sale separada: una por repartidor.</span>
                     <div class="me-dom-tramos">
                         <template x-for="t in tramos" :key="t.url">
                             <x-filament::button tag="a" size="sm" color="gray" icon="heroicon-m-map" target="_blank" rel="noopener" x-bind:href="t.url">
                                 <span x-text="t.etiqueta"></span>
                             </x-filament::button>
                         </template>
+                        {{-- PDF para imprimir, con el día y el repartidor del filtro: quien recibe firma en la fila de su paquete.
+                             El botón solo escribe target="_blank" si recibe el enlace desde PHP; como aquí lo arma Alpine, también pone el target --}}
+                        <x-filament::button tag="a" size="sm" color="gray" icon="heroicon-m-clipboard-document-check" rel="noopener" x-bind:href="urlLista" x-bind:target="'_blank'">
+                            Lista para firmar
+                        </x-filament::button>
                     </div>
                 </div>
 

@@ -14,7 +14,7 @@ Sistema de Encarbox (Cochabamba, Bolivia), un negocio de custodia de encomiendas
 - No hagas `git commit` ni `git push`, ni cambies o unas ramas, sin que Franz lo pida. Al terminar un cambio dile qué cambió, cómo probarlo y qué commit propones (archivos y mensaje).
 - Franz prueba a mano, en el navegador y con WhatsApp real. No hay pruebas automáticas de estos flujos. Antes de darle algo por terminado pasa `php -l` por cada archivo PHP que tocaste y `node --check` por cada `.js`.
 - El servidor, la cola y el túnel suelen estar abiertos en ventanas de Franz. Pregunta antes de arrancar otros.
-- Rama de trabajo: `feature/mapa-domicilios` (la V2). La PC de la oficina usa la V1, rama `release/v1`.
+- Rama de trabajo: `feature/mapa-domicilios` (la V2). La PC de la oficina también la usa desde el 13 de noviembre de 2026. La V1 quedó en `release/v1` y en `main`, por si hay que volver atrás.
 - Textos para clientes: de "usted", cortos y corteses. Textos del panel, para el personal: de "tú", claros y sin tecnicismos.
 - Fechas escritas "11 de noviembre" (`App\Support\Domicilio::fechaLegible`) y horas en 24 h ("14:52").
 - Comentarios del código en español y explicando el porqué, como en el resto del proyecto.
@@ -72,6 +72,7 @@ Si `php` no aparece en la terminal de la sesión, prueba con `/c/xampp/php/php.e
 - `app/Services/ComprobantePago.php`: el comprobante de pago que envía el cliente.
 - `app/Services/ComprobanteRemitente.php` y `resources/views/pdf/comprobante-remitente.blade.php`: el comprobante del remitente, un PDF por recibo con el destinatario, el celular y el código de cada paquete. Se abre desde la lista de paquetes ("Ver comprobante") y se envía por WhatsApp. Como lo recibe el cliente, lleva el logo (`public/img/logo-documentos.png`) y los colores de la marca, igual que el sitio web.
 - `resources/views/pdf/ticket.blade.php`: el ticket de un paquete para su destinatario (va con el aviso de WhatsApp y se abre con "Ver ticket"). Mismo logo y colores. Cambiar el diseño de estos PDF no toca las plantillas de Meta: el PDF que se sube al crear una plantilla es solo un ejemplo.
+- `app/Services/ListaEntregas.php`, `app/Http/Controllers/ListaEntregasController.php` y `resources/views/pdf/lista-entregas.blade.php`: la lista de entregas a domicilio de un día, en PDF (hoja carta acostada), para imprimir y que quien recibe anote su nombre y su carnet y firme. Se abre con "Lista para firmar" en el Mapa de domicilios (con el día y el repartidor del filtro) y en Mi ruta. Sale una lista por repartidor, con los paquetes ya pagados ("Por entregar" y "En ruta") en el orden de la ruta. Cada paquete va con el número de su adhesivo (`#0457`) y no con su código de retiro, porque la hoja pasa por las manos de todos los clientes de la ruta. Solo lee datos.
 - `app/Support/EstadoDomicilio.php`: estados del domicilio, con etiqueta y color. `app/Support/Ruta.php`: orden de las paradas.
 - `app/Services/WhatsApp/`: `CloudApi` (llamadas a Meta), `AvisosWhatsapp` (plantillas: el aviso al destinatario y el comprobante del remitente), `CobroWhatsapp` (cobro y pago confirmado) y `ProcesadorWebhook` (todo lo que llega).
 - `app/Http/Controllers/WhatsappWebhookController.php`: `GET` y `POST /webhook/whatsapp`.
@@ -114,23 +115,29 @@ Estados en `packages.domicilio_estado`: `esperando_ubicacion` → `esperando_ref
 - Las páginas con mapa llaman a métodos Livewire marcados con `#[Renderless]`, que devuelven arreglos. El dibujo lo hace el JavaScript de `public/js/` sobre un bloque `wire:ignore`.
 - El JavaScript y el CSS de `public/js/` y `public/css/` se sirven tal cual, con `?v=` según la fecha del archivo: no hay que compilar nada. El tema del panel ya está compilado, así que una pantalla nueva lleva su propio CSS en `public/css/` en vez de clases nuevas de Tailwind.
 - Los colores propios del panel son variables `--eb-…`, definidas dos veces en `resources/css/filament/admin/theme.css`: en `:root` para el tema claro y en `.dark` para el oscuro. En las vistas no se escriben colores fijos (`#e8a33d`, `rgba(255,255,255,…)`): se usan esas variables. Lo que se cambie en ese archivo hay que repetirlo en el compilado, `public/css/filament/admin/theme.css`.
-- Los archivos privados se ven por rutas con sesión, definidas en `AdminPanelProvider` con `authenticatedRoutes()`: `filament.admin.qr-cobro.imagen` y `filament.admin.domicilio.comprobante`.
+- Los archivos privados se ven por rutas con sesión, definidas en `AdminPanelProvider` con `authenticatedRoutes()`: `filament.admin.qr-cobro.imagen` y `filament.admin.domicilio.comprobante`. Igual los PDF con datos de clientes: `filament.admin.paquete.comprobante-remitente` y `filament.admin.domicilios.lista-entregas`.
+- La lista de entregas elige los paquetes de un día con la misma regla que el mapa (`ListaEntregas::paquetes()` repite la de `MapaDomicilios::cargar()` para lo que va en la ruta). Si cambia una, hay que cambiar la otra.
+- El botón de Filament (`<x-filament::button tag="a">`) solo escribe `target="_blank"` cuando recibe el `href` desde PHP. Si el enlace lo pone Alpine (`x-bind:href`), el `target` se pierde sin avisar: hay que ponerlo también con Alpine, `x-bind:target="'_blank'"`.
+- dompdf necesita la extensión GD de PHP para poner un PNG en un PDF (el logo, el QR del ticket). Sin GD falla con "The PHP GD extension is required".
 - Hay archivos con fin de línea CRLF y otros con LF. Respeta el de cada archivo; no los conviertas.
 - La cola usa el código que cargó `queue:work` al arrancar: después de cambiar algo de los avisos hay que reiniciarla.
 
-## Estado al 11 de noviembre de 2026
+## Estado al 13 de noviembre de 2026
 
 Hecho y probado en la laptop: registro con ticket térmico, entrega con cobro, libro y cierre de caja, informe para el contador, usuarios, sitio web público, mapa de domicilios, zonas y precios y Mi ruta. Con WhatsApp real (número de prueba de Meta): aviso de paquete por plantilla, pedido de domicilio (botón, ubicación y referencia), cobro por QR con envío automático, comprobante del cliente y confirmación del pago con aviso.
 
-Al retomar, mira `git status`. Si quedan cambios sin commit del 11 de noviembre (`QrCobro.php`, la migración `2026_11_11_150000`, `ProcesadorWebhook.php`, `CobroDomicilio.php`), son trabajo terminado: avísale a Franz para que los guarde. Lo último que se tocó fue que "Quiero domicilio" no reinicie un domicilio ya cobrado; si Franz no lo probó en WhatsApp, es lo primero a comprobar.
+La rama `feature/mapa-domicilios` está en GitHub. La PC de la oficina pasó a esa rama el 13 de noviembre, con respaldo de la base y las migraciones al día; ahí la API de WhatsApp está apagada.
+
+Al retomar, mira `git status`. Del 11 de noviembre quedó por comprobar en WhatsApp real que "Quiero domicilio" no reinicie un domicilio ya cobrado.
 
 Pendiente para usarlo de verdad:
 
-- Subir la rama a GitHub y unirla. Franz decide a cuál y cuándo.
+- Unir la rama a `main`. Franz decide cuándo.
 - Hosting con dominio y HTTPS (plan: Hostinger). Sin eso el webhook depende del túnel. Ahí hay que dejar corriendo la cola y decidir cómo se imprime en la térmica.
 - Número propio de Encarbox en Meta: verificar el negocio, publicar la app, volver a crear las plantillas y sacar un token permanente.
-- Actualizar la PC de la oficina: respaldo, `git pull`, migraciones, `.env`, subir el QR y dejar la cola.
+- En la oficina, cuando se encienda WhatsApp: las variables del `.env`, subir el QR de cobro y dejar la cola corriendo.
 - Comprobante del remitente por WhatsApp (12 de noviembre): el código está hecho y probado con envíos simulados. Falta crear la plantilla `comprobante_remitente` en Meta, probarla con `whatsapp:comprobante` y encender `WHATSAPP_COMPROBANTE_REMITENTE`.
+- Lista de entregas para firmar (13 de noviembre, pedido de un socio): hecha y probada con datos de prueba. Falta que los socios la usen en una ruta real y digan si quieren cambiar algo (por ejemplo, quitar el celular o agregar una columna).
 
 Mejoras anotadas:
 
@@ -142,6 +149,8 @@ Mejoras anotadas:
 - El enlace "Enviar cobro" se ve aunque el sistema no pueda enviarlo; lo explica al pulsarlo.
 - En celulares de 360 px de ancho, la ventana de confirmar pago pide un pequeño desplazamiento.
 - Mapa: las etiquetas de los anillos se pisan con el mapa alejado, y falta cuidar el doble toque en "Salir a ruta".
+- Mapa y Mi ruta: "Abrir la ruta en Google Maps", "Cómo llegar" y "WhatsApp" abren en la misma pestaña, porque su `target="_blank"` se pierde (mira Trampas conocidas). En el celular casi no se nota: se abre la aplicación.
+- Lista de entregas: si la piden, la misma lista en Excel (`app/Exports/`).
 - Costo del domicilio calculado por distancia real: idea para una V3.
 
 Cuando algo de esta lista se termine o se decida, actualiza esta sección.

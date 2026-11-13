@@ -77,6 +77,15 @@ window.mapaDomicilios = function (cfg) {
         get ruta() { return this.visibles.filter(function (p) { return p.parada !== null; }); },
         get otros() { return this.visibles.filter(function (p) { return p.lat !== null && p.parada === null; }); },
         get sinUbicacion() { return this.visibles.filter(function (p) { return p.lat === null; }); },
+        // Los ya pagados que toca entregar, con o sin ubicación: son los que salen en la lista para firmar
+        get porEntregar() {
+            return this.visibles.filter(function (p) { return p.estado === 'programado' || p.estado === 'en_ruta'; });
+        },
+        // La lista para firmar (PDF) del día y del repartidor que están elegidos arriba
+        get urlLista() {
+            return cfg.lista + '?fecha=' + encodeURIComponent(this.fecha)
+                + (this.repartidor !== '' ? '&repartidor=' + encodeURIComponent(this.repartidor) : '');
+        },
         // Por entregar que todavía no tienen repartidor
         get sinAsignar() {
             return this.visibles.filter(function (p) { return p.estado === 'programado' && p.repartidor_id === null; });

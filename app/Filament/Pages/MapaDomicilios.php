@@ -64,6 +64,8 @@ class MapaDomicilios extends Page
                 'zonas' => TarifaDomicilio::config(),
                 // Para asignar: todos los usuarios activos
                 'repartidores' => $activos->map(fn ($nombre, $id) => ['id' => (int) $id, 'nombre' => $nombre])->values()->all(),
+                // La lista de entregas en PDF, para imprimir y hacer firmar. La página le agrega el día y el repartidor
+                'lista' => route('filament.admin.domicilios.lista-entregas'),
             ],
         ];
     }

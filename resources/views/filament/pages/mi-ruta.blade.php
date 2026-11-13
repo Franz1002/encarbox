@@ -95,7 +95,8 @@
 
         {{-- Lista del día --}}
         <div class="mr-lista">
-            <div class="me-dom-ruta" x-show="ruta.length">
+            {{-- Se ve con cualquier paquete por entregar: los que no tienen ubicación no están en la ruta, pero sí en la lista para firmar --}}
+            <div class="me-dom-ruta" x-show="ruta.length || sinUbicacion.length">
                 <span class="me-dom-sub">Ruta de hoy</span>
                 <div class="me-dom-tramos">
                     <template x-for="t in tramos" :key="t.url">
@@ -103,6 +104,10 @@
                             <span x-text="t.etiqueta"></span>
                         </x-filament::button>
                     </template>
+                    {{-- PDF para imprimir con mis entregas de hoy: quien recibe firma en la fila de su paquete --}}
+                    <x-filament::button tag="a" size="sm" color="gray" icon="heroicon-m-clipboard-document-check" target="_blank" rel="noopener" :href="$config['lista'] . '?repartidor=' . auth()->id()">
+                        Lista para firmar
+                    </x-filament::button>
                 </div>
             </div>
 

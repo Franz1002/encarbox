@@ -4,6 +4,7 @@ namespace App\Providers\Filament;
 
 use App\Http\Controllers\ComprobanteController;
 use App\Http\Controllers\ComprobanteRemitenteController;
+use App\Http\Controllers\ListaEntregasController;
 use App\Http\Controllers\QrCobroController;
 use Filament\Enums\ThemeMode;
 use Filament\Http\Middleware\Authenticate;
@@ -82,6 +83,9 @@ class AdminPanelProvider extends PanelProvider
                 Route::get('paquetes/{paquete}/comprobante-remitente', ComprobanteRemitenteController::class)
                     ->whereNumber('paquete')
                     ->name('paquete.comprobante-remitente');
+                // La lista de entregas de un día, para imprimir y hacer firmar a quien recibe
+                Route::get('domicilios/lista-entregas', ListaEntregasController::class)
+                    ->name('domicilios.lista-entregas');
             });
     }
 
