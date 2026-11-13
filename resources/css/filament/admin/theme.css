@@ -5,22 +5,60 @@
 
 /* =========================================================================
    EncarBox — "Manifiesto de carga"
-   Paleta oscura, un solo acento (ámbar), tipografía mono para códigos/datos.
+   Un solo acento (ámbar) y letra mono para códigos y montos.
+
+   El panel tiene tres temas (claro, oscuro y el del equipo). Los colores
+   propios se definen dos veces: en :root para el claro y en .dark para el
+   oscuro, que es la clase que Filament pone en <html>. Salen de la escala de
+   grises y del color principal del panel (AdminPanelProvider), así lo propio
+   y lo de Filament siempre combinan.
+
+   Este archivo es la fuente. El panel carga el compilado,
+   public/css/filament/admin/theme.css: lo que se cambie aquí tiene que
+   repetirse allá, en el bloque que empieza en ":root{--eb-bg".
    ========================================================================= */
 
-:root,
-.fi-body {
-    --eb-bg: #0b0c0e;
-    --eb-surface: #131417;
-    --eb-surface-2: #1a1c20;
+:root {
+    --eb-bg: rgb(var(--gray-50));
+    --eb-surface: #ffffff;
+    --eb-surface-2: rgb(var(--gray-100));
+    --eb-surface-3: rgb(var(--gray-200));
+    --eb-border: rgba(var(--gray-950), 0.1);
+    --eb-border-strong: rgba(var(--gray-950), 0.22);
+    --eb-text: rgb(var(--gray-950));
+    --eb-text-muted: rgb(var(--gray-500));
+    --eb-accent: rgb(var(--primary-600));
+    --eb-accent-soft: rgba(var(--primary-500), 0.16);
+    --eb-accent-line: rgba(var(--primary-600), 0.4);
+    --eb-success: rgb(var(--success-600));
+    --eb-danger: rgb(var(--danger-600));
+    --eb-hover: rgba(var(--gray-950), 0.045);
+    --eb-row-hover: rgba(var(--gray-950), 0.025);
+    --eb-track: rgba(var(--gray-950), 0.09);
+    --eb-scroll: rgba(var(--gray-950), 0.24);
+    --eb-ink: #1a1307;                     /* texto sobre los botones de color, en los dos temas */
+    --eb-field: #ffffff;                   /* fondo de los campos de las páginas propias */
+}
+
+.dark {
+    --eb-bg: rgb(var(--gray-950));
+    --eb-surface: rgb(var(--gray-900));
+    --eb-surface-2: rgb(var(--gray-800));
+    --eb-surface-3: #303036;
     --eb-border: rgba(255, 255, 255, 0.07);
     --eb-border-strong: rgba(255, 255, 255, 0.14);
     --eb-text: #f2efe9;
-    --eb-text-muted: #83848a;
-    --eb-accent: #e8a33d;
-    --eb-accent-soft: rgba(232, 163, 61, 0.1);
-    --eb-success: #7fae87;
-    --eb-danger: #c9736f;
+    --eb-text-muted: rgb(var(--gray-400));
+    --eb-accent: rgb(var(--primary-500));
+    --eb-accent-soft: rgba(var(--primary-500), 0.1);
+    --eb-accent-line: rgba(var(--primary-500), 0.35);
+    --eb-success: rgb(var(--success-500));
+    --eb-danger: rgb(var(--danger-500));
+    --eb-hover: rgba(255, 255, 255, 0.04);
+    --eb-row-hover: rgba(255, 255, 255, 0.02);
+    --eb-track: rgba(255, 255, 255, 0.08);
+    --eb-scroll: rgba(255, 255, 255, 0.15);
+    --eb-field: rgba(0, 0, 0, 0.2);
 }
 
 .fi-body {
@@ -41,6 +79,24 @@
     font-family: 'IBM Plex Mono', ui-monospace, monospace;
 }
 
+/* ---------- Logo (resources/views/filament/admin/logo.blade.php) ---------- */
+.eb-logo {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 1.05rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--eb-text);
+}
+
+.eb-logo svg,
+.eb-logo b {
+    color: var(--eb-accent);
+    font-weight: inherit;
+}
+
 /* ---------- Sidebar ---------- */
 .fi-sidebar {
     background-color: var(--eb-surface) !important;
@@ -50,6 +106,7 @@
 .fi-sidebar-header {
     border-bottom: 1px solid var(--eb-border);
     background-color: var(--eb-surface) !important;
+    box-shadow: none !important;
 }
 
 .fi-sidebar-nav-item .fi-sidebar-item-button {
@@ -57,30 +114,34 @@
     transition: background-color 120ms ease;
 }
 
-.fi-sidebar-item-active .fi-sidebar-item-button {
+/* Con ">" el estilo del elemento activo queda en su propio botón y no alcanza a sus submenús
+   (los de "Paquetes" van dentro del mismo <li>). */
+.fi-sidebar-item-active > .fi-sidebar-item-button {
     background-color: var(--eb-accent-soft) !important;
     color: var(--eb-accent) !important;
     box-shadow: inset 2px 0 0 0 var(--eb-accent);
 }
 
-.fi-sidebar-item-active .fi-sidebar-item-icon {
+.fi-sidebar-item-active > .fi-sidebar-item-button .fi-sidebar-item-icon,
+.fi-sidebar-item-active > .fi-sidebar-item-button .fi-sidebar-item-label {
     color: var(--eb-accent) !important;
 }
 
-.fi-sidebar-item:not(.fi-sidebar-item-active) .fi-sidebar-item-button:hover {
-    background-color: rgba(255, 255, 255, 0.04) !important;
+.fi-sidebar-item:not(.fi-sidebar-item-active) > .fi-sidebar-item-button:hover {
+    background-color: var(--eb-hover) !important;
 }
 
-/* ---------- Topbar: transparente, sin bloque duro ---------- */
+/* ---------- Topbar: del color del fondo, sin bloque duro ---------- */
 .fi-topbar nav {
     background-color: var(--eb-bg) !important;
     border-bottom: 1px solid var(--eb-border);
-    box-shadow: none;
+    box-shadow: none !important;
 }
 
-/* ---------- Tarjetas / secciones ---------- */
+/* ---------- Tarjetas: secciones, cifras y tablas con el mismo borde ---------- */
 .fi-section,
-.fi-wi-stats-overview-stat {
+.fi-wi-stats-overview-stat,
+.fi-ta-ctn {
     background-color: var(--eb-surface) !important;
     border: 1px solid var(--eb-border) !important;
     border-radius: 0.5rem !important;
@@ -103,7 +164,7 @@
 
 /* ---------- Tablas ---------- */
 .fi-ta-row:hover {
-    background-color: rgba(255, 255, 255, 0.02) !important;
+    background-color: var(--eb-row-hover) !important;
 }
 
 .fi-ta-header-cell {
@@ -116,6 +177,13 @@
     font-family: inherit;
 }
 
+/* La lista de paquetes lleva dos líneas por fila: con menos aire arriba y abajo entran más
+   filas en la pantalla. */
+.fi-resource-packages .fi-ta-text {
+    padding-top: 0.625rem;
+    padding-bottom: 0.625rem;
+}
+
 /* ---------- Botones ---------- */
 .fi-btn {
     transition: filter 120ms ease;
@@ -125,6 +193,25 @@
     filter: brightness(1.08);
 }
 
+/* Botones de color (ámbar, verde y rojo): tinta oscura sobre el color pleno, igual en los
+   dos temas. Con el texto blanco de Filament casi no se leían sobre el ámbar.
+   Los botones de opción de los formularios son <label>: solo se pintan cuando están marcados. */
+.fi-btn:is(.fi-btn-color-primary, .fi-btn-color-warning, .fi-btn-color-success, .fi-btn-color-danger):not(.fi-btn-outlined):not(label),
+input:checked + label.fi-btn:is(.fi-btn-color-primary, .fi-btn-color-warning, .fi-btn-color-success, .fi-btn-color-danger) {
+    background-color: rgb(var(--c-500)) !important;
+    color: var(--eb-ink) !important;
+}
+
+.fi-btn:is(.fi-btn-color-primary, .fi-btn-color-warning, .fi-btn-color-success, .fi-btn-color-danger):not(.fi-btn-outlined):not(label):hover,
+input:checked + label.fi-btn:is(.fi-btn-color-primary, .fi-btn-color-warning, .fi-btn-color-success, .fi-btn-color-danger):hover {
+    background-color: rgb(var(--c-400)) !important;
+}
+
+.fi-btn:is(.fi-btn-color-primary, .fi-btn-color-warning, .fi-btn-color-success, .fi-btn-color-danger):not(.fi-btn-outlined):not(label) .fi-btn-icon,
+input:checked + label.fi-btn:is(.fi-btn-color-primary, .fi-btn-color-warning, .fi-btn-color-success, .fi-btn-color-danger) .fi-btn-icon {
+    color: inherit !important;
+}
+
 .dark .fi-btn-color-gray {
     background-color: var(--eb-surface-2) !important;
     color: var(--eb-text) !important;
@@ -132,13 +219,13 @@
 }
 
 .dark .fi-btn-color-gray:hover {
-    background-color: #21242b !important;
+    background-color: var(--eb-surface-3) !important;
 }
 
 /* ---------- Scrollbar ---------- */
 * {
     scrollbar-width: thin;
-    scrollbar-color: rgba(255, 255, 255, 0.15) transparent;
+    scrollbar-color: var(--eb-scroll) transparent;
 }
 
 *::-webkit-scrollbar {
@@ -147,7 +234,7 @@
 }
 
 *::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, 0.15);
+    background: var(--eb-scroll);
     border-radius: 9999px;
 }
 
@@ -226,10 +313,39 @@
     gap: 0.35rem;
     font-size: 0.75rem;
     color: var(--eb-accent);
-    border: 1px solid rgba(232, 163, 61, 0.35);
+    border: 1px solid var(--eb-accent-line);
     background-color: var(--eb-accent-soft);
     border-radius: 9999px;
     padding: 0.2rem 0.65rem;
+}
+
+/* Campos, líneas y listas flotantes de las páginas propias (Entregar paquete, Reporte antiguo).
+   Van con variables para que sirvan en el tema claro y en el oscuro. */
+.eb-campo {
+    --tw-ring-color: var(--eb-border-strong);
+    background-color: var(--eb-field);
+    color: inherit;
+}
+
+.eb-campo:focus {
+    --tw-ring-color: var(--eb-accent);
+}
+
+.dark .eb-campo,
+.dark .eb-card input[type="checkbox"] {
+    color-scheme: dark;
+}
+
+.eb-borde {
+    border-color: var(--eb-border);
+}
+
+.eb-flotante {
+    background-color: var(--eb-surface);
+}
+
+.eb-opcion:hover {
+    background-color: var(--eb-hover);
 }
 
 .eb-fade-in {
@@ -248,4 +364,5 @@
     border: 1px dashed var(--eb-border-strong) !important;
     background-color: var(--eb-surface-2) !important;
     color: var(--eb-text) !important;
+    box-shadow: none !important;
 }

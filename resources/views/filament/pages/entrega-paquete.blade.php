@@ -17,8 +17,8 @@
                         wire:model.live.debounce.200ms="busqueda"
                         wire:keydown.enter="buscar"
                         placeholder="ENB-XXXXXX o escanea el adhesivo"
-                        class="fi-input eb-mono flex-1 rounded-lg border-0 ring-1 ring-white/10 bg-black/20 px-4 py-3 text-lg uppercase tracking-widest focus:ring-2 transition"
-                        style="--tw-ring-color: #e8a33d;"
+                        class="fi-input eb-mono flex-1 rounded-lg border-0 ring-1 eb-campo px-4 py-3 text-lg uppercase tracking-widest focus:ring-2 transition"
+                        style="--tw-ring-color: var(--eb-accent);"
                         autocomplete="off"
                         autofocus
                     >
@@ -33,16 +33,16 @@
                         x-transition:enter="transition ease-out duration-100"
                         x-transition:enter-start="opacity-0"
                         x-transition:enter-end="opacity-100"
-                        class="absolute z-10 mt-2 w-full rounded-lg border border-white/10 bg-gray-950/95 backdrop-blur-sm shadow-xl overflow-hidden"
+                        class="absolute z-10 mt-2 w-full rounded-lg border eb-borde eb-flotante shadow-xl overflow-hidden"
                     >
                         @foreach ($this->sugerencias as $sugerencia)
                             <button
                                 type="button"
                                 wire:click="seleccionar({{ $sugerencia->id }})"
-                                class="w-full flex items-center justify-between text-left px-4 py-3 hover:bg-white/5 border-b last:border-b-0 border-white/5 transition"
+                                class="w-full flex items-center justify-between text-left px-4 py-3 eb-opcion border-b last:border-b-0 eb-borde transition"
                             >
                                 <span class="eb-mono font-medium tracking-wider">{{ $sugerencia->codigo }}</span>
-                                <span class="text-sm text-gray-400">{{ $sugerencia->destinatario_nombre }}</span>
+                                <span class="text-sm text-gray-500">{{ $sugerencia->destinatario_nombre }}</span>
                             </button>
                         @endforeach
                     </div>
@@ -83,7 +83,7 @@
                     @endif
                 </div>
 
-                <div class="border-t border-white/10 pt-1">
+                <div class="border-t eb-borde pt-1">
                     <div class="eb-row">
                         <span class="text-gray-500">Destinatario</span>
                         <span class="font-medium text-right">{{ $paquete->destinatario_nombre }}</span>
@@ -115,7 +115,7 @@
                     @endif
                     <div class="eb-row">
                         <span class="text-gray-500">Tarifa de almacenaje</span>
-                        <span class="eb-mono font-semibold text-right" style="color:#e8a33d;">Bs. {{ number_format($paquete->costo_almacenaje, 2) }} por {{ $periodo }} días</span>
+                        <span class="eb-mono font-semibold text-right" style="color:var(--eb-accent);">Bs. {{ number_format($paquete->costo_almacenaje, 2) }} por {{ $periodo }} días</span>
                     </div>
                     <div class="eb-row">
                         <span class="text-gray-500">Días de almacenaje</span>
@@ -132,7 +132,7 @@
                 @if ($pendiente)
 
                     {{-- Cobro al destinatario: almacenaje y domicilio --}}
-                    <div style="border:1px solid rgba(232,163,61,.45); background:rgba(232,163,61,.10); border-radius:.5rem; padding:.75rem 1rem;">
+                    <div style="border:1px solid var(--eb-accent-line); background:var(--eb-accent-soft); border-radius:.5rem; padding:.75rem 1rem;">
                         <p class="eb-eyebrow mb-2">Cobro al destinatario</p>
 
                         <div class="eb-row">
@@ -149,14 +149,14 @@
                                         type="text"
                                         inputmode="decimal"
                                         wire:model.live.debounce.400ms="almacenajeMonto"
-                                        class="fi-input eb-mono rounded-lg border-0 ring-1 ring-white/10 bg-black/20 px-3 py-2 text-right focus:ring-2 transition"
+                                        class="fi-input eb-mono rounded-lg border-0 ring-1 eb-campo px-3 py-2 text-right focus:ring-2 transition"
                                         style="width:7rem;"
                                     >
                                     <x-filament::button size="xs" color="gray" wire:click="cancelarEdicionAlmacenaje">
                                         Cancelar
                                     </x-filament::button>
                                 @else
-                                    <span class="eb-mono font-semibold" style="color:#e8a33d;">Bs. {{ number_format($cobro['calculado'], 2) }}</span>
+                                    <span class="eb-mono font-semibold" style="color:var(--eb-accent);">Bs. {{ number_format($cobro['calculado'], 2) }}</span>
                                     <x-filament::button size="xs" color="gray" icon="heroicon-o-pencil-square" wire:click="activarEdicionAlmacenaje">
                                         Editar
                                     </x-filament::button>
@@ -171,7 +171,7 @@
                                     type="text"
                                     wire:model="almacenajeMotivo"
                                     placeholder="Motivo del cambio de monto"
-                                    class="fi-input w-full rounded-lg border-0 ring-1 ring-white/10 bg-black/20 px-3 py-2 focus:ring-2 transition"
+                                    class="fi-input w-full rounded-lg border-0 ring-1 eb-campo px-3 py-2 focus:ring-2 transition"
                                 >
                             </div>
                         @endif
@@ -189,14 +189,14 @@
                                 </div>
                                 <div class="flex gap-2" style="align-items:center;">
                                     @if ($cobro['prepago'])
-                                        <span class="eb-mono font-semibold" style="color:#e8a33d;">Pagado</span>
+                                        <span class="eb-mono font-semibold" style="color:var(--eb-accent);">Pagado</span>
                                     @else
                                         <span class="text-xs text-gray-500">Bs.</span>
                                         <input
                                             type="text"
                                             inputmode="decimal"
                                             wire:model.live.debounce.400ms="domicilioMonto"
-                                            class="fi-input eb-mono rounded-lg border-0 ring-1 ring-white/10 bg-black/20 px-3 py-2 text-right focus:ring-2 transition"
+                                            class="fi-input eb-mono rounded-lg border-0 ring-1 eb-campo px-3 py-2 text-right focus:ring-2 transition"
                                             style="width:7rem;"
                                         >
                                     @endif
@@ -218,8 +218,7 @@
                                 <p class="text-xs text-gray-500" style="margin-bottom:.25rem;">¿Quién lleva el paquete? (por defecto, tú)</p>
                                 <select
                                     wire:model="domicilioRepartidorId"
-                                    class="fi-input w-full rounded-lg border-0 ring-1 ring-white/10 bg-black/20 px-3 py-2 focus:ring-2 transition"
-                                    style="color-scheme: dark;"
+                                    class="fi-input w-full rounded-lg border-0 ring-1 eb-campo px-3 py-2 focus:ring-2 transition"
                                 >
                                     @foreach ($this->repartidores as $id => $nombre)
                                         <option value="{{ $id }}">{{ $nombre }}</option>
@@ -228,9 +227,9 @@
                             </div>
                         @endif
 
-                        <div style="border-top:1px solid rgba(255,255,255,.12); margin-top:.5rem; padding-top:.75rem;">
+                        <div style="border-top:1px solid var(--eb-border-strong); margin-top:.5rem; padding-top:.75rem;">
                             <p class="eb-eyebrow mb-1">Total a cobrar hoy</p>
-                            <p class="eb-mono" style="font-size:1.5rem; font-weight:700; color:#e8a33d;">Bs. {{ number_format($cobro['total'], 2) }}</p>
+                            <p class="eb-mono" style="font-size:1.5rem; font-weight:700; color:var(--eb-accent);">Bs. {{ number_format($cobro['total'], 2) }}</p>
                             @if ($cobro['prepago'] && $cobro['total'] <= 0)
                                 <p class="text-xs text-gray-500">Ya está pagado por adelantado: no se cobra nada.</p>
                             @endif
@@ -257,7 +256,7 @@
                     </div>
 
                     {{-- Quién retira --}}
-                    <div class="border-t border-white/10 pt-4">
+                    <div class="border-t eb-borde pt-4">
                         <p class="eb-eyebrow mb-2">¿Quién retira el paquete?</p>
 
                         <div class="flex gap-2">
@@ -287,13 +286,13 @@
                                     type="text"
                                     wire:model="retiraNombre"
                                     placeholder="Nombre completo de quien retira"
-                                    class="fi-input flex-1 rounded-lg border-0 ring-1 ring-white/10 bg-black/20 px-4 py-3 focus:ring-2 transition"
+                                    class="fi-input flex-1 rounded-lg border-0 ring-1 eb-campo px-4 py-3 focus:ring-2 transition"
                                 >
                                 <input
                                     type="text"
                                     wire:model="retiraCi"
                                     placeholder="Carnet"
-                                    class="fi-input rounded-lg border-0 ring-1 ring-white/10 bg-black/20 px-4 py-3 focus:ring-2 transition"
+                                    class="fi-input rounded-lg border-0 ring-1 eb-campo px-4 py-3 focus:ring-2 transition"
                                     style="width:9rem;"
                                 >
                             </div>
@@ -301,7 +300,7 @@
                     </div>
 
                     {{-- Verificación del celular y confirmación --}}
-                    <div class="border-t border-white/10 pt-4">
+                    <div class="border-t eb-borde pt-4">
                         <p class="eb-eyebrow mb-2">Confirma el celular del destinatario para entregar</p>
                         <div class="flex gap-2">
                             <input
@@ -309,7 +308,7 @@
                                 wire:model="telefonoVerificacion"
                                 wire:keydown.enter="confirmarEntrega"
                                 placeholder="Celular del destinatario"
-                                class="fi-input flex-1 rounded-lg border-0 ring-1 ring-white/10 bg-black/20 px-4 py-3 focus:ring-2 focus:ring-success-500 transition"
+                                class="fi-input flex-1 rounded-lg border-0 ring-1 eb-campo px-4 py-3 focus:ring-2 focus:ring-success-500 transition"
                             >
                             <x-filament::button wire:click="confirmarEntrega" color="success" size="lg" icon="heroicon-o-check-circle">
                                 Confirmar entrega
@@ -319,7 +318,7 @@
 
                 @elseif ($paquete->estado === 'entregado')
 
-                    <div class="border-t border-white/10 pt-1">
+                    <div class="border-t eb-borde pt-1">
                         <div class="eb-row">
                             <span class="text-gray-500">Entregado el</span>
                             <span class="font-medium text-right">{{ $paquete->fecha_entrega?->format('d/m/Y H:i') }}</span>
@@ -337,7 +336,7 @@
                         </div>
                         <div class="eb-row">
                             <span class="text-gray-500">Almacenaje cobrado</span>
-                            <span class="eb-mono font-semibold text-right" style="color:#e8a33d;">
+                            <span class="eb-mono font-semibold text-right" style="color:var(--eb-accent);">
                                 Bs. {{ number_format((float) $paquete->recargo_cobrado, 2) }}
                                 @if ($paquete->recargo_calculado !== null && (float) $paquete->recargo_calculado != (float) $paquete->recargo_cobrado)
                                     (calculado Bs. {{ number_format($paquete->recargo_calculado, 2) }})

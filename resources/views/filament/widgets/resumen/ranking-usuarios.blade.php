@@ -14,7 +14,7 @@
                 </thead>
                 <tbody>
                     @foreach ($filas as $fila)
-                        <tr style="border-top:1px solid rgba(255,255,255,.08);">
+                        <tr style="border-top:1px solid var(--eb-border);">
                             <td style="padding:.4rem 0;">{{ $fila['usuario'] }}</td>
                             <td style="padding:.4rem 0; text-align:right; font-family:monospace;">Bs {{ number_format($fila['cobrado'], 2) }}</td>
                             <td style="padding:.4rem 0; text-align:right;">{{ $fila['registrados'] }}</td>

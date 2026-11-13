@@ -42,12 +42,14 @@ class AdminPanelProvider extends PanelProvider
             ->defaultThemeMode(ThemeMode::Dark)
             ->sidebarCollapsibleOnDesktop()
             ->colors([
-                'primary' => Color::hex('#e8a33d'),
-                'danger' => Color::hex('#c9736f'),
-                'success' => Color::hex('#7fae87'),
-                'warning' => Color::hex('#e8a33d'),
+                'primary' => self::escala('#e8a33d', ['162, 94, 7', '131, 73, 7', '102, 56, 10', '80, 44, 12', '44, 23, 7']),
+                'danger' => self::escala('#c9736f', ['171, 60, 54', '142, 46, 41', '112, 39, 35', '91, 35, 32', '50, 18, 17']),
+                'success' => self::escala('#7fae87', ['52, 111, 66', '41, 91, 55', '34, 73, 45', '29, 58, 37', '14, 32, 20']),
+                'warning' => self::escala('#e8a33d', ['162, 94, 7', '131, 73, 7', '102, 56, 10', '80, 44, 12', '44, 23, 7']),
                 'info' => Color::Slate,
-                'gray' => Color::Slate,
+                // Gris neutro, el mismo de los fondos propios del panel. Con el azulado de antes,
+                // las tablas y los campos quedaban de otro color que el resto.
+                'gray' => Color::Zinc,
             ])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\\Filament\\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\\Filament\\Pages')
@@ -76,5 +78,18 @@ class AdminPanelProvider extends PanelProvider
                     ->whereNumber('paquete')
                     ->name('domicilio.comprobante');
             });
+    }
+
+    /**
+     * La escala de un color del panel. Los tonos claros (50 a 500) salen solos del color base.
+     * Los oscuros (600, 700, 800, 900 y 950) van a mano: el tema claro los usa para textos,
+     * etiquetas y enlaces, y los automáticos quedaban tan pálidos que no se leían sobre blanco.
+     *
+     * @param  array<int, string>  $oscuros  cinco colores "r, g, b", del 600 al 950
+     * @return array<int, string>
+     */
+    private static function escala(string $base, array $oscuros): array
+    {
+        return array_replace(Color::hex($base), array_combine([600, 700, 800, 900, 950], $oscuros));
     }
 }
