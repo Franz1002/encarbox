@@ -4,11 +4,13 @@ namespace App\Filament\Resources\PackageResource\Pages;
 
 use App\Filament\Pages\MapaDomicilios;
 use App\Filament\Resources\PackageResource;
+use App\Support\Pantalla;
 use App\Support\VistaPaquetes;
 use Filament\Actions;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Tables\Table;
 use Illuminate\Contracts\Support\Htmlable;
+use Livewire\Attributes\Locked;
 
 /**
  * La lista de paquetes. Esta página muestra todos; las secciones del menú (Retiro en oficina,
@@ -21,9 +23,31 @@ class ListPackages extends ListRecords
     /** La sección que muestra la página: una clave de App\Support\VistaPaquetes. */
     public const VISTA = VistaPaquetes::TODOS;
 
+    /**
+     * En el celular la lista se muestra como tarjetas (ver App\Support\Pantalla). Se decide una vez,
+     * al abrir la página, y queda así mientras siga abierta: si la persona gira el celular, la lista
+     * no cambia de forma a medio usar.
+     */
+    #[Locked]
+    public ?bool $comoTarjetas = null;
+
     public function table(Table $table): Table
     {
-        return PackageResource::tabla($table, static::VISTA);
+        return PackageResource::tabla($table, static::VISTA, $this->comoTarjetas());
+    }
+
+    protected function comoTarjetas(): bool
+    {
+        return $this->comoTarjetas ??= Pantalla::esCelular();
+    }
+
+    /**
+     * Con tarjetas, la página lleva una marca para su estilo (css/app-movil.css): la caja de la tabla
+     * se disuelve y quedan el buscador y las tarjetas sueltas, también cuando la búsqueda no encuentra nada.
+     */
+    public function getExtraBodyAttributes(): array
+    {
+        return $this->comoTarjetas() ? ['class' => 'eb-paquetes-tarjetas'] : [];
     }
 
     public function getTitle(): string|Htmlable

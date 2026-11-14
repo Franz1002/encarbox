@@ -18,6 +18,19 @@
         if (window.matchMedia('(max-width: 1023px)').matches) localStorage.setItem('isOpen', 'false');
     } catch (e) { /* sin permiso para guardar: el panel sigue igual que antes */ }
 
+    // Le dice al sistema si esta pantalla es de celular, para que la lista de Paquetes llegue como tarjetas
+    // y no como tabla (App\Support\Pantalla). Vale desde la página siguiente: esta ya llegó armada.
+    // Si el celular se gira, la marca se corrige en el momento.
+    try {
+        var ebCelular = window.matchMedia('(max-width: {{ \App\Support\Pantalla::ANCHO_CELULAR }}px)');
+        var ebMarcar = function () {
+            document.cookie = '{{ \App\Support\Pantalla::MARCA }}=' + (ebCelular.matches ? '1' : '0')
+                + '; path=/; max-age=31536000; samesite=lax';
+        };
+        ebMarcar();
+        if (ebCelular.addEventListener) ebCelular.addEventListener('change', ebMarcar);
+    } catch (e) { /* sin cookies: el sistema se guía por el tipo de navegador */ }
+
     // El navegador avisa cuando la app se puede instalar. Se guarda ese aviso para ofrecerla con un botón propio
     window.addEventListener('beforeinstallprompt', function (evento) {
         evento.preventDefault();

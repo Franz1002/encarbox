@@ -23,6 +23,7 @@ use Filament\Support\Enums\FontFamily;
 use Filament\Support\Enums\FontWeight;
 use Filament\Support\Enums\MaxWidth;
 use Filament\Tables;
+use Filament\Tables\Columns\Layout\Stack;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
@@ -336,14 +337,18 @@ class PackageResource extends Resource
      * hace falta (los días en la oficina, la dirección en los domicilios, quién recibió en los
      * entregados) y deja fuera lo que no dice nada, para que la tabla entre en la pantalla.
      * Los textos largos (nombre, descripción, dirección) bajan de línea en vez de ensancharla.
+     *
+     * En el celular la tabla no entra de ninguna forma: con $tarjetas cada paquete se muestra como
+     * una tarjeta (ver tarjeta()), con los mismos filtros, la misma búsqueda y las mismas acciones.
+     * Lo decide la página que la muestra (ListPackages), según la pantalla.
      */
-    public static function tabla(Table $table, string $vista): Table
+    public static function tabla(Table $table, string $vista, bool $tarjetas = false): Table
     {
         $en = fn (string ...$vistas): bool => in_array($vista, $vistas, true);
         $plazo = (int) config('encarbox.sitio.plazo_custodia_dias', 30);
         [$vacioTitulo, $vacioTexto] = VistaPaquetes::dato($vista, 'vacio');
 
-        return $table
+        $tabla = $table
             ->modifyQueryUsing(fn (Builder $query) => VistaPaquetes::filtrar($query, $vista)
                 ->with(['registradoPor:id,name', 'entregadoPor:id,name', 'repartidor:id,name']))
             ->columns([
@@ -731,16 +736,149 @@ class PackageResource extends Resource
             ->paginated([10, 25, 50, 100])
             ->defaultPaginationPageOption(25)
             ->defaultSort($en(VistaPaquetes::ENTREGADOS) ? 'fecha_entrega' : 'created_at', 'desc');
+
+        // Las columnas de arriba son las de la computadora. En el celular se cambian por la tarjeta
+        return $tarjetas
+            ? $tabla->columns(static::tarjeta($vista))->contentGrid(['default' => 1])->recordClasses('eb-tarjeta')
+            : $tabla;
+    }
+
+    /**
+     * Un paquete en el celular: una tarjeta en vez de una fila de una tabla de un metro de ancho.
+     *
+     * Es una sola columna con su propia vista (resources/views/filament/tables/tarjeta-paquete.blade.php);
+     * el estilo está en public/css/app-movil.css. La búsqueda mira los mismos datos que en la tabla:
+     * la dirección, solo en las secciones que la muestran.
+     */
+    protected static function tarjeta(string $vista): array
+    {
+        $buscar = [
+            'codigo', 'lote', 'destinatario_nombre', 'destinatario_telefono',
+            'descripcion', 'remitente_nombre', 'remitente_telefono', 'ubicacion',
+        ];
+
+        if (in_array($vista, [VistaPaquetes::DOMICILIO, VistaPaquetes::EN_RUTA], true)) {
+            $buscar[] = 'domicilio_direccion';
+        }
+
+        return [
+            Stack::make([
+                Tables\Columns\ViewColumn::make('tarjeta')
+                    ->view('filament.tables.tarjeta-paquete')
+                    ->state(fn (Package $record): array => static::datosDeTarjeta($record, $vista))
+                    ->searchable($buscar),
+            ]),
+        ];
+    }
+
+    /**
+     * Lo que muestra la tarjeta de un paquete, ya en texto: la vista solo lo acomoda.
+     *
+     * La insignia de arriba dice lo que distingue a un paquete de otro en esa sección: en "Retiro en
+     * oficina", los días que lleva guardado; en "Entregados", dónde se entregó; en las demás, su estado.
+     * Los datos son los que en la tabla van en las columnas propias de cada sección.
+     *
+     * @return array{codigo: string, insignia: array{0: string, 1: string|array<int, string>, 2: ?string}, nombre: string, celular: string, casillero: ?string, datos: array<int, array{0: string, 1: string}>, direccion: ?string, paquete: string, avisos: array<int, string>}
+     */
+    protected static function datosDeTarjeta(Package $paquete, string $vista): array
+    {
+        $enRuta = $paquete->domicilio && $paquete->domicilio_estado === 'en_ruta';
+        $domicilio = $paquete->domicilio_monto !== null
+            ? ['Domicilio', CobroDomicilio::bs((float) $paquete->domicilio_monto)]
+            : null;
+        $entrega = ($dia = VistaPaquetes::entrega($paquete)) ? ['Entrega', $dia] : null;
+
+        $insignia = VistaPaquetes::estado($paquete);
+
+        switch ($vista) {
+            case VistaPaquetes::OFICINA:
+                $dias = $paquete->diasAlmacenaje();
+                $plazo = (int) config('encarbox.sitio.plazo_custodia_dias', 30);
+                $insignia = [
+                    $dias === 1 ? '1 día' : $dias . ' días',
+                    $dias > $plazo ? 'danger' : ($dias > 7 ? 'warning' : 'gray'),
+                    null,
+                ];
+                $datos = [
+                    ['A cobrar hoy', CobroDomicilio::bs(max(0.0, round($paquete->almacenajeTotal() - (float) $paquete->almacenaje_pagado, 2)))],
+                ];
+                break;
+
+            case VistaPaquetes::DOMICILIO:
+                $datos = [$domicilio, $entrega];
+                break;
+
+            case VistaPaquetes::EN_RUTA:
+                $datos = [
+                    ['Lleva', $paquete->repartidor?->name ?? $paquete->domicilio_repartidor ?? 'Sin asignar'],
+                    $domicilio,
+                ];
+                break;
+
+            case VistaPaquetes::ENTREGADOS:
+                $insignia = $paquete->domicilio
+                    ? ['A domicilio', 'success', 'heroicon-m-home']
+                    : ['En oficina', 'success', 'heroicon-m-building-storefront'];
+                $datos = [
+                    $paquete->fecha_entrega
+                        ? ['Entregado', static::fechaDeTarjeta($paquete->fecha_entrega) . ', ' . $paquete->fecha_entrega->format('H:i')]
+                        : null,
+                    $paquete->entregadoPor ? ['Entregó', $paquete->entregadoPor->name] : null,
+                    filled($paquete->retirado_por) ? ['Recibió', $paquete->retirado_por] : null,
+                ];
+                break;
+
+            default:
+                $datos = [$entrega, ['Registrado', static::fechaDeTarjeta($paquete->created_at)]];
+        }
+
+        return [
+            'codigo' => (string) $paquete->codigo,
+            'insignia' => $insignia,
+            'nombre' => (string) $paquete->destinatario_nombre,
+            'celular' => Telefono::corto($paquete->destinatario_telefono),
+            // El casillero sirve mientras el paquete está guardado; en ruta o entregado ya no está ahí
+            'casillero' => $paquete->estado !== 'entregado' && ! $enRuta && filled($paquete->ubicacion)
+                ? (string) $paquete->ubicacion
+                : null,
+            'datos' => array_values(array_filter($datos)),
+            'direccion' => in_array($vista, [VistaPaquetes::DOMICILIO, VistaPaquetes::EN_RUTA], true)
+                ? (filled($paquete->domicilio_direccion) ? (string) $paquete->domicilio_direccion : 'Sin dirección')
+                : null,
+            'paquete' => collect([$paquete->descripcion, static::remitente($paquete)])->filter()->implode(' · '),
+            'avisos' => static::avisos($paquete),
+        ];
+    }
+
+    /** "11 de noviembre", y con el año cuando no es el de hoy: en la tarjeta no hay columna que lo diga. */
+    protected static function fechaDeTarjeta(\Carbon\CarbonInterface $fecha): string
+    {
+        return Domicilio::fechaLegible($fecha) . ($fecha->isCurrentYear() ? '' : ' de ' . $fecha->year);
     }
 
     /** La segunda línea de la columna "Paquete": quién lo dejó y lo que conviene saber al buscarlo. */
     protected static function resumen(Package $paquete): string
     {
-        return collect([
-            'De ' . Str::limit((string) $paquete->remitente_nombre, 24),
+        return collect([static::remitente($paquete), ...static::avisos($paquete)])->implode(' · ');
+    }
+
+    /** "De Tienda Sol": quién dejó el paquete, recortado para que no ocupe toda la línea. */
+    protected static function remitente(Package $paquete): string
+    {
+        return 'De ' . Str::limit((string) $paquete->remitente_nombre, 24);
+    }
+
+    /**
+     * Lo que hay que tener presente al ir a buscar el paquete: si son varios bultos y si es frágil.
+     *
+     * @return array<int, string>
+     */
+    protected static function avisos(Package $paquete): array
+    {
+        return array_values(array_filter([
             $paquete->bultos > 1 ? $paquete->bultos . ' bultos' : null,
             $paquete->fragil ? 'Frágil' : null,
-        ])->filter()->implode(' · ');
+        ]));
     }
 
     /** Lo que ve el personal antes de enviar el comprobante: a quién va, qué lleva y si ya se envió. */

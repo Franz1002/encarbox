@@ -66,7 +66,7 @@ Si `php` no aparece en la terminal de la sesión, prueba con `/c/xampp/php/php.e
 
 - `app/Models/Package.php`: el paquete. `estado` es `pendiente`, `entregado` o `abandonado`; lo del domicilio va en las columnas `domicilio_*`.
 - `app/Filament/Resources/PackageResource.php` y `PackageResource/Pages/CreatePackage.php`: registro (varios paquetes por recibo; `lote` = `R-00123`), impresión y aviso por WhatsApp.
-- `app/Support/VistaPaquetes.php`: las secciones de la lista de paquetes (Todos, Retiro en oficina, A domicilio, En ruta y Entregados). Son los submenús de "Paquetes": cada una es una página de `PackageResource/Pages/` que hereda de `ListPackages`, y su tabla sale de `PackageResource::tabla()`.
+- `app/Support/VistaPaquetes.php`: las secciones de la lista de paquetes (Todos, Retiro en oficina, A domicilio, En ruta y Entregados). Son los submenús de "Paquetes": cada una es una página de `PackageResource/Pages/` que hereda de `ListPackages`, y su tabla sale de `PackageResource::tabla()`. En el celular esa misma lista se muestra como tarjetas: mira "La app en el celular".
 - `app/Filament/Pages/EntregaPaquete.php`: entrega en oficina o a domicilio, y su cobro.
 - `app/Filament/Pages/MapaDomicilios.php`, con `resources/views/filament/pages/mapa-domicilios.blade.php`, `public/js/mapa-domicilios.js` y `public/css/mapa-domicilios.css`: el mapa del día. Cobrar, enviar el cobro, confirmar el pago, asignar repartidor.
 - `app/Filament/Pages/MiRuta.php` (hereda del mapa) y `public/js/mi-ruta.js`: vista del repartidor en el celular. Abre en hoy. Con el botón "Mañana" (dice cuántas entregas pagadas tiene) o el campo de fecha mira otro día, solo para prepararse y sacar su lista para firmar: salir a ruta, entregar y "no estaba" son solo de hoy.
@@ -88,6 +88,7 @@ Si `php` no aparece en la terminal de la sesión, prueba con `/c/xampp/php/php.e
 - `public/js/mapa-encarbox.js`, `public/mapa/cochabamba.json` y `public/vendor/leaflet/`: mapa propio con datos de OpenStreetMap, sin servicio externo.
 - `resources/views/publico/`: sitio web público.
 - `app/Providers/PwaServiceProvider.php`, `resources/views/pwa/`, `app/Support/BarraMovil.php`, `public/css/app-movil.css`, `public/js/app-movil.js`, `public/manifest.json` y `public/sw.js`: el panel como app en el celular. Mira "La app en el celular".
+- `app/Support/Pantalla.php` y `resources/views/filament/tables/tarjeta-paquete.blade.php`: la lista de Paquetes como tarjetas en el celular.
 - `app/Filament/Pages/Auth/MiCuenta.php`: "Mi cuenta" (`/admin/mi-cuenta`), donde cada persona cambia su contraseña.
 
 ## Domicilio: estados y cobro por QR
@@ -106,11 +107,13 @@ Estados en `packages.domicilio_estado`: `esperando_ubicacion` → `esperando_ref
 El panel se instala como app desde `https://encarbox.org/admin` (solo funciona con HTTPS) y abre en Mi ruta.
 
 - En pantallas de menos de 1024 px, donde el panel esconde su menú lateral, hay una barra fija abajo. La arma `BarraMovil::botones()` según el rol. Administrador: Mi ruta, Mapa (con el número de cobros sin pagar), Entregar, Paquetes y "Más", que abre el menú completo. Cajero, que es quien reparte: Mi ruta, Entregar, Paquetes y Mi cuenta. Un acceso que la persona no puede abrir no se muestra. El cajero conserva Inicio, Mapa de domicilios y Cierre de caja en el menú de arriba.
-- La barra y el aviso para instalar los agrega `PwaServiceProvider` al final de cada página (`resources/views/pwa/barra.blade.php`), solo con la sesión iniciada. El `<head>` (`pwa/head.blade.php`) lleva el manifiesto, el service worker y dos guiones cortos: uno hace que en el celular el menú lateral arranque cerrado y el otro guarda el aviso del navegador de que la app se puede instalar.
+- La barra y el aviso para instalar los agrega `PwaServiceProvider` al final de cada página (`resources/views/pwa/barra.blade.php`), solo con la sesión iniciada. El `<head>` (`pwa/head.blade.php`) lleva el manifiesto, el service worker y tres guiones cortos: uno hace que en el celular el menú lateral arranque cerrado, otro anota si la pantalla es de celular (para las tarjetas de Paquetes) y el tercero guarda el aviso del navegador de que la app se puede instalar.
 - La barra va con `z-index: 20`: el menú lateral (30), las ventanas (40) y el mapa a pantalla completa de Mi ruta (40) la tapan. `.fi-main-ctn` lleva un margen abajo para que la barra no tape el final de las páginas. En la computadora no hay barra ni margen.
 - Aviso para instalar: en Android aparece cuando el navegador lo permite (`beforeinstallprompt`) y tiene el botón "Instalar"; en iPhone explica el paso de Compartir. No se muestra con la app ya abierta desde su ícono, y "Ahora no" lo esconde 30 días.
 - El service worker es mínimo a propósito: no guarda páginas del sistema, solo muestra `public/sin-conexion.html` cuando no hay red.
 - "Mi cuenta" reemplaza al perfil de Filament: muestra el nombre, el rol y el correo (los cambia un administrador en Usuarios) y cambia la contraseña pidiendo la actual. Al cambiarla se cierran las otras sesiones de esa persona.
+- **Paquetes como tarjetas.** En el celular (pantalla de hasta 767 px de ancho) las cinco listas de Paquetes muestran una tarjeta por paquete en vez de la tabla. Arriba va el código y una insignia: el estado; en "Retiro en oficina", los días que lleva guardado; en "Entregados", dónde se entregó. Debajo, el destinatario, el casillero, los datos propios de la sección y qué es el paquete. Al tocar la tarjeta se abre el detalle; "Entregar" es un botón a todo el ancho y las demás acciones están en los tres puntos. Los filtros, la búsqueda y las acciones son los de la tabla. En la computadora, en una tableta o con el celular acostado, la lista es la tabla de siempre.
+- El servidor no ve el ancho de la pantalla. El `<head>` lo anota en la cookie `eb_movil` y `App\Support\Pantalla::esCelular()` la lee; si todavía no existe (la primera visita), se guía por el tipo de navegador. `ListPackages` lo decide una sola vez al abrir la página (`$comoTarjetas`): si la persona gira el celular, la lista no cambia de forma a medio usar. Con tarjetas, `PackageResource::tabla()` cambia las columnas por una sola (`tarjeta()`): los textos los arma `datosDeTarjeta()` y los acomoda `tarjeta-paquete.blade.php`. El estilo está en `css/app-movil.css` (`.eb-paquetes-tarjetas` en el `<body>`, `.eb-tarjeta` en cada paquete y `.eb-tj-…` adentro).
 
 ## WhatsApp (API oficial de Meta)
 
@@ -163,6 +166,8 @@ El detalle de cómo se subió está en el documento del proyecto `claude/hosting
 - Los mensajes de validación de Laravel salen en inglés (no hay carpeta `lang/es`). En un formulario nuevo, cada campo lleva sus textos con `->validationMessages([...])`, como en `MiCuenta.php`.
 - En el celular, un `<input>` dentro de una fila `flex` no se achica solo: su ancho mínimo es el de unas 20 letras y empuja lo demás fuera de la pantalla. Necesita `min-width: 0`, y también su contenedor si va centrado con `mx-auto` (mira `.eb-entrega` en `css/app-movil.css`).
 - El tema oscuro del panel pone su borde a los botones grises con `!important` (`.dark .fi-btn-color-gray`). Para marcar uno de esos botones hace falta una regla más específica y también con `!important` (mira `.mr-dia-elegido` en `css/mi-ruta.css`).
+- La lista de Paquetes se arma de dos formas: tabla y tarjetas. Un dato que se agregue a la tabla hay que ponerlo también en la tarjeta (`datosDeTarjeta()`), y una columna nueva que se pueda buscar, en la lista `$buscar` de `tarjeta()`. Los filtros y las acciones se escriben una sola vez y valen para las dos.
+- Una cookie puesta desde JavaScript no llega por `request()->cookie()`: Laravel descarta las que no cifró él mismo. Se lee con `$_COOKIE`, como en `Pantalla::esCelular()`. Esa marca la puede cambiar cualquiera desde su navegador: sirve para decidir cómo se dibuja algo, nunca para un permiso.
 - El panel deja iniciar sesión 5 veces por minuto desde una misma conexión. Al probar con varios usuarios seguidos, el sexto intento se queda en la pantalla de inicio sin entrar.
 - La cola usa el código que cargó `queue:work` al arrancar: después de cambiar algo de los avisos hay que reiniciarla.
 
@@ -176,7 +181,7 @@ WhatsApp quedó funcionando en el hosting ese mismo día, con el número de prue
 
 También ese día, a pedido de los socios: los mensajes al cliente ya no llevan fecha de entrega al pedir el domicilio ni detalle ni fecha límite en el cobro; el día de entrega se elige al confirmar el pago; Mi ruta deja mirar mañana u otra fecha; y el sistema avisa los cobros que llevan 23 horas o más sin pago. Probado con WhatsApp real en el hosting, menos el aviso de cobros, que se probó solo con datos de prueba.
 
-Y la app en el celular: la barra de abajo según el rol, "Mi cuenta" para cambiar la contraseña, el aviso para instalarla y "Entregar paquete" ajustado al ancho del celular. Probado en un celular simulado (Android y iPhone), con los dos roles y los temas claro y oscuro; falta instalarla en un celular de verdad. De paso se corrigió un error que tumbaba la lista de Paquetes cuando había un pago por confirmar.
+Y la app en el celular: la barra de abajo según el rol, "Mi cuenta" para cambiar la contraseña, el aviso para instalarla, "Entregar paquete" ajustado al ancho del celular y las listas de Paquetes como tarjetas. Probado en un celular simulado (Android y iPhone), con los dos roles y los temas claro y oscuro. Franz la instaló en su celular ese mismo día y le funcionó (antes de las tarjetas); falta que la pruebe alguien con usuario de cajero. De paso se corrigió un error que tumbaba la lista de Paquetes cuando había un pago por confirmar.
 
 La impresión desde el hosting quedó funcionando ese mismo día con la térmica de la oficina: ticket de prueba, recibo con talón, comprobante de entrega y cierre de caja. En la PC de la oficina tiene que estar abierta la ventana "Impresora de Encarbox".
 
@@ -194,7 +199,8 @@ Pendiente para usarlo de verdad:
 
 Mejoras anotadas:
 
-- La app en el celular: la lista de Paquetes es una tabla que se desliza de lado; en el celular convendría verla como tarjetas. En iPhone falta revisar los márgenes de la barra con la app instalada (zona del gesto de inicio).
+- Ubicación en vivo (pedido de Franz del 13 de noviembre, para hacer enseguida): que quien sale a entregar se vea en el mapa, y que el administrador, en el Mapa de domicilios con "Todos los repartidores", vea dónde está cada uno de los que están en ruta. El navegador solo da la ubicación con la página abierta y el permiso concedido.
+- La app en el celular: en iPhone falta revisar los márgenes de la barra con la app instalada (zona del gesto de inicio). En las tarjetas de Paquetes no se elige el orden (siempre lo más nuevo primero); si hace falta, agregar un "Ordenar por".
 - Si algún día reparte alguien que no es socio: quitarle de verdad el Mapa de domicilios y el Cierre de caja. Mi ruta hereda del mapa, así que hay que cerrar también las acciones heredadas (cobrar, confirmar pago, asignar), no solo esconder el menú.
 - Mensajes de validación en español para todo el panel (hoy salen en inglés, salvo en "Mi cuenta").
 - Plantilla de cobro aprobada por Meta, para clientes que no escribieron en las últimas 24 horas.
