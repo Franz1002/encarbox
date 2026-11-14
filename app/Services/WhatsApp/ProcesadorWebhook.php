@@ -138,8 +138,12 @@ class ProcesadorWebhook
                 $telefono,
                 "Perfecto. Puede retirar su paquete{$codigo} en nuestra oficina.\n\n"
                 . "Dirección: {$sitio['direccion']}.\n"
-                . "Horario: {$sitio['horario']}.\n\n"
-                . 'Presente su número de paquete y su número de celular. El almacenaje se paga al retirar.',
+                . "Horario: {$sitio['horario']}.\n"
+                . "Ver en el mapa: {$sitio['mapa_url']}\n\n"
+                . 'Presente su número de paquete y su número de celular. '
+                // Como en Entregar paquete: si retira otra persona, se anotan su nombre y su carnet
+                . 'Si lo recoge otra persona, debe presentar los mismos datos y además su carnet de identidad. '
+                . 'El almacenaje se paga al retirar.',
                 $paquete?->id,
             ),
             'DOMICILIO' => $this->pedirUbicacion($telefono, $paquete, $codigo),
@@ -262,7 +266,7 @@ class ProcesadorWebhook
             $registro->telefono,
             "Listo, registramos su pedido de entrega a domicilio.\n\n"
             . "Antes de la entrega le confirmaremos el costo por este medio.\n"
-            . 'Consultas: WhatsApp 62208746.',
+            . 'Consultas: WhatsApp 62208746 o 67547583.',
             $paquete->id,
         );
 
@@ -335,7 +339,7 @@ class ProcesadorWebhook
             $telefono,
             "Listo, no le enviaremos más avisos por este medio.\n\n"
             . 'Si tiene un paquete pendiente, puede retirarlo en nuestra oficina con su número de paquete y su celular. '
-            . 'Consultas: WhatsApp 62208746.',
+            . 'Consultas: WhatsApp 62208746 o 67547583.',
             $paquete?->id,
         );
     }

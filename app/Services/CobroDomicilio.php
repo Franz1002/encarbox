@@ -367,11 +367,12 @@ class CobroDomicilio
      * El mensaje para el cliente con lo que tiene que pagar. Va solo el total: sin el detalle de
      * domicilio y almacenaje, sin fecha límite y sin prometer un día de entrega (ese día se le
      * confirma cuando el pago está verificado).
+     * La línea del costo va entre asteriscos: WhatsApp la muestra en negrita, para que resalte.
      */
     public static function mensaje(Package $p): string
     {
         return 'Hola, ' . trim((string) $p->destinatario_nombre) . ". Le escribimos de Encarbox.\n\n"
-            . "La entrega a domicilio de su paquete {$p->codigo} cuesta " . self::bs(self::total($p)) . ".\n\n"
+            . "*La entrega a domicilio de su paquete {$p->codigo} cuesta " . self::bs(self::total($p)) . ".*\n\n"
             . 'Puede pagar con el QR que le enviamos. Después de pagar, envíenos el comprobante por este medio.';
     }
 

@@ -6,7 +6,7 @@ return [
 
     // Respuesta automática del número de avisos (máximo una vez cada 24 h por cliente)
     'whatsapp_respuesta_automatica' => "Hola, este número solo envía avisos automáticos de Encarbox.\n\n"
-        . "Para consultas escríbenos al WhatsApp 62208746:\nhttps://wa.me/59162208746",
+        . "Para consultas escríbanos al WhatsApp 62208746 o al 67547583:\nhttps://wa.me/59162208746\nhttps://wa.me/59167547583",
     // API oficial de WhatsApp (V2). Separado de whatsapp_enabled, que era el sistema antiguo.
     'whatsapp_api_enabled' => env('WHATSAPP_API_ENABLED', false),
 
