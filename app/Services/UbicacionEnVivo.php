@@ -11,12 +11,13 @@ use Illuminate\Support\Carbon;
 /**
  * La ubicación en vivo de quien sale a entregar.
  *
- * Mientras una persona tiene paquetes "En ruta" a su nombre, Mi ruta manda desde su celular dónde
- * está (public/js/mi-ruta.js) y el administrador la ve en el Mapa de domicilios
- * (public/js/mapa-domicilios.js). Se guarda solo la última ubicación de cada persona y se borra
- * cuando ya no le queda nada en ruta: no queda registro de por dónde anduvo.
+ * Mientras una persona tiene paquetes "En ruta" a su nombre, su celular manda dónde está desde
+ * cualquier pantalla de la app (public/js/ubicacion-en-vivo.js, a UbicacionController) y el
+ * administrador la ve en el Mapa de domicilios (public/js/mapa-domicilios.js). Se guarda solo la
+ * última ubicación de cada persona y se borra cuando ya no le queda nada en ruta: no queda
+ * registro de por dónde anduvo.
  *
- * El navegador da la ubicación solo con Mi ruta abierta en la pantalla y con el permiso concedido.
+ * El navegador da la ubicación solo con la app abierta en la pantalla y con el permiso concedido.
  * Si la persona apaga la pantalla o se pasa a otra app, en el mapa queda su último punto con la hora.
  */
 class UbicacionEnVivo
@@ -74,7 +75,7 @@ class UbicacionEnVivo
         }
 
         // Fuera de Bolivia es un error del celular: no se guarda, pero se sigue intentando
-        if ($lat < -23.0 || $lat > -9.5 || $lng < -69.7 || $lng > -57.4) {
+        if (! self::enBolivia($lat, $lng)) {
             return true;
         }
 
@@ -95,6 +96,12 @@ class UbicacionEnVivo
         ]], ['user_id'], ['lat', 'lng', 'exactitud']);
 
         return true;
+    }
+
+    /** ¿Ese punto está en Bolivia? Lo que cae afuera es un error del celular (o una ubicación de prueba). */
+    public static function enBolivia(float $lat, float $lng): bool
+    {
+        return $lat >= -23.0 && $lat <= -9.5 && $lng >= -69.7 && $lng <= -57.4;
     }
 
     public static function olvidar(int $usuario): void

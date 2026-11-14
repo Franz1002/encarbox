@@ -14,7 +14,8 @@ use Livewire\Attributes\Renderless;
  * y el mapa a pantalla completa, parada por parada.
  * También puede mirar mañana u otro día, para prepararse y sacar su lista para firmar.
  * Usa los mismos datos que el Mapa de domicilios.
- * Mientras tiene paquetes en ruta, comparte su ubicación con la oficina (App\Services\UbicacionEnVivo).
+ * Mientras tiene paquetes en ruta, su celular comparte su ubicación con la oficina (App\Services\UbicacionEnVivo).
+ * Aquí se pide el permiso y se ve si se está compartiendo; se manda desde cualquier pantalla de la app.
  */
 class MiRuta extends MapaDomicilios
 {
@@ -72,7 +73,7 @@ class MiRuta extends MapaDomicilios
     }
 
     /**
-     * ¿Tengo paquetes en ruta? Mientras sí, la página comparte mi ubicación. Si ya no, se borra la
+     * ¿Tengo paquetes en ruta? Mientras sí, el celular comparte mi ubicación. Si ya no, se borra la
      * última que quedó guardada: fuera de la ruta no se guarda dónde está nadie.
      */
     #[Renderless]
@@ -87,13 +88,6 @@ class MiRuta extends MapaDomicilios
         UbicacionEnVivo::olvidar($usuario);
 
         return false;
-    }
-
-    /** Dónde está mi celular ahora. Devuelve false si ya no tengo nada en ruta: entonces deja de mandarla. */
-    #[Renderless]
-    public function miUbicacion(float $lat, float $lng, ?float $exactitud = null): bool
-    {
-        return UbicacionEnVivo::guardar((int) auth()->id(), $lat, $lng, $exactitud);
     }
 
     /** Pasa a "En ruta" mis domicilios por entregar (ya pagados) de hoy y los que quedaron de antes. */

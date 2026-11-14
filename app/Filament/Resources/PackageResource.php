@@ -11,6 +11,7 @@ use App\Services\ComprobanteRemitente;
 use App\Services\TicketTermico;
 use App\Services\WhatsApp\AvisosWhatsapp;
 use App\Support\Domicilio;
+use App\Support\LugarDeEntrega;
 use App\Support\Telefono;
 use App\Support\VistaPaquetes;
 use Filament\Forms;
@@ -315,6 +316,14 @@ class PackageResource extends Resource
                     \Filament\Infolists\Components\TextEntry::make('recargo_cobrado')->label('Almacenaje cobrado')->formatStateUsing($bs)->placeholder('—'),
                     \Filament\Infolists\Components\TextEntry::make('recargo_motivo')->label('Motivo del cambio de monto')->placeholder('—'),
                     \Filament\Infolists\Components\TextEntry::make('domicilio_repartidor')->label('Quién lo llevó (domicilio)')->placeholder('—'),
+                    // La ubicación del celular al confirmar la entrega, comparada con la del cliente. Abre Google Maps
+                    \Filament\Infolists\Components\TextEntry::make('lugar_entrega')
+                        ->label('Dónde se entregó')
+                        ->state(fn (Package $record): ?string => LugarDeEntrega::de($record)['texto'] ?? null)
+                        ->url(fn (Package $record): ?string => LugarDeEntrega::de($record)['mapa'] ?? null, shouldOpenInNewTab: true)
+                        ->icon('heroicon-m-map-pin')
+                        ->color(fn (Package $record): string => (LugarDeEntrega::de($record)['lejos'] ?? false) ? 'danger' : 'primary')
+                        ->visible(fn (Package $record): bool => LugarDeEntrega::de($record) !== null),
                     \Filament\Infolists\Components\TextEntry::make('metodo_pago_entrega')
                         ->label('Cobro en la entrega con')
                         ->formatStateUsing(fn($state) => self::METODOS_PAGO[$state] ?? $state)

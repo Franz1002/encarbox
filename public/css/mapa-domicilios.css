@@ -26,6 +26,15 @@
 }
 .mapa-encarbox.ubicando .leaflet-container { cursor: crosshair; }
 
+/* Dónde se entregó un paquete (la ubicación del celular al confirmar): un rombo, para no confundirlo con las paradas */
+.mapa-encarbox .me-lugar {
+  position: absolute; left: 0; top: 0;
+  width: 14px; height: 14px; border-radius: 3px;
+  transform: translate(-50%, -50%) rotate(45deg);
+  background: var(--c);
+  box-shadow: 0 0 0 2px var(--me-panel), 0 1px 4px rgba(0, 18, 72, 0.4);
+}
+
 /* Repartidores en ruta (solo el administrador los ve): un círculo con sus iniciales, del color de
    "En ruta", y al lado su nombre y hace cuánto llegó su ubicación. Sin noticias hace rato, en gris */
 .mapa-encarbox .me-rep {
@@ -176,6 +185,9 @@
 .me-dom-acciones button:disabled { opacity: 0.5; cursor: default; text-decoration: none; }
 /* El cliente ya envió su comprobante: falta revisarlo y confirmar el pago */
 .me-dom-comprobante { font-size: 0.8125rem; font-weight: 600; color: #0e7490; }
+/* Dónde se entregó: en rojo si fue lejos de la ubicación del cliente */
+.me-dom-lugar { font-size: 0.8125rem; color: var(--eb-text-muted); }
+.me-dom-lugar.alerta { font-weight: 600; color: var(--eb-danger); }
 /* El comprobante dentro de la ventana "Confirmar pago" */
 .me-dom-vista { display: block; width: fit-content; max-width: 100%; padding: 0.25rem; border-radius: 0.5rem; background: #ffffff; box-shadow: 0 0 0 1px rgba(3, 7, 18, 0.1); }
 .me-dom-vista img { display: block; max-width: 100%; max-height: 18rem; width: auto; height: auto; border-radius: 0.25rem; }

@@ -318,6 +318,15 @@
                                 Confirmar entrega
                             </x-filament::button>
                         </div>
+
+                        {{-- Domicilio: al confirmar se guarda dónde está el celular (public/js/ubicacion-en-vivo.js).
+                             Desde una computadora no se guarda y la línea no aparece. wire:ignore: Livewire no la toca al actualizar --}}
+                        @if ($paquete->domicilio)
+                            <p class="eb-entrega-lugar" wire:ignore x-data="lugarDeEntrega()" x-show="texto" x-cloak :class="'eb-entrega-lugar-' + estado">
+                                <x-filament::icon icon="heroicon-m-map-pin" class="eb-entrega-lugar-icono" />
+                                <span x-text="texto"></span>
+                            </p>
+                        @endif
                     </div>
 
                 @elseif ($paquete->estado === 'entregado')
@@ -361,6 +370,14 @@
                                     · lo llevó {{ $paquete->domicilio_repartidor ?? '—' }}
                                 </span>
                             </div>
+                            @php $lugar = \App\Support\LugarDeEntrega::de($paquete); @endphp
+                            @if ($lugar)
+                                <div class="eb-row">
+                                    <span class="text-gray-500">Dónde se entregó</span>
+                                    {{-- En rojo si fue lejos de la ubicación del cliente: conviene preguntar qué pasó --}}
+                                    <a href="{{ $lugar['mapa'] }}" target="_blank" rel="noopener" class="font-medium text-right" style="color: {{ $lugar['lejos'] ? 'var(--eb-danger)' : 'var(--eb-accent)' }};">{{ $lugar['texto'] }}</a>
+                                </div>
+                            @endif
                         @endif
                         @if ($paquete->metodo_pago_entrega)
                             <div class="eb-row">

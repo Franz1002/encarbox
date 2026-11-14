@@ -7,6 +7,7 @@ use App\Http\Controllers\ComprobanteController;
 use App\Http\Controllers\ComprobanteRemitenteController;
 use App\Http\Controllers\ListaEntregasController;
 use App\Http\Controllers\QrCobroController;
+use App\Http\Controllers\UbicacionController;
 use Filament\Enums\ThemeMode;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
@@ -88,6 +89,8 @@ class AdminPanelProvider extends PanelProvider
                 // La lista de entregas de un día, para imprimir y hacer firmar a quien recibe
                 Route::get('domicilios/lista-entregas', ListaEntregasController::class)
                     ->name('domicilios.lista-entregas');
+                // La ubicación del celular de quien está en ruta, desde cualquier pantalla de la app
+                Route::post('ubicacion', UbicacionController::class)->name('ubicacion');
             });
     }
 

@@ -13,6 +13,7 @@ use App\Services\UbicacionEnVivo;
 use App\Services\WhatsApp\CobroWhatsapp;
 use App\Support\Domicilio;
 use App\Support\EstadoDomicilio;
+use App\Support\LugarDeEntrega;
 use App\Support\Ruta;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
@@ -734,6 +735,8 @@ class MapaDomicilios extends Page
             'repartidor' => $p->repartidor?->name ?? $p->domicilio_repartidor,
             'repartidor_id' => $p->domicilio_repartidor_id !== null ? (int) $p->domicilio_repartidor_id : null,
             'entregado' => $p->fecha_entrega?->copy()->setTimezone(self::ZONA_HORARIA)->format('H:i'),
+            // Dónde se entregó (la ubicación del celular al confirmar) y a qué distancia de la del cliente
+            'lugar' => LugarDeEntrega::de($p),
             'llegar' => $ubicado ? 'https://www.google.com/maps/dir/?api=1&destination=' . $p->domicilio_lat . ',' . $p->domicilio_lng : null,
             // Se entrega lo que ya está pagado; lo demás primero se cobra
             'entregar' => $pendiente && in_array($estado, [...EstadoDomicilio::EN_RUTA, 'no_estaba'], true)

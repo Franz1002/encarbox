@@ -46,3 +46,5 @@
     }
 </script>
 <script src="{{ $v('js/app-movil.js') }}"></script>
+{{-- La ubicación en vivo de quien está en ruta, desde cualquier pantalla. La arranca PwaServiceProvider al final de la página --}}
+<script src="{{ $v('js/ubicacion-en-vivo.js') }}"></script>

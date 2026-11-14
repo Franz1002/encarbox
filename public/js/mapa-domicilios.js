@@ -297,6 +297,24 @@ window.mapaDomicilios = function (cfg) {
                     .addTo(capa);
             });
 
+            // Una entrega elegida con su lugar guardado: un rombo donde se dejó el paquete, unido con una línea
+            // punteada a la ubicación del cliente. En rojo si fue lejos
+            var elegido = this.actual;
+            if (elegido && elegido.lugar && elegido.lat !== null && (this.verEntregados || elegido.estado !== 'entregado')) {
+                var lugar = elegido.lugar;
+                var colorLugar = lugar.lejos ? ESTADOS.no_estaba.color : ESTADOS.entregado.color;
+                L.polyline([[elegido.lat, elegido.lng], [lugar.lat, lugar.lng]], {
+                    color: colorLugar, weight: 2, opacity: 0.85, dashArray: '3 6', interactive: false,
+                }).addTo(capa);
+                L.marker([lugar.lat, lugar.lng], {
+                    icon: L.divIcon({ className: 'me-icono', iconSize: [0, 0], html: '<span class="me-lugar" style="--c:' + colorLugar + '"></span>' }),
+                    title: 'Dónde se entregó',
+                    interactive: false,
+                    keyboard: false,
+                    zIndexOffset: 1500,
+                }).addTo(capa);
+            }
+
             // Encima de todo, los repartidores: un círculo con sus iniciales y, al lado, su nombre y hace cuánto
             this.repartidoresVivo.forEach(function (r) {
                 if (r.lat === null) return;
@@ -439,7 +457,14 @@ window.mapaDomicilios = function (cfg) {
 
             // Con la ficha ya dibujada, se acomoda el mapa para que no tape el punto elegido.
             this.$nextTick(function () {
-                if (p.lat !== null) {
+                // Entregado con su lugar guardado a más de 100 m: se ven los dos puntos, el del cliente y dónde se dejó
+                if (p.lat !== null && p.lugar && p.lugar.metros > 100 && (self.verEntregados || p.estado !== 'entregado')) {
+                    var ficha = self.$refs.ficha;
+                    var tapa = ficha ? ficha.getBoundingClientRect().height + 24 : 40;
+                    mapa.map.fitBounds(L.latLngBounds([[p.lat, p.lng], [p.lugar.lat, p.lugar.lng]]), {
+                        paddingTopLeft: [40, 40], paddingBottomRight: [40, tapa], maxZoom: 16, animate: !reducido,
+                    });
+                } else if (p.lat !== null) {
                     if (desdeLista !== false) {
                         self.verArriba(p.lat, p.lng, Math.max(mapa.map.getZoom(), 15));
                     } else if (self.tapado(p.lat, p.lng)) {

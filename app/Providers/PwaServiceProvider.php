@@ -2,17 +2,22 @@
 
 namespace App\Providers;
 
+use App\Filament\Pages\MiRuta;
+use App\Services\UbicacionEnVivo;
 use App\Support\BarraMovil;
 use Filament\Support\Facades\FilamentView;
 use Filament\View\PanelsRenderHook;
+use Illuminate\Support\Js;
 use Illuminate\Support\ServiceProvider;
 use Throwable;
 
 /**
  * Hace que el sistema se use como una app en el celular (PWA):
  * - agrega al <head> del panel el manifiesto, el ícono y el service worker, para poder instalarlo;
- * - y, para quien ya inició sesión, la barra de abajo con los accesos de todos los días
- *   y el aviso para instalar la app.
+ * - para quien ya inició sesión, la barra de abajo con los accesos de todos los días
+ *   y el aviso para instalar la app;
+ * - y arranca la ubicación en vivo, que se comparte desde cualquier pantalla mientras hay
+ *   paquetes en ruta (public/js/ubicacion-en-vivo.js y App\Services\UbicacionEnVivo).
  */
 class PwaServiceProvider extends ServiceProvider
 {
@@ -25,8 +30,36 @@ class PwaServiceProvider extends ServiceProvider
 
         FilamentView::registerRenderHook(
             PanelsRenderHook::BODY_END,
-            fn (): string => self::barra(),
+            fn (): string => self::barra() . self::ubicacion(),
         );
+    }
+
+    /**
+     * Arranca la ubicación en vivo con lo que hace falta: si la persona está en ruta (al armar la página),
+     * a dónde mandarla y cada cuánto. Va en todas las pantallas: así se sigue compartiendo en Entregar
+     * paquete, en Paquetes o en cualquier otra, no solo en Mi ruta.
+     */
+    private static function ubicacion(): string
+    {
+        if (! filament()->auth()->check()) {
+            return '';
+        }
+
+        try {
+            $config = UbicacionEnVivo::config() + [
+                'enRuta' => UbicacionEnVivo::estaEnRuta((int) filament()->auth()->id()),
+                'url' => route('filament.admin.ubicacion'),
+                // El acceso de la barra de abajo que se marca mientras se comparte
+                'miRuta' => MiRuta::canAccess() ? MiRuta::getUrl() : null,
+            ];
+
+            return '<script>window.EncarboxUbicacion && window.EncarboxUbicacion.iniciar(' . Js::from($config) . ');</script>';
+        } catch (Throwable $e) {
+            // Como la barra: si algo falla, queda anotado y el panel sigue funcionando sin ubicación en vivo
+            report($e);
+
+            return '';
+        }
     }
 
     /** La barra de abajo y el aviso para instalar. En la pantalla de inicio de sesión no van: todavía no hay a dónde ir. */

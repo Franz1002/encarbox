@@ -7,6 +7,7 @@ use App\Models\Package;
 use App\Models\User;
 use App\Services\CobroDomicilio;
 use App\Services\TicketTermico;
+use App\Services\UbicacionEnVivo;
 use App\Support\Telefono;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -42,6 +43,12 @@ class EntregaPaquete extends Page
     // Si se abrió desde el mapa de domicilios o desde Mi ruta, al entregar se vuelve ahí
     public bool $volverAlMapa = false;
     public bool $volverARuta = false;
+
+    // Dónde está el celular, en una entrega a domicilio. Los va poniendo la página mientras está abierta
+    // (lugarDeEntrega, en public/js/ubicacion-en-vivo.js) y llegan con "Confirmar entrega"
+    public ?float $entregaLat = null;
+    public ?float $entregaLng = null;
+    public ?int $entregaExactitud = null;
 
     public function mount(): void
     {
@@ -278,8 +285,10 @@ class EntregaPaquete extends Page
 
         $dias = $paquete->diasAlmacenaje();
         $periodos = $paquete->periodosAlmacenaje();
+        // Solo en los domicilios: en la oficina, el lugar es siempre el mismo
+        $lugar = $paquete->domicilio ? $this->lugarDeEntrega() : null;
 
-        $entregado = DB::transaction(function () use ($paquete, $retiraOtro, $calculado, $almacenaje, $montoModificado, $domicilio, $repartidor, $total, $dias, $periodos, $prepago, $adelantado) {
+        $entregado = DB::transaction(function () use ($paquete, $retiraOtro, $calculado, $almacenaje, $montoModificado, $domicilio, $repartidor, $total, $dias, $periodos, $prepago, $adelantado, $lugar) {
             $fresco = Package::lockForUpdate()->find($paquete->id);
 
             if ($fresco->estado === 'entregado') {
@@ -314,6 +323,11 @@ class EntregaPaquete extends Page
             }
 
             $fresco->update($datos);
+
+            // Dónde estaba el celular al confirmar: queda como el lugar de la entrega (sus columnas no están en $fillable)
+            if ($lugar !== null) {
+                $fresco->forceFill($lugar)->save();
+            }
 
             // Libro de caja. El almacenaje se divide en el primer período ("registro", que se
             // muestra como "Almacenaje") y los períodos adicionales ("recargo"). Un monto
@@ -504,6 +518,23 @@ class EntregaPaquete extends Page
         return max(0.0, round($paquete->almacenajeTotal() - (float) $paquete->almacenaje_pagado, 2));
     }
 
+    /**
+     * El lugar de la entrega a domicilio, con lo que mandó la página. null si no llegó (se confirmó desde
+     * una computadora o el celular no dio la ubicación) o si no es creíble: la entrega se registra igual.
+     */
+    private function lugarDeEntrega(): ?array
+    {
+        if ($this->entregaLat === null || $this->entregaLng === null || ! UbicacionEnVivo::enBolivia($this->entregaLat, $this->entregaLng)) {
+            return null;
+        }
+
+        return [
+            'entrega_lat' => round($this->entregaLat, 7),
+            'entrega_lng' => round($this->entregaLng, 7),
+            'entrega_exactitud' => $this->entregaExactitud !== null ? min(max($this->entregaExactitud, 0), 100000) : null,
+        ];
+    }
+
     private function error(string $mensaje): void
     {
         Notification::make()
@@ -533,5 +564,9 @@ class EntregaPaquete extends Page
         $this->domicilioMonto = ($this->paquete && $this->paquete->domicilio_monto !== null)
             ? number_format((float) $this->paquete->domicilio_monto, 2, '.', '')
             : '';
+        // La ubicación es la de ahora: con otro paquete, la página la vuelve a mandar
+        $this->entregaLat = null;
+        $this->entregaLng = null;
+        $this->entregaExactitud = null;
     }
 }

@@ -43,8 +43,8 @@
             </div>
         </div>
 
-        {{-- Ubicación en vivo: mientras tengo paquetes en ruta, la oficina ve en el mapa por dónde voy.
-             Dice si se está compartiendo y, si algo falta (el permiso, la señal), qué hacer --}}
+        {{-- Ubicación en vivo: mientras tengo paquetes en ruta, la oficina ve en el mapa por dónde voy (se manda desde
+             cualquier pantalla de la app). Dice si se está compartiendo y, si algo falta (el permiso, la señal), qué hacer --}}
         <div class="mr-ubic" x-show="enRuta && avisoUbicacion.titulo" x-cloak :class="'mr-ubic-' + ubicacion" role="status">
             <span class="mr-ubic-punto" aria-hidden="true"></span>
             <div class="mr-ubic-texto">
@@ -54,6 +54,11 @@
             <x-filament::button size="sm" icon="heroicon-m-map-pin" x-show="ubicacion === 'pedir'" x-on:click="compartir()">
                 Compartir mi ubicación
             </x-filament::button>
+            {{-- Con la pantalla apagada el celular deja de mandar la ubicación: esto la mantiene encendida mientras dure la ruta --}}
+            <button type="button" class="mr-ubic-pantalla" role="switch" x-show="ubicacion === 'activa' && puedePantalla" x-bind:aria-checked="pantallaEncendida ? 'true' : 'false'" x-on:click="cambiarPantalla()">
+                <span class="mr-ubic-interruptor" aria-hidden="true"></span>
+                <span>Pantalla siempre encendida</span>
+            </button>
         </div>
 
         <p class="mr-nota" x-show="! esHoy" x-cloak>

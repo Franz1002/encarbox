@@ -111,6 +111,8 @@
                         <p class="me-dom-cobro" :class="{ alerta: actual.cobro_alerta }" x-show="actual.cobro" x-text="actual.cobro"></p>
                         <p class="me-dom-envio" :class="{ alerta: actual.envio_alerta }" x-show="actual.envio" x-text="actual.envio"></p>
                         <p class="me-dom-comprobante" x-show="actual.comprobante" x-text="actual.comprobante"></p>
+                        {{-- Entregado: dónde se dejó y a qué distancia de la ubicación del cliente (en el mapa, el rombo) --}}
+                        <p class="me-dom-lugar" :class="{ alerta: actual.lugar && actual.lugar.lejos }" x-show="actual.lugar" x-text="actual.lugar ? actual.lugar.frase : ''"></p>
 
                         <div class="me-dom-botones" x-show="actual.cobrar || actual.confirmar">
                             <x-filament::button color="success" icon="heroicon-m-banknotes" x-show="actual.confirmar" x-on:click="$wire.mountAction('confirmarPago', { paquete: actual.id })">
@@ -150,6 +152,7 @@
                             <a x-show="actual.llamar" :href="actual.llamar">Llamar</a>
                             <a x-show="actual.whatsapp && ! actual.cobro_whatsapp" :href="actual.whatsapp" target="_blank" rel="noopener">WhatsApp</a>
                             <a x-show="actual.llegar" :href="actual.llegar" target="_blank" rel="noopener">Cómo llegar</a>
+                            <a x-show="actual.lugar" :href="actual.lugar ? actual.lugar.mapa : null" target="_blank" rel="noopener">Ver dónde se entregó</a>
                             <a x-show="actual.ver" :href="actual.ver">Ver paquete</a>
                             <button type="button" x-on:click="empezarUbicar(actual.id)" x-text="actual.lat === null ? 'Ubicar en el mapa' : 'Corregir ubicación'"></button>
                             <button type="button" x-show="actual.quitar" x-on:click="$wire.mountAction('quitarDomicilio', { paquete: actual.id })">Quitar domicilio</button>

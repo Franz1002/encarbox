@@ -67,10 +67,10 @@ Si `php` no aparece en la terminal de la sesión, prueba con `/c/xampp/php/php.e
 - `app/Models/Package.php`: el paquete. `estado` es `pendiente`, `entregado` o `abandonado`; lo del domicilio va en las columnas `domicilio_*`.
 - `app/Filament/Resources/PackageResource.php` y `PackageResource/Pages/CreatePackage.php`: registro (varios paquetes por recibo; `lote` = `R-00123`), impresión y aviso por WhatsApp.
 - `app/Support/VistaPaquetes.php`: las secciones de la lista de paquetes (Todos, Retiro en oficina, A domicilio, En ruta y Entregados). Son los submenús de "Paquetes": cada una es una página de `PackageResource/Pages/` que hereda de `ListPackages`, y su tabla sale de `PackageResource::tabla()`. En el celular esa misma lista se muestra como tarjetas: mira "La app en el celular".
-- `app/Filament/Pages/EntregaPaquete.php`: entrega en oficina o a domicilio, y su cobro.
+- `app/Filament/Pages/EntregaPaquete.php`: entrega en oficina o a domicilio, y su cobro. En un domicilio guarda también dónde se entregó (mira "Ubicación en vivo").
 - `app/Filament/Pages/MapaDomicilios.php`, con `resources/views/filament/pages/mapa-domicilios.blade.php`, `public/js/mapa-domicilios.js` y `public/css/mapa-domicilios.css`: el mapa del día. Cobrar, enviar el cobro, confirmar el pago, asignar repartidor.
 - `app/Filament/Pages/MiRuta.php` (hereda del mapa) y `public/js/mi-ruta.js`: vista del repartidor en el celular. Abre en hoy. Con el botón "Mañana" (dice cuántas entregas pagadas tiene) o el campo de fecha mira otro día, solo para prepararse y sacar su lista para firmar: salir a ruta, entregar y "no estaba" son solo de hoy.
-- `app/Services/UbicacionEnVivo.php` y `app/Models/PosicionRepartidor.php` (tabla `posiciones_repartidor`): la ubicación en vivo de quien está en ruta. Mira "Ubicación en vivo".
+- `app/Services/UbicacionEnVivo.php`, `app/Models/PosicionRepartidor.php` (tabla `posiciones_repartidor`), `app/Http/Controllers/UbicacionController.php` y `public/js/ubicacion-en-vivo.js`: la ubicación en vivo de quien está en ruta. `app/Support/LugarDeEntrega.php`: dónde se entregó cada domicilio. Mira "Ubicación en vivo".
 - `app/Filament/Pages/ZonasDomicilio.php` y `app/Services/TarifaDomicilio.php`: anillos de distancia y precio sugerido.
 - `app/Filament/Pages/QrDeCobro.php` y `app/Services/QrCobro.php`: subir y reemplazar el QR de cobro.
 - `app/Services/CobroDomicilio.php`: reglas del cobro, textos para el cliente y movimientos de caja.
@@ -108,7 +108,7 @@ Estados en `packages.domicilio_estado`: `esperando_ubicacion` → `esperando_ref
 El panel se instala como app desde `https://encarbox.org/admin` (solo funciona con HTTPS) y abre en Mi ruta.
 
 - En pantallas de menos de 1024 px, donde el panel esconde su menú lateral, hay una barra fija abajo. La arma `BarraMovil::botones()` según el rol. Administrador: Mi ruta, Mapa (con el número de cobros sin pagar), Entregar, Paquetes y "Más", que abre el menú completo. Cajero, que es quien reparte: Mi ruta, Entregar, Paquetes y Mi cuenta. Un acceso que la persona no puede abrir no se muestra. El cajero conserva Inicio, Mapa de domicilios y Cierre de caja en el menú de arriba.
-- La barra y el aviso para instalar los agrega `PwaServiceProvider` al final de cada página (`resources/views/pwa/barra.blade.php`), solo con la sesión iniciada. El `<head>` (`pwa/head.blade.php`) lleva el manifiesto, el service worker y tres guiones cortos: uno hace que en el celular el menú lateral arranque cerrado, otro anota si la pantalla es de celular (para las tarjetas de Paquetes) y el tercero guarda el aviso del navegador de que la app se puede instalar.
+- La barra y el aviso para instalar los agrega `PwaServiceProvider` al final de cada página (`resources/views/pwa/barra.blade.php`), solo con la sesión iniciada. El `<head>` (`pwa/head.blade.php`) lleva el manifiesto, el service worker y tres guiones cortos: uno hace que en el celular el menú lateral arranque cerrado, otro anota si la pantalla es de celular (para las tarjetas de Paquetes) y el tercero guarda el aviso del navegador de que la app se puede instalar. También carga `js/ubicacion-en-vivo.js`, que `PwaServiceProvider::ubicacion()` arranca al final de cada página (mira "Ubicación en vivo").
 - La barra va con `z-index: 20`: el menú lateral (30), las ventanas (40) y el mapa a pantalla completa de Mi ruta (40) la tapan. `.fi-main-ctn` lleva un margen abajo para que la barra no tape el final de las páginas. En la computadora no hay barra ni margen.
 - Aviso para instalar: en Android aparece cuando el navegador lo permite (`beforeinstallprompt`) y tiene el botón "Instalar"; en iPhone explica el paso de Compartir. No se muestra con la app ya abierta desde su ícono, y "Ahora no" lo esconde 30 días.
 - El service worker es mínimo a propósito: no guarda páginas del sistema, solo muestra `public/sin-conexion.html` cuando no hay red.
@@ -118,13 +118,23 @@ El panel se instala como app desde `https://encarbox.org/admin` (solo funciona c
 
 ## Ubicación en vivo
 
-Mientras una persona tiene paquetes "En ruta" a su nombre, su Mi ruta comparte dónde está y el administrador la ve en el Mapa de domicilios. Lo pidió Franz el 13 de noviembre.
+Mientras una persona tiene paquetes "En ruta" a su nombre, su celular comparte dónde está, en cualquier pantalla de la app, y el administrador la ve en el Mapa de domicilios. Lo pidió Franz el 13 de noviembre; el 14 pidió que no dependa de tener Mi ruta abierta y que al entregar un domicilio quede guardado dónde se entregó.
 
-- Mi ruta pregunta en cada actualización si estoy en ruta (`MiRuta::estoyEnRuta()`). Si sí, sigue el GPS (`watchPosition`) y manda la ubicación con `miUbicacion()` cada 20 segundos, o antes si se movió 50 metros, pero no más de una vez cada 10 segundos (`UbicacionEnVivo::CADA_SEGUNDOS` y `METROS_PARA_AVISAR`). El repartidor ve su punto en el mapa, un botón para ir hasta él y un aviso arriba: "Compartiendo tu ubicación" o qué falta (el permiso, la señal del GPS).
-- El permiso del navegador se pide con el botón "Compartir mi ubicación" o al tocar "Salir a ruta", para que se entienda para qué es. Si ya estaba dado, empieza sola. Bloqueado, el aviso explica cómo permitirlo; con el mapa grande abierto aparece "Sin ubicación".
+- Lo hace `public/js/ubicacion-en-vivo.js` (`window.EncarboxUbicacion`). Se carga en el `<head>` de cada página del panel y lo arranca, al final de la página, `PwaServiceProvider::ubicacion()`, que le dice si la persona está en ruta (`UbicacionEnVivo::estaEnRuta()`). Mi ruta se lo vuelve a decir en cada actualización (`MiRuta::estoyEnRuta()` → `ponerEnRuta()`): así se entera al salir a ruta o al terminar.
+- Sigue el GPS (`watchPosition`) y manda la ubicación a `POST /admin/ubicacion` (`UbicacionController`, ruta `filament.admin.ubicacion`, con la sesión y el CSRF de la página) cada 20 segundos, o antes si se movió 50 metros, pero no más de una vez cada 10 segundos (`UbicacionEnVivo::CADA_SEGUNDOS` y `METROS_PARA_AVISAR`). Cuando ya no le queda nada en ruta, el servidor responde `seguir: false` y la página deja de mandar.
+- Solo comparte un celular (se reconoce por el navegador): una computadora daría la ubicación de su conexión, no la de la persona. Y solo con HTTPS (o en `localhost`).
+- El permiso del navegador se pide solo en Mi ruta, con el botón "Compartir mi ubicación" o al tocar "Salir a ruta", para que se entienda para qué es. Si ya estaba dado, empieza sola en cualquier pantalla. Bloqueado, Mi ruta explica cómo permitirlo; con el mapa grande abierto aparece "Sin ubicación".
+- Mientras comparte, "Mi ruta" lleva un punto verde en la barra de abajo, en cualquier pantalla. En Mi ruta se ve además el punto propio en el mapa, un botón para ir hasta él y el aviso "Compartiendo tu ubicación" o qué falta (el permiso, la señal del GPS).
+- "Pantalla siempre encendida": un interruptor en Mi ruta, a la vista mientras se comparte y si el celular lo permite. Con él la pantalla no se apaga sola mientras dura la ruta, en cualquier pantalla de la app (Wake Lock del navegador). Queda guardado en ese celular (`localStorage`, `encarbox-pantalla-encendida`).
 - El administrador ve a cada repartidor en el Mapa de domicilios, solo mirando hoy y según el filtro de repartidor: una marca con sus iniciales y "Nombre · hace 2 min", y la lista "En ruta ahora", donde también sale quien está en ruta sin compartir. A los 5 minutos sin noticias se ve en gris (`MINUTOS_SIN_SENAL`). `MapaDomicilios::repartidoresEnRuta()` le devuelve una lista vacía a quien no es administrador.
-- Se guarda una fila por persona con su última ubicación, sin el recorrido. Se borra cuando ya no le queda nada en ruta: lo revisan `estoyEnRuta()` y `UbicacionEnVivo::repartidores()`.
-- El navegador da la ubicación solo con Mi ruta abierta en la pantalla y con el permiso concedido. Con la pantalla apagada o en otra app (Google Maps), en el mapa queda el último punto con la hora. Solo funciona con HTTPS (o en `localhost`).
+- Se guarda una fila por persona con su última ubicación, sin el recorrido. Se borra cuando ya no le queda nada en ruta: lo revisan `estoyEnRuta()`, `UbicacionEnVivo::repartidores()` y cada envío. Una ubicación fuera de Bolivia (`UbicacionEnVivo::enBolivia()`) es un error del celular y no se guarda.
+- El navegador da la ubicación solo con la app abierta en la pantalla y con el permiso concedido. Con la pantalla apagada o en otra app (Google Maps, WhatsApp), en el mapa queda el último punto con la hora.
+
+### Dónde se entregó un domicilio
+
+- En Entregar paquete, con un paquete a domicilio, la pantalla va tomando la ubicación del celular (`lugarDeEntrega()`, en `ubicacion-en-vivo.js`) y lo dice debajo de "Confirmar entrega": "Se guardará dónde lo entregas." Si ya está compartiendo usa esa misma; si no, el navegador puede pedir el permiso ahí.
+- La ubicación viaja con el pedido de "Confirmar entrega" (`$wire.$set(…, false)`, sin un pedido aparte) y se guarda en `packages.entrega_lat`, `entrega_lng` y `entrega_exactitud` (metros). Sin ubicación (bloqueada, sin señal o desde una computadora) la entrega se guarda igual, sin el lugar: nunca frena una entrega. En la oficina no se guarda.
+- `App\Support\LugarDeEntrega::de($paquete)` lo prepara para mostrar: la distancia a la ubicación que mandó el cliente y, a más de 250 metros (`METROS_LEJOS`), en rojo. Se ve en el resumen después de entregar, en el detalle del paquete (sección Entrega) y en la ficha del Mapa de domicilios, con un rombo en el lugar de la entrega y una línea punteada desde la ubicación del cliente.
 
 ## WhatsApp (API oficial de Meta)
 
@@ -159,7 +169,7 @@ El detalle de cómo se subió está en el documento del proyecto `claude/hosting
 
 ## Trampas conocidas
 
-- Las columnas nuevas de `packages` (`domicilio_cobrado_at`, `domicilio_vence_at`, `domicilio_pagado_at`, `domicilio_pago_ref`, `domicilio_almacenaje`, `almacenaje_pagado`, `domicilio_cobro_*`, `domicilio_comprobante*`) no están en `$fillable` ni en `$casts`. Se guardan con `forceFill([...])->save()` y sus fechas se leen con `Carbon::parse()`. `update()` las ignora sin avisar.
+- Las columnas nuevas de `packages` (`domicilio_cobrado_at`, `domicilio_vence_at`, `domicilio_pagado_at`, `domicilio_pago_ref`, `domicilio_almacenaje`, `almacenaje_pagado`, `domicilio_cobro_*`, `domicilio_comprobante*`, `entrega_lat`, `entrega_lng`, `entrega_exactitud`) no están en `$fillable` ni en `$casts`. Se guardan con `forceFill([...])->save()` y sus fechas se leen con `Carbon::parse()`. `update()` las ignora sin avisar.
 - `Movimiento` y `CierreCaja` rechazan `update` y `delete`.
 - `Ajuste::obtener` guarda en caché para siempre: los ajustes se cambian solo con `Ajuste::guardar`.
 - `FileUpload` de Filament: no uses `->validationMessages()`, porque pone el mismo texto en todas sus reglas internas. Para un archivo que no va a la carpeta pública: `->storeFiles(false)` y una regla propia con closure (mira `QrDeCobro.php`).
@@ -179,6 +189,8 @@ El detalle de cómo se subió está en el documento del proyecto `claude/hosting
 - El tema oscuro del panel pone su borde a los botones grises con `!important` (`.dark .fi-btn-color-gray`). Para marcar uno de esos botones hace falta una regla más específica y también con `!important` (mira `.mr-dia-elegido` en `css/mi-ruta.css`).
 - La lista de Paquetes se arma de dos formas: tabla y tarjetas. Un dato que se agregue a la tabla hay que ponerlo también en la tarjeta (`datosDeTarjeta()`), y una columna nueva que se pueda buscar, en la lista `$buscar` de `tarjeta()`. Los filtros y las acciones se escriben una sola vez y valen para las dos.
 - Una cookie puesta desde JavaScript no llega por `request()->cookie()`: Laravel descarta las que no cifró él mismo. Se lee con `$_COOKIE`, como en `Pantalla::esCelular()`. Esa marca la puede cambiar cualquiera desde su navegador: sirve para decidir cómo se dibuja algo, nunca para un permiso.
+- `public/js/ubicacion-en-vivo.js` se carga en todas las páginas del panel, también en la computadora. Lo que se le agregue tiene que fallar en silencio, sin romper la página, y no hacer nada fuera del celular.
+- Un dato que el JavaScript le pasa a Livewire sin necesidad de respuesta (la ubicación de Entregar paquete) va con `$wire.$set(propiedad, valor, false)`. Sin el `false`, cada ubicación nueva sería un pedido al servidor que vuelve a dibujar la página.
 - La ubicación en vivo no funciona abriendo el sistema por `http://` con la IP de la red (por ejemplo, la laptop desde un celular en la misma wifi): el navegador da la ubicación solo con HTTPS o en `localhost`. Para probarla, el hosting.
 - El panel deja iniciar sesión 5 veces por minuto desde una misma conexión. Al probar con varios usuarios seguidos, el sexto intento se queda en la pantalla de inicio sin entrar.
 - La cola usa el código que cargó `queue:work` al arrancar: después de cambiar algo de los avisos hay que reiniciarla.
@@ -195,7 +207,7 @@ También ese día, a pedido de los socios: los mensajes al cliente ya no llevan 
 
 Y la app en el celular: la barra de abajo según el rol, "Mi cuenta" para cambiar la contraseña, el aviso para instalarla, "Entregar paquete" ajustado al ancho del celular y las listas de Paquetes como tarjetas. Probado en un celular simulado (Android y iPhone), con los dos roles y los temas claro y oscuro. Franz la instaló en su celular ese mismo día y le funcionó, y las tarjetas las probó el 14 de noviembre; falta que la pruebe alguien con usuario de cajero. De paso se corrigió un error que tumbaba la lista de Paquetes cuando había un pago por confirmar.
 
-El 14 de noviembre, la ubicación en vivo de quien está en ruta (mira "Ubicación en vivo"). Probada con datos de prueba y un celular simulado; falta probarla en el hosting con un celular de verdad y en una ruta real.
+El 14 de noviembre, la ubicación en vivo de quien está en ruta (mira "Ubicación en vivo"): Franz la probó en el hosting con su celular ese mismo día. Después, que se comparta desde cualquier pantalla de la app, la pantalla siempre encendida y dónde se entregó cada domicilio: probados con datos de prueba y un celular simulado; falta probarlos en el hosting con un celular de verdad y en una ruta real.
 
 La impresión desde el hosting quedó funcionando ese mismo día con la térmica de la oficina: ticket de prueba, recibo con talón, comprobante de entrega y cierre de caja. En la PC de la oficina tiene que estar abierta la ventana "Impresora de Encarbox".
 
@@ -213,7 +225,8 @@ Pendiente para usarlo de verdad:
 
 Mejoras anotadas:
 
-- Ubicación en vivo: si hace falta, una opción para que la pantalla no se apague durante la ruta (Wake Lock del navegador). Que siga mandándola con la pantalla apagada pide una app nativa.
+- Ubicación en vivo: que siga mandándola con la pantalla apagada o desde otra app pide una app nativa.
+- Dónde se entregó: los 250 metros para marcar en rojo una entrega lejos del cliente son una primera idea; ajustarlos con rutas reales.
 - La app en el celular: en iPhone falta revisar los márgenes de la barra con la app instalada (zona del gesto de inicio). En las tarjetas de Paquetes no se elige el orden (siempre lo más nuevo primero); si hace falta, agregar un "Ordenar por".
 - Si algún día reparte alguien que no es socio: quitarle de verdad el Mapa de domicilios y el Cierre de caja. Mi ruta hereda del mapa, así que hay que cerrar también las acciones heredadas (cobrar, confirmar pago, asignar), no solo esconder el menú.
 - Mensajes de validación en español para todo el panel (hoy salen en inglés, salvo en "Mi cuenta").
