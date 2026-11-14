@@ -37,9 +37,10 @@ class UserResource extends Resource
         return static::canViewAny();
     }
 
+    // La cuenta del superusuario solo la cambia él mismo: ningún otro administrador entra a editarla
     public static function canEdit(Model $record): bool
     {
-        return static::canViewAny();
+        return static::canViewAny() && ! ($record instanceof User && $record->protegidaPara(auth()->user()));
     }
 
     public static function canDelete(Model $record): bool
@@ -108,6 +109,7 @@ class UserResource extends Resource
             ->columns([
                 Tables\Columns\TextColumn::make('name')
                     ->label('Nombre')
+                    ->description(fn (User $record): ?string => $record->superusuario ? 'Superusuario: solo él cambia su cuenta' : null)
                     ->searchable(),
 
                 Tables\Columns\TextColumn::make('email')
@@ -135,9 +137,17 @@ class UserResource extends Resource
                     ->label(fn (User $record) => $record->activo ? 'Desactivar' : 'Activar')
                     ->icon(fn (User $record) => $record->activo ? 'heroicon-o-lock-closed' : 'heroicon-o-lock-open')
                     ->color('gray')
-                    ->visible(fn (User $record) => $record->id !== auth()->id())
+                    // Nadie se desactiva a sí mismo, y al superusuario no lo desactiva nadie
+                    ->visible(fn (User $record) => $record->id !== auth()->id() && ! $record->superusuario)
                     ->requiresConfirmation()
-                    ->action(fn (User $record) => $record->update(['activo' => ! $record->activo])),
+                    ->action(function (User $record): void {
+                        // Lo mismo que esconde el botón, por si el pedido llega igual
+                        if ($record->id === auth()->id() || $record->superusuario) {
+                            return;
+                        }
+
+                        $record->update(['activo' => ! $record->activo]);
+                    }),
             ])
             ->defaultSort('name');
     }

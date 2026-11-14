@@ -44,6 +44,7 @@ php artisan whatsapp:comprobante ENB-XXXXXX          # envía al remitente el co
 php artisan whatsapp:prueba 591XXXXXXXX              # mensaje de prueba por la API
 php artisan ticket:prueba                            # prueba de la impresora térmica (en el hosting queda en espera y sale en la oficina)
 php artisan impresion:atender                        # en la PC de la oficina: imprime lo que pide el sistema del hosting
+php artisan usuario:superusuario correo@…            # marca la cuenta que nadie más puede cambiar (--quitar la desmarca; sin correo, lista las cuentas)
 ~/actualizar-encarbox.sh                             # en el hosting, por SSH: baja lo último de GitHub, migra y optimiza
 cloudflared tunnel --url http://127.0.0.1:8001       # túnel para que Meta llegue al webhook
 ```
@@ -91,6 +92,8 @@ Si `php` no aparece en la terminal de la sesión, prueba con `/c/xampp/php/php.e
 - `app/Providers/PwaServiceProvider.php`, `resources/views/pwa/`, `app/Support/BarraMovil.php`, `public/css/app-movil.css`, `public/js/app-movil.js`, `public/manifest.json` y `public/sw.js`: el panel como app en el celular. Mira "La app en el celular".
 - `app/Support/Pantalla.php` y `resources/views/filament/tables/tarjeta-paquete.blade.php`: la lista de Paquetes como tarjetas en el celular.
 - `app/Filament/Pages/Auth/MiCuenta.php`: "Mi cuenta" (`/admin/mi-cuenta`), donde cada persona cambia su contraseña.
+- `app/Filament/Resources/UserResource.php`: Usuarios, solo para el administrador. Las cuentas no se borran, se desactivan.
+- **Superusuario** (`users.superusuario`, pedido de Franz el 14 de noviembre para su cuenta "Administrador"): solo él cambia su cuenta. Ningún otro usuario, ni otro administrador, puede editarla (su contraseña, su correo, su rol), desactivarla ni borrarla: en Usuarios no tiene "Editar" ni "Desactivar" para los demás, su página de edición les da 403 (`UserResource::canEdit`) y el modelo rechaza cualquier cambio que no haga él (`User::booted()`). La marca no se pone ni se quita desde el panel, solo en el servidor: `php artisan usuario:superusuario correo` (`--quitar` la saca).
 
 ## Domicilio: estados y cobro por QR
 
@@ -189,6 +192,7 @@ El detalle de cómo se subió está en el documento del proyecto `claude/hosting
 - El tema oscuro del panel pone su borde a los botones grises con `!important` (`.dark .fi-btn-color-gray`). Para marcar uno de esos botones hace falta una regla más específica y también con `!important` (mira `.mr-dia-elegido` en `css/mi-ruta.css`).
 - La lista de Paquetes se arma de dos formas: tabla y tarjetas. Un dato que se agregue a la tabla hay que ponerlo también en la tarjeta (`datosDeTarjeta()`), y una columna nueva que se pueda buscar, en la lista `$buscar` de `tarjeta()`. Los filtros y las acciones se escriben una sola vez y valen para las dos.
 - Una cookie puesta desde JavaScript no llega por `request()->cookie()`: Laravel descarta las que no cifró él mismo. Se lee con `$_COOKIE`, como en `Pantalla::esCelular()`. Esa marca la puede cambiar cualquiera desde su navegador: sirve para decidir cómo se dibuja algo, nunca para un permiso.
+- La cuenta del superusuario la cuida también el modelo: con alguien en la sesión, todo cambio a esa cuenta que no haga ella misma, y todo cambio a la marca `superusuario`, lanza `AuthorizationException` (403). Desde la consola no hay sesión, y por eso ahí sí se puede. Una pantalla nueva que toque usuarios tiene que esconder lo que no se puede hacer con esa cuenta (`$usuario->protegidaPara(auth()->user())`), no esperar el 403.
 - `public/js/ubicacion-en-vivo.js` se carga en todas las páginas del panel, también en la computadora. Lo que se le agregue tiene que fallar en silencio, sin romper la página, y no hacer nada fuera del celular.
 - Un dato que el JavaScript le pasa a Livewire sin necesidad de respuesta (la ubicación de Entregar paquete) va con `$wire.$set(propiedad, valor, false)`. Sin el `false`, cada ubicación nueva sería un pedido al servidor que vuelve a dibujar la página.
 - La ubicación en vivo no funciona abriendo el sistema por `http://` con la IP de la red (por ejemplo, la laptop desde un celular en la misma wifi): el navegador da la ubicación solo con HTTPS o en `localhost`. Para probarla, el hosting.
@@ -208,6 +212,8 @@ También ese día, a pedido de los socios: los mensajes al cliente ya no llevan 
 Y la app en el celular: la barra de abajo según el rol, "Mi cuenta" para cambiar la contraseña, el aviso para instalarla, "Entregar paquete" ajustado al ancho del celular y las listas de Paquetes como tarjetas. Probado en un celular simulado (Android y iPhone), con los dos roles y los temas claro y oscuro. Franz la instaló en su celular ese mismo día y le funcionó, y las tarjetas las probó el 14 de noviembre; falta que la pruebe alguien con usuario de cajero. De paso se corrigió un error que tumbaba la lista de Paquetes cuando había un pago por confirmar.
 
 El 14 de noviembre, la ubicación en vivo de quien está en ruta (mira "Ubicación en vivo"): Franz la probó en el hosting con su celular ese mismo día. Después, que se comparta desde cualquier pantalla de la app, la pantalla siempre encendida y dónde se entregó cada domicilio: probados con datos de prueba y un celular simulado; falta probarlos en el hosting con un celular de verdad y en una ruta real.
+
+También el 14 de noviembre: la línea de la ruta sugerida se puede quitar ("Ver ruta sugerida") y la cuenta de Franz pasa a ser superusuario (hay que marcarla en el hosting con `usuario:superusuario`). Probado con datos de prueba.
 
 La impresión desde el hosting quedó funcionando ese mismo día con la térmica de la oficina: ticket de prueba, recibo con talón, comprobante de entrega y cierre de caja. En la PC de la oficina tiene que estar abierta la ventana "Impresora de Encarbox".
 
