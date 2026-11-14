@@ -160,6 +160,20 @@
 
             {{-- Lista: primero la ruta en orden, luego lo demás --}}
             <div class="me-dom-lista" x-ref="lista">
+                {{-- Quién está en ruta ahora y dónde (solo lo ve el administrador, mirando hoy). Tocar a uno lleva el mapa hasta él --}}
+                <div class="me-dom-vivo" x-show="repartidoresVivo.length" x-cloak>
+                    <span class="me-dom-sub">En ruta ahora</span>
+                    <template x-for="r in repartidoresVivo" :key="'vivo' + r.id">
+                        <button type="button" class="me-dom-vivo-fila" :class="{ viejo: sinSenal(r) || r.lat === null }" x-bind:disabled="r.lat === null" x-on:click="verRepartidor(r)">
+                            <span class="me-dom-vivo-punto" :style="'--c:' + colorRuta()" x-text="r.iniciales"></span>
+                            <span class="me-dom-vivo-texto">
+                                <span class="me-dom-vivo-nombre" x-text="r.nombre"></span>
+                                <span class="me-dom-vivo-dato" x-text="textoVivo(r)"></span>
+                            </span>
+                        </button>
+                    </template>
+                </div>
+
                 {{-- Asignar de una vez los que todavía no tienen repartidor --}}
                 <div class="me-dom-masivo" x-show="sinAsignar.length" x-cloak>
                     <span class="me-dom-sub">Asignar repartidor</span>

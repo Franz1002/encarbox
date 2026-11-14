@@ -9,6 +9,7 @@ use App\Services\CobroDomicilio;
 use App\Services\ComprobantePago;
 use App\Services\QrCobro;
 use App\Services\TarifaDomicilio;
+use App\Services\UbicacionEnVivo;
 use App\Services\WhatsApp\CobroWhatsapp;
 use App\Support\Domicilio;
 use App\Support\EstadoDomicilio;
@@ -90,6 +91,9 @@ class MapaDomicilios extends Page
                 'lista' => route('filament.admin.domicilios.lista-entregas'),
                 // Desde cuántas horas sin pago se avisa que un cobro está por vencer
                 'horas_aviso' => CobroDomicilio::HORAS_PARA_AVISAR,
+                // Ubicación en vivo de quien está en ruta: cada cuánto la manda Mi ruta, desde cuándo se ve
+                // "sin señal" y si esta persona puede ver a los demás en el mapa (solo el administrador)
+                'vivo' => UbicacionEnVivo::config() + ['ver' => (bool) auth()->user()?->hasRole('admin')],
             ],
         ];
     }
@@ -158,6 +162,21 @@ class MapaDomicilios extends Page
             ])
             ->values()
             ->all();
+    }
+
+    /**
+     * Dónde está cada persona que tiene paquetes en ruta, con el mismo filtro de repartidor que el
+     * mapa. Solo para el administrador: a los demás no se les dice dónde andan sus compañeros.
+     * La página la pide junto con cargar(), y solo mirando hoy.
+     */
+    #[Renderless]
+    public function repartidoresEnRuta(?string $repartidor = null): array
+    {
+        if (! auth()->user()?->hasRole('admin')) {
+            return [];
+        }
+
+        return UbicacionEnVivo::repartidores($repartidor);
     }
 
     /** Guarda la ubicación que se marcó en el mapa para un domicilio. */

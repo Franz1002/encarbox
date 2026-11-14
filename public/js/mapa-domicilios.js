@@ -2,6 +2,7 @@
  * Mapa de domicilios: los paquetes a domicilio sobre el mapa de Cochabamba, por estado,
  * con la ruta sugerida numerada (1, 2, 3...) desde la oficina.
  * Se actualiza solo cada 20 segundos mientras la página está a la vista.
+ * El administrador ve además dónde está cada repartidor en ruta (lo manda su Mi ruta), mirando hoy.
  */
 window.mapaDomicilios = function (cfg) {
     'use strict';
@@ -11,6 +12,8 @@ window.mapaDomicilios = function (cfg) {
     var GLIFOS = { entregado: '✓', no_estaba: '✕' };
     var ESTADOS = {};
     cfg.estados.forEach(function (e) { ESTADOS[e.clave] = e; });
+    // Repartidores en vivo: "ver" (solo el administrador) y desde cuántos segundos sin noticias se ven en gris
+    var VIVO = Object.assign({ ver: false, sin_senal: 300 }, cfg.vivo || {});
 
     var fmtDia = new Intl.DateTimeFormat('es-BO', { weekday: 'long' });
     var fmtFecha = new Intl.DateTimeFormat('es-BO', { day: 'numeric', month: 'long' });
@@ -49,6 +52,7 @@ window.mapaDomicilios = function (cfg) {
     var enCurso = false;
     var repetir = false;
     var encuadrarAlCargar = true;
+    var vivoRecibido = Date.now(); // cuándo llegaron los repartidores, para sumarle a su "hace" lo que pasó desde entonces
 
     return {
         hoy: iso(hoy),
@@ -69,6 +73,8 @@ window.mapaDomicilios = function (cfg) {
         cargado: false,
         error: false,
         actualizado: '',
+        // Quienes están en ruta ahora, con su última ubicación (o sin ella si no la comparten)
+        repartidoresVivo: [],
 
         get visibles() {
             var ver = this.verEntregados;
@@ -221,9 +227,17 @@ window.mapaDomicilios = function (cfg) {
 
             enCurso = true;
             try {
-                var datos = await this.$wire.cargar(this.fecha, this.repartidor);
+                // Dónde están los repartidores solo tiene sentido mirando hoy, y solo lo ve el administrador
+                var verVivo = VIVO.ver && this.fecha === this.hoy;
+                var respuestas = await Promise.all([
+                    this.$wire.cargar(this.fecha, this.repartidor),
+                    verVivo ? this.$wire.repartidoresEnRuta(this.repartidor) : Promise.resolve([]),
+                ]);
+                var datos = respuestas[0];
                 if (!Array.isArray(datos)) throw new Error('Respuesta inesperada');
 
+                this.repartidoresVivo = Array.isArray(respuestas[1]) ? respuestas[1] : [];
+                vivoRecibido = Date.now();
                 this.paquetes = datos;
                 this.error = false;
                 this.cargado = true;
@@ -282,6 +296,62 @@ window.mapaDomicilios = function (cfg) {
                     .on('click', function () { self.seleccionar(p.id, false); })
                     .addTo(capa);
             });
+
+            // Encima de todo, los repartidores: un círculo con sus iniciales y, al lado, su nombre y hace cuánto
+            this.repartidoresVivo.forEach(function (r) {
+                if (r.lat === null) return;
+                var viejo = self.sinSenal(r);
+                var html = '<span class="me-rep' + (viejo ? ' viejo' : '') + '" style="--c:' + self.colorRuta() + '">'
+                    + '<span class="me-rep-punto">' + MapaEncarbox.esc(r.iniciales) + '</span>'
+                    + '<span class="me-rep-nombre">' + MapaEncarbox.esc(r.corto + ' · ' + self.edad(r)) + '</span>'
+                    + '</span>';
+
+                L.marker([r.lat, r.lng], {
+                    icon: L.divIcon({ className: 'me-icono', iconSize: [0, 0], html: html }),
+                    title: r.nombre + ' · ' + self.textoVivo(r),
+                    zIndexOffset: 2000,
+                    riseOnHover: true,
+                })
+                    .on('click', function () { self.verRepartidor(r); })
+                    .addTo(capa);
+            });
+        },
+
+        // ---------- Repartidores en ruta ----------
+
+        colorRuta() { return (ESTADOS.en_ruta || ESTADOS.programado).color; },
+
+        // Segundos desde su última ubicación, contando lo que pasó desde que llegó la lista
+        segundos(r) { return r.hace + Math.round((Date.now() - vivoRecibido) / 1000); },
+
+        sinSenal(r) { return r.lat !== null && this.segundos(r) >= VIVO.sin_senal; },
+
+        // "ahora", "hace 3 min" o, si pasó más de una hora, la hora
+        edad(r) {
+            var s = this.segundos(r);
+            if (s < 60) return 'ahora';
+            if (s < 3600) return 'hace ' + Math.floor(s / 60) + ' min';
+            return 'a las ' + r.hora;
+        },
+
+        // Lo que va en la lista: cuántos paquetes lleva y cómo está su ubicación
+        textoVivo(r) {
+            var partes = [r.paquetes === 1 ? '1 paquete' : r.paquetes + ' paquetes'];
+            if (r.lat === null) partes.push('no está compartiendo su ubicación');
+            else if (this.sinSenal(r)) partes.push('sin señal desde las ' + r.hora);
+            else partes.push(this.edad(r) + (r.exactitud > 100 ? ', aproximada' : ''));
+            return partes.join(' · ');
+        },
+
+        // Lleva el mapa hasta el repartidor
+        verRepartidor(r) {
+            if (r.lat === null || !mapa) return;
+            this.seleccionado = null;
+            this.dibujar();
+            var z = Math.max(mapa.map.getZoom(), 15);
+            if (reducido) mapa.map.setView([r.lat, r.lng], z);
+            else mapa.map.flyTo([r.lat, r.lng], z, { duration: 0.6 });
+            if (!pantallaAncha()) this.$refs.mapa.scrollIntoView({ block: 'start', behavior: reducido ? 'auto' : 'smooth' });
         },
 
         encuadrar() {
@@ -294,10 +364,15 @@ window.mapaDomicilios = function (cfg) {
             mapa.map.fitBounds(L.latLngBounds(puntos), { padding: [40, 40], maxZoom: 15 });
         },
 
-        // Si hay ruta, se encuadra la ruta; si no, todo lo que tiene ubicación.
+        // Si hay ruta, se encuadra la ruta; si no, todo lo que tiene ubicación. Y los repartidores que se ven en vivo
         enMapaParaEncuadrar() {
+            var self = this;
             var lista = this.ruta.length ? this.ruta : this.otros;
-            return lista.map(function (p) { return [p.lat, p.lng]; });
+            var puntos = lista.map(function (p) { return [p.lat, p.lng]; });
+            this.repartidoresVivo.forEach(function (r) {
+                if (r.lat !== null && !self.sinSenal(r)) puntos.push([r.lat, r.lng]);
+            });
+            return puntos;
         },
 
         // Lleva el punto a la franja del mapa que queda libre arriba de la ficha.

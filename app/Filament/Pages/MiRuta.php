@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Models\Package;
+use App\Services\UbicacionEnVivo;
 use App\Support\EstadoDomicilio;
 use Filament\Notifications\Notification;
 use Illuminate\Database\Eloquent\Builder;
@@ -13,6 +14,7 @@ use Livewire\Attributes\Renderless;
  * y el mapa a pantalla completa, parada por parada.
  * También puede mirar mañana u otro día, para prepararse y sacar su lista para firmar.
  * Usa los mismos datos que el Mapa de domicilios.
+ * Mientras tiene paquetes en ruta, comparte su ubicación con la oficina (App\Services\UbicacionEnVivo).
  */
 class MiRuta extends MapaDomicilios
 {
@@ -67,6 +69,31 @@ class MiRuta extends MapaDomicilios
             ->whereIn('domicilio_estado', EstadoDomicilio::EN_RUTA)
             ->where(fn (Builder $q) => $q->whereDate('domicilio_fecha', $fecha)->orWhereNull('domicilio_fecha'))
             ->count();
+    }
+
+    /**
+     * ¿Tengo paquetes en ruta? Mientras sí, la página comparte mi ubicación. Si ya no, se borra la
+     * última que quedó guardada: fuera de la ruta no se guarda dónde está nadie.
+     */
+    #[Renderless]
+    public function estoyEnRuta(): bool
+    {
+        $usuario = (int) auth()->id();
+
+        if (UbicacionEnVivo::estaEnRuta($usuario)) {
+            return true;
+        }
+
+        UbicacionEnVivo::olvidar($usuario);
+
+        return false;
+    }
+
+    /** Dónde está mi celular ahora. Devuelve false si ya no tengo nada en ruta: entonces deja de mandarla. */
+    #[Renderless]
+    public function miUbicacion(float $lat, float $lng, ?float $exactitud = null): bool
+    {
+        return UbicacionEnVivo::guardar((int) auth()->id(), $lat, $lng, $exactitud);
     }
 
     /** Pasa a "En ruta" mis domicilios por entregar (ya pagados) de hoy y los que quedaron de antes. */

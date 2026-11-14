@@ -2,6 +2,10 @@
  * Mi ruta: los domicilios de hoy del repartidor, con el mapa a pantalla completa
  * y una parada a la vez. Se actualiza solo cada 20 segundos.
  * Puede mirar mañana u otro día para prepararse; salir a ruta y entregar es solo desde hoy.
+ *
+ * Mientras tiene paquetes en ruta, comparte su ubicación con la oficina (App\Services\UbicacionEnVivo):
+ * la manda cada 20 segundos o antes si se movió, y la ve como un punto en su propio mapa.
+ * El navegador solo la da con esta página abierta en la pantalla y con el permiso concedido.
  */
 window.miRuta = function (cfg) {
     'use strict';
@@ -11,6 +15,10 @@ window.miRuta = function (cfg) {
     var GLIFOS = { entregado: '✓', no_estaba: '✕' };
     var SIN_PAGAR = ['solicitado', 'esperando_pago', 'vencido', 'por_confirmar'];
     var TERMINADOS = ['entregado', 'no_estaba'];
+    // Ubicación en vivo: cada cuántos segundos se manda y desde cuántos metros de movimiento se adelanta
+    var VIVO = Object.assign({ cada: 20, metros: 50 }, cfg.vivo || {});
+    // Estados de la ubicación en los que algo falta y hay que avisarle al repartidor
+    var UBICACION_FALTA = ['pedir', 'bloqueada', 'sin_senal', 'no_soportada'];
     var ESTADOS = {};
     cfg.estados.forEach(function (e) { ESTADOS[e.clave] = e; });
 
@@ -42,7 +50,32 @@ window.miRuta = function (cfg) {
     var vigiaHoja = null;
     var abrirAlCargar = new URLSearchParams(window.location.search).get('modo') === 'mapa';
 
+    // Ubicación en vivo
+    var vigia = null;        // el seguimiento del GPS (watchPosition)
+    var latido = null;       // el reloj que la manda aunque el celular no avise nada nuevo
+    var ultimaPos = null;    // la última que dio el celular: { lat, lng, acc, t }
+    var ultimoEnvio = null;  // la última que se mandó: { lat, lng, t }
+    var enviandoUbic = false;
+    var envioPendiente = null; // se movió hace poco del último envío: sale apenas pasen los 10 segundos
+    var capaYo = null;
+    var marcaYo = null;
+    var circuloYo = null;
+    var controlYo = null;
+    var permiso = null;      // el permiso del navegador, para enterarse si lo cambian con la página abierta
+
     function esta(lista, valor) { return lista.indexOf(valor) >= 0; }
+
+    // Qué dice el navegador del permiso de ubicación: 'granted', 'denied' o 'prompt' (todavía no se preguntó)
+    function consultarPermiso(alCambiar) {
+        if (!navigator.permissions || !navigator.permissions.query) return Promise.resolve('prompt');
+        return navigator.permissions.query({ name: 'geolocation' }).then(function (p) {
+            if (!permiso) {
+                permiso = p;
+                p.onchange = function () { alCambiar(p.state); };
+            }
+            return p.state;
+        }, function () { return 'prompt'; });
+    }
 
     return {
         hoy: iso(hoy),
@@ -58,6 +91,11 @@ window.miRuta = function (cfg) {
         actualId: null,
         confirmarNoEstaba: false,
         saliendo: false,
+        // ¿Tengo paquetes en ruta? Mientras sí, se comparte la ubicación
+        enRuta: false,
+        // apagada, revisando, pedir (falta el permiso), buscando, activa, sin_senal, bloqueada o no_soportada
+        ubicacion: 'apagada',
+        exactitud: null,
 
         get esHoy() { return this.fecha === this.hoy; },
         get titulo() {
@@ -82,6 +120,32 @@ window.miRuta = function (cfg) {
         get urlLista() {
             return cfg.lista + '?fecha=' + encodeURIComponent(this.fecha) + '&repartidor=' + encodeURIComponent(cfg.yo);
         },
+        // Lo que se le dice al repartidor sobre su ubicación, según cómo va
+        get avisoUbicacion() {
+            switch (this.ubicacion) {
+                case 'activa':
+                    return { titulo: 'Compartiendo tu ubicación' + (this.exactitud > 100 ? ' (aproximada)' : ''), detalle: '' };
+                case 'buscando':
+                    return { titulo: 'Buscando tu ubicación…', detalle: '' };
+                case 'pedir':
+                    return {
+                        titulo: 'Comparte tu ubicación',
+                        detalle: 'Mientras estés en ruta, la oficina ve en el mapa por dónde vas. Solo queda tu última ubicación, y se borra al terminar la ruta.',
+                    };
+                case 'bloqueada':
+                    return {
+                        titulo: 'Tu ubicación está bloqueada',
+                        detalle: 'La oficina no puede verte en el mapa. Abre los permisos del navegador o de la app, elige Ubicación → Permitir y vuelve a abrir Mi ruta.',
+                    };
+                case 'sin_senal':
+                    return { titulo: 'No llega tu ubicación', detalle: 'Revisa que la ubicación (GPS) del celular esté encendida.' };
+                case 'no_soportada':
+                    return { titulo: 'Este navegador no puede compartir tu ubicación', detalle: '' };
+                default:
+                    return { titulo: '', detalle: '' };
+            }
+        },
+        get ubicacionFalta() { return this.enRuta && esta(UBICACION_FALTA, this.ubicacion); },
         get ruta() { return this.paquetes.filter(function (p) { return p.parada !== null; }); },
         get sinUbicacion() {
             return this.paquetes.filter(function (p) {
@@ -153,6 +217,8 @@ window.miRuta = function (cfg) {
             }).then(function (m) {
                 mapa = m;
                 capa = m.capa('paquetes');
+                capaYo = m.capa('yo');
+                self.crearBotonYo();
                 m.alCambiarTema(function () { self.dibujar(); });
                 self.cargar().then(function () {
                     if (abrirAlCargar && (self.ruta.length || self.hechos.length)) {
@@ -194,13 +260,18 @@ window.miRuta = function (cfg) {
             enCurso = true;
             var pedida = this.fecha;
             try {
-                // Los dos pedidos salen juntos: la lista del día que se mira y cuántos hay para el siguiente
+                // Los pedidos salen juntos: la lista del día que se mira, cuántos hay para el siguiente
+                // y si tengo algo en ruta (sin importar el día que miro: de eso depende compartir la ubicación)
                 var respuestas = await Promise.all([
                     this.$wire.misDomicilios(pedida),
                     this.$wire.cuantosTengo(this.siguiente),
+                    this.$wire.estoyEnRuta(),
                 ]);
                 var datos = respuestas[0];
                 if (!Array.isArray(datos)) throw new Error('Respuesta inesperada');
+
+                this.enRuta = respuestas[2] === true;
+                this.revisarUbicacion();
 
                 // Si mientras tanto cambiaron de día, esta respuesta es del día anterior: no se muestra y se pide de nuevo
                 if (pedida !== this.fecha) {
@@ -237,6 +308,8 @@ window.miRuta = function (cfg) {
             try {
                 await this.$wire.salirARuta();
                 await this.cargar();
+                // Recién salido es cuando tiene sentido pedir el permiso: el repartidor sabe para qué es
+                if (this.enRuta) this.compartir();
                 if (this.ruta.length) this.abrirMapa();
             } finally {
                 this.saliendo = false;
@@ -370,7 +443,11 @@ window.miRuta = function (cfg) {
         enfocar(animar) {
             var p = this.actual;
             if (!p || p.lat === null || !mapa) return;
+            this.centrarEn(p.lat, p.lng, animar);
+        },
 
+        centrarEn(lat, lng, animar) {
+            if (!mapa) return;
             var m = mapa.map;
             var tam = m.getSize();
             var objetivo = L.point(tam.x / 2, tam.y / 2);
@@ -387,7 +464,7 @@ window.miRuta = function (cfg) {
             }
 
             var z = Math.max(m.getZoom(), 15);
-            var centro = m.unproject(m.project([p.lat, p.lng], z).add(L.point(tam.x / 2, tam.y / 2)).subtract(objetivo), z);
+            var centro = m.unproject(m.project([lat, lng], z).add(L.point(tam.x / 2, tam.y / 2)).subtract(objetivo), z);
             if (reducido || animar === false) m.setView(centro, z, { animate: false });
             else m.flyTo(centro, z, { duration: 0.6 });
         },
@@ -404,14 +481,245 @@ window.miRuta = function (cfg) {
             return partes.join(' · ');
         },
 
+        // ---------- Ubicación en vivo ----------
+
+        // Después de cada actualización: empieza a compartir, pide el permiso o deja de compartir
+        revisarUbicacion() {
+            var self = this;
+            if (!this.enRuta) {
+                if (vigia !== null || this.ubicacion !== 'apagada') this.dejarDeCompartir();
+                return;
+            }
+            if (vigia !== null || this.ubicacion !== 'apagada') return;
+            if (!navigator.geolocation || !window.isSecureContext) {
+                this.ubicacion = 'no_soportada';
+                return;
+            }
+
+            this.ubicacion = 'revisando';
+            consultarPermiso(function (estado) { self.alCambiarPermiso(estado); }).then(function (estado) {
+                if (!self.enRuta || vigia !== null || self.ubicacion !== 'revisando') return;
+                // Con el permiso ya dado, empieza sola; si falta, se pide con un botón para que se entienda para qué es
+                if (estado === 'granted') self.compartir();
+                else if (estado === 'denied') self.ubicacion = 'bloqueada';
+                else self.ubicacion = 'pedir';
+            });
+        },
+
+        // El permiso cambió con la página abierta (por ejemplo, lo dio en los ajustes)
+        alCambiarPermiso(estado) {
+            if (!this.enRuta) return;
+            if (estado === 'granted') {
+                if (vigia === null) this.compartir();
+            } else if (estado === 'denied') {
+                this.pararVigia();
+                this.ubicacion = 'bloqueada';
+                this.dibujarYo();
+            } else if (vigia === null) {
+                this.ubicacion = 'pedir';
+            }
+        },
+
+        // Empieza a seguir el GPS. La primera vez, el navegador pregunta si se permite
+        compartir() {
+            var self = this;
+            if (vigia !== null) return;
+            if (!navigator.geolocation || !window.isSecureContext) {
+                this.ubicacion = 'no_soportada';
+                return;
+            }
+
+            this.ubicacion = 'buscando';
+            vigia = navigator.geolocation.watchPosition(
+                function (pos) { self.nuevaPosicion(pos); },
+                function (err) { self.errorUbicacion(err); },
+                { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 }
+            );
+            clearInterval(latido);
+            latido = setInterval(function () { self.latir(); }, VIVO.cada * 1000);
+        },
+
+        nuevaPosicion(pos) {
+            if (vigia === null) return; // llegó después de dejar de compartir
+            var c = pos.coords;
+            ultimaPos = { lat: c.latitude, lng: c.longitude, acc: c.accuracy, t: Date.now() };
+            this.exactitud = Math.round(c.accuracy);
+            this.ubicacion = 'activa';
+            this.dibujarYo();
+            this.enviarUbicacion();
+        },
+
+        errorUbicacion(err) {
+            if (vigia === null) return;
+            if (err && err.code === 1) { // sin permiso
+                this.pararVigia();
+                this.ubicacion = 'bloqueada';
+                this.dibujarYo();
+                return;
+            }
+            // Sin señal o tardó demasiado: se sigue intentando. Si hay una reciente, se sigue usando esa
+            if (!ultimaPos || Date.now() - ultimaPos.t > 60000) {
+                this.ubicacion = 'sin_senal';
+                this.dibujarYo();
+            }
+        },
+
+        // Cada 20 segundos. Quieto, el celular puede pasar un rato sin avisar nada nuevo: se le pide la ubicación
+        latir() {
+            var self = this;
+            if (vigia === null) return;
+            if (!ultimaPos || Date.now() - ultimaPos.t > 60000) {
+                navigator.geolocation.getCurrentPosition(
+                    function (pos) { self.nuevaPosicion(pos); },
+                    function () { /* el aviso lo da el seguimiento */ },
+                    { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 }
+                );
+                return;
+            }
+            this.enviarUbicacion();
+        },
+
+        // Se manda cada 20 segundos, o antes si se movió 50 metros (pero no más de una vez cada 10 segundos)
+        enviarUbicacion() {
+            var self = this;
+            if (!ultimaPos || enviandoUbic) return;
+
+            var ahora = Date.now();
+            if (ahora - ultimaPos.t > 120000) return; // ya no dice dónde está
+            var desde = ultimoEnvio ? ahora - ultimoEnvio.t : Infinity;
+            var movido = ultimoEnvio ? MapaEncarbox.distancia(ultimoEnvio, ultimaPos) : Infinity;
+            if (desde < VIVO.cada * 1000 - 1000) {
+                if (movido < VIVO.metros) return;
+                // Se movió, pero recién se mandó una: esta sale cuando se cumplan los 10 segundos
+                if (desde < 10000) {
+                    if (envioPendiente === null) {
+                        envioPendiente = setTimeout(function () {
+                            envioPendiente = null;
+                            self.enviarUbicacion();
+                        }, 10000 - desde + 50);
+                    }
+                    return;
+                }
+            }
+
+            clearTimeout(envioPendiente);
+            envioPendiente = null;
+            var pos = ultimaPos;
+            enviandoUbic = true;
+            this.$wire.miUbicacion(pos.lat, pos.lng, Math.round(pos.acc))
+                .then(function (seguir) {
+                    ultimoEnvio = { lat: pos.lat, lng: pos.lng, t: Date.now() };
+                    // Ya no le queda nada en ruta (entregó lo último desde otra pantalla, o se lo reasignaron)
+                    if (seguir === false) {
+                        self.enRuta = false;
+                        self.dejarDeCompartir();
+                    }
+                })
+                .catch(function () { /* se vuelve a intentar con la próxima */ })
+                .finally(function () { enviandoUbic = false; });
+        },
+
+        pararVigia() {
+            if (vigia !== null && navigator.geolocation) navigator.geolocation.clearWatch(vigia);
+            vigia = null;
+            clearInterval(latido);
+            latido = null;
+            clearTimeout(envioPendiente);
+            envioPendiente = null;
+            ultimaPos = null;
+            ultimoEnvio = null;
+        },
+
+        dejarDeCompartir() {
+            this.pararVigia();
+            this.ubicacion = 'apagada';
+            this.exactitud = null;
+            this.dibujarYo();
+        },
+
+        // Mi punto en el mapa, con un círculo de cuánto puede errar cuando es grande
+        dibujarYo() {
+            if (!capaYo) return;
+            var visible = this.ubicacion === 'activa' && ultimaPos !== null;
+            if (controlYo) controlYo.getContainer().hidden = !visible;
+            if (!visible) {
+                capaYo.clearLayers();
+                marcaYo = null;
+                circuloYo = null;
+                return;
+            }
+
+            var ll = [ultimaPos.lat, ultimaPos.lng];
+            var color = this.colorRuta();
+            if (!marcaYo) {
+                marcaYo = L.marker(ll, {
+                    icon: L.divIcon({ className: 'me-icono', iconSize: [0, 0], html: '<span class="mr-yo" style="--c:' + color + '"></span>' }),
+                    interactive: false,
+                    keyboard: false,
+                    zIndexOffset: 900,
+                }).addTo(capaYo);
+            } else {
+                marcaYo.setLatLng(ll);
+            }
+
+            if (ultimaPos.acc > 30) {
+                if (!circuloYo) {
+                    circuloYo = L.circle(ll, {
+                        radius: Math.min(ultimaPos.acc, 3000),
+                        color: color, weight: 1, opacity: 0.45, fillColor: color, fillOpacity: 0.08, interactive: false,
+                    }).addTo(capaYo);
+                } else {
+                    circuloYo.setLatLng(ll).setRadius(Math.min(ultimaPos.acc, 3000));
+                }
+            } else if (circuloYo) {
+                capaYo.removeLayer(circuloYo);
+                circuloYo = null;
+            }
+        },
+
+        // El botón del mapa que lleva hasta mi punto. Se ve solo mientras hay ubicación
+        crearBotonYo() {
+            var self = this;
+            var color = this.colorRuta();
+            var Boton = L.Control.extend({
+                options: { position: 'topright' },
+                onAdd: function () {
+                    var div = L.DomUtil.create('div', 'leaflet-bar mr-yo-control');
+                    var b = L.DomUtil.create('button', 'mr-yo-btn', div);
+                    b.type = 'button';
+                    b.title = 'Ir a mi ubicación';
+                    b.setAttribute('aria-label', 'Ir a mi ubicación');
+                    div.style.setProperty('--c', color);
+                    div.hidden = true;
+                    L.DomEvent.disableClickPropagation(div);
+                    L.DomEvent.on(b, 'click', function () { self.irAMiUbicacion(); });
+                    return div;
+                },
+            });
+            controlYo = new Boton();
+            controlYo.addTo(mapa.map);
+        },
+
+        irAMiUbicacion() {
+            if (ultimaPos) this.centrarEn(ultimaPos.lat, ultimaPos.lng);
+        },
+
+        colorRuta() { return (ESTADOS.en_ruta || ESTADOS.programado).color; },
+
         destroy() {
             clearInterval(reloj);
+            this.pararVigia();
+            if (permiso) permiso.onchange = null;
             window.removeEventListener('popstate', alVolver);
             if (vigiaHoja) vigiaHoja.disconnect();
             document.documentElement.classList.remove('mr-bloqueo');
             if (mapa) mapa.destruir();
             mapa = null;
             capa = null;
+            capaYo = null;
+            marcaYo = null;
+            circuloYo = null;
+            controlYo = null;
         },
     };
 };

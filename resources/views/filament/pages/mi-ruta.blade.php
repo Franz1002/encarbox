@@ -43,6 +43,19 @@
             </div>
         </div>
 
+        {{-- Ubicación en vivo: mientras tengo paquetes en ruta, la oficina ve en el mapa por dónde voy.
+             Dice si se está compartiendo y, si algo falta (el permiso, la señal), qué hacer --}}
+        <div class="mr-ubic" x-show="enRuta && avisoUbicacion.titulo" x-cloak :class="'mr-ubic-' + ubicacion" role="status">
+            <span class="mr-ubic-punto" aria-hidden="true"></span>
+            <div class="mr-ubic-texto">
+                <p class="mr-ubic-titulo" x-text="avisoUbicacion.titulo"></p>
+                <p x-show="avisoUbicacion.detalle" x-text="avisoUbicacion.detalle"></p>
+            </div>
+            <x-filament::button size="sm" icon="heroicon-m-map-pin" x-show="ubicacion === 'pedir'" x-on:click="compartir()">
+                Compartir mi ubicación
+            </x-filament::button>
+        </div>
+
         <p class="mr-nota" x-show="! esHoy" x-cloak>
             Estás mirando otro día: sirve para prepararte y sacar tu lista para firmar. Para salir a ruta y entregar, vuelve a Hoy.
         </p>
@@ -56,6 +69,8 @@
                     <span aria-hidden="true">←</span> Lista
                 </button>
                 <span class="mr-barra-texto" x-text="ruta.length === 0 ? 'Ruta terminada' : (ruta.length === 1 ? 'Falta 1 entrega' : 'Faltan ' + ruta.length + ' entregas')"></span>
+                {{-- Con el mapa grande no se ve el aviso de la ubicación: esto lleva de vuelta a la lista, donde dice qué hacer --}}
+                <button type="button" class="mr-ubic-pastilla" x-show="ubicacionFalta" x-on:click="cerrarMapa()">Sin ubicación</button>
             </div>
 
             <div class="mr-hoja" x-show="pantalla && actual" x-cloak x-ref="hoja">
