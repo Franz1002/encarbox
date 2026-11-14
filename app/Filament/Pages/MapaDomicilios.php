@@ -3,11 +3,13 @@
 namespace App\Filament\Pages;
 
 use App\Filament\Resources\PackageResource;
+use App\Jobs\CalcularRutaCalle;
 use App\Models\Package;
 use App\Models\User;
 use App\Services\CobroDomicilio;
 use App\Services\ComprobantePago;
 use App\Services\QrCobro;
+use App\Services\RutaPorCalle;
 use App\Services\TarifaDomicilio;
 use App\Services\UbicacionEnVivo;
 use App\Services\WhatsApp\CobroWhatsapp;
@@ -85,7 +87,8 @@ class MapaDomicilios extends Page
                 'datos' => asset('mapa/cochabamba.json'),
                 'oficina' => config('encarbox.oficina'),
                 'estados' => EstadoDomicilio::paraMapa(),
-                'zonas' => TarifaDomicilio::config(),
+                // La tarifa por km, para los anillos de referencia y para estimar recorridos
+                'zonas' => TarifaDomicilio::paraMapa(),
                 // Para asignar: todos los usuarios activos
                 'repartidores' => $activos->map(fn ($nombre, $id) => ['id' => (int) $id, 'nombre' => $nombre])->values()->all(),
                 // La lista de entregas en PDF, para imprimir y hacer firmar. La página le agrega el día y el repartidor
@@ -197,6 +200,11 @@ class MapaDomicilios extends Page
             'domicilio_lat' => round($lat, 7),
             'domicilio_lng' => round($lng, 7),
         ]);
+
+        // La distancia por calle hasta ahí, para el precio: la cola la calcula mientras tanto
+        if (RutaPorCalle::activa()) {
+            CalcularRutaCalle::dispatch(round($lat, 7), round($lng, 7));
+        }
 
         Notification::make()
             ->title('Ubicación guardada')
@@ -332,20 +340,22 @@ class MapaDomicilios extends Page
                     $action->cancel();
                 }
 
-                $sugerido = $paquete->domicilio_lat !== null && $paquete->domicilio_lng !== null
-                    ? TarifaDomicilio::sugerir((float) $paquete->domicilio_lat, (float) $paquete->domicilio_lng)['precio'] ?? null
+                // El precio sugerido sale de la distancia por calle: si todavía no está calculada, se pide ahora
+                $sugerencia = $paquete->domicilio_lat !== null && $paquete->domicilio_lng !== null
+                    ? TarifaDomicilio::sugerir((float) $paquete->domicilio_lat, (float) $paquete->domicilio_lng, true)
                     : null;
+                $sugerido = $sugerencia['precio'] ?? null;
                 $monto = $paquete->domicilio_monto ?? $sugerido;
 
                 $form->fill([
                     'paquete' => $paquete->id,
                     'domicilio' => $monto !== null ? (string) (float) $monto : null,
-                    'sugerido' => $sugerido,
+                    'sugerido_texto' => self::textoSugerido($sugerencia),
                 ]);
             })
             ->form([
                 Hidden::make('paquete'),
-                Hidden::make('sugerido'),
+                Hidden::make('sugerido_texto'),
                 TextInput::make('domicilio')
                     ->label('Monto del domicilio')
                     ->prefix('Bs')
@@ -354,9 +364,7 @@ class MapaDomicilios extends Page
                     ->maxValue(999)
                     ->required()
                     ->live(debounce: 400)
-                    ->helperText(fn (Get $get): ?string => filled($get('sugerido'))
-                        ? 'Sugerido por la zona: ' . CobroDomicilio::bs((float) $get('sugerido')) . '.'
-                        : 'Este paquete todavía no tiene ubicación en el mapa: no hay precio sugerido.'),
+                    ->helperText(fn (Get $get): ?string => $get('sugerido_texto')),
                 Placeholder::make('total')
                     ->label('Total que paga el cliente')
                     ->content(function (Get $get): string {
@@ -695,6 +703,37 @@ class MapaDomicilios extends Page
     }
 
     /**
+     * Lo que dice "Cobrar" debajo del monto: de dónde sale el precio sugerido. Por calle si la ruta
+     * está calculada; si no, con la distancia estimada (y por qué). Más lejos que la cobertura no hay precio.
+     *
+     * @param  array{km: float, km_calle: float, por_calle: bool, minutos: ?int, precio: ?float}|null  $sugerencia
+     */
+    private static function textoSugerido(?array $sugerencia): string
+    {
+        if ($sugerencia === null) {
+            return 'Este paquete todavía no tiene ubicación en el mapa: no hay precio sugerido.';
+        }
+
+        // "4,1" y "10" (sin ",0")
+        $km = fn (float $valor): string => str_replace(',0', '', number_format($valor, 1, ',', ''));
+        $distancia = $sugerencia['por_calle']
+            ? $km($sugerencia['km_calle']) . ' km por calle'
+            : 'unos ' . $km($sugerencia['km_calle']) . ' km por calle (estimado: '
+                . (RutaPorCalle::activa() ? 'no se pudo calcular la ruta' : 'falta la clave de openrouteservice') . ')';
+
+        if ($sugerencia['precio'] === null) {
+            $tarifa = TarifaDomicilio::config();
+
+            return 'Queda a ' . $distancia . ', más lejos que la cobertura (' . $km($tarifa['cobertura_km']) . ' km): '
+                . ($tarifa['fuera_de_zona'] === 'sin_cobertura'
+                    ? 'no se hace domicilio a esa distancia.'
+                    : 'el precio se acuerda con el cliente.');
+        }
+
+        return 'Sugerido por la distancia, ' . $distancia . ': ' . CobroDomicilio::bs($sugerencia['precio']) . '.';
+    }
+
+    /**
      * $qr: dirección del QR de cobro vigente, para tenerlo a mano mientras se espera el pago.
      * $envios: cómo van los mensajes de cobro enviados por WhatsApp (ID del mensaje => estado).
      */
@@ -726,6 +765,8 @@ class MapaDomicilios extends Page
             'lat' => $ubicado ? (float) $p->domicilio_lat : null,
             'lng' => $ubicado ? (float) $p->domicilio_lng : null,
             'km' => $sugerencia['km'] ?? null,
+            // Solo si la ruta ya está calculada; si no, la página muestra la distancia en línea recta
+            'km_calle' => ($sugerencia['por_calle'] ?? false) ? $sugerencia['km_calle'] : null,
             'monto' => $p->domicilio_monto !== null ? (float) $p->domicilio_monto : null,
             'sugerido' => $sugerencia['precio'] ?? null,
             'estado' => $visible,

@@ -2,11 +2,13 @@
 
 namespace App\Services\WhatsApp;
 
+use App\Jobs\CalcularRutaCalle;
 use App\Models\Package;
 use App\Models\WhatsappBaja;
 use App\Models\WhatsappMensaje;
 use App\Services\CobroDomicilio;
 use App\Services\ComprobantePago;
+use App\Services\RutaPorCalle;
 use App\Support\Domicilio;
 use App\Support\EstadoDomicilio;
 use Illuminate\Support\Carbon;
@@ -226,6 +228,12 @@ class ProcesadorWebhook
             'domicilio_lng'    => $ubicacion['longitude'],
             'domicilio_estado' => 'esperando_referencia',
         ]);
+
+        // La distancia por calle hasta ahí, para el precio sugerido al cobrar. La calcula la cola,
+        // así la respuesta al cliente no espera al servicio de rutas
+        if (RutaPorCalle::activa()) {
+            CalcularRutaCalle::dispatch((float) $ubicacion['latitude'], (float) $ubicacion['longitude']);
+        }
 
         $registro->update(['package_id' => $paquete->id]);
 

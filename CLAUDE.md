@@ -45,6 +45,7 @@ php artisan whatsapp:prueba 591XXXXXXXX              # mensaje de prueba por la 
 php artisan ticket:prueba                            # prueba de la impresora térmica (en el hosting queda en espera y sale en la oficina)
 php artisan impresion:atender                        # en la PC de la oficina: imprime lo que pide el sistema del hosting
 php artisan usuario:superusuario correo@…            # marca la cuenta que nadie más puede cambiar (--quitar la desmarca; sin correo, lista las cuentas)
+php artisan ruta:prueba                              # prueba la distancia por calle (openrouteservice) y la clave ORS_API_KEY, sin mostrarla
 ~/actualizar-encarbox.sh                             # en el hosting, por SSH: baja lo último de GitHub, migra y optimiza
 cloudflared tunnel --url http://127.0.0.1:8001       # túnel para que Meta llegue al webhook
 ```
@@ -55,7 +56,7 @@ Si `php` no aparece en la terminal de la sesión, prueba con `/c/xampp/php/php.e
 
 - Al registrar no se cobra nada. El destinatario paga el almacenaje al retirar: la tarifa del paquete (Bs 3 por defecto, editable) por cada período de 7 días que empezó (`config('encarbox.periodo_dias')`).
 - Entrega en oficina: se verifica con el código del paquete (`ENB-XXXXXX`) y el celular del destinatario. Queda anotado quién entregó.
-- Domicilio: se paga por adelantado con QR, el domicilio y el almacenaje juntos. El monto lo fija el personal (hay un precio sugerido por zonas). En la puerta no se cobra.
+- Domicilio: se paga por adelantado con QR, el domicilio y el almacenaje juntos. El monto lo fija el personal; el sistema le sugiere uno por la distancia por calle (mira "Precio del domicilio por la distancia por calle"). En la puerta no se cobra.
 - Al cliente se le dice solo el total a pagar: sin el detalle (domicilio + almacenaje), sin fecha límite y sin prometerle un día de entrega. El plazo de pago sigue siendo de 24 horas, pero es interno: sirve para ordenar el trabajo. A las 23 horas sin pago el sistema le avisa al personal.
 - El día de entrega se elige al confirmar el pago, y ese es el que se le avisa al cliente. Lo normal es el siguiente día hábil, de lunes a sábado (`Domicilio::siguienteDiaHabil`); también puede ser hoy u otra fecha.
 - Si el cliente no está, no hay segundo intento: el paquete vuelve a la oficina y un nuevo domicilio se paga de nuevo.
@@ -72,7 +73,7 @@ Si `php` no aparece en la terminal de la sesión, prueba con `/c/xampp/php/php.e
 - `app/Filament/Pages/MapaDomicilios.php`, con `resources/views/filament/pages/mapa-domicilios.blade.php`, `public/js/mapa-domicilios.js` y `public/css/mapa-domicilios.css`: el mapa del día. Cobrar, enviar el cobro, confirmar el pago, asignar repartidor.
 - `app/Filament/Pages/MiRuta.php` (hereda del mapa) y `public/js/mi-ruta.js`: vista del repartidor en el celular. Abre en hoy. Con el botón "Mañana" (dice cuántas entregas pagadas tiene) o el campo de fecha mira otro día, solo para prepararse y sacar su lista para firmar: salir a ruta, entregar y "no estaba" son solo de hoy. La casilla "Ver ruta sugerida" quita del mapa la línea que une las paradas, para quien prefiere armar su propio recorrido; los números de las paradas quedan. En Mi ruta se recuerda en el celular (`localStorage`, `encarbox-ver-ruta`); el Mapa de domicilios tiene la misma casilla, sin recordarla, como sus otras casillas.
 - `app/Services/UbicacionEnVivo.php`, `app/Models/PosicionRepartidor.php` (tabla `posiciones_repartidor`), `app/Http/Controllers/UbicacionController.php` y `public/js/ubicacion-en-vivo.js`: la ubicación en vivo de quien está en ruta. `app/Support/LugarDeEntrega.php`: dónde se entregó cada domicilio. Mira "Ubicación en vivo".
-- `app/Filament/Pages/ZonasDomicilio.php` y `app/Services/TarifaDomicilio.php`: anillos de distancia y precio sugerido.
+- `app/Filament/Pages/ZonasDomicilio.php` y `app/Services/TarifaDomicilio.php`: la tarifa del domicilio (base + por km por calle) y el precio sugerido. `app/Services/RutaPorCalle.php` (tabla `distancias_calle`) y `app/Jobs/CalcularRutaCalle.php`: la distancia por calle con openrouteservice. Mira "Precio del domicilio por la distancia por calle".
 - `app/Filament/Pages/QrDeCobro.php` y `app/Services/QrCobro.php`: subir y reemplazar el QR de cobro.
 - `app/Services/CobroDomicilio.php`: reglas del cobro, textos para el cliente y movimientos de caja.
 - `app/Services/ComprobantePago.php`: el comprobante de pago que envía el cliente.
@@ -105,6 +106,16 @@ Estados en `packages.domicilio_estado`: `esperando_ubicacion` → `esperando_ref
 - Cobros sin pagar: `CobroDomicilio::alerta()` devuelve `por_vencer` (23 horas o más sin pago, `HORAS_PARA_AVISAR`) o `vencido`; si el cliente ya mandó su comprobante no hay aviso. Se ve en tres lugares: un número al lado de "Mapa de domicilios" en el menú (`cuantosEnAlerta()`, se calcula al cargar cada página), el aviso "Cobros sin pagar" arriba del mapa y la línea del cobro destacada en la ficha. Un vencido sigue en aviso hasta que se resuelve: volver a cobrar, confirmar un pago que llegó tarde o quitar el domicilio.
 - Los cobros se vencen al cargar el mapa (`CobroDomicilio::vencer()`). Todavía no hay tarea programada.
 - Si el cliente vuelve a tocar "Quiero domicilio", un domicilio cobrado, pagado o entregado no se reinicia (`ProcesadorWebhook::domicilioEnMarcha`). Con `vencido` o `no_estaba` vuelve a `solicitado`.
+
+## Precio del domicilio por la distancia por calle
+
+Desde el 14 de noviembre el precio sugerido sale del recorrido por las calles desde la oficina, como en una app de viajes (Yango), y no de anillos en línea recta. Lo pidió Franz; eligió openrouteservice, la tarifa base + por km y que el precio solo se le sugiera al personal.
+
+- **Tarifa** (`TarifaDomicilio`, en Domicilios > Zonas y precios): base + km por calle × precio por km, al boliviano más cercano y nunca menos que el mínimo. Más lejos que la cobertura (en km por calle) no hay precio: "a coordinar" o "sin cobertura". Se guarda en el ajuste `domicilio.zonas`. Una tarifa guardada con los anillos de antes se muestra convertida (`desdeAnillos()`: mínimo = primer anillo, cobertura = último anillo por el factor, base y por km = la recta entre los dos) hasta que la guarden; la página lo avisa.
+- **Distancia por calle** (`RutaPorCalle`): la pide a openrouteservice (`POST https://api.heigit.org/openrouteservice/v2/directions/driving-car`, coordenadas en orden longitud, latitud; clave en el encabezado `Authorization`; la dirección vieja, `api.openrouteservice.org`, se apagó en noviembre de 2026) y la guarda en `distancias_calle`, por destino redondeado a 5 decimales y por ubicación de la oficina. Sin clave o si el servicio falla, devuelve null y se usa la estimación: línea recta × factor de calle. Los fallos quedan en el registro con "Rutas:" (sin la clave).
+- **Cuándo se calcula**: al llegar la ubicación del cliente por WhatsApp o al corregirla el personal en el mapa, en la cola (`CalcularRutaCalle`, un reintento a los 5 minutos), solo si hay clave. Cobrar y la vista previa de Zonas la piden en el momento si todavía no está. El mapa, que se actualiza cada 20 segundos, nunca pide rutas: usa las guardadas.
+- **Dónde se ve**: en Cobrar, el monto viene con el precio sugerido y debajo dice de dónde sale ("Sugerido por la distancia, 4,1 km por calle: Bs 10", o que es estimado y por qué, o que queda fuera de la cobertura). En el mapa y en Mi ruta, "4,1 km por calle" cuando la ruta ya está; si no, la distancia en línea recta, como antes. "Ver zonas de precio" dibuja anillos de referencia con el precio aproximado ("Hasta Bs 12 aprox.") y la cobertura por calle.
+- El cliente sigue recibiendo solo el total al cobrar; el precio no se le dice al mandar la ubicación.
 
 ## La app en el celular (PWA)
 
@@ -164,6 +175,7 @@ El detalle de cómo se subió está en el documento del proyecto `claude/hosting
 - `proc_open` está desactivado: no sirve nada que lance otro proceso (los comandos que Composer corre al final, `queue:listen`, tareas programadas con `->command()`). Composer se usa con `--no-scripts`.
 - No hay procesos que queden corriendo: lo que haga falta repetir va con una tarea programada (cron) de Hostinger.
 - **WhatsApp.** La cola la atiende una tarea programada que corre cada minuto `~/cola-encarbox.sh` (`queue:work --stop-when-empty --max-time=50`): por eso el aviso al registrar un paquete puede tardar hasta un minuto. Lo que responde el webhook (botones, ubicación, comprobante) sale al instante. Meta llama a `https://encarbox.org/webhook/whatsapp`. Las claves de Meta se ponen con `bash ~/whatsapp-claves.sh`, que las pide sin mostrarlas y deja la configuración en caché.
+- **Distancia por calle.** La clave de openrouteservice (`ORS_API_KEY`) va solo en el `.env` del hosting, puesta sin mostrarla. Las rutas de las ubicaciones nuevas las calcula la misma cola de cada minuto (`CalcularRutaCalle`). Para probar la clave: `php artisan ruta:prueba`.
 - Los guiones `~/actualizar-encarbox.sh`, `~/cola-encarbox.sh` y `~/whatsapp-claves.sh` están solo en el hosting, fuera del repositorio.
 - **Impresión.** El hosting no llega a la térmica de la oficina. Con `IMPRESION=cola`, `TicketTermico` arma el ticket igual que siempre (los mismos bytes) y `ColaImpresion` lo guarda en la tabla `impresiones`. En la PC de la oficina, `php artisan impresion:atender` (o doble clic en `impresora-encarbox.bat`) pregunta cada 3 segundos a `/api/impresion/pendientes`, imprime y avisa. Las dos partes comparten la clave `IMPRESION_TOKEN`; la PC de la oficina además tiene `IMPRESION_URL`. Sin `IMPRESION=cola` todo imprime directo, como siempre.
 - Un ticket que espera más de 3 horas vence y ya no sale solo. Si la PC de la oficina no está preguntando, el panel lo avisa al pedir la impresión.
@@ -193,6 +205,7 @@ El detalle de cómo se subió está en el documento del proyecto `claude/hosting
 - El tema oscuro del panel pone su borde a los botones grises con `!important` (`.dark .fi-btn-color-gray`). Para marcar uno de esos botones hace falta una regla más específica y también con `!important` (mira `.mr-dia-elegido` en `css/mi-ruta.css`).
 - La lista de Paquetes se arma de dos formas: tabla y tarjetas. Un dato que se agregue a la tabla hay que ponerlo también en la tarjeta (`datosDeTarjeta()`), y una columna nueva que se pueda buscar, en la lista `$buscar` de `tarjeta()`. Los filtros y las acciones se escriben una sola vez y valen para las dos.
 - Una cookie puesta desde JavaScript no llega por `request()->cookie()`: Laravel descarta las que no cifró él mismo. Se lee con `$_COOKIE`, como en `Pantalla::esCelular()`. Esa marca la puede cambiar cualquiera desde su navegador: sirve para decidir cómo se dibuja algo, nunca para un permiso.
+- openrouteservice da un número limitado de rutas por día (2.000 en el plan gratuito). Nada que se repita solo (el mapa cada 20 segundos, una lista) puede pedir rutas: se usa `RutaPorCalle::guardada()` o `TarifaDomicilio::sugerir()` sin `$consultar`. Pedirla (`calcular()`) es solo para una acción de una persona: Cobrar, la vista previa de Zonas, la cola al llegar una ubicación.
 - La cuenta del superusuario la cuida también el modelo: con alguien en la sesión, todo cambio a esa cuenta que no haga ella misma, y todo cambio a la marca `superusuario`, lanza `AuthorizationException` (403). Desde la consola no hay sesión, y por eso ahí sí se puede. Una pantalla nueva que toque usuarios tiene que esconder lo que no se puede hacer con esa cuenta (`$usuario->protegidaPara(auth()->user())`), no esperar el 403.
 - `public/js/ubicacion-en-vivo.js` se carga en todas las páginas del panel, también en la computadora. Lo que se le agregue tiene que fallar en silencio, sin romper la página, y no hacer nada fuera del celular.
 - Un dato que el JavaScript le pasa a Livewire sin necesidad de respuesta (la ubicación de Entregar paquete) va con `$wire.$set(propiedad, valor, false)`. Sin el `false`, cada ubicación nueva sería un pedido al servidor que vuelve a dibujar la página.
@@ -214,7 +227,9 @@ Y la app en el celular: la barra de abajo según el rol, "Mi cuenta" para cambia
 
 El 14 de noviembre, la ubicación en vivo de quien está en ruta (mira "Ubicación en vivo"): Franz la probó en el hosting con su celular ese mismo día. Después, que se comparta desde cualquier pantalla de la app, la pantalla siempre encendida y dónde se entregó cada domicilio: probados con datos de prueba y un celular simulado; falta probarlos en el hosting con un celular de verdad y en una ruta real.
 
-También el 14 de noviembre: la línea de la ruta sugerida se puede quitar ("Ver ruta sugerida"), la cuenta de Franz pasa a ser superusuario (hay que marcarla en el hosting con `usuario:superusuario`) y la lista de Usuarios se ve como tarjetas en el celular. Probado con datos de prueba y un celular simulado.
+También el 14 de noviembre: el precio sugerido del domicilio sale de la distancia por calle (openrouteservice) con una tarifa base + por km; falta poner la clave en el hosting y que los socios revisen los montos en Zonas y precios. Probado con openrouteservice simulado y datos de prueba.
+
+Y ese mismo día: la línea de la ruta sugerida se puede quitar ("Ver ruta sugerida"), la cuenta de Franz pasa a ser superusuario (hay que marcarla en el hosting con `usuario:superusuario`) y la lista de Usuarios se ve como tarjetas en el celular. Probado con datos de prueba y un celular simulado.
 
 La impresión desde el hosting quedó funcionando ese mismo día con la térmica de la oficina: ticket de prueba, recibo con talón, comprobante de entrega y cierre de caja. En la PC de la oficina tiene que estar abierta la ventana "Impresora de Encarbox".
 
@@ -250,6 +265,6 @@ Mejoras anotadas:
 - Impresión desde el hosting: el primer día la ventana de la oficina perdió la conexión 2 veces en 45 minutos (unos segundos una, un minuto y medio la otra) y volvió sola. Si sigue pasando, contar los cortes en el registro de esa PC antes de cambiar algo. También falta que la ventana se abra sola al encender la PC.
 - Mapa y Mi ruta: "Abrir la ruta en Google Maps", "Cómo llegar" y "WhatsApp" abren en la misma pestaña, porque su `target="_blank"` se pierde (mira Trampas conocidas). En el celular casi no se nota: se abre la aplicación.
 - Lista de entregas: si la piden, la misma lista en Excel (`app/Exports/`).
-- Costo del domicilio calculado por distancia real: idea para una V3.
+- Precio del domicilio: si los socios lo quieren, decirle al cliente el costo apenas manda su ubicación (como Yango), con un botón para confirmar. Hoy el precio por calle solo se le sugiere al personal en Cobrar.
 
 Cuando algo de esta lista se termine o se decida, actualiza esta sección.

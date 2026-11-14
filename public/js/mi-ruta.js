@@ -473,7 +473,8 @@ window.miRuta = function (cfg) {
 
         detalle(p) {
             var partes = [];
-            if (p.km !== null) partes.push(MapaEncarbox.km1(p.km * 1000) + ' de la oficina');
+            if (p.km_calle !== null && p.km_calle !== undefined) partes.push(MapaEncarbox.km1(p.km_calle * 1000) + ' por calle desde la oficina');
+            else if (p.km !== null) partes.push(MapaEncarbox.km1(p.km * 1000) + ' de la oficina');
             if (p.monto !== null) partes.push('Domicilio ' + MapaEncarbox.bs(p.monto));
             if (p.telefono) partes.push(p.telefono);
             return partes.join(' · ');

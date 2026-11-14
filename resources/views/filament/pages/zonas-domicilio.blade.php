@@ -10,9 +10,12 @@
     <script src="{{ $v('vendor/leaflet/leaflet.js') }}"></script>
     <script src="{{ $v('js/mapa-encarbox.js') }}"></script>
     <script>
+        // La vista previa de la tarifa: anillos de referencia y, al tocar un punto, su distancia por calle
+        // y su precio con los montos escritos (los calcula el servidor: ZonasDomicilio::vistaPrevia y probar)
         window.zonasDomicilio = function (cfg) {
             let mapa = null;
             let ultimo = null;
+            let pedido = 0;
 
             return {
                 punto: null,
@@ -21,40 +24,65 @@
                     MapaEncarbox.crear(this.$refs.mapa, {
                         datos: cfg.datos,
                         oficina: cfg.oficina,
-                        anillos: this.$wire.data.anillos,
-                        fuera: this.$wire.data.fuera_de_zona,
+                        anillos: cfg.zonas.anillos,
+                        fuera: cfg.zonas.fuera_de_zona,
+                        cobertura: cfg.zonas.cobertura_km,
                         alTocar: (ll) => this.probar(ll),
                     }).then((m) => {
                         mapa = m;
+                        // Al cambiar un monto (al salir del campo), los anillos y el punto se recalculan con lo escrito
                         this.$wire.$watch('data', () => this.redibujar());
-                        this.redibujar();
                     });
                 },
 
-                redibujar() {
+                async redibujar() {
                     if (!mapa) return;
-                    mapa.anillos(this.$wire.data.anillos, this.$wire.data.fuera_de_zona);
+                    const z = await this.$wire.vistaPrevia();
+                    if (!mapa || !z) return;
+                    mapa.anillos(z.anillos, z.fuera_de_zona, z.cobertura_km);
                     if (ultimo) this.probar(ultimo);
                 },
 
-                probar(ll) {
+                async probar(ll) {
                     ultimo = ll;
+                    const n = ++pedido;
                     const i = mapa.info(ll);
-                    const factor = parseFloat(this.$wire.data.factor_calle) || 1.3;
-                    const fuera = this.$wire.data.fuera_de_zona === 'sin_cobertura' ? 'Sin cobertura' : 'A coordinar';
 
-                    mapa.punto(ll);
+                    mapa.punto(ll, MapaEncarbox.km2(i.metros));
                     this.punto = {
-                        distancia: MapaEncarbox.km2(i.metros) + ' en línea recta',
-                        calle: 'Unos ' + MapaEncarbox.km1(i.metros * factor) + ' por calle',
-                        precio: i.precio === null ? fuera : MapaEncarbox.bs(i.precio),
-                        anillo: i.anillo === null ? 'Fuera de los anillos' : 'Anillo ' + i.anillo,
+                        calle: 'Calculando la distancia por calle…',
+                        recta: MapaEncarbox.km2(i.metros) + ' en línea recta',
+                        precio: '…',
+                        nota: '',
                         cerca: i.cerca ? i.cerca.nombre : 'Sin barrio cercano',
                         tipo: i.cerca ? i.cerca.tipo + ' a ' + i.cerca.metros + ' m' : '',
                     };
+
+                    let r = null;
+                    try { r = await this.$wire.probar(ll.lat, ll.lng); } catch (e) { r = null; }
+                    // Si mientras tanto tocó otro punto, esta respuesta ya no sirve
+                    if (n !== pedido || !mapa) return;
+
+                    if (!r || !r.ok) {
+                        this.punto.calle = 'Fuera de Cochabamba';
+                        this.punto.precio = '—';
+                        return;
+                    }
+
+                    const fuera = r.fuera_de_zona === 'sin_cobertura' ? 'Sin cobertura' : 'A coordinar';
+                    const precio = r.precio === null ? fuera : MapaEncarbox.bs(r.precio);
+                    this.punto.calle = r.por_calle
+                        ? MapaEncarbox.km1(r.km_calle * 1000) + ' por calle' + (r.minutos ? ', unos ' + r.minutos + ' min en auto' : '')
+                        : 'Unos ' + MapaEncarbox.km1(r.km_calle * 1000) + ' por calle (estimado)';
+                    this.punto.precio = precio;
+                    this.punto.nota = r.por_calle
+                        ? 'Con la ruta por calle'
+                        : (r.clave ? 'No se pudo calcular la ruta: es una estimación' : 'Sin clave de openrouteservice: es una estimación');
+                    mapa.punto(ll, precio);
                 },
 
                 destroy() {
+                    pedido++;
                     if (mapa) mapa.destruir();
                     mapa = null;
                 },

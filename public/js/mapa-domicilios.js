@@ -219,7 +219,7 @@ window.mapaDomicilios = function (cfg) {
             this.$watch('verEntregados', function () { self.dibujar(); });
             this.$watch('verRuta', function () { self.dibujar(); });
             this.$watch('verZonas', function (si) {
-                if (mapa) mapa.anillos(si ? cfg.zonas.anillos : [], cfg.zonas.fuera_de_zona);
+                if (mapa) mapa.anillos(si ? cfg.zonas.anillos : [], cfg.zonas.fuera_de_zona, cfg.zonas.cobertura_km);
             });
         },
 
@@ -437,7 +437,9 @@ window.mapaDomicilios = function (cfg) {
         // enFicha: la ficha ya muestra aparte cómo va el envío del cobro
         detalle(p, enFicha) {
             var partes = [];
-            if (p.km !== null) partes.push(MapaEncarbox.km1(p.km * 1000));
+            // Por calle si la ruta ya está calculada; si no, en línea recta
+            if (p.km_calle !== null && p.km_calle !== undefined) partes.push(MapaEncarbox.km1(p.km_calle * 1000) + ' por calle');
+            else if (p.km !== null) partes.push(MapaEncarbox.km1(p.km * 1000));
             if (p.monto !== null) partes.push(MapaEncarbox.bs(p.monto));
             else if (p.sugerido !== null) partes.push('Sugerido ' + MapaEncarbox.bs(p.sugerido));
             partes.push(p.repartidor ? p.repartidor : 'Sin repartidor');

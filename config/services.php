@@ -44,4 +44,11 @@ return [
         'version' => env('WHATSAPP_API_VERSION', 'v25.0'),
     ],
 
+    // Distancia por calle para el precio del domicilio (App\Services\RutaPorCalle). La clave es gratuita
+    // (cuenta en openrouteservice.org) y es secreta: va solo en el .env. Sin clave se usa la estimación.
+    'openrouteservice' => [
+        'key' => env('ORS_API_KEY'),
+        'perfil' => env('ORS_PERFIL', 'driving-car'),
+    ],
+
 ];

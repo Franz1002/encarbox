@@ -3,8 +3,12 @@
  * la oficina marcada y anillos de distancia para el precio del domicilio.
  *
  * Uso:
- *   MapaEncarbox.crear(elemento, { oficina: {lat, lng}, anillos: [{hasta_km, precio}], fuera: 'coordinar' })
+ *   MapaEncarbox.crear(elemento, { oficina: {lat, lng}, anillos: [{hasta_km, precio}], fuera: 'coordinar', cobertura: 10 })
  *     .then(function (mapa) { ... });
+ *
+ * Con "cobertura" (km por calle) los anillos son de referencia para la tarifa por km
+ * (App\Services\TarifaDomicilio::anillosReferencia): cada uno dice su precio aproximado, porque
+ * el mapa mide en línea recta y el precio sale de la distancia por calle.
  */
 window.MapaEncarbox = (function () {
     'use strict';
@@ -85,6 +89,7 @@ window.MapaEncarbox = (function () {
             oficina: null,
             anillos: [],
             fuera: 'coordinar',
+            cobertura: null,
             limites: true,
             distritos: false,
             alTocar: null
@@ -245,7 +250,8 @@ window.MapaEncarbox = (function () {
         }).addTo(map);
 
         /* ---------- anillos ---------- */
-        var zonas = { anillos: [], fuera: 'coordinar' };
+        // cobertura: km por calle de la tarifa por km. Con ella, los anillos son una referencia aproximada
+        var zonas = { anillos: [], fuera: 'coordinar', cobertura: null };
         var capaZonas = L.layerGroup().addTo(map);
 
         function normalizarAnillos(lista) {
@@ -281,14 +287,21 @@ window.MapaEncarbox = (function () {
             });
             an.forEach(function (a, i) {
                 L.polygon(circ[i], op({ renderer: rZonas, fill: false, color: T.z[i], weight: 2.4, opacity: 1 })).addTo(capaZonas);
-                etiquetaZona(destino(OFI.lat, OFI.lng, 200, a.km * 1000), 'Hasta <b>' + nfNum.format(a.km) + ' km</b> · <b>' + bs(a.bs) + '</b>', '', T.z[i]).addTo(capaZonas);
+                var texto = zonas.cobertura !== null
+                    ? 'Hasta <b>' + bs(a.bs) + '</b> aprox.'
+                    : 'Hasta <b>' + nfNum.format(a.km) + ' km</b> · <b>' + bs(a.bs) + '</b>';
+                etiquetaZona(destino(OFI.lat, OFI.lng, 200, a.km * 1000), texto, '', T.z[i]).addTo(capaZonas);
             });
             var ult = an[an.length - 1].km;
-            etiquetaZona(destino(OFI.lat, OFI.lng, 200, ult * 1000 + 1100), 'Más de <b>' + nfNum.format(ult) + ' km</b> · ' + textoFuera(), 'fuera').addTo(capaZonas);
+            var afuera = zonas.cobertura !== null
+                ? 'Más de <b>' + nfNum.format(zonas.cobertura) + ' km por calle</b> · ' + textoFuera()
+                : 'Más de <b>' + nfNum.format(ult) + ' km</b> · ' + textoFuera();
+            etiquetaZona(destino(OFI.lat, OFI.lng, 200, ult * 1000 + 1100), afuera, 'fuera').addTo(capaZonas);
         }
-        function anillos(lista, fuera) {
+        function anillos(lista, fuera, cobertura) {
             zonas.anillos = normalizarAnillos(lista);
             zonas.fuera = fuera === 'sin_cobertura' ? 'sin_cobertura' : 'coordinar';
+            zonas.cobertura = isFinite(parseFloat(cobertura)) ? parseFloat(cobertura) : null;
             dibujarZonas();
         }
 
@@ -362,7 +375,7 @@ window.MapaEncarbox = (function () {
         map.on('moveend', actualizarEtiquetas);
         map.on('click', function (e) { if (typeof o.alTocar === 'function') o.alTocar(e.latlng, info(e.latlng)); });
 
-        anillos(o.anillos, o.fuera);
+        anillos(o.anillos, o.fuera, o.cobertura);
         encuadrar();
         estiloBase();
         actualizarEtiquetas();
