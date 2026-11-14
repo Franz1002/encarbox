@@ -105,7 +105,16 @@ class UserResource extends Resource
 
     public static function table(Table $table): Table
     {
-        return $table
+        return static::tabla($table);
+    }
+
+    /**
+     * La lista de usuarios. En el celular la tabla no entra: con $tarjetas cada cuenta es una tarjeta,
+     * como en Paquetes, con la misma búsqueda y las mismas acciones. Lo decide ListUsers, según la pantalla.
+     */
+    public static function tabla(Table $table, bool $tarjetas = false): Table
+    {
+        $tabla = $table
             ->columns([
                 Tables\Columns\TextColumn::make('name')
                     ->label('Nombre')
@@ -132,24 +141,63 @@ class UserResource extends Resource
             ])
             ->actions([
                 Tables\Actions\EditAction::make(),
-
-                Tables\Actions\Action::make('alternar')
-                    ->label(fn (User $record) => $record->activo ? 'Desactivar' : 'Activar')
-                    ->icon(fn (User $record) => $record->activo ? 'heroicon-o-lock-closed' : 'heroicon-o-lock-open')
-                    ->color('gray')
-                    // Nadie se desactiva a sí mismo, y al superusuario no lo desactiva nadie
-                    ->visible(fn (User $record) => $record->id !== auth()->id() && ! $record->superusuario)
-                    ->requiresConfirmation()
-                    ->action(function (User $record): void {
-                        // Lo mismo que esconde el botón, por si el pedido llega igual
-                        if ($record->id === auth()->id() || $record->superusuario) {
-                            return;
-                        }
-
-                        $record->update(['activo' => ! $record->activo]);
-                    }),
+                static::alternar(),
             ])
             ->defaultSort('name');
+
+        // En el celular: una tarjeta por cuenta. "Editar" va a todo el ancho y "Desactivar", en los tres puntos
+        return $tarjetas
+            ? $tabla
+                ->columns(static::tarjeta())
+                ->contentGrid(['default' => 1])
+                ->recordClasses('eb-tarjeta')
+                ->actions([
+                    Tables\Actions\EditAction::make(),
+                    Tables\Actions\ActionGroup::make([static::alternar()]),
+                ])
+            : $tabla;
+    }
+
+    /** Activar o desactivar una cuenta. Nadie se desactiva a sí mismo, y al superusuario no lo desactiva nadie. */
+    protected static function alternar(): Tables\Actions\Action
+    {
+        return Tables\Actions\Action::make('alternar')
+            ->label(fn (User $record) => $record->activo ? 'Desactivar' : 'Activar')
+            ->icon(fn (User $record) => $record->activo ? 'heroicon-o-lock-closed' : 'heroicon-o-lock-open')
+            ->color('gray')
+            ->visible(fn (User $record) => $record->id !== auth()->id() && ! $record->superusuario)
+            ->requiresConfirmation()
+            ->action(function (User $record): void {
+                // Lo mismo que esconde el botón, por si el pedido llega igual
+                if ($record->id === auth()->id() || $record->superusuario) {
+                    return;
+                }
+
+                $record->update(['activo' => ! $record->activo]);
+            });
+    }
+
+    /**
+     * Una cuenta en el celular. Es una sola columna con su propia vista
+     * (resources/views/filament/tables/tarjeta-usuario.blade.php); el estilo es el de las tarjetas de
+     * Paquetes, en public/css/app-movil.css. Se busca por nombre y por correo, como en la tabla.
+     */
+    protected static function tarjeta(): array
+    {
+        return [
+            Tables\Columns\Layout\Stack::make([
+                Tables\Columns\ViewColumn::make('tarjeta')
+                    ->view('filament.tables.tarjeta-usuario')
+                    ->state(fn (User $record): array => [
+                        'nombre' => $record->name,
+                        'correo' => $record->email,
+                        'rol' => self::ROLES[$record->roles->first()?->name] ?? 'Sin rol',
+                        'activo' => (bool) $record->activo,
+                        'superusuario' => (bool) $record->superusuario,
+                    ])
+                    ->searchable(['name', 'email']),
+            ]),
+        ];
     }
 
     public static function getPages(): array

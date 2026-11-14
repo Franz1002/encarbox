@@ -92,7 +92,7 @@ Si `php` no aparece en la terminal de la sesión, prueba con `/c/xampp/php/php.e
 - `app/Providers/PwaServiceProvider.php`, `resources/views/pwa/`, `app/Support/BarraMovil.php`, `public/css/app-movil.css`, `public/js/app-movil.js`, `public/manifest.json` y `public/sw.js`: el panel como app en el celular. Mira "La app en el celular".
 - `app/Support/Pantalla.php` y `resources/views/filament/tables/tarjeta-paquete.blade.php`: la lista de Paquetes como tarjetas en el celular.
 - `app/Filament/Pages/Auth/MiCuenta.php`: "Mi cuenta" (`/admin/mi-cuenta`), donde cada persona cambia su contraseña.
-- `app/Filament/Resources/UserResource.php`: Usuarios, solo para el administrador. Las cuentas no se borran, se desactivan.
+- `app/Filament/Resources/UserResource.php`: Usuarios, solo para el administrador. Las cuentas no se borran, se desactivan. En el celular la lista es de tarjetas, como Paquetes (`ListUsers::comoTarjetas`, `resources/views/filament/tables/tarjeta-usuario.blade.php`).
 - **Superusuario** (`users.superusuario`, pedido de Franz el 14 de noviembre para su cuenta "Administrador"): solo él cambia su cuenta. Ningún otro usuario, ni otro administrador, puede editarla (su contraseña, su correo, su rol), desactivarla ni borrarla: en Usuarios no tiene "Editar" ni "Desactivar" para los demás, su página de edición les da 403 (`UserResource::canEdit`) y el modelo rechaza cualquier cambio que no haga él (`User::booted()`). La marca no se pone ni se quita desde el panel, solo en el servidor: `php artisan usuario:superusuario correo` (`--quitar` la saca).
 
 ## Domicilio: estados y cobro por QR
@@ -118,6 +118,7 @@ El panel se instala como app desde `https://encarbox.org/admin` (solo funciona c
 - "Mi cuenta" reemplaza al perfil de Filament: muestra el nombre, el rol y el correo (los cambia un administrador en Usuarios) y cambia la contraseña pidiendo la actual. Al cambiarla se cierran las otras sesiones de esa persona.
 - **Paquetes como tarjetas.** En el celular (pantalla de hasta 767 px de ancho) las cinco listas de Paquetes muestran una tarjeta por paquete en vez de la tabla. Arriba va el código y una insignia: el estado; en "Retiro en oficina", los días que lleva guardado; en "Entregados", dónde se entregó. Debajo, el destinatario, el casillero, los datos propios de la sección y qué es el paquete. Al tocar la tarjeta se abre el detalle; "Entregar" es un botón a todo el ancho y las demás acciones están en los tres puntos. Los filtros, la búsqueda y las acciones son los de la tabla. En la computadora, en una tableta o con el celular acostado, la lista es la tabla de siempre.
 - El servidor no ve el ancho de la pantalla. El `<head>` lo anota en la cookie `eb_movil` y `App\Support\Pantalla::esCelular()` la lee; si todavía no existe (la primera visita), se guía por el tipo de navegador. `ListPackages` lo decide una sola vez al abrir la página (`$comoTarjetas`): si la persona gira el celular, la lista no cambia de forma a medio usar. Con tarjetas, `PackageResource::tabla()` cambia las columnas por una sola (`tarjeta()`): los textos los arma `datosDeTarjeta()` y los acomoda `tarjeta-paquete.blade.php`. El estilo está en `css/app-movil.css` (`.eb-paquetes-tarjetas` en el `<body>`, `.eb-tarjeta` en cada paquete y `.eb-tj-…` adentro).
+- **Usuarios como tarjetas** (14 de noviembre): igual que Paquetes, con la marca `.eb-usuarios-tarjetas` en el `<body>`. Cada tarjeta lleva el nombre, el rol, el correo, si la cuenta está activa y, si es el caso, que es el superusuario. "Editar" va a todo el ancho y "Desactivar", en los tres puntos. Al tocar la tarjeta se edita la cuenta.
 
 ## Ubicación en vivo
 
@@ -213,7 +214,7 @@ Y la app en el celular: la barra de abajo según el rol, "Mi cuenta" para cambia
 
 El 14 de noviembre, la ubicación en vivo de quien está en ruta (mira "Ubicación en vivo"): Franz la probó en el hosting con su celular ese mismo día. Después, que se comparta desde cualquier pantalla de la app, la pantalla siempre encendida y dónde se entregó cada domicilio: probados con datos de prueba y un celular simulado; falta probarlos en el hosting con un celular de verdad y en una ruta real.
 
-También el 14 de noviembre: la línea de la ruta sugerida se puede quitar ("Ver ruta sugerida") y la cuenta de Franz pasa a ser superusuario (hay que marcarla en el hosting con `usuario:superusuario`). Probado con datos de prueba.
+También el 14 de noviembre: la línea de la ruta sugerida se puede quitar ("Ver ruta sugerida"), la cuenta de Franz pasa a ser superusuario (hay que marcarla en el hosting con `usuario:superusuario`) y la lista de Usuarios se ve como tarjetas en el celular. Probado con datos de prueba y un celular simulado.
 
 La impresión desde el hosting quedó funcionando ese mismo día con la térmica de la oficina: ticket de prueba, recibo con talón, comprobante de entrega y cierre de caja. En la PC de la oficina tiene que estar abierta la ventana "Impresora de Encarbox".
 
