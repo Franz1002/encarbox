@@ -12,6 +12,8 @@ window.miRuta = function (cfg) {
 
     var CADA_MS = 20000;
     var PARADAS_POR_TRAMO = 10; // Google Maps acepta 9 paradas intermedias y el destino
+    // Si este celular dibuja la línea de la ruta sugerida: el repartidor puede preferir armar su propio recorrido
+    var CLAVE_RUTA = 'encarbox-ver-ruta';
     var GLIFOS = { entregado: '✓', no_estaba: '✕' };
     var SIN_PAGAR = ['solicitado', 'esperando_pago', 'vencido', 'por_confirmar'];
     var TERMINADOS = ['entregado', 'no_estaba'];
@@ -81,6 +83,8 @@ window.miRuta = function (cfg) {
         // Mantener la pantalla encendida durante la ruta (si el navegador lo permite)
         pantallaEncendida: false,
         puedePantalla: false,
+        // La línea de la ruta sugerida en el mapa. Se recuerda en el celular
+        verRuta: true,
 
         get esHoy() { return this.fecha === this.hoy; },
         get titulo() {
@@ -194,6 +198,12 @@ window.miRuta = function (cfg) {
 
         init() {
             var self = this;
+
+            try { this.verRuta = localStorage.getItem(CLAVE_RUTA) !== '0'; } catch (e) { /* sin acceso: queda a la vista */ }
+            this.$watch('verRuta', function (si) {
+                try { localStorage.setItem(CLAVE_RUTA, si ? '1' : '0'); } catch (e) { /* vale mientras siga abierta */ }
+                self.dibujar();
+            });
 
             MapaEncarbox.crear(this.$refs.mapa, {
                 datos: cfg.datos,
@@ -373,9 +383,10 @@ window.miRuta = function (cfg) {
             var self = this;
             capa.clearLayers();
 
-            // Línea de la ruta: oficina, 1, 2, 3...
+            // Línea de la ruta sugerida: oficina, 1, 2, 3... Sin ella quedan los números, que sirven para
+            // encontrar cada paquete en la lista, y el repartidor elige su recorrido
             var paradas = this.ruta;
-            if (paradas.length) {
+            if (paradas.length && this.verRuta) {
                 var linea = [[mapa.oficina.lat, mapa.oficina.lng]].concat(paradas.map(function (p) { return [p.lat, p.lng]; }));
                 L.polyline(linea, {
                     color: mapa.colores().hl,

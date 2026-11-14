@@ -147,6 +147,11 @@
                         Lista para firmar
                     </x-filament::button>
                 </div>
+                {{-- La línea que une las paradas en el orden sugerido. Quien prefiere armar su propio recorrido la quita (queda guardado en el celular) --}}
+                <label class="me-dom-check" x-show="ruta.length">
+                    <x-filament::input.checkbox x-model="verRuta" />
+                    <span>Ver ruta sugerida</span>
+                </label>
             </div>
 
             <template x-for="p in ruta" :key="p.id">

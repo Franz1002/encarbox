@@ -46,6 +46,10 @@
                     <x-filament::input.checkbox x-model="verZonas" />
                     <span>Ver zonas de precio</span>
                 </label>
+                <label class="me-dom-check">
+                    <x-filament::input.checkbox x-model="verRuta" />
+                    <span>Ver ruta sugerida</span>
+                </label>
             </div>
         </div>
 

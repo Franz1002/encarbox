@@ -62,6 +62,8 @@ window.mapaDomicilios = function (cfg) {
         repartidor: '',
         verEntregados: true,
         verZonas: false,
+        // La línea que une las paradas en el orden sugerido (los números quedan igual)
+        verRuta: true,
         paquetes: [],
         seleccionado: null,
         ubicando: null,
@@ -215,6 +217,7 @@ window.mapaDomicilios = function (cfg) {
             });
             this.$watch('seleccionado', function () { self.confirmarNoEstaba = false; });
             this.$watch('verEntregados', function () { self.dibujar(); });
+            this.$watch('verRuta', function () { self.dibujar(); });
             this.$watch('verZonas', function (si) {
                 if (mapa) mapa.anillos(si ? cfg.zonas.anillos : [], cfg.zonas.fuera_de_zona);
             });
@@ -265,9 +268,9 @@ window.mapaDomicilios = function (cfg) {
             var self = this;
             capa.clearLayers();
 
-            // Línea de la ruta: oficina, 1, 2, 3...
+            // Línea de la ruta sugerida: oficina, 1, 2, 3... Se puede quitar con "Ver ruta sugerida"
             var paradas = this.ruta;
-            if (paradas.length) {
+            if (paradas.length && this.verRuta) {
                 var linea = [[mapa.oficina.lat, mapa.oficina.lng]].concat(paradas.map(function (p) { return [p.lat, p.lng]; }));
                 L.polyline(linea, {
                     color: mapa.colores().hl,
