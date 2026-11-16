@@ -111,6 +111,17 @@ return [
             'Facebook' => env('SITIO_FACEBOOK', ''),
             'TikTok' => env('SITIO_TIKTOK', ''),
         ],
+        // Lo que paga el destinatario por el almacenaje, según el tamaño (el tarifario de los afiches).
+        // Es por cada período de periodo_dias. Si cambian los precios, se cambian aquí.
+        'tarifas' => [
+            ['nombre' => 'Paquetes y cajas pequeñas a medianas', 'detalle' => 'Hasta 30 × 30 × 30 cm', 'bs' => 3],
+            ['nombre' => 'Contenedor Encarbox', 'detalle' => 'El volumen de una bolsa negra', 'bs' => 5],
+            ['nombre' => 'Pedidos voluminosos o de varios ítems', 'detalle' => 'Más que un contenedor', 'bs' => 7],
+        ],
+        // Entrega a domicilio: lo mínimo que paga el destinatario, con el almacenaje incluido
+        'domicilio_desde_bs' => 18,
+        // Recojo sin costo para el vendedor que junta al menos esta cantidad de pedidos
+        'recojo_gratis_desde' => 10,
         'plazo_custodia_dias' => 30,
         'plazo_abandono_dias' => 15,
         'tope_sin_valor_bs' => 100,

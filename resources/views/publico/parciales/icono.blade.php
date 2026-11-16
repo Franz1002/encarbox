@@ -22,6 +22,33 @@
                 <path d="M4.5 5h15A1.5 1.5 0 0 1 21 6.5v8a1.5 1.5 0 0 1-1.5 1.5H10l-4 3.5V16H4.5A1.5 1.5 0 0 1 3 14.5v-8A1.5 1.5 0 0 1 4.5 5z"/>
                 <path d="M8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01" stroke-width="2.4"/>
                 @break
+            @case('casa')
+                <path d="M3.5 11.5 12 4l8.5 7.5"/>
+                <path d="M6 10v9.5h12V10"/>
+                <path d="M10 19.5v-5h4v5"/>
+                @break
+            @case('tienda')
+                <path d="M4 9.5 5.5 4.5h13L20 9.5"/>
+                <path d="M4 9.5a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.3 0"/>
+                <path d="M5.5 12v7.5h13V12"/>
+                @break
+            @case('impresora')
+                <path d="M7 8V4h10v4"/>
+                <rect x="3.5" y="8" width="17" height="8" rx="1.5"/>
+                <path d="M7 13.5h10V20H7z"/>
+                @break
+            @case('qr')
+                <rect x="4" y="4" width="6" height="6" rx="1"/>
+                <rect x="14" y="4" width="6" height="6" rx="1"/>
+                <rect x="4" y="14" width="6" height="6" rx="1"/>
+                <path d="M14 14h2.5v2.5H14zM17.5 17.5H20V20h-2.5zM14 19.9h.01M19.9 14h.01" />
+                @break
+            @case('play')
+                <path d="M8 5.5v13l11-6.5z" fill="currentColor"/>
+                @break
+            @case('visto')
+                <path d="m5 12.5 4.5 4.5L19 7.5"/>
+                @break
             @case('instagram')
                 <path d="M4 8h3l1.5-2.5h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/>
                 <circle cx="12" cy="13.2" r="3.4"/>

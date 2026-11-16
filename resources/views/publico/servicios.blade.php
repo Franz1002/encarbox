@@ -1,0 +1,120 @@
+@extends('publico.layout')
+
+@section('titulo', 'Servicios | Encarbox')
+@section('descripcion', 'Custodia de paquetes con retiro en oficina, entrega a domicilio y recojo sin costo para vendedores en Cochabamba.')
+
+@section('contenido')
+@php
+    $s = config('encarbox.sitio');
+    $v = fn (string $archivo) => asset($archivo) . '?v=' . filemtime(public_path($archivo));
+    $dias = (int) config('encarbox.periodo_dias', 7);
+    $desde = collect($s['tarifas'])->min('bs');
+    $domicilio = (int) $s['domicilio_desde_bs'];
+    $recojo = (int) $s['recojo_gratis_desde'];
+    $plazo = (int) ($s['plazo_custodia_dias'] ?? 30);
+@endphp
+
+<section class="cabeza">
+    <div class="contenedor">
+        <h1>Servicios</h1>
+        <p>Guardamos, avisamos y entregamos. Elige lo que necesitas; se combinan entre sí.</p>
+    </div>
+</section>
+
+<section class="seccion">
+    <div class="contenedor detalle">
+        <article class="detalle__fila" id="custodia" data-aparece>
+            <div class="detalle__marca">@include('publico.parciales.icono', ['nombre' => 'tienda'])</div>
+            <div>
+                <h2>Custodia y retiro en oficina</h2>
+                <p>
+                    Dejas un paquete para otra persona y lo guardamos hasta {{ $plazo }} días. Al registrarlo
+                    imprimimos su ticket y le avisamos al destinatario por WhatsApp.
+                </p>
+                <ul class="lista">
+                    <li>Quien deja el paquete no paga nada.</li>
+                    <li>El destinatario lo retira con su número de paquete y su celular.</li>
+                    <li>Paga desde Bs {{ $desde }} por cada {{ $dias }} días, según el tamaño.</li>
+                    <li>Si lo recoge otra persona, presenta los mismos datos y su carnet.</li>
+                </ul>
+            </div>
+        </article>
+
+        <article class="detalle__fila" id="domicilio" data-aparece>
+            <div class="detalle__marca">@include('publico.parciales.icono', ['nombre' => 'camion'])</div>
+            <div>
+                <h2>Entrega a domicilio</h2>
+                <p>
+                    El destinatario toca "Quiero domicilio" en su aviso de WhatsApp y manda su ubicación.
+                    Le decimos cuánto cuesta, paga con QR y se lo llevamos.
+                </p>
+                <ul class="lista">
+                    <li>Desde Bs {{ $domicilio }}, con el almacenaje incluido. El precio depende de la distancia.</li>
+                    <li>Se paga por adelantado con QR. En la puerta no se cobra.</li>
+                    <li>Entregamos en Cochabamba, de lunes a sábado.</li>
+                    <li>Queda anotado quién recibió y dónde se entregó.</li>
+                </ul>
+            </div>
+        </article>
+
+        <article class="detalle__fila" id="recojo" data-aparece>
+            <div class="detalle__marca">@include('publico.parciales.icono', ['nombre' => 'casa'])</div>
+            <div>
+                <h2>Recojo sin costo para vendedores</h2>
+                <p>
+                    Si tienes {{ $recojo }} pedidos o más, vamos a tu casa o a tu tienda y los recogemos gratis.
+                    Los registramos ahí mismo, desde el celular.
+                </p>
+                <ul class="lista">
+                    <li>Sin costo desde {{ $recojo }} paquetes por recojo.</li>
+                    <li>Recibes por WhatsApp un comprobante con todos tus paquetes.</li>
+                    <li>Cada cliente recibe su aviso apenas se registra su paquete.</li>
+                </ul>
+                <p><a class="enlace" href="{{ route('vendedores') }}">Ver cómo trabajamos con vendedores</a></p>
+            </div>
+        </article>
+
+        <article class="detalle__fila" id="avisos" data-aparece>
+            <div class="detalle__marca">@include('publico.parciales.icono', ['nombre' => 'mensaje'])</div>
+            <div>
+                <h2>Avisos por WhatsApp</h2>
+                <p>
+                    Nadie tiene que llamar para preguntar. El destinatario recibe un mensaje con su ticket
+                    y elige ahí mismo cómo quiere recibir su paquete.
+                </p>
+                <ul class="lista">
+                    <li>Aviso con el ticket en PDF y botones para elegir.</li>
+                    <li>Confirmación del pago y del día de entrega.</li>
+                    <li>Desde nuestro número oficial de avisos.</li>
+                </ul>
+            </div>
+        </article>
+    </div>
+</section>
+
+<section class="seccion seccion--papel">
+    <div class="contenedor mitades">
+        <figure class="foto foto--polo" data-aparece>
+            <img src="{{ $v('img/sitio/polo.webp') }}" width="608" height="800" loading="lazy"
+                alt="El polo azul oscuro del personal de Encarbox, con el logo verde en el pecho.">
+        </figure>
+        <div data-aparece>
+            <header class="seccion__titulo">
+                <h2>Nos reconoces por el polo azul</h2>
+                <p>Quien recoge o entrega un paquete de Encarbox va identificado con el polo y el logo de la empresa.</p>
+            </header>
+            <ul class="lista">
+                <li>El repartidor te muestra el paquete con su talón y su número.</li>
+                <li>Nunca te pedirá dinero en la puerta: el domicilio se paga antes, con QR.</li>
+                <li>Si tienes una duda, escríbenos antes de entregar o recibir algo.</li>
+            </ul>
+        </div>
+    </div>
+</section>
+
+@include('publico.parciales.llamado', [
+    'frase' => '¿No sabes qué servicio te conviene?',
+    'texto' => 'Cuéntanos qué necesitas mandar o recibir y te lo decimos.',
+    'mensaje' => 'Hola, quisiera saber qué servicio de Encarbox me conviene.',
+])
+@endsection

@@ -11,19 +11,17 @@
         // ?v= cambia cuando cambia el archivo, así el navegador no muestra una versión vieja
         $v = fn (string $archivo) => asset($archivo) . '?v=' . filemtime(public_path($archivo));
 
-        // En las páginas de términos y privacidad, el menú vuelve al inicio
-        $ancla = fn (string $id) => (request()->routeIs('inicio') ? '' : route('inicio')) . '#' . $id;
 
         $titulo = $s['nombre'] . ' | Logística, almacenamiento y entrega de paquetes en Cochabamba';
         $descripcion = 'Custodia de encomiendas, almacenamiento de productos y entrega de pedidos a domicilio en Cochabamba. ' . $s['direccion'] . '.';
 
+        // El menú: una página por tema (nombre de la ruta => texto)
         $menu = [
             'servicios' => 'Servicios',
-            'negocios' => 'Para negocios',
+            'vendedores' => 'Para vendedores',
             'como-funciona' => 'Cómo funciona',
             'tarifas' => 'Tarifas',
-            'preguntas' => 'Preguntas',
-            'ubicacion' => 'Ubicación',
+            'como-llegar' => 'Cómo llegar',
         ];
 
         // Datos del negocio para los buscadores (Google muestra con esto la ficha del local)
@@ -76,6 +74,8 @@
     <link rel="apple-touch-icon" href="{{ asset('img/pwa/apple-touch-icon.png') }}">
     <link rel="preload" href="{{ asset('fonts/archivo-latin-wdth-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="{{ $v('css/sitio.css') }}">
+    {{-- Lo de las páginas nuevas: el recorrido animado, los videos, las tarifas por tamaño --}}
+    <link rel="stylesheet" href="{{ $v('css/sitio-paginas.css') }}">
 
     {{-- Marca que hay JavaScript antes de pintar, para que el menú del celular no parpadee --}}
     <script>document.documentElement.classList.add('js');</script>
@@ -99,7 +99,7 @@
             <nav class="menu" id="menu" aria-label="Principal" data-menu>
                 <ul>
                     @foreach ($menu as $id => $texto)
-                        <li><a href="{{ $ancla($id) }}" data-seccion="{{ $id }}">{{ $texto }}</a></li>
+                        <li><a href="{{ route($id) }}" @if (request()->routeIs($id)) aria-current="page" @endif>{{ $texto }}</a></li>
                     @endforeach
                 </ul>
                 <a class="boton boton--chico" href="https://wa.me/{{ $s['whatsapp'] }}" target="_blank" rel="noopener">
@@ -129,7 +129,7 @@
                 <h2>El sitio</h2>
                 <ul>
                     @foreach ($menu as $id => $texto)
-                        <li><a href="{{ $ancla($id) }}">{{ $texto }}</a></li>
+                        <li><a href="{{ route($id) }}">{{ $texto }}</a></li>
                     @endforeach
                 </ul>
             </nav>
@@ -178,5 +178,6 @@
 
     {{-- Si el archivo no llega a cargar, se quita la marca "js" y el menú del celular queda a la vista --}}
     <script src="{{ $v('js/sitio.js') }}" defer onerror="document.documentElement.classList.remove('js')"></script>
+    <script src="{{ $v('js/sitio-paginas.js') }}" defer></script>
 </body>
 </html>

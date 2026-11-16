@@ -8,6 +8,12 @@ use App\Http\Controllers\WhatsappWebhookController;
 
 // Sitio público
 Route::view('/', 'publico.inicio')->name('inicio');
+// Las páginas del sitio público. Solo muestran información: no leen datos de clientes
+Route::view('/servicios', 'publico.servicios')->name('servicios');
+Route::view('/vendedores', 'publico.vendedores')->name('vendedores');
+Route::view('/como-funciona', 'publico.como-funciona')->name('como-funciona');
+Route::view('/tarifas', 'publico.tarifas')->name('tarifas');
+Route::view('/como-llegar', 'publico.como-llegar')->name('como-llegar');
 Route::view('/privacidad', 'publico.privacidad')->name('privacidad');
 Route::view('/terminos', 'publico.terminos')->name('terminos');
 
