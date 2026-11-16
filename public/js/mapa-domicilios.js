@@ -406,7 +406,9 @@ window.mapaDomicilios = function (cfg) {
                 var libre = ficha.getBoundingClientRect().top - m.getContainer().getBoundingClientRect().top;
                 y = Math.min(y, Math.max(32, libre / 2));
             }
-            var baja = L.point(0, tam.y / 2 - y); // el centro del mapa queda más abajo que el punto
+            // El centro del mapa queda más abajo que el punto. "Abajo" es en la pantalla: si el mapa está girado,
+            // enMapa() lo pasa a la dirección que le corresponde en el mapa
+            var baja = mapa.enMapa(L.point(0, tam.y / 2 - y));
 
             // El mapa tiene límites: si a este acercamiento no puede bajar tanto, se acerca más.
             var z = zoom || m.getZoom();

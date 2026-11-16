@@ -143,11 +143,38 @@ window.MapaEncarbox = (function () {
         }
         leerTema();
 
-        var map = L.map(cont, {
+        // El giro lo hace el complemento leaflet-rotate (public/vendor/leaflet-rotate). La página lo carga solo
+        // si está encendido en "Uso de mapas": sin él, el mapa queda como siempre, con el norte arriba
+        var GIRA = typeof L.Map.prototype.setBearing === 'function' && !!L.Browser.any3d;
+
+        var map = L.map(cont, L.extend({
             zoomControl: false, minZoom: 11, maxZoom: 17, zoomSnap: 1,
             maxBounds: L.latLngBounds([bb[0] - 0.06, bb[1] - 0.1], [bb[2] + 0.06, bb[3] + 0.1]),
             maxBoundsViscosity: 0.85, zoomAnimation: !reducido, fadeAnimation: !reducido
-        });
+        }, GIRA ? {
+            // Del complemento se usa el giro con dos dedos. Su rueda con Shift no gira en Chrome de Windows y su
+            // brújula cambia de modo con cada toque: esas dos cosas son nuestras (mira "giro del mapa")
+            rotate: true, touchRotate: true, shiftKeyRotate: false, rotateControl: false
+        } : {}));
+        GIRA = GIRA && !!map._rotate;
+
+        // Cuánto está girado el mapa, en grados: 0 es el norte arriba y crece en el sentido del reloj
+        function giro() { return GIRA ? map.getBearing() : 0; }
+
+        // Con el mapa girado, lo que entra en la pantalla ya no es un rectángulo derecho: se encuadra el círculo
+        // que contiene a los puntos, que entra con cualquier giro. Vale para todas las páginas (usan map.fitBounds)
+        var encuadreDirecto = map.fitBounds;
+        if (GIRA) {
+            map.fitBounds = function (limites, opciones) {
+                var b = L.latLngBounds(limites);
+                if (this.getBearing() && b.isValid()) {
+                    var z = this.getZoom(), so = this.project(b.getSouthWest(), z), ne = this.project(b.getNorthEast(), z);
+                    var c = so.add(ne).divideBy(2), r = so.distanceTo(ne) / 2;
+                    b = L.latLngBounds(this.unproject(L.point(c.x - r, c.y + r), z), this.unproject(L.point(c.x + r, c.y - r), z));
+                }
+                return encuadreDirecto.call(this, b, opciones);
+            };
+        }
         map.attributionControl.setPrefix(false);
         map.attributionControl.addAttribution('<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a> · <a href="https://openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a> · Distritos: Ciudatos Lab');
         L.control.zoom({ position: 'topright', zoomInTitle: 'Acercar', zoomOutTitle: 'Alejar' }).addTo(map);
@@ -167,13 +194,32 @@ window.MapaEncarbox = (function () {
         });
         new BotonOficina().addTo(map);
 
-        [['base', 210], ['limites', 300], ['zonas', 350], ['etiquetas', 450], ['marcas', 620]].forEach(function (p) {
-            var pane = map.createPane(p[0]);
+        // Con el giro, los paneles propios van dentro de los del complemento: los dibujos (calles, límites, zonas)
+        // en el que gira; los textos y las marcas en el que no, para que se sigan leyendo derechos
+        [['base', 210, true], ['limites', 300, true], ['zonas', 350, true], ['etiquetas', 450, false], ['marcas', 620, false]].forEach(function (p) {
+            var pane = map.createPane(p[0], GIRA ? map.getPane(p[2] ? 'rotatePane' : 'norotatePane') : undefined);
             pane.style.zIndex = p[1];
             if (p[0] !== 'marcas') pane.style.pointerEvents = 'none';
         });
-        var rBase = L.canvas({ pane: 'base', padding: 0.4 });
-        var rLim = L.canvas({ pane: 'limites', padding: 0.4 });
+        // El complemento rehace cada lienzo en cada paso del giro, y el del mapa propio tiene decenas de miles de
+        // calles: girar iría a los saltos. Mientras se gira, lo ya dibujado gira con su panel, como una imagen, y se
+        // redibuja cuando el giro se queda quieto. Es lo mismo que hace Leaflet al arrastrar el mapa
+        function calmarAlGirar(lienzo) {
+            var deAntes = lienzo.getEvents, espera = null;
+            lienzo.getEvents = function () {
+                var e = deAntes.call(this), ya = e.rotate, yo = this;
+                if (ya) {
+                    e.rotate = function () {
+                        clearTimeout(espera);
+                        espera = setTimeout(function () { if (yo._map) ya.call(yo); }, 120);
+                    };
+                }
+                return e;
+            };
+            return lienzo;
+        }
+        var rBase = calmarAlGirar(L.canvas({ pane: 'base', padding: 0.4 }));
+        var rLim = calmarAlGirar(L.canvas({ pane: 'limites', padding: 0.4 }));
         var rZonas = L.svg({ pane: 'zonas', padding: 0.5 });
 
         function op(x) { return L.extend({ interactive: false }, x); }
@@ -225,8 +271,16 @@ window.MapaEncarbox = (function () {
         /* ---------- etiquetas (solo las visibles) ---------- */
         var ETQ = G.etiquetas, marcadores = new Array(ETQ.length);
         var capaEtq = L.layerGroup().addTo(map);
+        // El ángulo con que se escribe el nombre de una calle: el de la calle más el giro del mapa, y nunca de cabeza
+        function anguloDe(e) {
+            var a = (((e[4] + giro()) % 360) + 360) % 360;
+            if (a > 180) a -= 360;
+            if (a > 90) a -= 180; else if (a < -90) a += 180;
+            return Math.round(a * 10) / 10;
+        }
         function icono(e) {
-            var rot = e[4] ? ' rotate(' + e[4] + 'deg)' : '';
+            var a = e[1] === 'road' ? anguloDe(e) : 0;
+            var rot = a ? ' rotate(' + a + 'deg)' : '';
             return L.divIcon({ className: 'me-icono', iconSize: [0, 0], html: '<span class="me-lbl me-lbl-' + e[1] + '" style="transform:translate(-50%,-50%)' + rot + '">' + esc(e[0]) + '</span>' });
         }
         function actualizarEtiquetas() {
@@ -240,6 +294,14 @@ window.MapaEncarbox = (function () {
                     capaEtq.removeLayer(marcadores[i]);
                     marcadores[i] = null;
                 }
+            }
+        }
+        // Al girar el mapa, los nombres de calles que ya están dibujados toman su ángulo nuevo
+        function girarEtiquetas() {
+            for (var i = 0; i < ETQ.length; i++) {
+                if (!marcadores[i] || ETQ[i][1] !== 'road') continue;
+                var caja = marcadores[i].getElement(), texto = caja && caja.firstChild;
+                if (texto) texto.style.transform = 'translate(-50%,-50%) rotate(' + anguloDe(ETQ[i]) + 'deg)';
             }
         }
 
@@ -351,7 +413,8 @@ window.MapaEncarbox = (function () {
         function encuadrar(radioKm) {
             var r = (radioKm || (zonas.anillos.length ? zonas.anillos[zonas.anillos.length - 1].km : 6)) * 1000;
             var b = L.latLngBounds([destino(OFI.lat, OFI.lng, 0, r), destino(OFI.lat, OFI.lng, 90, r), destino(OFI.lat, OFI.lng, 180, r), destino(OFI.lat, OFI.lng, 270, r)]);
-            map.fitBounds(b, { padding: [18, 18], animate: !reducido });
+            // Es un círculo alrededor de la oficina: entra igual con el mapa girado
+            encuadreDirecto.call(map, b, { padding: [18, 18], animate: !reducido });
         }
         function irA(ll, zoom) {
             var z = Math.max(map.getZoom(), zoom || 15);
@@ -412,7 +475,8 @@ window.MapaEncarbox = (function () {
                 if (!si && map.hasLayer(c)) map.removeLayer(c);
             });
             el.classList.toggle('me-detallado', !si);
-            if (si) { estiloBase(); actualizarEtiquetas(); }
+            // Al volver, los nombres de calles traen el ángulo de cuando se quitaron: se ponen al giro de ahora
+            if (si) { estiloBase(); actualizarEtiquetas(); girarEtiquetas(); }
         }
 
         function guardado() { try { return localStorage.getItem(CLAVE_BASE); } catch (e) { return null; } }
@@ -539,6 +603,81 @@ window.MapaEncarbox = (function () {
             } catch (e) { console.error(e); }
         }
 
+        // Con el giro, la capa de Mapbox no se gira como una imagen (sus letreros quedarían torcidos y las esquinas,
+        // vacías): se le pasa el giro a Mapbox, que redibuja su mapa ya girado y con los nombres derechos. Para eso
+        // su caja se coloca sin contar el giro (está fuera del panel que gira) y se rehacen las cuentas del
+        // acercamiento animado, que en leaflet-mapbox-gl suponen el norte arriba. Sin el giro se usa tal cual
+        var CapaQueGira = null;
+        function capaMapbox(opciones) {
+            if (!GIRA) return L.mapboxGL(opciones);
+            if (!CapaQueGira) {
+                var Base = L.MapboxGL;
+                CapaQueGira = Base.extend({
+                    // La esquina de arriba a la izquierda del mapa, en las coordenadas del panel principal (el que no gira)
+                    _origen: function () { return this._map._getMapPanePos().multiplyBy(-1); },
+                    _rumbo: function () { return -this._map.getBearing(); },
+                    _initContainer: function () {
+                        var caja = this._container = L.DomUtil.create('div', 'leaflet-gl-layer');
+                        var t = this.getSize(), margen = this._map.getSize().multiplyBy(this.options.padding);
+                        caja.style.width = t.x + 'px';
+                        caja.style.height = t.y + 'px';
+                        L.DomUtil.setPosition(caja, this._origen().subtract(margen));
+                    },
+                    getEvents: function () {
+                        var e = Base.prototype.getEvents.call(this);
+                        e.rotate = this._alGirar;
+                        return e;
+                    },
+                    _alGirar: function () {
+                        var gl = this._glMap;
+                        // A mitad de un acercamiento animado el lienzo va estirado: se acomoda al terminar (_transitionEnd)
+                        if (!gl || !this._map || this._map._animatingZoom) return;
+                        this._transformGL(gl);
+                        if (gl._update) gl._update(); else gl.update();
+                    },
+                    _update: function () {
+                        if (!this._map) return;
+                        this._offset = this._origen();
+                        if (this._zooming) return;
+                        var t = this.getSize(), caja = this._container, gl = this._glMap,
+                            margen = this._map.getSize().multiplyBy(this.options.padding);
+                        L.DomUtil.setPosition(caja, this._origen().subtract(margen));
+                        this._transformGL(gl);
+                        var ancho = Math.round(t.x), alto = Math.round(t.y);
+                        if (Math.round(gl.transform.width) !== ancho || Math.round(gl.transform.height) !== alto) {
+                            caja.style.width = ancho + 'px';
+                            caja.style.height = alto + 'px';
+                            if (gl._resize) gl._resize(); else gl.resize();
+                        } else if (gl._update) gl._update(); else gl.update();
+                    },
+                    _transformGL: function (gl) {
+                        Base.prototype._transformGL.call(this, gl);
+                        // Mapbox mide el giro al revés: su "rumbo" es hacia dónde apunta la parte de arriba
+                        gl.transform.bearing = this._rumbo();
+                    },
+                    // Al acercar con animación, Leaflet estira el lienzo hasta que Mapbox dibuja el mapa nuevo. El punto
+                    // que va a quedar en el centro (e.center) viaja al medio de la pantalla y todo crece desde ahí,
+                    // esté el mapa girado o no
+                    _animateZoom: function (e) {
+                        var mapa = this._map, escala = mapa.getZoomScale(e.zoom), medio = mapa.getSize().divideBy(2);
+                        var esquina = L.DomUtil.getPosition(this._container).add(mapa._getMapPanePos());
+                        // Sin redondear: al acercar varios niveles de golpe, medio píxel de error se vería multiplicado
+                        var centro = mapa.layerPointToContainerPoint(mapa.project(e.center).subtract(mapa.getPixelOrigin()));
+                        L.DomUtil.setTransform(this._glMap._actualCanvas, medio.add(esquina.subtract(centro).multiplyBy(escala)).subtract(esquina), escala);
+                    },
+                    _transitionEnd: function () {
+                        L.Util.requestAnimFrame(function () {
+                            if (!this._map) return;
+                            L.DomUtil.setTransform(this._glMap._actualCanvas, L.point(0, 0), 1);
+                            this._glMap.once('moveend', L.Util.bind(function () { if (this._map) this._zoomEnd(); }, this));
+                            this._glMap.jumpTo({ center: this._map.getCenter(), zoom: this._map.getZoom() - 1, bearing: this._rumbo() });
+                        }, this);
+                    }
+                });
+            }
+            return new CapaQueGira(opciones);
+        }
+
         function crearGL(id) {
             pedido = id;
             pintarTipos();
@@ -553,7 +692,7 @@ window.MapaEncarbox = (function () {
 
                     // Oculto hasta que termina de cargar: si no, se vería mezclado con el mapa propio
                     paneMapbox.style.opacity = '0';
-                    var esta = capaGL = L.mapboxGL({
+                    var esta = capaGL = capaMapbox({
                         accessToken: MB.token, style: MB.estilos[pedido], pane: 'mapbox',
                         // Nuestro mapa es plano: sin esto los estilos nuevos de Mapbox vienen como globo
                         attributionControl: false, projection: 'mercator'
@@ -641,6 +780,171 @@ window.MapaEncarbox = (function () {
             if (MB && capaGL && !eligio()) aplicar(tipoInicial());
         });
 
+        /* ---------- giro del mapa ---------- */
+        // En el celular se gira con dos dedos; en la computadora, con Shift + la rueda o arrastrando con el botón
+        // derecho. Mientras el mapa está girado aparece una brújula que marca el norte: un toque lo endereza.
+        var cajaNorte = null, agujaNorte = null, animNorte = null, esperaEtq = null, esperaRueda = null, arrastre = null;
+        // A menos de estos grados del norte, al soltar se endereza solo: casi derecho es peor que derecho
+        var CERCA_DEL_NORTE = 8;
+        // Lo que hay que torcer los dos dedos para que el mapa empiece a girar. Al acercar o alejar nadie los mueve
+        // perfectamente derechos: sin esto, cada acercamiento dejaría el mapa un poco torcido
+        var UMBRAL_DEDOS = 12;
+        // Con el botón derecho el mapa sigue al puntero alrededor del centro. Pegado al centro (a menos de estos
+        // píxeles), un píxel de más cambia el ángulo de golpe y el mapa daría un latigazo: ahí no gira
+        var CERCA_DEL_CENTRO = 30;
+
+        function soltarAnimacion() { if (animNorte) { cancelAnimationFrame(animNorte); animNorte = null; } }
+
+        // Vuelve al norte por el camino corto (de 350° sigue hasta 360)
+        function alNorte() {
+            soltarAnimacion();
+            var desde = giro();
+            if (!desde) return;
+            if (reducido) { map.setBearing(0); return; }
+            var hasta = desde > 180 ? 360 : 0, t0 = performance.now(), DURA = 280;
+            (function paso() {
+                var k = Math.min(1, (performance.now() - t0) / DURA);
+                map.setBearing(k === 1 ? 0 : desde + (hasta - desde) * (1 - Math.pow(1 - k, 3)));
+                animNorte = k < 1 ? requestAnimationFrame(paso) : null;
+            })();
+        }
+        function enderezarSiCerca() {
+            var g = giro();
+            if (g && (g < CERCA_DEL_NORTE || g > 360 - CERCA_DEL_NORTE)) alNorte();
+        }
+        function alGirar() {
+            var g = giro();
+            if (cajaNorte) cajaNorte.hidden = !g;
+            if (agujaNorte) agujaNorte.style.transform = 'rotate(' + g + 'deg)';
+            // Girado, cada lienzo tiene que cubrir la pantalla torcida y sale más grande. Con menos margen de sobra
+            // queda del tamaño de siempre: en un celular son varios megapíxeles por lienzo
+            rBase.options.padding = rLim.options.padding = g ? 0.15 : 0.4;
+            girarEtiquetas();
+            // Con el giro cambia qué nombres entran en la pantalla: se revisa cuando el mapa se queda quieto
+            clearTimeout(esperaEtq);
+            esperaEtq = setTimeout(actualizarEtiquetas, 180);
+        }
+
+        if (GIRA) {
+            var ControlNorte = L.Control.extend({
+                options: { position: 'topright' },
+                onAdd: function () {
+                    cajaNorte = L.DomUtil.create('div', 'leaflet-bar me-norte');
+                    cajaNorte.hidden = true;
+                    var b = L.DomUtil.create('button', 'me-norte-btn', cajaNorte);
+                    b.type = 'button';
+                    b.title = 'Poner el norte arriba';
+                    b.setAttribute('aria-label', 'Poner el norte arriba');
+                    b.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path class="me-norte-n" d="M12 2.5 16.5 12h-9z"/><path class="me-norte-s" d="M12 21.5 7.5 12h9z"/></svg>';
+                    agujaNorte = b.firstChild;
+                    L.DomEvent.disableClickPropagation(cajaNorte);
+                    L.DomEvent.on(b, 'click', function () { alNorte(); });
+                    return cajaNorte;
+                }
+            });
+            new ControlNorte().addTo(map);
+            map.on('rotate', alGirar);
+
+            // Shift + rueda. Va antes que el acercamiento de Leaflet (fase de captura) y corta ahí, para que no acerque
+            // a la vez: Leaflet escucha la rueda en este mismo elemento, por eso no alcanza con stopPropagation.
+            // Con Shift apretado, Chrome en Windows manda la rueda como movimiento horizontal: se mira cualquiera de los dos
+            cont.addEventListener('wheel', function (e) {
+                if (!e.shiftKey) return;
+                var d = e.deltaY || e.deltaX;
+                if (!d) return;
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                if (e.deltaMode === 1) d *= 33; // algunos navegadores cuentan en líneas y no en píxeles
+                soltarAnimacion();
+                map.setBearing(giro() + Math.max(-15, Math.min(15, d * 0.15)));
+                clearTimeout(esperaRueda);
+                esperaRueda = setTimeout(enderezarSiCerca, 600);
+            }, { capture: true, passive: false });
+
+            // Botón derecho: el mapa gira alrededor de su centro siguiendo al puntero, como un plato
+            var alCentro = function (e) {
+                var r = cont.getBoundingClientRect(), x = e.clientX - (r.left + r.width / 2), y = e.clientY - (r.top + r.height / 2);
+                return { angulo: Math.atan2(y, x) * 180 / Math.PI, lejos: x * x + y * y >= CERCA_DEL_CENTRO * CERCA_DEL_CENTRO };
+            };
+            var enControl = function (e) { return !!(e.target && e.target.closest && e.target.closest('.leaflet-control')); };
+            var moverGiro = function (e) {
+                if (!arrastre) return;
+                e.preventDefault();
+                if (!arrastre.empezo) {
+                    // Un clic derecho con el pulso de cualquiera se mueve un par de píxeles: eso no es un giro
+                    if (Math.abs(e.clientX - arrastre.x) + Math.abs(e.clientY - arrastre.y) < 5) return;
+                    arrastre.empezo = true;
+                }
+                var p = alCentro(e);
+                // Pegado al centro el giro espera, y al salir sigue desde donde quedó (se vuelve a tomar el ángulo)
+                if (!p.lejos) { arrastre.angulo = null; return; }
+                if (arrastre.angulo === null) { arrastre.angulo = p.angulo; arrastre.giro = giro(); return; }
+                map.setBearing(arrastre.giro + p.angulo - arrastre.angulo);
+            };
+            var soltarGiro = function () {
+                document.removeEventListener('mousemove', moverGiro);
+                document.removeEventListener('mouseup', soltarGiro);
+                arrastre = null;
+                enderezarSiCerca();
+            };
+            cont.addEventListener('mousedown', function (e) {
+                if (e.button !== 2 || enControl(e) || arrastre) return;
+                soltarAnimacion();
+                var p = alCentro(e);
+                arrastre = { x: e.clientX, y: e.clientY, empezo: false, angulo: p.lejos ? p.angulo : null, giro: giro() };
+                document.addEventListener('mousemove', moverGiro);
+                document.addEventListener('mouseup', soltarGiro);
+            });
+            // El menú del navegador taparía el mapa (en Windows sale al soltar; en otros sistemas, al apretar)
+            cont.addEventListener('contextmenu', function (e) { if (!enControl(e)) e.preventDefault(); });
+
+            // Dos dedos: el complemento gira desde el primer grado. Aquí el giro arranca trabado y se suelta al pasar
+            // el umbral, contando desde donde están los dedos en ese momento, para que no pegue un salto
+            var dedos = map.touchGestures;
+            if (dedos) {
+                var puntas = function (e) {
+                    return map.mouseEventToContainerPoint(e.touches[0]).subtract(map.mouseEventToContainerPoint(e.touches[1]));
+                };
+                var alTocar = dedos._onTouchStart, alMover = dedos._onTouchMove, alSoltar = dedos._onTouchEnd;
+                dedos.disable();
+                dedos._onTouchStart = function (e) {
+                    var empieza = !!e.touches && e.touches.length === 2 && !map._animatingZoom && !this._zooming && !this._rotating;
+                    alTocar.call(this, e);
+                    if (!empieza) return;
+                    this._ebAngulo = null;
+                    if (this._rotating) {
+                        var v = puntas(e);
+                        this._ebAngulo = Math.atan2(v.x, v.y);
+                        this._rotating = false;
+                        soltarAnimacion();
+                    }
+                };
+                dedos._onTouchMove = function (e) {
+                    if (this._ebAngulo !== null && this._ebAngulo !== undefined && !this._rotating && e.touches && e.touches.length === 2) {
+                        var v = puntas(e), d = (Math.atan2(v.x, v.y) - this._ebAngulo) * 180 / Math.PI;
+                        d = ((d + 540) % 360) - 180;
+                        if (Math.abs(d) >= UMBRAL_DEDOS) {
+                            // Las mismas cuentas con que el complemento anota el arranque de un giro
+                            this._startTheta = Math.atan(v.x / v.y);
+                            this._startBearing = map.getBearing() + (v.y < 0 ? 180 : 0);
+                            this._rotating = true;
+                        }
+                    }
+                    alMover.call(this, e);
+                };
+                dedos._onTouchEnd = function () {
+                    var giraba = this._rotating;
+                    alSoltar.call(this);
+                    // El complemento deja esto encendido si los dedos se levantan sin haberse movido, y el
+                    // siguiente gesto ya no arranca: aquí se apaga siempre
+                    this._rotating = false;
+                    this._ebAngulo = null;
+                    if (giraba) enderezarSiCerca();
+                };
+                dedos.enable();
+            }
+        }
+
         anillos(o.anillos, o.fuera, o.cobertura);
         encuadrar();
         estiloBase();
@@ -661,6 +965,18 @@ window.MapaEncarbox = (function () {
             capa: capa,
             encuadrar: encuadrar,
             irA: irA,
+            // El giro: cuánto está girado (grados, 0 = norte arriba) y volver al norte
+            giro: giro,
+            alNorte: alNorte,
+            // Con el mapa girado, "abajo en la pantalla" no es "abajo en el mapa". Convierte un corrimiento en
+            // píxeles de pantalla en el que hay que sumarle a un punto de map.project() para que se vea así
+            enMapa: function (p) {
+                p = L.point(p);
+                var g = giro();
+                if (!g) return p;
+                var r = -g * Math.PI / 180, c = Math.cos(r), sn = Math.sin(r);
+                return L.point(p.x * c - p.y * sn, p.x * sn + p.y * c);
+            },
             colores: function () { return T; },
             alCambiarTema: function (fn) { alTema.push(fn); },
             mostrarDistritos: function (si) {
@@ -672,6 +988,14 @@ window.MapaEncarbox = (function () {
                 if (ro) ro.disconnect();
                 clearTimeout(esperaGL);
                 clearTimeout(relojNota);
+                clearTimeout(esperaEtq);
+                clearTimeout(esperaRueda);
+                soltarAnimacion();
+                if (arrastre) {
+                    document.removeEventListener('mousemove', moverGiro);
+                    document.removeEventListener('mouseup', soltarGiro);
+                    arrastre = null;
+                }
                 if (capaGL) { try { map.removeLayer(capaGL); } catch (e) { /* ya no estaba */ } capaGL = null; }
                 map.remove();
             }

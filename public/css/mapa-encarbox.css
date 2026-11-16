@@ -160,3 +160,13 @@
 .mapa-encarbox .me-mapbox-marca { margin: 0 6px 3px 0; line-height: 0; }
 .mapa-encarbox .me-mapbox-marca .mapboxgl-ctrl { float: none; margin: 0; }
 .mapa-encarbox .me-mapbox-marca a.mapboxgl-ctrl-logo { margin: 0; }
+
+/* ---------- Giro del mapa: la brújula ---------- */
+
+/* Solo está a la vista mientras el mapa está girado. La punta verde marca el norte; un toque lo endereza */
+.mapa-encarbox .me-norte[hidden] { display: none; }
+.mapa-encarbox .leaflet-bar .me-norte-btn { display: grid; place-items: center; padding: 0; border: 0; cursor: pointer; }
+.mapa-encarbox .leaflet-bar .me-norte-btn svg { display: block; }
+.mapa-encarbox .me-norte-n { fill: var(--me-green); stroke: var(--me-ink); stroke-width: 1; stroke-linejoin: round; }
+.mapa-encarbox .me-norte-s { fill: var(--me-panel); stroke: var(--me-ink); stroke-width: 1; stroke-linejoin: round; }
+.mapa-encarbox .leaflet-bar .me-norte-btn:focus-visible { outline: 2px solid var(--me-ink); outline-offset: -3px; }

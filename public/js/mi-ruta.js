@@ -462,7 +462,10 @@ window.miRuta = function (cfg) {
             }
 
             var z = Math.max(m.getZoom(), 15);
-            var centro = m.unproject(m.project([lat, lng], z).add(L.point(tam.x / 2, tam.y / 2)).subtract(objetivo), z);
+            // Cuánto hay que correr el centro para que la parada caiga en "objetivo". Es un corrimiento en la
+            // pantalla: si el mapa está girado, enMapa() lo pasa a la dirección que le corresponde en el mapa
+            var corrimiento = mapa.enMapa(L.point(tam.x / 2, tam.y / 2).subtract(objetivo));
+            var centro = m.unproject(m.project([lat, lng], z).add(corrimiento), z);
             if (reducido || animar === false) m.setView(centro, z, { animate: false });
             else m.flyTo(centro, z, { duration: 0.6 });
         },

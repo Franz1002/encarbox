@@ -8,6 +8,10 @@
     <link rel="stylesheet" href="{{ $v('vendor/leaflet/leaflet.css') }}">
     <link rel="stylesheet" href="{{ $v('css/mapa-encarbox.css') }}">
     <script src="{{ $v('vendor/leaflet/leaflet.js') }}"></script>
+    {{-- El giro del mapa (se apaga en "Uso de mapas"). Tiene que cargar después de Leaflet y antes del mapa --}}
+    @if (\App\Services\UsoMapas::giroActivo())
+        <script src="{{ $v('vendor/leaflet-rotate/leaflet-rotate-src.js') }}"></script>
+    @endif
     <script src="{{ $v('js/mapa-encarbox.js') }}"></script>
     <script>
         // La vista previa de la tarifa: anillos de referencia y, al tocar un punto, su distancia por calle

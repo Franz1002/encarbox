@@ -9,8 +9,9 @@ use Filament\Pages\Page;
 
 /**
  * "Uso de mapas": cuánto llevan gastado del cupo gratis de Mapbox (cargas del mapa por mes) y de
- * las rutas por calle (consultas por día), día por día, para no pasarse. También el interruptor
- * para apagar Mapbox y volver al mapa propio. Las cuentas están en App\Services\UsoMapas.
+ * las rutas por calle (consultas por día), día por día, para no pasarse. También los interruptores
+ * para apagar Mapbox (y volver al mapa propio) y para apagar el giro del mapa. Las cuentas están en
+ * App\Services\UsoMapas.
  */
 class UsoMapas extends Page
 {
@@ -52,6 +53,17 @@ class UsoMapas extends Page
             ->send();
     }
 
+    public function girar(bool $si): void
+    {
+        Uso::girar($si);
+
+        Notification::make()
+            ->title($si ? 'Giro del mapa encendido' : 'Giro del mapa apagado')
+            ->body($si ? 'Se puede girar al abrir de nuevo una pantalla con mapa.' : 'Al abrir de nuevo una pantalla con mapa, el norte queda siempre arriba.')
+            ->success()
+            ->send();
+    }
+
     protected function getViewData(): array
     {
         $esteMes = $this->mes === 'actual';
@@ -81,6 +93,7 @@ class UsoMapas extends Page
             'hayClave' => Uso::hayClave(),
             'encendido' => Uso::encendido(),
             'cortado' => Uso::cortado(),
+            'giro' => Uso::giroActivo(),
             'rutasHoy' => Uso::hoy(Uso::RUTAS),
             'rutasMes' => array_sum($rutasPorDia),
             'rutasPorDia' => $rutasPorDia,

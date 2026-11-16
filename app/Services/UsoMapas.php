@@ -37,6 +37,8 @@ class UsoMapas
 
     private const CLAVE_ENCENDIDO = 'mapbox.encendido';
 
+    private const CLAVE_GIRO = 'mapa.giro';
+
     /** Anota un uso de hoy. Nunca frena lo que se estaba haciendo: si falla, queda en el registro. */
     public static function sumar(string $servicio, int $cuanto = 1): void
     {
@@ -112,6 +114,21 @@ class UsoMapas
     public static function encender(bool $si): void
     {
         Ajuste::guardar(self::CLAVE_ENCENDIDO, $si);
+    }
+
+    /**
+     * ¿Se puede girar el mapa? Lo hace un complemento (public/vendor/leaflet-rotate) que cambia por dentro cómo
+     * dibuja Leaflet: por eso tiene su interruptor en el panel. Apagado, las pantallas con mapa ni lo cargan
+     * y quedan con el norte arriba, como antes.
+     */
+    public static function giroActivo(): bool
+    {
+        return (bool) Ajuste::obtener(self::CLAVE_GIRO, true);
+    }
+
+    public static function girar(bool $si): void
+    {
+        Ajuste::guardar(self::CLAVE_GIRO, $si);
     }
 
     /** ¿Se llegó al corte de este mes? */

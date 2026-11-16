@@ -122,6 +122,27 @@
             </section>
         </div>
 
+        {{-- El giro del mapa: no gasta nada, pero tiene su interruptor por si molesta o falla --}}
+        <section class="wc-bloque">
+            <h2 class="wc-titulo">Girar el mapa</h2>
+            @if ($giro)
+                <p class="um-estado"><span class="wc-estado wc-estado--bien">Encendido</span></p>
+                <p class="wc-nota">
+                    En Mapa de domicilios, Mi ruta y Zonas y precios el mapa se puede girar. No suma cargas de Mapbox.
+                </p>
+                <ul class="um-lista">
+                    <li><strong>En el celular:</strong> con dos dedos, como si giraras una hoja.</li>
+                    <li><strong>En la computadora:</strong> con Shift + la rueda del ratón, o arrastrando con el botón derecho.</li>
+                    <li><strong>Para volver al norte:</strong> el botón de brújula que aparece en el mapa mientras está girado.</li>
+                </ul>
+                <x-filament::button color="gray" wire:click="girar(false)" wire:confirm="¿Apagar el giro del mapa para todos? El norte quedará siempre arriba.">Apagar para todos</x-filament::button>
+            @else
+                <p class="um-estado"><span class="wc-estado wc-estado--ojo">Apagado</span></p>
+                <p class="wc-nota">El norte queda siempre arriba en todas las pantallas con mapa.</p>
+                <x-filament::button wire:click="girar(true)">Encender</x-filament::button>
+            @endif
+        </section>
+
         @if ($rutasMes > 0)
             <section class="wc-bloque">
                 <h2 class="wc-titulo">Rutas por día</h2>
