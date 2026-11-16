@@ -53,7 +53,7 @@
                 </div>
                 <div>
                     <dt>Horario de atención</dt>
-                    <dd>{{ $s['horario'] }}</dd>
+                    <dd>@foreach ($s['horarios'] as $h){{ $h['dias'] }}, {{ $h['horas'] }}@if (! $loop->last)<br>@endif @endforeach</dd>
                 </div>
                 <div>
                     <dt>WhatsApp</dt>

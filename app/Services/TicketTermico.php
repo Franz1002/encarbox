@@ -182,7 +182,9 @@ class TicketTermico
         $this->p->setEmphasis(false);
         $this->p->text($negocio['lema'] . "\n");
         $this->p->text($negocio['direccion'] . "\n");
-        $this->p->text($negocio['horario'] . ' | Cel ' . $negocio['celular'] . "\n");
+        // En dos líneas: el horario con sus dos tramos ya ocupa casi todo el ancho del ticket
+        $this->p->text($negocio['horario'] . "\n");
+        $this->p->text('Cel ' . $negocio['celular'] . "\n");
         $this->p->setJustification(Printer::JUSTIFY_LEFT);
 
         $this->linea();

@@ -62,7 +62,7 @@ Si `php` no aparece en la terminal de la sesión, prueba con `/c/xampp/php/php.e
 - Si el cliente no está, no hay segundo intento: el paquete vuelve a la oficina y un nuevo domicilio se paga de nuevo.
 - El sistema no lee el comprobante: quien confirma el pago mira antes el banco.
 - El libro de caja (`movimientos`) y los cierres de caja no se editan ni se borran. Una corrección es un movimiento de tipo `ajuste`.
-- Horario: lunes a sábado, de 8:00 a 20:00. Números para consultas: 62208746 y 67547583.
+- Horario (desde el 16 de noviembre de 2026): lunes a viernes de 8:00 a 19:00 y sábados de 7:00 a 17:00. Está en `config/encarbox.php`: `negocio.horario` (corto, para el ticket y los PDF) y `sitio.horario` y `sitio.horarios` (el sitio y el WhatsApp de "Retiro en oficina"). Números para consultas: 62208746 y 67547583.
 
 ## Dónde está cada cosa
 
@@ -261,7 +261,6 @@ Mejoras anotadas:
 - Vencer los cobros con una tarea programada. El aviso al personal a las 23 horas ya está; falta decidir si además se le recuerda al cliente.
 - El número de cobros sin pagar del menú se actualiza al cambiar de página, no solo: si hace falta, un aviso que llegue al celular.
 - Decidir qué pasa si un cliente con la entrega pagada toca "Retiro en oficina". Hoy solo recibe la dirección y el domicilio sigue igual.
-- Poner el horario nuevo en la web pública y en los tickets.
 - Aviso al remitente cuando se entrega, y recordatorio si el paquete no se recoge.
 - El enlace "Enviar cobro" se ve aunque el sistema no pueda enviarlo; lo explica al pulsarlo.
 - En celulares de 360 px de ancho, la ventana de confirmar pago pide un pequeño desplazamiento.

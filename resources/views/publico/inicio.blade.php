@@ -10,9 +10,9 @@
     $domicilio = (int) $s['domicilio_desde_bs'];
     $recojo = (int) $s['recojo_gratis_desde'];
 
-    // "Calle Colombia #235, entre calles…" y "Lunes a sábado, de 8:00…" se muestran en dos líneas
+    // "Calle Colombia #235, entre calles…" se muestra en dos líneas
     [$calle, $entre] = array_pad(explode(', ', $s['direccion'], 2), 2, '');
-    [$diasAtencion, $horas] = array_pad(explode(', ', $s['horario'], 2), 2, '');
+    [$semana, $sabado] = $s['horarios'];
 @endphp
 
 {{-- Portada: la promesa y, al lado, el recorrido de un paquete andando --}}
@@ -45,8 +45,8 @@
         <dl class="datos">
             <div>
                 @include('publico.parciales.icono', ['nombre' => 'reloj'])
-                <dt>{{ $diasAtencion }}</dt>
-                <dd>{{ $horas }}</dd>
+                <dt>{{ $semana['dias'] }}, {{ $semana['horas'] }}</dt>
+                <dd>{{ $sabado['dias'] }}, {{ $sabado['horas'] }}</dd>
             </div>
             <div>
                 @include('publico.parciales.icono', ['nombre' => 'pin'])

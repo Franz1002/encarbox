@@ -66,7 +66,8 @@ return [
         'nombre' => 'ENCARBOX',
         'lema' => 'Custodia y entrega de encomiendas',
         'direccion' => 'Calle Colombia #235 (Baptista y España)',
-        'horario' => 'Lunes a sábado, de 8:00 a 20:00',
+        // Va en el ticket térmico (línea de 48 letras) y en el comprobante en PDF: corto
+        'horario' => 'Lun a vie 8:00-19:00 | Sab 7:00-17:00',
         'celular' => '62208746',
     ],
     // Ubicación de la oficina (para medir la distancia de los domicilios)
@@ -95,12 +96,14 @@ return [
         'lema' => 'Custodia y entrega de encomiendas',
         'eslogan' => 'Tú vendes, nosotros entregamos.',
         'direccion' => 'Calle Colombia #235, entre calles Baptista y España',
-        'horario' => 'Lunes a sábado, de 8:00 a 20:00',
-        // El mismo horario, para los buscadores (Google lo usa para decir si la oficina está
-        // abierta). Si cambia el de arriba, cambiar también estos tres.
-        'horario_dias' => ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
-        'horario_abre' => '08:00',
-        'horario_cierra' => '20:00',
+        // El horario en una frase (sin punto final: va dentro de oraciones y en el WhatsApp de "Retiro en oficina")
+        'horario' => 'Lunes a viernes de 8:00 a 19:00 y sábados de 7:00 a 17:00',
+        // El mismo horario por tramos: para mostrarlo en dos líneas y para los buscadores (Google lo usa
+        // para decir si la oficina está abierta). Si cambia el de arriba, cambiar también este.
+        'horarios' => [
+            ['dias' => 'Lunes a viernes', 'horas' => 'de 8:00 a 19:00', 'semana' => ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'], 'abre' => '08:00', 'cierra' => '19:00'],
+            ['dias' => 'Sábados', 'horas' => 'de 7:00 a 17:00', 'semana' => ['Saturday'], 'abre' => '07:00', 'cierra' => '17:00'],
+        ],
         'whatsapp' => '59162208746',
         'telefonos' => ['62208746', '67547583'],
         'mapa_url' => 'https://www.google.com/maps/search/?api=1&query=-17.391183,-66.157566',

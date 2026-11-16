@@ -44,12 +44,12 @@
                 'latitude' => $oficina['lat'],
                 'longitude' => $oficina['lng'],
             ] : null,
-            'openingHoursSpecification' => isset($s['horario_dias'], $s['horario_abre'], $s['horario_cierra']) ? [
+            'openingHoursSpecification' => array_map(fn (array $h): array => [
                 '@type' => 'OpeningHoursSpecification',
-                'dayOfWeek' => $s['horario_dias'],
-                'opens' => $s['horario_abre'],
-                'closes' => $s['horario_cierra'],
-            ] : null,
+                'dayOfWeek' => $h['semana'],
+                'opens' => $h['abre'],
+                'closes' => $h['cierra'],
+            ], $s['horarios'] ?? []) ?: null,
             'sameAs' => array_values($redes) ?: null,
         ]);
     @endphp
@@ -155,7 +155,9 @@
                 <h2>Contacto</h2>
                 <ul>
                     <li>{{ $s['direccion'] }}, Cochabamba</li>
-                    <li>{{ $s['horario'] }}</li>
+                    @foreach ($s['horarios'] as $h)
+                        <li>{{ $h['dias'] }}, {{ $h['horas'] }}</li>
+                    @endforeach
                     @foreach ($s['telefonos'] as $tel)
                         <li><a href="https://wa.me/591{{ $tel }}" target="_blank" rel="noopener">WhatsApp {{ $tel }}</a></li>
                     @endforeach
