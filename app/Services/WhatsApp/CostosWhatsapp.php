@@ -73,11 +73,12 @@ class CostosWhatsapp
             'usd' => $usd,
             'bs' => round($usd * self::tipoDeCambio(), 2),
             'pagadas' => $usaMeta ? $meta['pagadas'] : $propio['pagadas'],
-            'gratis' => $propio['gratis'],
+            'gratis' => $usaMeta ? $meta['gratis'] : $propio['gratis'],
             'en_camino' => $propio['en_camino'],
             'fallidas' => $propio['fallidas'],
             'de_meta' => $usaMeta,
-            'por_dia' => $propio['por_dia'],
+            // El gráfico sale de la misma cuenta que el total: si no, arriba diría una cosa y abajo otra
+            'por_dia' => $usaMeta ? array_replace($propio['por_dia'], $meta['por_dia']) : $propio['por_dia'],
             'por_categoria' => $propio['por_categoria'],
         ];
     }
@@ -283,17 +284,46 @@ class CostosWhatsapp
         return self::deMeta('costos.' . $desde->format('Y-m'), function () use ($desde, $fin): array {
             $usd = 0.0;
             $pagadas = 0;
+            $gratis = 0;
+            $porDia = [];
+
+            foreach (range(1, $desde->daysInMonth) as $dia) {
+                $porDia[$dia] = ['dia' => $dia, 'pagadas' => 0, 'gratis' => 0, 'usd' => 0.0];
+            }
 
             foreach (app(CloudApi::class)->costosDeMeta($desde->getTimestamp(), $fin->getTimestamp()) as $punto) {
-                if (($punto['pricing_type'] ?? 'REGULAR') !== 'REGULAR') {
+                $cantidad = (int) ($punto['volume'] ?? 0);
+                $costo = (float) ($punto['cost'] ?? 0);
+
+                // Meta parte los días por la hora universal: un mensaje de la noche (desde las 20:00 de
+                // Bolivia) puede figurar en el día siguiente. Para un gráfico por día alcanza
+                $momento = isset($punto['start']) ? Carbon::createFromTimestamp((int) $punto['start'], 'UTC') : null;
+                $dia = $momento && $momento->format('Y-m') === $desde->format('Y-m') ? $momento->day : null;
+
+                if (($punto['pricing_type'] ?? 'REGULAR') === 'REGULAR') {
+                    $usd += $costo;
+                    $pagadas += $cantidad;
+
+                    if ($dia) {
+                        $porDia[$dia]['pagadas'] += $cantidad;
+                        $porDia[$dia]['usd'] += $costo;
+                    }
+
                     continue;
                 }
 
-                $usd += (float) ($punto['cost'] ?? 0);
-                $pagadas += (int) ($punto['volume'] ?? 0);
+                // Gratis. La categoría "service" son las respuestas a lo que escribe el cliente, no plantillas:
+                // esas no entran en la cuenta de plantillas
+                if (mb_strtoupper((string) ($punto['pricing_category'] ?? '')) !== 'SERVICE') {
+                    $gratis += $cantidad;
+
+                    if ($dia) {
+                        $porDia[$dia]['gratis'] += $cantidad;
+                    }
+                }
             }
 
-            return ['usd' => round($usd, 4), 'pagadas' => $pagadas];
+            return ['usd' => round($usd, 4), 'pagadas' => $pagadas, 'gratis' => $gratis, 'por_dia' => $porDia];
         });
     }
 

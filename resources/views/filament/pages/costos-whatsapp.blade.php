@@ -91,7 +91,7 @@
                 </div>
                 <p class="wc-leyenda">
                     <span><i class="wc-leyenda__pagadas"></i> Pagados</span>
-                    <span><i class="wc-leyenda__gratis"></i> Gratis (el cliente había escrito antes)</span>
+                    <span><i class="wc-leyenda__gratis"></i> Gratis</span>
                 </p>
             @endif
         </section>
