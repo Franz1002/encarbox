@@ -55,7 +55,7 @@
             <p>Si tienes {{ $recojo }} pedidos o más, pasamos por tu casa o tu tienda a recogerlos sin costo.</p>
             <ul class="lista lista--clara">
                 <li>Desde {{ $recojo }} paquetes por recojo.</li>
-                <li>Con menos, los dejas en la oficina.</li>
+                <li>Con menos, los dejas en la oficina o lo coordinamos por WhatsApp.</li>
             </ul>
         </article>
     </div>

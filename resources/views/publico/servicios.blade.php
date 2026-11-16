@@ -67,6 +67,7 @@
                 </p>
                 <ul class="lista">
                     <li>Sin costo desde {{ $recojo }} paquetes por recojo.</li>
+                    <li>Si tienes menos, escríbenos y lo coordinamos.</li>
                     <li>Recibes por WhatsApp un comprobante con todos tus paquetes.</li>
                     <li>Cada cliente recibe su aviso apenas se registra su paquete.</li>
                 </ul>

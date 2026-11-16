@@ -89,7 +89,7 @@
             <article class="trio__item" data-aparece>
                 @include('publico.parciales.icono', ['nombre' => 'casa'])
                 <h3>Recojo sin costo</h3>
-                <p>Si juntas {{ $recojo }} pedidos o más, pasamos por tu casa o tu tienda a recogerlos. Gratis.</p>
+                <p>Si juntas {{ $recojo }} pedidos o más, pasamos por tu casa o tu tienda a recogerlos. Gratis. Con menos, lo coordinamos.</p>
             </article>
         </div>
 

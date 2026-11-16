@@ -49,7 +49,7 @@
             </li>
             <li data-aparece>
                 <h3>Los recogemos o los traes</h3>
-                <p>Con {{ $recojo }} pedidos o más pasamos a recogerlos sin costo. Con menos, los dejas en la oficina.</p>
+                <p>Con {{ $recojo }} pedidos o más pasamos a recogerlos sin costo. Con menos, los traes a la oficina o lo coordinamos.</p>
             </li>
             <li data-aparece>
                 <h3>Avisamos a cada cliente</h3>
@@ -100,7 +100,7 @@
             </details>
             <details>
                 <summary>¿Y si tengo menos de {{ $recojo }} pedidos?</summary>
-                <p>Los traes a la oficina, en {{ $s['direccion'] }}. También puedes juntarlos hasta llegar a {{ $recojo }}.</p>
+                <p>Los traes a la oficina, en {{ $s['direccion'] }}, o nos escribes y coordinamos el recojo. También puedes juntarlos hasta llegar a {{ $recojo }}.</p>
             </details>
             <details>
                 <summary>¿Cómo sé que mi cliente recibió su paquete?</summary>
