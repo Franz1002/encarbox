@@ -1,0 +1,47 @@
+/* "Uso de mapas": usa los estilos de Costos y límite (whatsapp-panel.css, clases wc-) y agrega lo propio. */
+
+.um-de {
+    font-size: 0.42em;
+    font-weight: 600;
+    letter-spacing: 0;
+    color: var(--eb-text-muted);
+}
+
+/* El medidor del mes, con una marca donde el sistema apaga Mapbox solo */
+.um-medidor {
+    position: relative;
+    height: 0.9rem;
+    max-width: 46rem;
+    margin: 1rem 0 0.2rem;
+    overflow: visible;
+}
+
+.um-medidor span {
+    border-radius: 999px;
+}
+
+.um-medidor i {
+    position: absolute;
+    top: -0.3rem;
+    bottom: -0.3rem;
+    width: 2px;
+    background: var(--eb-text);
+}
+
+.um-estado {
+    margin: 0.7rem 0 0.2rem;
+}
+
+.um-estado .wc-estado {
+    font-size: 1.15rem;
+}
+
+.wc-bloque .fi-btn {
+    margin-top: 0.9rem;
+}
+
+/* Las rutas van en el color de acento, para que no parezcan "gratis" como en Costos */
+.wc-dia__gratis.um-rutas {
+    background: var(--eb-accent);
+    opacity: 0.6;
+}

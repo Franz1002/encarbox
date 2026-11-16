@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Filament\Pages\MiRuta;
 use App\Services\UbicacionEnVivo;
+use App\Services\UsoMapas;
 use App\Support\BarraMovil;
 use Filament\Support\Facades\FilamentView;
 use Filament\View\PanelsRenderHook;
@@ -29,6 +30,15 @@ class PwaServiceProvider extends ServiceProvider
         FilamentView::registerRenderHook(
             PanelsRenderHook::HEAD_END,
             fn (): string => view('pwa.head')->render(),
+        );
+
+        // El mapa detallado (Mapbox), solo con la sesión iniciada y mientras esté en uso: public/js/mapa-encarbox.js
+        // lo lee de window.EncarboxMapbox. Sin esto, el mapa es el propio de siempre.
+        FilamentView::registerRenderHook(
+            PanelsRenderHook::HEAD_END,
+            fn (): string => filament()->auth()->check() && ($mapbox = UsoMapas::paraLaPagina())
+                ? '<script>window.EncarboxMapbox = ' . Js::from($mapbox) . ';</script>'
+                : '',
         );
 
         // Arriba del contenido, en todas las pantallas: los mensajes de WhatsApp que no llegaron

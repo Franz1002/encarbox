@@ -375,6 +375,138 @@ window.MapaEncarbox = (function () {
         map.on('moveend', actualizarEtiquetas);
         map.on('click', function (e) { if (typeof o.alTocar === 'function') o.alTocar(e.latlng, info(e.latlng)); });
 
+        /* ---------- mapa detallado (Mapbox) ---------- */
+        // Si el sistema lo tiene encendido (window.EncarboxMapbox, lo pone PwaServiceProvider), debajo de
+        // todo lo nuestro va el mapa de Mapbox en vez del propio. El mapa propio queda a la vista hasta que
+        // Mapbox termina de cargar, y vuelve solo si Mapbox falla: nunca queda la pantalla sin mapa.
+        var MB = window.EncarboxMapbox || null, capaGL = null, detallado = false, botonBase = null;
+        var CLAVE_BASE = 'encarbox-mapa-base';
+        var ATRIB_MB = '<a href="https://www.mapbox.com/about/maps/" target="_blank" rel="noopener">© Mapbox</a>';
+        map.createPane('mapbox').style.zIndex = 205;
+        map.getPane('mapbox').style.pointerEvents = 'none';
+
+        // Las capas del mapa propio, en el orden en que se dibujan
+        var PROPIAS = [parques, agua].concat(Object.keys(rios).map(function (c) { return rios[c]; }));
+        CLASES.forEach(function (c) { PROPIAS.push(vias[c].borde); });
+        CLASES.forEach(function (c) { PROPIAS.push(vias[c].relleno); });
+        PROPIAS.push(capaEtq);
+
+        function basePropia(si) {
+            PROPIAS.forEach(function (c) {
+                if (si && !map.hasLayer(c)) c.addTo(map);
+                if (!si && map.hasLayer(c)) map.removeLayer(c);
+            });
+            el.classList.toggle('me-detallado', !si);
+            if (si) { estiloBase(); actualizarEtiquetas(); }
+        }
+
+        function recordar(valor) { try { localStorage.setItem(CLAVE_BASE, valor); } catch (e) { /* sin permiso para guardar */ } }
+        function prefiereSimple() { try { return localStorage.getItem(CLAVE_BASE) === 'simple'; } catch (e) { return false; } }
+        function temaOscuro() { return document.documentElement.classList.contains('dark'); }
+
+        function rotular() {
+            if (!botonBase) return;
+            botonBase.textContent = detallado || capaGL ? 'Mapa simple' : 'Mapa detallado';
+            botonBase.title = detallado || capaGL ? 'Volver al mapa propio de Encarbox' : 'Ver el mapa con más detalle (Mapbox)';
+        }
+
+        var archivos = {};
+        function cargarGuion(src) {
+            if (!archivos[src]) {
+                archivos[src] = new Promise(function (bien, mal) {
+                    var g = document.createElement('script');
+                    g.src = src; g.onload = bien; g.onerror = function () { delete archivos[src]; mal(new Error('No cargó ' + src)); };
+                    document.head.appendChild(g);
+                });
+            }
+            return archivos[src];
+        }
+        function cargarEstilo(href) {
+            if (document.querySelector('link[href="' + href + '"]')) return;
+            var l = document.createElement('link');
+            l.rel = 'stylesheet'; l.href = href;
+            document.head.appendChild(l);
+        }
+
+        function quitarMapbox(motivo) {
+            if (capaGL) { try { map.removeLayer(capaGL); } catch (e) { /* ya no estaba */ } capaGL = null; }
+            if (detallado) map.attributionControl.removeAttribution(ATRIB_MB);
+            detallado = false;
+            basePropia(true);
+            rotular();
+            if (motivo) console.warn('Mapa: se usa el mapa propio (' + motivo + ')');
+        }
+
+        // Le avisa al sistema que se abrió un mapa de Mapbox: es lo que Mapbox cuenta como una carga
+        function contarCarga() {
+            var token = document.querySelector('meta[name="csrf-token"]');
+            try {
+                fetch(MB.contar, {
+                    method: 'POST', credentials: 'same-origin',
+                    headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': token ? token.content : '', 'X-Requested-With': 'XMLHttpRequest' }
+                }).catch(function () { /* si no llega, la cuenta oficial sigue siendo la de Mapbox */ });
+            } catch (e) { /* un navegador sin fetch no llega hasta aquí */ }
+        }
+
+        function ponerMapbox() {
+            if (!MB || capaGL) return;
+            var carpeta = '/vendor/mapbox/';
+            cargarEstilo(carpeta + 'mapbox-gl.css');
+            cargarGuion(carpeta + 'mapbox-gl.js')
+                .then(function () { return cargarGuion(carpeta + 'leaflet-mapbox-gl.js'); })
+                .then(function () {
+                    if (!window.mapboxgl || !window.mapboxgl.supported() || !L.mapboxGL) throw new Error('este navegador no puede dibujarlo');
+                    capaGL = L.mapboxGL({ accessToken: MB.token, style: temaOscuro() ? MB.oscuro : MB.claro, pane: 'mapbox', attributionControl: false });
+                    capaGL.addTo(map);
+                    rotular();
+
+                    var gl = capaGL.getMapboxMap(), listo = false, estaCapa = capaGL;
+                    var espera = setTimeout(function () { if (!listo && capaGL === estaCapa) quitarMapbox('Mapbox tardó demasiado'); }, 12000);
+                    gl.once('load', function () {
+                        if (capaGL !== estaCapa) return;
+                        listo = true;
+                        clearTimeout(espera);
+                        detallado = true;
+                        basePropia(false);
+                        map.attributionControl.addAttribution(ATRIB_MB);
+                        rotular();
+                        contarCarga();
+                    });
+                    gl.on('error', function (e) {
+                        if (!listo && capaGL === estaCapa) {
+                            clearTimeout(espera);
+                            quitarMapbox(e && e.error && e.error.message ? e.error.message : 'Mapbox no respondió');
+                        }
+                    });
+                })
+                .catch(function (e) { quitarMapbox(e && e.message); });
+        }
+
+        if (MB) {
+            var BotonBase = L.Control.extend({
+                options: { position: 'bottomleft' },
+                onAdd: function () {
+                    var div = L.DomUtil.create('div', 'leaflet-bar');
+                    botonBase = L.DomUtil.create('button', 'me-base-btn', div);
+                    botonBase.type = 'button';
+                    L.DomEvent.disableClickPropagation(div);
+                    L.DomEvent.on(botonBase, 'click', function () {
+                        if (capaGL) { recordar('simple'); quitarMapbox(); } else { recordar('detallado'); ponerMapbox(); }
+                    });
+                    rotular();
+                    return div;
+                }
+            });
+            new BotonBase().addTo(map);
+            // Quien eligió el mapa simple se queda con él: así tampoco gasta una carga
+            if (!prefiereSimple()) ponerMapbox();
+        }
+
+        // Con el tema del panel cambia también el estilo de Mapbox (no cuenta como otra carga)
+        alTema.push(function () {
+            if (capaGL && detallado) { try { capaGL.getMapboxMap().setStyle(temaOscuro() ? MB.oscuro : MB.claro); } catch (e) { console.error(e); } }
+        });
+
         anillos(o.anillos, o.fuera, o.cobertura);
         encuadrar();
         estiloBase();
@@ -399,6 +531,7 @@ window.MapaEncarbox = (function () {
             destruir: function () {
                 obs.disconnect();
                 if (ro) ro.disconnect();
+                if (capaGL) { try { map.removeLayer(capaGL); } catch (e) { /* ya no estaba */ } capaGL = null; }
                 map.remove();
             }
         };

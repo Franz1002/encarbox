@@ -44,6 +44,15 @@ return [
         'version' => env('WHATSAPP_API_VERSION', 'v25.0'),
     ],
 
+    // El mapa detallado del panel (Mapbox). La clave empieza con "pk." y es pública por diseño: viaja al
+    // navegador. Se protege en la cuenta de Mapbox, restringida a https://encarbox.org. Sin clave se usa
+    // el mapa propio. El uso se cuenta en App\Services\UsoMapas.
+    'mapbox' => [
+        'token' => env('MAPBOX_TOKEN'),
+        'estilo_claro' => env('MAPBOX_ESTILO_CLARO', 'mapbox://styles/mapbox/streets-v12'),
+        'estilo_oscuro' => env('MAPBOX_ESTILO_OSCURO', 'mapbox://styles/mapbox/dark-v11'),
+    ],
+
     // Distancia por calle para el precio del domicilio (App\Services\RutaPorCalle). La clave es gratuita
     // (cuenta en openrouteservice.org) y es secreta: va solo en el .env. Sin clave se usa la estimación.
     'openrouteservice' => [

@@ -97,6 +97,9 @@ class RutaPorCalle
         $oficina = config('encarbox.oficina');
         $perfil = (string) config('services.openrouteservice.perfil', 'driving-car');
 
+        // Cada consulta cuenta contra las 2.000 gratis del día: se anota para el panel "Uso de mapas"
+        UsoMapas::sumar(UsoMapas::RUTAS);
+
         try {
             $respuesta = Http::withHeaders(['Authorization' => (string) config('services.openrouteservice.key')])
                 ->acceptJson()

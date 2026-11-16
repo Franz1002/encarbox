@@ -127,3 +127,9 @@
 .mapa-encarbox .me-pto-et { background: var(--me-panel); color: var(--me-ink); border: 1px solid var(--me-line); border-radius: 7px; padding: 4px 8px; font: 600 12px/1.2 "IBM Plex Mono", monospace; font-variant-numeric: tabular-nums; white-space: nowrap; box-shadow: 0 1px 4px rgba(0, 18, 72, 0.18); }
 
 .mapa-encarbox .me-cargando { position: absolute; inset: 0; display: grid; place-items: center; color: var(--me-ink-3); font-size: 13px; }
+
+/* El botón para cambiar entre el mapa detallado (Mapbox) y el propio */
+.mapa-encarbox .me-base-btn { display: block; width: auto; height: auto; padding: 6px 10px; border: 0; background: var(--me-panel); color: var(--me-ink); font: 600 12px/1.2 inherit; cursor: pointer; white-space: nowrap; }
+.mapa-encarbox .me-base-btn:hover { filter: brightness(0.96); }
+/* Mapbox ya trae los nombres de las calles: las etiquetas propias sobran con el mapa detallado */
+.mapa-encarbox.me-detallado .mapboxgl-ctrl-logo { display: block; }
