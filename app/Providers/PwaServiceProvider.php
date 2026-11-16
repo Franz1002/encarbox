@@ -7,6 +7,7 @@ use App\Services\UbicacionEnVivo;
 use App\Support\BarraMovil;
 use Filament\Support\Facades\FilamentView;
 use Filament\View\PanelsRenderHook;
+use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Js;
 use Illuminate\Support\ServiceProvider;
 use Throwable;
@@ -16,8 +17,10 @@ use Throwable;
  * - agrega al <head> del panel el manifiesto, el ícono y el service worker, para poder instalarlo;
  * - para quien ya inició sesión, la barra de abajo con los accesos de todos los días
  *   y el aviso para instalar la app;
- * - y arranca la ubicación en vivo, que se comparte desde cualquier pantalla mientras hay
- *   paquetes en ruta (public/js/ubicacion-en-vivo.js y App\Services\UbicacionEnVivo).
+ * - arranca la ubicación en vivo, que se comparte desde cualquier pantalla mientras hay
+ *   paquetes en ruta (public/js/ubicacion-en-vivo.js y App\Services\UbicacionEnVivo);
+ * - y pone arriba de todas las pantallas el aviso de los comprobantes por WhatsApp que no le
+ *   llegaron al remitente (App\Livewire\AvisoComprobantes).
  */
 class PwaServiceProvider extends ServiceProvider
 {
@@ -26,6 +29,12 @@ class PwaServiceProvider extends ServiceProvider
         FilamentView::registerRenderHook(
             PanelsRenderHook::HEAD_END,
             fn (): string => view('pwa.head')->render(),
+        );
+
+        // Arriba del contenido, en todas las pantallas: los comprobantes por WhatsApp que no llegaron
+        FilamentView::registerRenderHook(
+            PanelsRenderHook::CONTENT_START,
+            fn (): string => filament()->auth()->check() ? Blade::render("@livewire('aviso-comprobantes')") : '',
         );
 
         FilamentView::registerRenderHook(

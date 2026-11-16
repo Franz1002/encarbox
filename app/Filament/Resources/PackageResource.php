@@ -12,6 +12,7 @@ use App\Services\TicketTermico;
 use App\Services\WhatsApp\AvisosWhatsapp;
 use App\Support\Domicilio;
 use App\Support\LugarDeEntrega;
+use App\Support\OpcionesRegistro;
 use App\Support\Telefono;
 use App\Support\VistaPaquetes;
 use Filament\Forms;
@@ -201,6 +202,26 @@ class PackageResource extends Resource
                             ->itemLabel(fn(array $state): ?string => $state['destinatario_nombre'] ?? null)
                             ->collapsible(),
                     ]),
+
+                // CREAR: qué recibe el remitente. Los talones no se preguntan: se pegan en los paquetes
+                Forms\Components\Section::make('Comprobante del remitente')
+                    ->icon('heroicon-o-clipboard-document-list')
+                    ->description('Los talones de cada paquete se imprimen siempre. Se recuerda lo que elijas para el próximo registro.')
+                    ->visible(fn (string $operation): bool => $operation === 'create'
+                        && (static::seImprimeAlRegistrar() || static::comprobantePorWhatsappDisponible()))
+                    ->schema([
+                        Forms\Components\Checkbox::make('imprimir_comprobante')
+                            ->label('Imprimir el comprobante en la oficina')
+                            ->helperText('El ticket que se lleva el remitente. También sirve para archivarlo.')
+                            ->default(fn (): bool => OpcionesRegistro::de(auth()->user())['imprimir'])
+                            ->visible(fn (): bool => static::seImprimeAlRegistrar()),
+                        Forms\Components\Checkbox::make('comprobante_whatsapp')
+                            ->label('Enviar el comprobante al remitente por WhatsApp')
+                            ->helperText('Le llega el PDF del recibo con todos sus paquetes. Cada envío tiene costo: márcalo cuando el remitente no se lleva el ticket impreso.')
+                            ->default(fn (): bool => OpcionesRegistro::de(auth()->user())['whatsapp'])
+                            ->visible(fn (): bool => static::comprobantePorWhatsappDisponible()),
+                    ])
+                    ->columns(2),
 
                 // EDITAR: un solo paquete
                 Forms\Components\Section::make('Paquete')
@@ -891,6 +912,18 @@ class PackageResource extends Resource
     }
 
     /** Lo que ve el personal antes de enviar el comprobante: a quién va, qué lleva y si ya se envió. */
+    /** ¿Este sistema imprime al registrar? (En una laptop de pruebas se apaga con IMPRIMIR_AL_REGISTRAR=false.) */
+    public static function seImprimeAlRegistrar(): bool
+    {
+        return (bool) config('encarbox.imprimir_al_registrar');
+    }
+
+    /** ¿Se puede mandar el comprobante por WhatsApp? Hace falta la API encendida y la plantilla habilitada. */
+    public static function comprobantePorWhatsappDisponible(): bool
+    {
+        return config('encarbox.whatsapp_api_enabled') && config('encarbox.whatsapp_comprobante_remitente');
+    }
+
     protected static function resumenComprobante(Package $paquete): string
     {
         $paquetes = ComprobanteRemitente::paquetes($paquete);

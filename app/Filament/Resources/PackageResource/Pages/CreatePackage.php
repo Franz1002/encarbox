@@ -4,7 +4,9 @@ namespace App\Filament\Resources\PackageResource\Pages;
 
 use App\Filament\Resources\PackageResource;
 use App\Models\Package;
+use App\Services\ComprobanteRemitente;
 use App\Services\TicketTermico;
+use App\Support\OpcionesRegistro;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
@@ -17,12 +19,29 @@ class CreatePackage extends CreateRecord
     protected static string $resource = PackageResource::class;
 
     /**
+     * Lo que se eligió en "Comprobante del remitente". Una casilla que no estaba a la vista queda
+     * como siempre fue: el ticket se imprime y el WhatsApp no sale.
+     */
+    private bool $imprimirComprobante = true;
+
+    private bool $comprobantePorWhatsapp = false;
+
+    /**
      * Crea un registro por cada paquete de la lista. Todos comparten el mismo
      * número de recibo (lote) y cada uno tiene su propio código.
      * Al registrar no se cobra nada: el almacenaje lo paga el destinatario al retirar.
      */
     protected function handleRecordCreation(array $data): Model
     {
+        $this->imprimirComprobante = (bool) ($data['imprimir_comprobante'] ?? true);
+        $this->comprobantePorWhatsapp = (bool) ($data['comprobante_whatsapp'] ?? false);
+
+        // Se recuerda para el próximo registro de esta persona (solo las casillas que vio)
+        OpcionesRegistro::recordar(auth()->user(), array_filter([
+            'imprimir' => $data['imprimir_comprobante'] ?? null,
+            'whatsapp' => $data['comprobante_whatsapp'] ?? null,
+        ], fn ($valor): bool => $valor !== null));
+
         return DB::transaction(function () use ($data) {
             $comunes = [
                 'remitente_nombre' => $data['remitente_nombre'],
@@ -76,7 +95,7 @@ class CreatePackage extends CreateRecord
     }
 
     /**
-     * Imprime el ticket del remitente y los talones. Si falla, el registro
+     * Imprime los talones y, si se eligió, el ticket del remitente. Si falla, el registro
      * ya quedó guardado: solo se avisa para reimprimir desde la lista.
      */
     private function imprimirTickets(): void
@@ -86,7 +105,10 @@ class CreatePackage extends CreateRecord
         }
 
         try {
-            TicketTermico::imprimir(TicketTermico::paquetesDelRecibo($this->record));
+            TicketTermico::imprimir(
+                TicketTermico::paquetesDelRecibo($this->record),
+                conRecibo: $this->imprimirComprobante,
+            );
         } catch (\Throwable $e) {
             report($e);
 
@@ -123,18 +145,23 @@ class CreatePackage extends CreateRecord
     }
 
     /**
-     * API oficial (V2): deja en cola el comprobante del remitente. Es uno por recibo, con el PDF
-     * de todos sus paquetes. Tiene su propio interruptor porque su plantilla se aprueba aparte en Meta.
+     * API oficial (V2): deja en cola el comprobante del remitente, si se marcó en el registro
+     * (cada envío se paga, y en el mostrador el remitente ya se lleva el ticket impreso). Es uno por
+     * recibo, con el PDF de todos sus paquetes. El interruptor WHATSAPP_COMPROBANTE_REMITENTE es el
+     * permiso general: su plantilla se aprueba aparte en Meta.
      */
     private function enviarComprobanteAlRemitente(): void
     {
-        if (!config('encarbox.whatsapp_api_enabled') || !config('encarbox.whatsapp_comprobante_remitente')) {
+        if (! $this->comprobantePorWhatsapp || ! PackageResource::comprobantePorWhatsappDisponible()) {
             return;
         }
 
         if (blank($this->record->remitente_telefono)) {
             return;
         }
+
+        // Queda anotado que se pidió: si no llega, el panel lo avisa
+        ComprobanteRemitente::pedir($this->record);
 
         EnviarComprobanteRemitente::dispatch($this->record->id);
     }

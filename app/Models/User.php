@@ -50,6 +50,8 @@ class User extends Authenticatable implements FilamentUser
             'password' => 'hashed',
             'activo' => 'boolean',
             'superusuario' => 'boolean',
+            // Lo que marcó la última vez al registrar (App\Support\OpcionesRegistro)
+            'opciones_registro' => 'array',
         ];
     }
 

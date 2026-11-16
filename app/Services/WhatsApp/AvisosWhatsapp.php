@@ -152,6 +152,9 @@ class AvisosWhatsapp
             return ['enviado' => false, 'motivo' => $motivo];
         }
 
+        // Desde aquí, si no llega (también si Meta lo rechaza más tarde), el panel lo avisa
+        ComprobanteRemitente::pedir($paquete);
+
         // Son dos llamadas a WhatsApp (subir el PDF y enviar el mensaje): se les da tiempo
         @set_time_limit(90);
 

@@ -3,9 +3,12 @@
 namespace App\Services;
 
 use App\Models\Package;
+use App\Models\WhatsappBaja;
 use App\Models\WhatsappMensaje;
+use App\Support\Telefono;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Barryvdh\DomPDF\PDF as DocumentoPdf;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
 /**
@@ -17,6 +20,15 @@ use Illuminate\Support\Collection;
  */
 class ComprobanteRemitente
 {
+    /** Un comprobante que no llegó se avisa en el panel durante estos días; después ya no sirve insistir. */
+    public const DIAS_DE_AVISO = 7;
+
+    /**
+     * Minutos que se le dan a la cola para enviarlo (con sus reintentos al minuto y a los 5 minutos)
+     * antes de avisar que no salió.
+     */
+    public const MINUTOS_PARA_ENVIAR = 10;
+
     /** Los paquetes del mismo recibo, en el orden en que se registraron. */
     public static function paquetes(Package $paquete): Collection
     {
@@ -79,5 +91,99 @@ class ComprobanteRemitente
     public static function yaEnviado(Collection $paquetes): bool
     {
         return self::ultimoEnvio($paquetes) !== null;
+    }
+
+    /**
+     * Anota que este recibo pidió su comprobante por WhatsApp (al registrar o con "Enviar comprobante").
+     * Desde aquí, si no llega, el panel lo avisa. Un pedido nuevo reabre un aviso que se había quitado.
+     */
+    public static function pedir(Package $paquete): void
+    {
+        // Columnas fuera de $fillable, como las demás nuevas de packages: se guardan con forceFill
+        self::paquetes($paquete)->first()
+            ->forceFill(['comprobante_pedido_at' => now(), 'comprobante_aviso_cerrado_at' => null])
+            ->save();
+    }
+
+    /**
+     * Los comprobantes que se pidieron por WhatsApp y no llegaron: el último intento falló (el número
+     * no tiene WhatsApp, Meta lo rechazó) o pasó el tiempo y nunca salió. El remitente cree que lo va
+     * a recibir, así que alguien tiene que enterarse: se muestran arriba en todo el panel hasta que
+     * se reenvía bien o alguien quita el aviso.
+     *
+     * @return Collection<int, array{id: int, recibo: string, remitente: string, telefono: string, cantidad: string, motivo: string, cuando: Carbon}>
+     */
+    public static function sinEntregar(): Collection
+    {
+        $plantilla = config('encarbox.whatsapp_plantillas.comprobante_remitente');
+
+        return Package::query()
+            ->whereNotNull('comprobante_pedido_at')
+            ->whereNull('comprobante_aviso_cerrado_at')
+            ->where('comprobante_pedido_at', '>=', now()->subDays(self::DIAS_DE_AVISO))
+            ->orderBy('comprobante_pedido_at')
+            ->get()
+            ->map(function (Package $primero) use ($plantilla): ?array {
+                $pedido = Carbon::parse($primero->comprobante_pedido_at);
+
+                // El mensaje queda anotado en el primer paquete del recibo. Manda el último intento
+                $ultimo = WhatsappMensaje::where('package_id', $primero->id)
+                    ->where('direccion', 'saliente')
+                    ->where('plantilla', $plantilla)
+                    ->latest('id')
+                    ->first();
+
+                $fallo = $ultimo?->estado === 'failed';
+                $nuncaSalio = (! $ultimo || $ultimo->created_at->lt($pedido->copy()->subMinute()))
+                    && $pedido->lt(now()->subMinutes(self::MINUTOS_PARA_ENVIAR));
+
+                if (! $fallo && ! $nuncaSalio) {
+                    return null;
+                }
+
+                return [
+                    'id' => $primero->id,
+                    'recibo' => self::numero($primero),
+                    'remitente' => (string) $primero->remitente_nombre,
+                    'telefono' => Telefono::corto($primero->remitente_telefono),
+                    'cantidad' => self::cantidad(self::paquetes($primero)->count()),
+                    'motivo' => self::motivoDeNoLlegar($primero, $fallo ? $ultimo : null),
+                    'cuando' => $pedido,
+                ];
+            })
+            ->filter()
+            ->values();
+    }
+
+    /** Alguien ya lo resolvió por otro lado (se lo dio impreso, lo mandó a mano): el aviso se quita. */
+    public static function cerrarAviso(Package $paquete): void
+    {
+        self::paquetes($paquete)->first()
+            ->forceFill(['comprobante_aviso_cerrado_at' => now()])
+            ->save();
+    }
+
+    /** Por qué no llegó, con palabras para el personal. El error de Meta tal cual queda en el mensaje guardado. */
+    private static function motivoDeNoLlegar(Package $primero, ?WhatsappMensaje $fallido): string
+    {
+        if (WhatsappBaja::estaDeBaja($primero->remitente_telefono)) {
+            return 'El remitente pidió no recibir mensajes por este WhatsApp.';
+        }
+
+        if (! $fallido) {
+            return 'El sistema no llegó a enviarlo.';
+        }
+
+        $error = mb_strtolower((string) $fallido->error);
+
+        return match (true) {
+            str_contains($error, 'payment') => 'Meta no lo envió por un problema con el pago de la cuenta de WhatsApp.',
+            str_contains($error, 'undeliverable'),
+            str_contains($error, 'not a valid whatsapp'),
+            str_contains($error, 'incapable') => 'Ese celular no tiene WhatsApp o no puede recibir el mensaje. Revisa el número.',
+            str_contains($error, 'access token') => 'WhatsApp rechazó la clave de acceso del sistema.',
+            str_contains($error, 'template') => 'Meta no aceptó la plantilla del comprobante.',
+            default => 'WhatsApp no pudo entregarlo.',
+        };
     }
 }
