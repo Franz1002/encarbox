@@ -17,7 +17,7 @@ use Throwable;
  * "Costos y límite". Así los socios no tienen que entrar al Administrador de WhatsApp ni correr
  * comandos en el servidor.
  *
- * Meta cobra cada plantilla entregada fuera de la conversación que abrió el cliente. Hay dos cuentas:
+ * Meta cobra cada plantilla entregada. Hay dos cuentas:
  * - la de Meta (CloudApi::costosDeMeta), que es la que vale, aunque Meta avisa que es aproximada
  *   y llega con unas horas de atraso;
  * - la del sistema, con lo que Meta avisa de cada mensaje (whatsapp_mensajes.cobrado) y la tarifa
@@ -93,11 +93,9 @@ class CostosWhatsapp
     {
         $desde = now()->subDay();
 
-        // Cuentan las plantillas que no se dieron por gratis: las gratis fueron a alguien que escribió primero
-        $entrantes = self::entrantes($desde, now());
-
+        // Cuentan las plantillas que Meta no dio por gratis
         $usadas = self::plantillas($desde, now())
-            ->filter(fn (WhatsappMensaje $m): bool => $m->estado !== 'failed' && self::sePaga($m, $entrantes))
+            ->filter(fn (WhatsappMensaje $m): bool => $m->estado !== 'failed' && self::sePaga($m))
             ->pluck('telefono')
             ->unique()
             ->count();
@@ -224,7 +222,6 @@ class CostosWhatsapp
     private static function segunElSistema(Carbon $desde, Carbon $hasta): array
     {
         $tarifas = (array) config('encarbox.whatsapp_tarifas');
-        $entrantes = self::entrantes($desde, $hasta);
 
         $resumen = ['usd' => 0.0, 'pagadas' => 0, 'gratis' => 0, 'en_camino' => 0, 'fallidas' => 0, 'por_dia' => [], 'por_categoria' => []];
 
@@ -248,7 +245,7 @@ class CostosWhatsapp
 
             $dia = $m->created_at->day;
 
-            if (! self::sePaga($m, $entrantes)) {
+            if (! self::sePaga($m)) {
                 $resumen['gratis']++;
                 $resumen['por_dia'][$dia]['gratis']++;
 
@@ -281,7 +278,8 @@ class CostosWhatsapp
             return null;
         }
 
-        return self::deMeta('costos.' . $desde->format('Y-m'), function () use ($desde, $fin): array {
+        // La clave lleva la versión del formato: si cambia lo que se guarda, lo guardado con el formato viejo no se usa
+        return self::deMeta('costos.v2.' . $desde->format('Y-m'), function () use ($desde, $fin): array {
             $usd = 0.0;
             $pagadas = 0;
             $gratis = 0;
@@ -338,41 +336,14 @@ class CostosWhatsapp
     }
 
     /**
-     * Cuándo escribió cada celular, desde un día antes del rango: sirve para saber si una plantilla
-     * salió con la conversación abierta por el cliente (ahí Meta no la cobra).
-     *
-     * @return array<string, array<int, int>> celular → momentos (timestamp)
+     * ¿Meta cobra esta plantilla? Vale lo que Meta avisó con el estado del mensaje. Si todavía no avisó
+     * (o es un mensaje anterior a este módulo), se da por pagada: el 16 de noviembre de 2026 se comprobó
+     * en esta cuenta que Meta cobra la plantilla aunque el cliente haya escrito en las 24 horas anteriores,
+     * al revés de lo que dice su documentación. Mejor contar de más que de menos.
      */
-    private static function entrantes(Carbon $desde, Carbon $hasta): array
+    private static function sePaga(WhatsappMensaje $m): bool
     {
-        return WhatsappMensaje::where('direccion', 'entrante')
-            ->whereBetween('created_at', [$desde->copy()->subDay(), $hasta])
-            ->get(['telefono', 'created_at'])
-            ->groupBy('telefono')
-            ->map(fn (Collection $grupo): array => $grupo->map(fn (WhatsappMensaje $m): int => $m->created_at->getTimestamp())->all())
-            ->all();
-    }
-
-    /**
-     * ¿Meta cobra esta plantilla? Si ya lo avisó, vale lo que dijo. Si no (mensajes anteriores a este
-     * módulo, o el aviso todavía no llegó), se deduce: es gratis si esa persona había escrito en las
-     * 24 horas anteriores.
-     */
-    private static function sePaga(WhatsappMensaje $m, array $entrantes): bool
-    {
-        if ($m->cobrado !== null) {
-            return (bool) $m->cobrado;
-        }
-
-        $enviado = $m->created_at->getTimestamp();
-
-        foreach ($entrantes[$m->telefono] ?? [] as $momento) {
-            if ($momento <= $enviado && $momento > $enviado - Conversaciones::HORAS_DE_VENTANA * 3600) {
-                return false;
-            }
-        }
-
-        return true;
+        return $m->cobrado ?? true;
     }
 
     /**
