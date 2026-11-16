@@ -388,6 +388,14 @@ class ProcesadorWebhook
 
         $nuevo = $s['status'] ?? null;
 
+        // Con el estado, Meta dice si el mensaje se cobra y en qué categoría: de ahí sale "Costos y límite"
+        if (isset($s['pricing']['billable'])) {
+            $mensaje->update([
+                'cobrado' => (bool) $s['pricing']['billable'],
+                'categoria' => isset($s['pricing']['category']) ? mb_strtolower((string) $s['pricing']['category']) : $mensaje->categoria,
+            ]);
+        }
+
         if ($nuevo === 'failed') {
             $error = $s['errors'][0] ?? [];
 

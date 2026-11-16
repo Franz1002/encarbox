@@ -20,6 +20,15 @@ return [
         'comprobante_remitente' => env('WA_PLANTILLA_COMPROBANTE', 'comprobante_remitente'),
     ],
 
+    // Lo que cobra Meta por cada plantilla entregada, en dólares, para Bolivia ("Resto de Latinoamérica"),
+    // vigente desde el 1 de octubre de 2026. Solo se usa para estimar el gasto cuando Meta no da su cifra
+    // (pantalla "Costos y límite"). Si Meta cambia la tarifa, se cambia aquí.
+    'whatsapp_tarifas' => [
+        'utility' => 0.013,
+        'authentication' => 0.013,
+        'marketing' => 0.0851,
+    ],
+
     // Enviar solo, al registrar, el comprobante al remitente (un mensaje por recibo).
     // Va aparte de whatsapp_api_enabled: se enciende recién cuando Meta aprueba su plantilla.
     'whatsapp_comprobante_remitente' => env('WHATSAPP_COMPROBANTE_REMITENTE', false),

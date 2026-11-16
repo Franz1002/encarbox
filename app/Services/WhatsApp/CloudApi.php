@@ -116,6 +116,69 @@ class CloudApi
         ];
     }
 
+    /**
+     * Cómo está el número según Meta: el número visible, el nombre, la calidad y el límite de
+     * personas por día (TIER_250, TIER_2K…). Solo lee.
+     */
+    public function datosDelNumero(): array
+    {
+        return $this->leer(config('services.whatsapp.phone_number_id'), [
+            'fields' => 'display_phone_number,verified_name,quality_rating,status,name_status,whatsapp_business_manager_messaging_limit',
+        ], 'datos del número');
+    }
+
+    /** Las plantillas de la cuenta con su estado (APPROVED, PENDING, REJECTED…) y su categoría. Solo lee. */
+    public function plantillasDeMeta(): array
+    {
+        return $this->leer($this->cuenta() . '/message_templates', [
+            'fields' => 'name,status,category,language',
+            'limit' => 50,
+        ], 'plantillas')['data'] ?? [];
+    }
+
+    /**
+     * Lo que Meta cobró entre dos momentos, en la moneda de la cuenta: una fila por día, categoría y
+     * tipo (REGULAR se paga; FREE_CUSTOMER_SERVICE y FREE_ENTRY_POINT no). Meta avisa que es
+     * aproximado: la cifra exacta es la de su factura. Solo lee.
+     *
+     * @return array<int, array{start: int, end: int, pricing_type?: string, pricing_category?: string, volume?: int, cost?: float}>
+     */
+    public function costosDeMeta(int $desde, int $hasta): array
+    {
+        $datos = $this->leer($this->cuenta(), [
+            'fields' => "pricing_analytics.start({$desde}).end({$hasta}).granularity(DAILY).dimensions(PRICING_CATEGORY,PRICING_TYPE)",
+        ], 'costos');
+
+        return collect($datos['pricing_analytics']['data'] ?? [])
+            ->flatMap(fn (array $bloque): array => $bloque['data_points'] ?? [])
+            ->values()
+            ->all();
+    }
+
+    /** La cuenta de mensajes (WABA): de ella cuelgan las plantillas y los costos. */
+    private function cuenta(): string
+    {
+        $cuenta = (string) config('services.whatsapp.waba_id');
+
+        if ($cuenta === '') {
+            throw new RuntimeException('WhatsApp: falta WHATSAPP_WABA_ID en el .env');
+        }
+
+        return $cuenta;
+    }
+
+    /** Una consulta a Meta que no cambia nada. Con poco tiempo de espera: es para mostrar en una pantalla. */
+    private function leer(string $ruta, array $parametros, string $paso): array
+    {
+        $respuesta = $this->http()->timeout(8)->get($ruta, $parametros);
+
+        if ($respuesta->failed()) {
+            throw new RuntimeException("WhatsApp ({$paso}): " . ($respuesta->json('error.message') ?? 'respuesta ' . $respuesta->status()));
+        }
+
+        return (array) $respuesta->json();
+    }
+
     private function subir(string $contenido, string $nombreArchivo, string $mime, string $paso): string
     {
         $respuesta = $this->http()

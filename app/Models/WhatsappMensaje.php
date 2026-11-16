@@ -21,10 +21,14 @@ class WhatsappMensaje extends Model
         'estado',
         'error',
         'payload',
+        'cobrado',
+        'categoria',
+        'enviado_por',
     ];
 
     protected $casts = [
         'payload' => 'array',
+        'cobrado' => 'boolean',
     ];
 
     public const ESTADOS = [
@@ -38,5 +42,11 @@ class WhatsappMensaje extends Model
     public function package(): BelongsTo
     {
         return $this->belongsTo(Package::class);
+    }
+
+    /** Quién lo escribió desde el panel (Conversaciones). Null en lo que envía el sistema solo. */
+    public function enviadoPor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'enviado_por');
     }
 }
