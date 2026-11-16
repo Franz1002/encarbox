@@ -4,6 +4,7 @@ namespace App\Filament\Resources\PackageResource\Pages;
 
 use App\Filament\Resources\PackageResource;
 use App\Models\Package;
+use App\Services\AvisoDestinatario;
 use App\Services\ComprobanteRemitente;
 use App\Services\TicketTermico;
 use App\Support\OpcionesRegistro;
@@ -176,9 +177,13 @@ class CreatePackage extends CreateRecord
             return;
         }
 
+        // Queda anotado que se pidió avisarle: si el aviso no llega, el panel lo muestra arriba
         Package::where('lote', $this->record->lote)
             ->whereNotNull('destinatario_telefono')
-            ->pluck('id')
-            ->each(fn(int $id) => EnviarAvisoWhatsapp::dispatch($id));
+            ->get()
+            ->each(function (Package $paquete): void {
+                AvisoDestinatario::pedir($paquete);
+                EnviarAvisoWhatsapp::dispatch($paquete->id);
+            });
     }
 }

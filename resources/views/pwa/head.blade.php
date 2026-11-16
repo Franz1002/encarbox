@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="Encarbox">
 <link rel="apple-touch-icon" href="/img/pwa/apple-touch-icon.png">
 <link rel="stylesheet" href="{{ $v('css/app-movil.css') }}">
-{{-- El aviso grande de arriba del panel (comprobantes por WhatsApp que no llegaron) --}}
+{{-- El aviso grande de arriba del panel (mensajes de WhatsApp que no llegaron) --}}
 <link rel="stylesheet" href="{{ $v('css/avisos-panel.css') }}">
 <script>
     // En el celular el menú lateral arranca cerrado: para moverse está la barra de abajo.

@@ -3,8 +3,8 @@
 namespace App\Services;
 
 use App\Models\Package;
-use App\Models\WhatsappBaja;
 use App\Models\WhatsappMensaje;
+use App\Support\MotivoWhatsapp;
 use App\Support\Telefono;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Barryvdh\DomPDF\PDF as DocumentoPdf;
@@ -147,7 +147,7 @@ class ComprobanteRemitente
                     'remitente' => (string) $primero->remitente_nombre,
                     'telefono' => Telefono::corto($primero->remitente_telefono),
                     'cantidad' => self::cantidad(self::paquetes($primero)->count()),
-                    'motivo' => self::motivoDeNoLlegar($primero, $fallo ? $ultimo : null),
+                    'motivo' => MotivoWhatsapp::deNoLlegar($primero->remitente_telefono, $fallo ? $ultimo : null, 'El remitente'),
                     'cuando' => $pedido,
                 ];
             })
@@ -161,29 +161,5 @@ class ComprobanteRemitente
         self::paquetes($paquete)->first()
             ->forceFill(['comprobante_aviso_cerrado_at' => now()])
             ->save();
-    }
-
-    /** Por qué no llegó, con palabras para el personal. El error de Meta tal cual queda en el mensaje guardado. */
-    private static function motivoDeNoLlegar(Package $primero, ?WhatsappMensaje $fallido): string
-    {
-        if (WhatsappBaja::estaDeBaja($primero->remitente_telefono)) {
-            return 'El remitente pidió no recibir mensajes por este WhatsApp.';
-        }
-
-        if (! $fallido) {
-            return 'El sistema no llegó a enviarlo.';
-        }
-
-        $error = mb_strtolower((string) $fallido->error);
-
-        return match (true) {
-            str_contains($error, 'payment') => 'Meta no lo envió por un problema con el pago de la cuenta de WhatsApp.',
-            str_contains($error, 'undeliverable'),
-            str_contains($error, 'not a valid whatsapp'),
-            str_contains($error, 'incapable') => 'Ese celular no tiene WhatsApp o no puede recibir el mensaje. Revisa el número.',
-            str_contains($error, 'access token') => 'WhatsApp rechazó la clave de acceso del sistema.',
-            str_contains($error, 'template') => 'Meta no aceptó la plantilla del comprobante.',
-            default => 'WhatsApp no pudo entregarlo.',
-        };
     }
 }

@@ -3,34 +3,41 @@
 namespace App\Livewire;
 
 use App\Models\Package;
+use App\Services\AvisoDestinatario;
 use App\Services\ComprobanteRemitente;
 use App\Services\TicketTermico;
 use App\Services\WhatsApp\AvisosWhatsapp;
 use Filament\Notifications\Notification;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Collection;
 use Livewire\Component;
 
 /**
- * El aviso grande, arriba en todas las pantallas del panel, de los comprobantes que se pidieron
- * por WhatsApp y no le llegaron al remitente (App\Services\ComprobanteRemitente::sinEntregar()).
+ * El aviso grande, arriba en todas las pantallas del panel, de los mensajes de WhatsApp que se
+ * pidieron y no llegaron. Nació para los comprobantes del remitente (de ahí el nombre) y muestra
+ * también los avisos a destinatarios:
+ * - "aviso": el destinatario no se enteró de que tiene un paquete (App\Services\AvisoDestinatario);
+ * - "comprobante": el remitente no recibió su comprobante (App\Services\ComprobanteRemitente).
  *
- * No es una notificación que se va sola: el remitente cree que lo va a recibir, así que se queda
- * hasta que alguien lo resuelve (lo reenvía bien, se lo da impreso) o quita el aviso.
+ * No es una notificación que se va sola: alguien espera ese mensaje, así que se queda hasta que
+ * se resuelve (se reenvía bien, se imprime, se lo llama) o alguien quita el aviso.
  * Lo agrega al panel App\Providers\PwaServiceProvider.
  */
 class AvisoComprobantes extends Component
 {
-    public function reenviar(int $id): void
+    public function reenviar(string $tipo, int $id): void
     {
-        if (! $paquete = $this->paquete($id)) {
+        if (! $paquete = $this->paquete($tipo, $id)) {
             return;
         }
 
-        $envio = app(AvisosWhatsapp::class)->enviarComprobante($paquete);
+        $envio = $tipo === 'aviso'
+            ? app(AvisosWhatsapp::class)->enviarAviso($paquete)
+            : app(AvisosWhatsapp::class)->enviarComprobante($paquete);
 
         if ($envio['enviado']) {
             Notification::make()
-                ->title('Comprobante enviado otra vez')
+                ->title($tipo === 'aviso' ? 'Aviso enviado otra vez' : 'Comprobante enviado otra vez')
                 ->body('Si WhatsApp no lo entrega, este aviso vuelve a aparecer.')
                 ->success()
                 ->send();
@@ -39,17 +46,17 @@ class AvisoComprobantes extends Component
         }
 
         Notification::make()
-            ->title('No se pudo enviar el comprobante')
+            ->title($tipo === 'aviso' ? 'No se pudo enviar el aviso' : 'No se pudo enviar el comprobante')
             ->body($envio['motivo'])
             ->warning()
             ->persistent()
             ->send();
     }
 
-    /** El mismo comprobante en papel, para dárselo o archivarlo. Los talones ya salieron al registrar. */
+    /** El comprobante del remitente en papel, para dárselo o archivarlo. Los talones ya salieron al registrar. */
     public function imprimir(int $id): void
     {
-        if (! $paquete = $this->paquete($id)) {
+        if (! $paquete = $this->paquete('comprobante', $id)) {
             return;
         }
 
@@ -70,29 +77,59 @@ class AvisoComprobantes extends Component
         }
     }
 
-    public function quitar(int $id): void
+    public function quitar(string $tipo, int $id): void
     {
-        if (! $paquete = $this->paquete($id)) {
+        if (! $paquete = $this->paquete($tipo, $id)) {
             return;
         }
 
-        ComprobanteRemitente::cerrarAviso($paquete);
+        $tipo === 'aviso' ? AvisoDestinatario::cerrarAviso($paquete) : ComprobanteRemitente::cerrarAviso($paquete);
 
-        // Queda anotado quién lo quitó: el comprobante no llegó y alguien decidió que ya estaba resuelto
-        logger()->info('Aviso de comprobante sin entregar quitado', ['usuario' => auth()->id(), 'paquete' => $paquete->id]);
+        // Queda anotado quién lo quitó: el mensaje no llegó y alguien decidió que ya estaba resuelto
+        logger()->info('Aviso de WhatsApp sin entregar quitado', ['usuario' => auth()->id(), 'paquete' => $paquete->id, 'tipo' => $tipo]);
     }
 
     public function render(): View
     {
-        return view('livewire.aviso-comprobantes', [
-            'avisos' => auth()->check() ? ComprobanteRemitente::sinEntregar() : collect(),
-        ]);
+        return view('livewire.aviso-comprobantes', ['avisos' => $this->avisos()]);
     }
 
-    /** Solo los recibos que de verdad están en el aviso: el ID llega desde el navegador. */
-    private function paquete(int $id): ?Package
+    /**
+     * Todo lo que no llegó, primero los destinatarios: sin su aviso no saben que tienen un paquete.
+     *
+     * @return Collection<int, array{tipo: string, id: int, titulo: string, persona: string, motivo: string, cuando: \Illuminate\Support\Carbon}>
+     */
+    private function avisos(): Collection
     {
-        if (! auth()->check() || ! ComprobanteRemitente::sinEntregar()->contains('id', $id)) {
+        if (! auth()->check()) {
+            return collect();
+        }
+
+        $destinatarios = AvisoDestinatario::sinEntregar()->map(fn (array $a): array => [
+            'tipo' => 'aviso',
+            'id' => $a['id'],
+            'titulo' => "Paquete {$a['codigo']}: el destinatario no recibió el aviso",
+            'persona' => "{$a['destinatario']} · {$a['telefono']}",
+            'motivo' => $a['motivo'],
+            'cuando' => $a['cuando'],
+        ]);
+
+        $remitentes = ComprobanteRemitente::sinEntregar()->map(fn (array $a): array => [
+            'tipo' => 'comprobante',
+            'id' => $a['id'],
+            'titulo' => "Recibo {$a['recibo']}: el remitente no recibió su comprobante",
+            'persona' => "{$a['remitente']} · {$a['telefono']} · {$a['cantidad']}",
+            'motivo' => $a['motivo'],
+            'cuando' => $a['cuando'],
+        ]);
+
+        return $destinatarios->concat($remitentes)->values();
+    }
+
+    /** Solo lo que de verdad está en el aviso: el tipo y el ID llegan desde el navegador. */
+    private function paquete(string $tipo, int $id): ?Package
+    {
+        if (! $this->avisos()->contains(fn (array $a): bool => $a['tipo'] === $tipo && $a['id'] === $id)) {
             return null;
         }
 

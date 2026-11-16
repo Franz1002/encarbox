@@ -19,8 +19,8 @@ use Throwable;
  *   y el aviso para instalar la app;
  * - arranca la ubicación en vivo, que se comparte desde cualquier pantalla mientras hay
  *   paquetes en ruta (public/js/ubicacion-en-vivo.js y App\Services\UbicacionEnVivo);
- * - y pone arriba de todas las pantallas el aviso de los comprobantes por WhatsApp que no le
- *   llegaron al remitente (App\Livewire\AvisoComprobantes).
+ * - y pone arriba de todas las pantallas el aviso de los mensajes de WhatsApp que no llegaron:
+ *   avisos a destinatarios y comprobantes de remitentes (App\Livewire\AvisoComprobantes).
  */
 class PwaServiceProvider extends ServiceProvider
 {
@@ -31,7 +31,7 @@ class PwaServiceProvider extends ServiceProvider
             fn (): string => view('pwa.head')->render(),
         );
 
-        // Arriba del contenido, en todas las pantallas: los comprobantes por WhatsApp que no llegaron
+        // Arriba del contenido, en todas las pantallas: los mensajes de WhatsApp que no llegaron
         FilamentView::registerRenderHook(
             PanelsRenderHook::CONTENT_START,
             fn (): string => filament()->auth()->check() ? Blade::render("@livewire('aviso-comprobantes')") : '',

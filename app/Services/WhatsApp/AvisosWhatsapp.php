@@ -4,6 +4,7 @@ namespace App\Services\WhatsApp;
 
 use App\Models\Package;
 use App\Models\WhatsappBaja;
+use App\Services\AvisoDestinatario;
 use App\Services\ComprobanteRemitente;
 use Dompdf\Exception as ErrorDePdf;
 use Illuminate\Http\Client\ConnectionException;
@@ -78,6 +79,42 @@ class AvisosWhatsapp
             [$cuerpo, ...$botones],
             $paquete->id,
         );
+    }
+
+    /**
+     * El aviso al destinatario, para un botón del panel: no lanza errores.
+     * Si no se envió, "motivo" dice por qué, con palabras para el personal.
+     *
+     * @return array{enviado: bool, motivo: ?string}
+     */
+    public function enviarAviso(Package $paquete): array
+    {
+        $motivo = match (true) {
+            !config('encarbox.whatsapp_api_enabled') => 'El envío por WhatsApp está apagado en el sistema.',
+            blank($paquete->destinatario_telefono) => 'El paquete no tiene el celular del destinatario.',
+            WhatsappBaja::estaDeBaja($paquete->destinatario_telefono) => 'El destinatario pidió no recibir mensajes por este WhatsApp.',
+            default => null,
+        };
+
+        if ($motivo) {
+            return ['enviado' => false, 'motivo' => $motivo];
+        }
+
+        // Desde aquí, si no llega (también si Meta lo rechaza más tarde), el panel lo avisa
+        AvisoDestinatario::pedir($paquete);
+
+        // Son dos llamadas a WhatsApp (subir el PDF y enviar el mensaje): se les da tiempo
+        @set_time_limit(90);
+
+        try {
+            $this->avisarDestinatario($paquete);
+        } catch (Throwable $e) {
+            Log::warning("WhatsApp: no se pudo enviar el aviso del paquete {$paquete->codigo}: {$e->getMessage()}");
+
+            return ['enviado' => false, 'motivo' => self::motivoDe($e)];
+        }
+
+        return ['enviado' => true, 'motivo' => null];
     }
 
     /**
@@ -171,18 +208,18 @@ class AvisosWhatsapp
         return ['enviado' => true, 'motivo' => null];
     }
 
-    /** Lo que se le dice al personal cuando el comprobante no sale. Nunca muestra el error tal cual. */
+    /** Lo que se le dice al personal cuando un mensaje no sale. Nunca muestra el error tal cual. */
     private static function motivoDe(Throwable $e): string
     {
         $detalle = mb_strtolower($e->getMessage());
 
         return match (true) {
             $e instanceof ConnectionException => 'No se pudo conectar con WhatsApp. Revisa el internet.',
-            $e instanceof ErrorDePdf => 'No se pudo armar el PDF del comprobante.',
+            $e instanceof ErrorDePdf => 'No se pudo armar el PDF.',
             str_contains($detalle, 'access token') => 'WhatsApp rechazó la clave de acceso del sistema (el token venció o está mal puesto).',
             str_contains($detalle, 'faltan whatsapp_') => 'Falta configurar la API de WhatsApp en el sistema.',
             // Errores 1320xx de Meta: la plantilla no existe, no está aprobada o sus variables no coinciden
-            str_contains($detalle, '#1320') => 'Meta no aceptó la plantilla del comprobante. Revisa que esté activa y con las mismas variables.',
+            str_contains($detalle, '#1320') => 'Meta no aceptó la plantilla del mensaje. Revisa que esté activa y con las mismas variables.',
             str_contains($detalle, '#131030') => 'Con el número de prueba de Meta solo se puede escribir a los celulares de su lista.',
             default => 'WhatsApp no aceptó el mensaje.',
         };
