@@ -375,15 +375,30 @@ window.MapaEncarbox = (function () {
         map.on('moveend', actualizarEtiquetas);
         map.on('click', function (e) { if (typeof o.alTocar === 'function') o.alTocar(e.latlng, info(e.latlng)); });
 
-        /* ---------- mapa detallado (Mapbox) ---------- */
-        // Si el sistema lo tiene encendido (window.EncarboxMapbox, lo pone PwaServiceProvider), debajo de
-        // todo lo nuestro va el mapa de Mapbox en vez del propio. El mapa propio queda a la vista hasta que
-        // Mapbox termina de cargar, y vuelve solo si Mapbox falla: nunca queda la pantalla sin mapa.
-        var MB = window.EncarboxMapbox || null, capaGL = null, detallado = false, botonBase = null;
+        /* ---------- tipos de mapa (Mapbox) ---------- */
+        // Si el sistema tiene Mapbox encendido (window.EncarboxMapbox, lo pone PwaServiceProvider), el fondo
+        // puede ser un mapa de Mapbox en vez del propio: calles, oscuro o satélite, a elegir con el botón de
+        // capas. Va debajo de todo lo nuestro (límites, zonas, marcas). El mapa propio queda a la vista hasta
+        // que Mapbox termina de cargar y vuelve solo si Mapbox falla: nunca queda la pantalla sin mapa.
+        var MB = window.EncarboxMapbox || null;
+        var capaGL = null, glListo = false, tipo = 'simple', pedido = null, esperaGL = null;
+        var botonTipos = null, menuTipos = null, controlMarca = null, nota = null, relojNota = null;
         var CLAVE_BASE = 'encarbox-mapa-base';
-        var ATRIB_MB = '<a href="https://www.mapbox.com/about/maps/" target="_blank" rel="noopener">© Mapbox</a>';
-        map.createPane('mapbox').style.zIndex = 205;
-        map.getPane('mapbox').style.pointerEvents = 'none';
+        // Si Mapbox rechaza la clave o un límite, este navegador deja de intentarlo solo por un rato: si no,
+        // cada pantalla con mapa volvería a fallar y a mostrar el aviso. Elegir un tipo en el menú lo intenta igual
+        var CLAVE_PAUSA = 'encarbox-mapbox-pausa', MINUTOS_DE_PAUSA = 30;
+        // Cuánto se espera a Mapbox antes de darlo por caído. Mientras tanto se ve el mapa propio, así que
+        // esperar no molesta: con los datos del celular puede tardar
+        var ESPERA_MAPBOX = 30000;
+        var TIPOS = [['calles', 'Calles'], ['oscuro', 'Oscuro'], ['satelite', 'Satélite']].filter(function (t) {
+            return MB && MB.estilos && MB.estilos[t[0]];
+        }).concat([['simple', 'Simple']]);
+        var ATRIB_MB = '<a href="https://www.mapbox.com/about/maps/" target="_blank" rel="noopener">© Mapbox</a> · <a href="https://www.mapbox.com/map-feedback/" target="_blank" rel="noopener">Mejorar este mapa</a>';
+        var ATRIB_SAT = '<a href="https://www.maxar.com/" target="_blank" rel="noopener">© Maxar</a>';
+
+        var paneMapbox = map.createPane('mapbox');
+        paneMapbox.style.zIndex = 205;
+        paneMapbox.style.pointerEvents = 'none';
 
         // Las capas del mapa propio, en el orden en que se dibujan
         var PROPIAS = [parques, agua].concat(Object.keys(rios).map(function (c) { return rios[c]; }));
@@ -400,15 +415,60 @@ window.MapaEncarbox = (function () {
             if (si) { estiloBase(); actualizarEtiquetas(); }
         }
 
+        function guardado() { try { return localStorage.getItem(CLAVE_BASE); } catch (e) { return null; } }
         function recordar(valor) { try { localStorage.setItem(CLAVE_BASE, valor); } catch (e) { /* sin permiso para guardar */ } }
-        function prefiereSimple() { try { return localStorage.getItem(CLAVE_BASE) === 'simple'; } catch (e) { return false; } }
         function temaOscuro() { return document.documentElement.classList.contains('dark'); }
-
-        function rotular() {
-            if (!botonBase) return;
-            botonBase.textContent = detallado || capaGL ? 'Mapa simple' : 'Mapa detallado';
-            botonBase.title = detallado || capaGL ? 'Volver al mapa propio de Encarbox' : 'Ver el mapa con más detalle (Mapbox)';
+        function existe(id) { return TIPOS.some(function (t) { return t[0] === id; }); }
+        function pausar() { try { localStorage.setItem(CLAVE_PAUSA, String(Date.now())); } catch (e) { /* sin permiso para guardar */ } }
+        function reanudar() { try { localStorage.removeItem(CLAVE_PAUSA); } catch (e) { /* sin permiso para guardar */ } }
+        function enPausa() {
+            try {
+                var desde = parseInt(localStorage.getItem(CLAVE_PAUSA), 10);
+                return !!desde && Date.now() - desde < MINUTOS_DE_PAUSA * 60000;
+            } catch (e) { return false; }
         }
+        // Lo que la persona eligió en este navegador, o null si nunca eligió
+        function eligio() { var g = guardado(); return g && existe(g) ? g : null; }
+        // Quien no eligió sigue al tema del panel: claro → calles, oscuro → oscuro
+        function tipoInicial() {
+            var propio = eligio();
+            if (propio) return propio;
+            var porTema = temaOscuro() ? 'oscuro' : 'calles';
+            return existe(porTema) ? porTema : TIPOS[0][0];
+        }
+
+        // Un aviso corto sobre el mapa, que se va solo
+        function avisar(texto) {
+            if (!nota) {
+                nota = L.DomUtil.create('div', 'me-nota', el);
+                nota.setAttribute('role', 'status');
+            }
+            nota.textContent = texto;
+            nota.hidden = false;
+            clearTimeout(relojNota);
+            relojNota = setTimeout(function () { if (nota) nota.hidden = true; }, 7000);
+        }
+
+        function atribuir() {
+            map.attributionControl.removeAttribution(ATRIB_MB);
+            map.attributionControl.removeAttribution(ATRIB_SAT);
+            if (glListo && tipo !== 'simple') {
+                map.attributionControl.addAttribution(ATRIB_MB);
+                if (tipo === 'satelite') map.attributionControl.addAttribution(ATRIB_SAT);
+            }
+        }
+
+        function pintarTipos() {
+            if (!menuTipos) return;
+            var actual = capaGL ? (pedido || tipo) : 'simple';
+            Array.prototype.forEach.call(menuTipos.children, function (b) {
+                var si = b.getAttribute('data-tipo') === actual;
+                b.classList.toggle('me-tipo-actual', si);
+                b.setAttribute('aria-pressed', si ? 'true' : 'false');
+            });
+        }
+        function abrirTipos() { menuTipos.hidden = false; botonTipos.setAttribute('aria-expanded', 'true'); pintarTipos(); }
+        function cerrarTipos() { if (menuTipos) { menuTipos.hidden = true; botonTipos.setAttribute('aria-expanded', 'false'); } }
 
         var archivos = {};
         function cargarGuion(src) {
@@ -428,16 +488,27 @@ window.MapaEncarbox = (function () {
             document.head.appendChild(l);
         }
 
-        function quitarMapbox(motivo) {
-            if (capaGL) { try { map.removeLayer(capaGL); } catch (e) { /* ya no estaba */ } capaGL = null; }
-            if (detallado) map.attributionControl.removeAttribution(ATRIB_MB);
-            detallado = false;
+        function quitarMapbox() {
+            clearTimeout(esperaGL);
+            if (controlMarca) { try { controlMarca.remove(); } catch (e) { /* ya no estaba */ } controlMarca = null; }
+            if (capaGL) { try { map.removeLayer(capaGL); } catch (e) { /* ya no estaba */ } }
+            capaGL = null; glListo = false; pedido = null; tipo = 'simple';
+            paneMapbox.style.opacity = '';
             basePropia(true);
-            rotular();
-            if (motivo) console.warn('Mapa: se usa el mapa propio (' + motivo + ')');
+            atribuir();
+            pintarTipos();
         }
 
-        // Le avisa al sistema que se abrió un mapa de Mapbox: es lo que Mapbox cuenta como una carga
+        // Mapbox no respondió o rechazó el pedido: se sigue con el mapa propio y se dice. Lo que la persona
+        // había elegido no se cambia: se vuelve a intentar la próxima vez que abra un mapa (o, si fue un
+        // rechazo, cuando pase la pausa)
+        function fallar(motivo) {
+            quitarMapbox();
+            avisar('No se pudo cargar el mapa de Mapbox. Se muestra el mapa simple.');
+            console.warn('Mapa: se usa el mapa propio (' + motivo + ')');
+        }
+
+        // Le avisa al sistema que se creó un mapa de Mapbox: es lo que Mapbox cuenta como una carga
         function contarCarga() {
             var token = document.querySelector('meta[name="csrf-token"]');
             try {
@@ -448,69 +519,137 @@ window.MapaEncarbox = (function () {
             } catch (e) { /* un navegador sin fetch no llega hasta aquí */ }
         }
 
-        function ponerMapbox() {
-            if (!MB || capaGL) return;
+        // La marca de Mapbox tiene que verse en sus mapas. La dibuja su propia biblioteca, pero dentro de su
+        // lienzo, que es más grande que el mapa y queda fuera de la vista: se pasa a un control de Leaflet,
+        // encima de la atribución. Al quitar Mapbox, su biblioteca la retira sola
+        function mostrarMarca(gl) {
+            try {
+                var marca = gl.getContainer().querySelector('a.mapboxgl-ctrl-logo');
+                if (!marca || !marca.parentNode || controlMarca) return;
+                var Marca = L.Control.extend({
+                    options: { position: 'bottomright' },
+                    onAdd: function () {
+                        var caja = L.DomUtil.create('div', 'me-mapbox-marca');
+                        caja.appendChild(marca.parentNode);
+                        return caja;
+                    }
+                });
+                controlMarca = new Marca();
+                controlMarca.addTo(map);
+            } catch (e) { console.error(e); }
+        }
+
+        function crearGL(id) {
+            pedido = id;
+            pintarTipos();
             var carpeta = '/vendor/mapbox/';
             cargarEstilo(carpeta + 'mapbox-gl.css');
             cargarGuion(carpeta + 'mapbox-gl.js')
                 .then(function () { return cargarGuion(carpeta + 'leaflet-mapbox-gl.js'); })
                 .then(function () {
+                    // Mientras bajaban los archivos la persona pudo elegir el mapa simple, u otro pedido ya lo creó
+                    if (capaGL || pedido === null) return;
                     if (!window.mapboxgl || !window.mapboxgl.supported() || !L.mapboxGL) throw new Error('este navegador no puede dibujarlo');
-                    capaGL = L.mapboxGL({ accessToken: MB.token, style: temaOscuro() ? MB.oscuro : MB.claro, pane: 'mapbox', attributionControl: false });
-                    capaGL.addTo(map);
-                    rotular();
 
-                    var gl = capaGL.getMapboxMap(), listo = false, estaCapa = capaGL;
-                    var espera = setTimeout(function () { if (!listo && capaGL === estaCapa) quitarMapbox('Mapbox tardó demasiado'); }, 12000);
+                    // Oculto hasta que termina de cargar: si no, se vería mezclado con el mapa propio
+                    paneMapbox.style.opacity = '0';
+                    var esta = capaGL = L.mapboxGL({
+                        accessToken: MB.token, style: MB.estilos[pedido], pane: 'mapbox',
+                        // Nuestro mapa es plano: sin esto los estilos nuevos de Mapbox vienen como globo
+                        attributionControl: false, projection: 'mercator'
+                    });
+                    capaGL.addTo(map);
+                    // Mapbox cuenta la carga al crear el mapa, llegue o no a dibujarse: aquí también
+                    contarCarga();
+
+                    var gl = capaGL.getMapboxMap();
+                    esperaGL = setTimeout(function () { if (capaGL === esta && !glListo) fallar('Mapbox tardó demasiado'); }, ESPERA_MAPBOX);
                     gl.once('load', function () {
-                        if (capaGL !== estaCapa) return;
-                        listo = true;
-                        clearTimeout(espera);
-                        detallado = true;
+                        if (capaGL !== esta) return;
+                        clearTimeout(esperaGL);
+                        // Cargó bien: si venía en pausa por un rechazo anterior, ya no hace falta
+                        reanudar();
+                        glListo = true;
+                        tipo = pedido || tipo;
+                        pedido = null;
                         basePropia(false);
-                        map.attributionControl.addAttribution(ATRIB_MB);
-                        rotular();
-                        contarCarga();
+                        paneMapbox.style.opacity = '';
+                        mostrarMarca(gl);
+                        atribuir();
+                        pintarTipos();
                     });
                     gl.on('error', function (e) {
-                        if (!listo && capaGL === estaCapa) {
-                            clearTimeout(espera);
-                            quitarMapbox(e && e.error && e.error.message ? e.error.message : 'Mapbox no respondió');
-                        }
+                        if (capaGL !== esta) return;
+                        var err = (e && e.error) || {}, estado = err.status, texto = String(err.message || '');
+                        // Una pieza suelta que falta (404) no es motivo para dejar Mapbox
+                        if (estado === 404) return;
+                        // 401, 403 y 429: Mapbox rechaza la clave o se pasó un límite. Ahí no hay mapa que valga
+                        var rechazo = estado === 401 || estado === 403 || estado === 429 || /access token/i.test(texto);
+                        if (rechazo) pausar();
+                        if (!glListo || rechazo) fallar(texto || 'Mapbox no respondió');
                     });
                 })
-                .catch(function (e) { quitarMapbox(e && e.message); });
+                .catch(function (e) { fallar((e && e.message) || 'no cargó'); });
+        }
+
+        function aplicar(id) {
+            if (!MB || id === 'simple' || !MB.estilos[id]) { quitarMapbox(); return; }
+            if (!capaGL) { crearGL(id); return; }
+            if (glListo && id === tipo) { pintarTipos(); return; }
+            // El mismo mapa de Mapbox con otro estilo: no cuenta como otra carga
+            try { capaGL.getMapboxMap().setStyle(MB.estilos[id]); } catch (e) { fallar((e && e.message) || 'no cambió de estilo'); return; }
+            if (glListo) { tipo = id; atribuir(); } else { pedido = id; }
+            pintarTipos();
         }
 
         if (MB) {
-            var BotonBase = L.Control.extend({
-                options: { position: 'bottomleft' },
+            var ControlTipos = L.Control.extend({
+                options: { position: 'topright' },
                 onAdd: function () {
-                    var div = L.DomUtil.create('div', 'leaflet-bar');
-                    botonBase = L.DomUtil.create('button', 'me-base-btn', div);
-                    botonBase.type = 'button';
-                    L.DomEvent.disableClickPropagation(div);
-                    L.DomEvent.on(botonBase, 'click', function () {
-                        if (capaGL) { recordar('simple'); quitarMapbox(); } else { recordar('detallado'); ponerMapbox(); }
+                    var caja = L.DomUtil.create('div', 'me-tipos');
+                    var barra = L.DomUtil.create('div', 'leaflet-bar', caja);
+                    botonTipos = L.DomUtil.create('button', 'me-tipos-btn', barra);
+                    botonTipos.type = 'button';
+                    botonTipos.title = 'Tipo de mapa';
+                    botonTipos.setAttribute('aria-label', 'Tipo de mapa');
+                    botonTipos.setAttribute('aria-expanded', 'false');
+                    botonTipos.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M12 3 3 8l9 5 9-5-9-5z"/><path d="m3 12.5 9 5 9-5"/><path d="m3 17 9 5 9-5"/></svg>';
+                    // El menú se abre hacia la izquierda, en una fila
+                    menuTipos = L.DomUtil.create('div', 'me-tipos-menu', caja);
+                    menuTipos.hidden = true;
+                    TIPOS.forEach(function (t) {
+                        var b = L.DomUtil.create('button', 'me-tipo', menuTipos);
+                        b.type = 'button';
+                        b.textContent = t[1];
+                        b.setAttribute('data-tipo', t[0]);
+                        // Lo que se elige se recuerda en este navegador
+                        L.DomEvent.on(b, 'click', function () { recordar(t[0]); cerrarTipos(); aplicar(t[0]); });
                     });
-                    rotular();
-                    return div;
+                    L.DomEvent.disableClickPropagation(caja);
+                    L.DomEvent.disableScrollPropagation(caja);
+                    L.DomEvent.on(botonTipos, 'click', function () { if (menuTipos.hidden) abrirTipos(); else cerrarTipos(); });
+                    L.DomEvent.on(caja, 'keydown', function (e) { if (e.key === 'Escape' && !menuTipos.hidden) { cerrarTipos(); botonTipos.focus(); } });
+                    return caja;
                 }
             });
-            new BotonBase().addTo(map);
-            // Quien eligió el mapa simple se queda con él: así tampoco gasta una carga
-            if (!prefiereSimple()) ponerMapbox();
+            new ControlTipos().addTo(map);
+            map.on('click', cerrarTipos);
         }
 
-        // Con el tema del panel cambia también el estilo de Mapbox (no cuenta como otra carga)
+        // Quien no eligió un tipo sigue al tema del panel (cambiar de estilo no cuenta como otra carga)
         alTema.push(function () {
-            if (capaGL && detallado) { try { capaGL.getMapboxMap().setStyle(temaOscuro() ? MB.oscuro : MB.claro); } catch (e) { console.error(e); } }
+            if (MB && capaGL && !eligio()) aplicar(tipoInicial());
         });
 
         anillos(o.anillos, o.fuera, o.cobertura);
         encuadrar();
         estiloBase();
         actualizarEtiquetas();
+
+        // Recién ahora, con la vista del mapa ya puesta (volver al mapa propio la necesita): el tipo que toca.
+        // Quien eligió el simple se queda con él, y así tampoco gasta una carga. Si Mapbox viene rechazando
+        // los pedidos, por un rato se arranca en el mapa propio sin intentarlo
+        if (MB) aplicar(enPausa() ? 'simple' : tipoInicial());
 
         return {
             map: map,
@@ -531,6 +670,8 @@ window.MapaEncarbox = (function () {
             destruir: function () {
                 obs.disconnect();
                 if (ro) ro.disconnect();
+                clearTimeout(esperaGL);
+                clearTimeout(relojNota);
                 if (capaGL) { try { map.removeLayer(capaGL); } catch (e) { /* ya no estaba */ } capaGL = null; }
                 map.remove();
             }

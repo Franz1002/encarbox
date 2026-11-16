@@ -49,8 +49,12 @@ return [
     // el mapa propio. El uso se cuenta en App\Services\UsoMapas.
     'mapbox' => [
         'token' => env('MAPBOX_TOKEN'),
-        'estilo_claro' => env('MAPBOX_ESTILO_CLARO', 'mapbox://styles/mapbox/streets-v12'),
-        'estilo_oscuro' => env('MAPBOX_ESTILO_OSCURO', 'mapbox://styles/mapbox/dark-v11'),
+        // Los tipos de mapa que se eligen con el botón de capas del mapa. Uno vacío no se ofrece
+        'estilos' => [
+            'calles' => env('MAPBOX_ESTILO_CALLES', 'mapbox://styles/mapbox/streets-v12'),
+            'oscuro' => env('MAPBOX_ESTILO_OSCURO', 'mapbox://styles/mapbox/dark-v11'),
+            'satelite' => env('MAPBOX_ESTILO_SATELITE', 'mapbox://styles/mapbox/satellite-streets-v12'),
+        ],
     ],
 
     // Distancia por calle para el precio del domicilio (App\Services\RutaPorCalle). La clave es gratuita

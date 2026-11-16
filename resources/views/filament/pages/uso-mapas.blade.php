@@ -48,7 +48,7 @@
                 Hasta {{ $n($gratis) }} por mes no se paga nada. Al llegar a {{ $n($corte) }} el sistema vuelve solo al mapa propio hasta el mes siguiente.
             </p>
             <p class="wc-deuda__fuente">
-                Una carga es cada vez que el mapa detallado se abre en una pantalla. Moverlo, acercarlo o que se actualice solo no suma.
+                Una carga es cada vez que el mapa de Mapbox se abre en una pantalla. Moverlo, acercarlo, cambiarle el tipo o que se actualice solo no suma.
                 Esta cuenta la lleva el sistema; la oficial está en la cuenta de Mapbox.
                 <a href="https://account.mapbox.com/" target="_blank" rel="noopener">Ver la cuenta de Mapbox</a>
             </p>
@@ -88,7 +88,11 @@
                         @break
                     @case('encendido')
                         <p class="um-estado"><span class="wc-estado wc-estado--bien">Encendido</span></p>
-                        <p class="wc-nota">Mapa de domicilios, Mi ruta y Zonas y precios usan Mapbox. Cada persona puede cambiar al mapa simple con el botón del mapa: así no gasta cargas.</p>
+                        <p class="wc-nota">
+                            Mapa de domicilios, Mi ruta y Zonas y precios usan Mapbox. Con el botón de capas del mapa cada persona elige
+                            el tipo: calles, oscuro, satélite o simple. Cambiar entre calles, oscuro y satélite no suma cargas; el simple
+                            no gasta ninguna.
+                        </p>
                         <x-filament::button color="gray" wire:click="encender(false)" wire:confirm="¿Apagar el mapa detallado para todos? Se usará el mapa propio de Encarbox.">Apagar para todos</x-filament::button>
                         @break
                     @default

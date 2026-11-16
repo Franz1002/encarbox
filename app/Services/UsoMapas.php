@@ -11,7 +11,9 @@ use Throwable;
 /**
  * El uso de los servicios de mapas que tienen un cupo gratis, contado por el propio sistema:
  * - mapbox: las cargas del mapa detallado. Mapbox regala 50.000 al mes y cobra las que pasan.
- *   Una carga es cada vez que el mapa se abre en una pantalla; moverlo o acercarlo no suma.
+ *   Una carga es cada vez que el mapa de Mapbox se crea en una pantalla; moverlo, acercarlo o cambiar
+ *   entre sus estilos (calles, oscuro, satélite) no suma. Se cuenta al crearlo, como hace Mapbox,
+ *   aunque después no llegue a dibujarse: mejor contar de más que de menos.
  * - rutas: las consultas de distancia por calle a openrouteservice, 2.000 gratis al día.
  *
  * La cuenta oficial es la de cada servicio; esta es para verla todos los días en el panel
@@ -129,7 +131,9 @@ class UsoMapas
      * La clave de Mapbox es pública por diseño (viaja al navegador): la protege la restricción
      * por dirección (encarbox.org) puesta en la cuenta de Mapbox.
      *
-     * @return array{token: string, claro: string, oscuro: string, contar: string}|null
+     * "estilos" son los tipos de mapa que se pueden elegir (calles, oscuro, satélite): nombre => estilo de Mapbox.
+     *
+     * @return array{token: string, estilos: array<string, string>, contar: string}|null
      */
     public static function paraLaPagina(): ?array
     {
@@ -139,8 +143,7 @@ class UsoMapas
 
         return [
             'token' => (string) config('services.mapbox.token'),
-            'claro' => (string) config('services.mapbox.estilo_claro'),
-            'oscuro' => (string) config('services.mapbox.estilo_oscuro'),
+            'estilos' => array_filter((array) config('services.mapbox.estilos')),
             'contar' => route('filament.admin.mapa.carga'),
         ];
     }
