@@ -18,13 +18,14 @@ class Impresion extends Model
     /** No se pudo imprimir después de varios intentos. */
     public const FALLIDA = 'fallida';
 
-    /** Esperó demasiado: ya no sale sola. */
+    /** Esperó demasiado: ya no sale sola. Lo que lleva talones espera mucho más (mira ColaImpresion). */
     public const VENCIDA = 'vencida';
 
     protected $fillable = [
         'descripcion',
         'datos',
         'estado',
+        'sin_vencer',
         'intentos',
         'error',
         'user_id',
@@ -33,6 +34,7 @@ class Impresion extends Model
 
     protected $casts = [
         'intentos' => 'integer',
+        'sin_vencer' => 'boolean',
         'impresa_at' => 'datetime',
     ];
 }

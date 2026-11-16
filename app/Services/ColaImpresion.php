@@ -27,6 +27,13 @@ class ColaImpresion
     /** Un ticket que esperó más que esto ya no sale solo: hay que pedirlo de nuevo con "Reimprimir". */
     public const HORAS_DE_ESPERA = 3;
 
+    /**
+     * Lo que lleva talones espera mucho más: los talones se pegan en los paquetes, y un paquete registrado
+     * desde la calle con la oficina cerrada (de noche, un sábado) los necesita igual al abrir. El tope
+     * está para que, después de un cierre largo, no salgan de golpe talones de paquetes que ya se fueron.
+     */
+    public const DIAS_DE_ESPERA_TALONES = 7;
+
     /** Intentos fallidos en la PC de la oficina antes de dar un ticket por perdido. */
     public const INTENTOS = 5;
 
@@ -47,19 +54,26 @@ class ColaImpresion
         return config('encarbox.impresion') === 'cola';
     }
 
-    /** Deja en espera un ticket ya armado (los bytes que irían a la impresora). */
-    public static function encolar(string $descripcion, string $bytes): Impresion
+    /**
+     * Deja en espera un ticket ya armado (los bytes que irían a la impresora).
+     * Con $sinVencer espera hasta que la oficina lo pida: es para lo que lleva talones.
+     */
+    public static function encolar(string $descripcion, string $bytes, bool $sinVencer = false): Impresion
     {
-        Impresion::where('created_at', '<', now()->subDays(self::DIAS_QUE_SE_GUARDAN))->delete();
+        // Lo que todavía espera con talones no se borra por antiguo: se borra después de salir o de vencer
+        Impresion::where('created_at', '<', now()->subDays(self::DIAS_QUE_SE_GUARDAN))
+            ->where(fn ($q) => $q->where('estado', '!=', Impresion::PENDIENTE)->orWhere('sin_vencer', false))
+            ->delete();
 
         $impresion = Impresion::create([
             'descripcion' => Str::limit($descripcion, 150),
             'datos' => base64_encode($bytes),
             'estado' => Impresion::PENDIENTE,
+            'sin_vencer' => $sinVencer,
             'user_id' => auth()->id(),
         ]);
 
-        self::avisarSiLaOficinaNoEscucha();
+        self::avisarSiLaOficinaNoEscucha($sinVencer);
 
         return $impresion;
     }
@@ -67,11 +81,18 @@ class ColaImpresion
     /**
      * Lo que le toca imprimir a la PC de la oficina, lo más antiguo primero.
      * Lo que esperó demasiado se da por vencido: un ticket que sale horas después solo confunde.
+     * Lo que lleva talones es la excepción y espera días.
      */
     public static function pendientes(): Collection
     {
         Impresion::where('estado', Impresion::PENDIENTE)
+            ->where('sin_vencer', false)
             ->where('created_at', '<', now()->subHours(self::HORAS_DE_ESPERA))
+            ->update(['estado' => Impresion::VENCIDA]);
+
+        Impresion::where('estado', Impresion::PENDIENTE)
+            ->where('sin_vencer', true)
+            ->where('created_at', '<', now()->subDays(self::DIAS_DE_ESPERA_TALONES))
             ->update(['estado' => Impresion::VENCIDA]);
 
         return Impresion::where('estado', Impresion::PENDIENTE)
@@ -140,7 +161,7 @@ class ColaImpresion
     }
 
     /** En el panel, quien pidió el ticket se entera si en la oficina no hay quien lo imprima. */
-    private static function avisarSiLaOficinaNoEscucha(): void
+    private static function avisarSiLaOficinaNoEscucha(bool $sinVencer): void
     {
         if (app()->runningInConsole() || self::oficinaConectada()) {
             return;
@@ -148,7 +169,9 @@ class ColaImpresion
 
         Notification::make()
             ->title('La impresora de la oficina no está conectada')
-            ->body('El ticket queda en espera. Sale solo cuando abran "Impresora de Encarbox" en la PC de la oficina. Si pasan más de ' . self::HORAS_DE_ESPERA . ' horas, pídelo otra vez con "Reimprimir".')
+            ->body($sinVencer
+                ? 'Queda en espera y sale solo cuando abran "Impresora de Encarbox" en la PC de la oficina, aunque sea mañana.'
+                : 'El ticket queda en espera. Sale solo cuando abran "Impresora de Encarbox" en la PC de la oficina. Si pasan más de ' . self::HORAS_DE_ESPERA . ' horas, pídelo otra vez con "Reimprimir".')
             ->warning()
             ->persistent()
             ->send();

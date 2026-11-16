@@ -46,10 +46,10 @@ class TicketTermico
      * Se llama cuando el ticket ya está armado completo. Imprimiendo directo no hace nada: sale
      * al cerrar la impresora. Con la cola, lo deja en espera para la PC de la oficina.
      */
-    private function terminar(string $descripcion): void
+    private function terminar(string $descripcion, bool $sinVencer = false): void
     {
         if ($this->memoria !== null) {
-            ColaImpresion::encolar($descripcion, $this->memoria->getData());
+            ColaImpresion::encolar($descripcion, $this->memoria->getData(), $sinVencer);
         }
     }
 
@@ -100,7 +100,8 @@ class TicketTermico
                 $conRecibo && $talones > 0 => "Recibo {$recibo} con {$cuantos}",
                 $conRecibo => "Recibo {$recibo}",
                 default => ucfirst($cuantos) . " del recibo {$recibo}",
-            });
+            // Con talones no vence: si se registró con la oficina cerrada, salen cuando abra
+            }, sinVencer: $talones > 0);
         } finally {
             $ticket->p->close();
         }
