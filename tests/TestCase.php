@@ -2,9 +2,76 @@
 
 namespace Tests;
 
+use App\Models\Package;
+use App\Models\User;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use Illuminate\Support\Facades\Http;
+use RuntimeException;
 
 abstract class TestCase extends BaseTestCase
 {
-    //
+    /**
+     * Las pruebas borran y vuelven a crear todas las tablas en cada corrida. Por eso solo corren con la
+     * base SQLite en memoria que pide phpunit.xml: si por algún motivo apuntan a otra (una configuración
+     * guardada en caché, un .env distinto), se detienen antes de tocar nada.
+     */
+    public function createApplication()
+    {
+        $app = parent::createApplication();
+
+        $conexion = (string) $app['config']->get('database.default');
+        $base = $app['config']->get("database.connections.{$conexion}.database");
+
+        if ($conexion !== 'sqlite' || $base !== ':memory:') {
+            $cual = $conexion === 'sqlite' ? "el archivo SQLite \"{$base}\"" : "la conexión \"{$conexion}\"";
+
+            throw new RuntimeException(
+                "Las pruebas se detuvieron sin tocar nada: tienen que usar la base de prueba (SQLite en memoria) y estaban por usar {$cual}. "
+                . 'Revisa que phpunit.xml esté igual que en GitHub (git status) y vuelve a intentarlo.'
+            );
+        }
+
+        return $app;
+    }
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // Ninguna prueba sale a internet (Meta, openrouteservice): lo que no esté simulado con Http::fake falla
+        Http::preventStrayRequests();
+    }
+
+    /** Una cuenta activa (salvo que se pida otra cosa) con su rol: admin o cajero. */
+    protected function usuario(string $rol = 'admin', array $datos = []): User
+    {
+        $usuario = User::factory()->create($datos + ['activo' => true]);
+        $usuario->assignRole($rol);
+
+        // Como la lee el sistema al iniciar sesión: con los valores que pone la base
+        return $usuario->fresh();
+    }
+
+    /**
+     * Un paquete pendiente, con lo mínimo para registrarlo. $columnas son las que no están en $fillable
+     * (las del domicilio y su cobro): se guardan con forceFill, como en el sistema.
+     */
+    protected function paquete(array $datos = [], array $columnas = []): Package
+    {
+        $paquete = Package::create($datos + [
+            'remitente_nombre' => 'Tienda de prueba',
+            'remitente_telefono' => '+59170000099',
+            'destinatario_nombre' => 'Cliente de prueba',
+            'destinatario_telefono' => '+59170000001',
+            'descripcion' => 'Caja chica',
+            'costo_almacenaje' => 3,
+            'registrado_por' => $datos['registrado_por'] ?? User::query()->value('id') ?? $this->usuario('admin')->id,
+        ]);
+
+        if ($columnas !== []) {
+            $paquete->forceFill($columnas)->save();
+        }
+
+        return $paquete->fresh();
+    }
 }

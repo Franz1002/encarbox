@@ -11,9 +11,9 @@ Sistema de Encarbox (Cochabamba, Bolivia), un negocio de custodia de encomiendas
 ## Cómo trabajar con Franz
 
 - Siempre en español, paso a paso, con instrucciones cortas y directas. Antes de un cambio grande, di en una línea qué vas a tocar.
-- Una función por commit, con mensaje en español: `feat: …`, `fix: …`, `docs: …`.
+- Una función por commit, con mensaje en español: `feat: …`, `fix: …`, `docs: …`, `test: …`.
 - No hagas `git commit` ni `git push`, ni cambies o unas ramas, sin que Franz lo pida. Al terminar un cambio dile qué cambió, cómo probarlo y qué commit propones (archivos y mensaje).
-- Franz prueba a mano, en el navegador y con WhatsApp real. No hay pruebas automáticas de estos flujos. Antes de darle algo por terminado pasa `php -l` por cada archivo PHP que tocaste y `node --check` por cada `.js`.
+- Franz prueba a mano, en el navegador y con WhatsApp real. Desde el 17 de noviembre también hay pruebas automáticas (mira "Pruebas automáticas"): antes de darle algo por terminado, `php artisan test` tiene que pasar entero. Pasa además `php -l` por cada archivo PHP que tocaste y `node --check` por cada `.js`.
 - El servidor, la cola y el túnel suelen estar abiertos en ventanas de Franz. Pregunta antes de arrancar otros.
 - Rama de trabajo: `feature/mapa-domicilios` (la V2). Es la que usan el hosting y la PC de la oficina desde el 13 de noviembre de 2026. La V1 quedó en `release/v1` y en `main`.
 - Textos para clientes: de "usted", cortos y corteses. Textos del panel, para el personal: de "tú", claros y sin tecnicismos.
@@ -38,6 +38,7 @@ php artisan serve --port=8001                        # el sistema: http://127.0.
 php artisan queue:work                               # la cola (base de datos); sin ella no salen los avisos al registrar
 php artisan optimize:clear                           # después de tocar el .env o config/
 php artisan migrate                                  # migraciones pendientes
+php artisan test                                     # las pruebas automáticas (con su propia base, en memoria: no tocan la de verdad)
 php artisan db:seed --class=DomiciliosPruebaSeeder   # 20 domicilios de prueba para el mapa
 php artisan whatsapp:aviso ENB-XXXXXX                # envía el aviso de un paquete sin pasar por la cola
 php artisan whatsapp:comprobante ENB-XXXXXX          # envía al remitente el comprobante de su recibo (sirve cualquier paquete del recibo)
@@ -206,6 +207,18 @@ El detalle de cómo se subió está en el documento del proyecto `claude/hosting
 - El talón se dibuja en el hosting con Liberation Sans (`resources/fuentes/`), que mide lo mismo que Arial.
 - Solo una PC atiende la impresora. Dos ventanas a la vez en la misma PC no se puede; dos PC distintas imprimirían repetido.
 
+## Pruebas automáticas
+
+Desde el 17 de noviembre, la primera parte del plan de seguridad, pruebas y mejoras de ese día (documento del proyecto `claude/plan-seguridad-pruebas-y-mejoras.md`). Fijan las reglas que más importan: el almacenaje y sus períodos, la tarifa por tramos, la distancia por calle, que la caja no se edite, el superusuario, qué pantallas abre cada rol, lo que llega de WhatsApp (firma, botones, pedido de domicilio), el cobro del domicilio, la entrega en oficina y que el sitio público no muestre clientes. Están en `tests/Feature` y `tests/Unit`, un archivo por tema.
+
+- Se corren con `php artisan test` en la laptop y en la PC de la oficina, y solas en GitHub cada vez que se sube un cambio (`.github/workflows/pruebas.yml`, con PHP 8.3 como el hosting; el resultado, en la pestaña "Actions" del repositorio). Tardan unos segundos. En el hosting no se corren: ahí no están las librerías de pruebas (`--no-dev`).
+- Usan su propia base, SQLite en memoria, que se arma de cero en cada prueba: nunca la de la laptop, la de la oficina ni la del hosting. Lo fija `phpunit.xml` con `force="true"`, que gana al `.env`. Si igual apuntaran a otra base, `tests/TestCase.php` las detiene antes de tocar nada ("Las pruebas se detuvieron sin tocar nada…"). Una configuración en caché (`php artisan optimize`) no las afecta: `phpunit.xml` les hace leer otro archivo (`APP_CONFIG_CACHE`).
+- En XAMPP necesitan la extensión `pdo_sqlite` de PHP (`php -m`) y las librerías de desarrollo (`composer install`, sin `--no-dev`).
+- No salen a internet: `Http::preventStrayRequests()` hace fallar cualquier llamada que la prueba no simule con `Http::fake` (Meta, openrouteservice). Las claves de `phpunit.xml` están vacías o son inventadas, y su `APP_KEY` es solo para las pruebas. Ninguna prueba usa lo que dice el `.env` (en GitHub corren con uno vacío) y lo que anotan no va a `storage/logs` (`LOG_CHANNEL=null`).
+- Ayudas de `TestCase`: `usuario('admin')` o `usuario('cajero')` crea una cuenta activa con su rol; `paquete($datos, $columnas)` registra uno pendiente (las columnas que no están en `$fillable` van en `$columnas`, con `forceFill`).
+- Las fechas se fijan con `Carbon::setTestNow(…)` y se sueltan en `tearDown`. Las pantallas de Filament se prueban con `Livewire::test(Pagina::class)` y sus avisos con `assertNotified('…')`; el webhook de WhatsApp, con el cuerpo firmado con la clave de prueba (mira `WebhookWhatsappTest`).
+- Un cambio en una regla del negocio va con su prueba. Si Franz pide cambiar una regla, se cambia también la prueba que la fijaba, en el mismo commit: así se ve que fue a propósito. Una prueba que falla no se borra ni se salta para que pase un cambio.
+
 ## Trampas conocidas
 
 - Las columnas nuevas de `packages` (`domicilio_cobrado_at`, `domicilio_vence_at`, `domicilio_pagado_at`, `domicilio_pago_ref`, `domicilio_almacenaje`, `almacenaje_pagado`, `domicilio_cobro_*`, `domicilio_comprobante*`, `entrega_lat`, `entrega_lng`, `entrega_exactitud`) no están en `$fillable` ni en `$casts`. Se guardan con `forceFill([...])->save()` y sus fechas se leen con `Carbon::parse()`. `update()` las ignora sin avisar.
@@ -254,7 +267,9 @@ Y la app en el celular: la barra de abajo según el rol, "Mi cuenta" para cambia
 
 El 14 de noviembre, la ubicación en vivo de quien está en ruta (mira "Ubicación en vivo"): Franz la probó en el hosting con su celular ese mismo día. Después, que se comparta desde cualquier pantalla de la app, la pantalla siempre encendida y dónde se entregó cada domicilio: probados con datos de prueba y un celular simulado; falta probarlos en el hosting con un celular de verdad y en una ruta real.
 
-También el 14 de noviembre: el precio sugerido del domicilio sale de la distancia por calle (openrouteservice) con una tarifa base + por km. El 16 de noviembre los socios pidieron cambiarla por precios fijos por tramo (Bs 15, 20 y 25 hasta 4, 8 y 12 km; el segundo lo habían dicho en Bs 18 y lo corrigieron el 17): en el hosting desde el 17 de noviembre (commit `94e9600`). Ese mismo día, en Zonas y precios, la ruta por calle dibujada al tocar un punto, el letrero "4,3 km por calle · Bs 20" y los anillos opcionales: probado con un openrouteservice simulado (el entorno de pruebas no llega al de verdad); falta verlo en el hosting con la clave real.
+También el 14 de noviembre: el precio sugerido del domicilio sale de la distancia por calle (openrouteservice) con una tarifa base + por km. El 16 de noviembre los socios pidieron cambiarla por precios fijos por tramo (Bs 15, 20 y 25 hasta 4, 8 y 12 km; el segundo lo habían dicho en Bs 18 y lo corrigieron el 17): en el hosting desde el 17 de noviembre (commit `94e9600`). Ese mismo día, en Zonas y precios, la ruta por calle dibujada al tocar un punto, el letrero "4,3 km por calle · Bs 20" y los anillos opcionales: en el hosting desde ese día (commit `6702f2f`), donde Franz lo vio con la clave real y le gustó.
+
+El 17 de noviembre, con Franz, se armó un plan de seguridad, pruebas y mejoras: roles (con repartidor), bloqueo de cuentas, cierre de sesión, respaldos en el Drive del negocio, bitácora y registro de accesos, seguimiento del paquete en la web y vendedores. Está en el documento del proyecto `claude/plan-seguridad-pruebas-y-mejoras.md`, con lo que decidió en cada punto. La primera parte, las pruebas automáticas, está hecha (mira "Pruebas automáticas").
 
 Y ese mismo día: la línea de la ruta sugerida se puede quitar ("Ver ruta sugerida"), la cuenta de Franz pasa a ser superusuario (hay que marcarla en el hosting con `usuario:superusuario`) y la lista de Usuarios se ve como tarjetas en el celular. Probado con datos de prueba y un celular simulado.
 
@@ -278,13 +293,13 @@ Mejoras anotadas:
 - Ubicación en vivo: que siga mandándola con la pantalla apagada o desde otra app pide una app nativa.
 - Dónde se entregó: los 250 metros para marcar en rojo una entrega lejos del cliente son una primera idea; ajustarlos con rutas reales.
 - La app en el celular: en iPhone falta revisar los márgenes de la barra con la app instalada (zona del gesto de inicio). En las tarjetas de Paquetes no se elige el orden (siempre lo más nuevo primero); si hace falta, agregar un "Ordenar por".
-- Si algún día reparte alguien que no es socio: quitarle de verdad el Mapa de domicilios y el Cierre de caja. Mi ruta hereda del mapa, así que hay que cerrar también las acciones heredadas (cobrar, confirmar pago, asignar), no solo esconder el menú.
+- Rol repartidor (decidido el 17 de noviembre, falta hacerlo; la tabla de permisos está en el plan): Mi ruta y entregar solo lo suyo; no registra, no cobra ni asigna, y no ve la caja ni Conversaciones. Mi ruta hereda del mapa, así que hay que cerrar también las acciones heredadas (cobrar, confirmar pago, asignar), no solo esconder el menú.
 - Mensajes de validación en español para todo el panel (hoy salen en inglés, salvo en "Mi cuenta").
-- Plantilla de cobro aprobada por Meta, para clientes que no escribieron en las últimas 24 horas.
-- Vencer los cobros con una tarea programada. El aviso al personal a las 23 horas ya está; falta decidir si además se le recuerda al cliente.
+- Plantilla de cobro aprobada por Meta, para clientes que no escribieron en las últimas 24 horas: por ahora no (17 de noviembre). Cada plantilla es un costo más; Franz avisa cuando haga falta.
+- Vencer los cobros con una tarea programada. El aviso al personal a las 23 horas ya está; al cliente no se le recuerda por plantilla (17 de noviembre): los recordatorios son a mano.
 - El número de cobros sin pagar del menú se actualiza al cambiar de página, no solo: si hace falta, un aviso que llegue al celular.
-- Decidir qué pasa si un cliente con la entrega pagada toca "Retiro en oficina". Hoy solo recibe la dirección y el domicilio sigue igual.
-- Aviso al remitente cuando se entrega, y recordatorio si el paquete no se recoge.
+- Un cliente con la entrega pagada que toca "Retiro en oficina" (decidido el 17 de noviembre, falta hacerlo): el sistema le pregunta con dos botones, "Sí, lo recojo" o "No, tráiganmelo". Si lo recoge, se le devuelve el domicilio y paga solo el almacenaje; quien registra la devolución elige efectivo o transferencia y sale de la caja. Si el paquete ya está en ruta, se le dice al cliente y se avisa al personal. Hoy solo recibe la dirección (con "el almacenaje se paga al retirar", aunque ya lo pagó) y el domicilio sigue igual.
+- Aviso al remitente cuando se entrega, y recordatorio si el paquete no se recoge: sin plantillas nuevas (17 de noviembre). A los 7 días sin recoger, el sistema solo lo avisa en el panel y el personal le escribe a mano (falta hacerlo).
 - El enlace "Enviar cobro" se ve aunque el sistema no pueda enviarlo; lo explica al pulsarlo.
 - En celulares de 360 px de ancho, la ventana de confirmar pago pide un pequeño desplazamiento.
 - Mapa: las etiquetas de los anillos se pisan con el mapa alejado, y falta cuidar el doble toque en "Salir a ruta".

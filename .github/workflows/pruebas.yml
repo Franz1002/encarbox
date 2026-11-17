@@ -1,0 +1,55 @@
+# Las pruebas automáticas, en GitHub: corren solas cada vez que se sube un cambio y el resultado
+# se ve en la pestaña "Actions" del repositorio (una marca verde si pasaron todas).
+#
+# No usan ninguna clave del sistema ni una base de datos de verdad: phpunit.xml pone una base SQLite
+# en memoria y las pruebas simulan a Meta y a openrouteservice (mira "Pruebas automáticas" en CLAUDE.md).
+# Con el repositorio privado, cada corrida gasta 1 o 2 de los minutos gratis del mes que da GitHub.
+name: Pruebas
+
+on:
+  push:
+    branches: [main, feature/mapa-domicilios]
+  pull_request:
+  workflow_dispatch:
+
+# Solo puede leer el código: una corrida no puede cambiar nada del repositorio
+permissions:
+  contents: read
+
+# Si se suben dos cambios seguidos, la corrida del primero se cancela: importa la del último
+concurrency:
+  group: pruebas-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pruebas:
+    name: php artisan test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Bajar el código
+        uses: actions/checkout@v6
+        with:
+          # No se sube nada desde aquí: el permiso de GitHub no queda guardado para los pasos siguientes
+          persist-credentials: false
+
+      # La misma versión de PHP que el hosting
+      - name: Preparar PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, intl, gd, pdo_sqlite, sqlite3, zip, bcmath, fileinfo, exif
+          coverage: none
+          tools: composer:v2
+
+      # Laravel busca el .env al arrancar y, si no está, cada prueba sale con un aviso. Las pruebas no
+      # necesitan nada de ahí (lo pone phpunit.xml): basta uno vacío. El .env de verdad nunca sube a GitHub.
+      - name: Un .env vacío
+        run: touch .env
+
+      - name: Instalar las librerías (las de composer.lock)
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Correr las pruebas
+        run: php artisan test
