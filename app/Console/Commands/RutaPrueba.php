@@ -47,7 +47,7 @@ class RutaPrueba extends Command
             number_format($ruta['km'], 1, ',', ''),
             $ruta['minutos'] !== null ? ', unos ' . $ruta['minutos'] . ' min en auto' : '',
             number_format($recta, 1, ',', ''),
-            $precio === null ? 'fuera de la cobertura' : CobroDomicilio::bs($precio),
+            $precio === null ? 'más lejos que el último tramo de la tarifa' : CobroDomicilio::bs($precio),
         ));
 
         return self::SUCCESS;

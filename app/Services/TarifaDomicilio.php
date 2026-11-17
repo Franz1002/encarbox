@@ -5,77 +5,112 @@ namespace App\Services;
 use App\Models\Ajuste;
 
 /**
- * Precio sugerido del domicilio según la distancia por calle desde la oficina, como cobra una app
- * de viajes (Yango): una tarifa base más un monto por kilómetro, con un mínimo. Más lejos que la
- * cobertura no hay precio: el personal lo acuerda con el cliente, o no se hace domicilio.
+ * Precio sugerido del domicilio según la distancia por calle desde la oficina, por tramos: hasta
+ * 4 km un precio, de 4 a 8 km otro, de 8 a 12 km otro. Más lejos que el último tramo no hay precio:
+ * el personal lo acuerda con el cliente, o no se hace domicilio. El almacenaje se cobra aparte.
  *
  * La distancia por calle la da RutaPorCalle (openrouteservice). Mientras no está, o si el servicio
  * no respondió, se estima con la línea recta por el factor de calle. El precio es una sugerencia:
- * quien cobra lo puede cambiar. Los montos se editan en Domicilios > Zonas y precios.
+ * quien cobra lo puede cambiar. Los tramos se editan en Domicilios > Zonas y precios.
  *
- * Hasta el 14 de noviembre de 2026 el precio salía de anillos medidos en línea recta. Una tarifa
- * guardada así se convierte sola (desdeAnillos()) hasta que la guarden con el formulario nuevo.
+ * Los tramos los pidieron los socios el 16 de noviembre de 2026 (el precio del segundo lo corrigieron
+ * el 17). Antes hubo dos formas: anillos en línea recta (hasta el 14 de noviembre) y base + precio
+ * por km (desde ese día). Una tarifa guardada de esas formas no se convierte: se usan los tramos
+ * iniciales hasta que la guarden de nuevo.
  */
 class TarifaDomicilio
 {
     public const CLAVE = 'domicilio.zonas';
 
+    /** Los que pidieron los socios: de 0 a 4 km Bs 15, de 4 a 8 km Bs 20 y de 8 a 12 km Bs 25. */
     public const INICIAL = [
-        'base' => 5.0,
-        'por_km' => 1.3,
-        'minimo' => 10.0,
-        'cobertura_km' => 10.0,
+        'tramos' => [
+            ['hasta_km' => 4.0, 'precio' => 15.0],
+            ['hasta_km' => 8.0, 'precio' => 20.0],
+            ['hasta_km' => 12.0, 'precio' => 25.0],
+        ],
         'fuera_de_zona' => 'coordinar',
         'factor_calle' => 1.3,
     ];
 
     public const FUERA_DE_ZONA = ['coordinar', 'sin_cobertura'];
 
-    /** Anillos de referencia que se dibujan en el mapa, como máximo. */
-    public const MAX_ANILLOS = 5;
+    /** Cuántos tramos puede tener la tarifa: son también los anillos que se dibujan en el mapa. */
+    public const MAX_TRAMOS = 5;
+
+    /** Hasta dónde puede llegar un tramo (km por calle) y cuánto puede costar: topes contra un error al escribir. */
+    public const MAX_KM = 60.0;
+
+    public const MAX_PRECIO = 500.0;
 
     /**
-     * La tarifa vigente.
+     * La tarifa vigente. "cobertura_km" es hasta dónde llega el último tramo.
      *
-     * @return array{base: float, por_km: float, minimo: float, cobertura_km: float, fuera_de_zona: string, factor_calle: float}
+     * @return array{tramos: array<int, array{hasta_km: float, precio: float}>, cobertura_km: float, fuera_de_zona: string, factor_calle: float}
      */
     public static function config(): array
     {
-        $guardado = self::guardado();
-
-        if (self::esDeAnillos($guardado)) {
-            $guardado = self::desdeAnillos($guardado['anillos'], (float) ($guardado['factor_calle'] ?? self::INICIAL['factor_calle'])) + $guardado;
-        }
-
-        return self::normalizar($guardado);
+        return self::normalizar(self::guardado());
     }
 
-    /** ¿La tarifa guardada todavía es la de anillos? Entonces los montos de config() son calculados. */
-    public static function vieneDeAnillos(): bool
+    /**
+     * ¿Lo guardado es de antes de los tramos (anillos, o base + por km)? Entonces config() devuelve
+     * los tramos iniciales, y la página de Zonas y precios lo avisa hasta que guarden.
+     */
+    public static function vieneDeAntes(): bool
     {
-        return self::esDeAnillos(self::guardado());
+        $guardado = self::guardado();
+
+        return ! isset($guardado['tramos']) && (isset($guardado['base']) || ! empty($guardado['anillos']));
     }
 
     public static function guardar(array $datos): void
     {
-        Ajuste::guardar(self::CLAVE, self::normalizar($datos));
+        $tarifa = self::normalizar($datos);
+        // La cobertura sale de los tramos: no se guarda dos veces
+        unset($tarifa['cobertura_km']);
+
+        Ajuste::guardar(self::CLAVE, $tarifa);
     }
 
     /**
-     * Precio para una distancia por calle: base + km × precio por km, al boliviano más cercano y nunca
-     * menos que el mínimo. Null si queda más lejos que la cobertura.
+     * El tramo que le toca a una distancia por calle, o null si queda más lejos que el último.
+     * Un tramo incluye su final: con tramos hasta 4 y hasta 8, a 4,0 km le toca el primero.
+     *
+     * @return array{desde_km: float, hasta_km: float, precio: float}|null
      */
-    public static function precio(float $kmCalle, ?array $config = null): ?float
+    public static function tramo(float $kmCalle, ?array $config = null): ?array
     {
         $c = $config !== null ? self::normalizar($config) : self::config();
-        // Con dos decimales, como se guardan las distancias: 7,8 km no queda "más lejos" que 7,8 por un redondeo
+        // Con dos decimales, como se guardan las distancias: 4,0 km no queda "más lejos" que 4 por un redondeo
         $kmCalle = round($kmCalle, 2);
+        $desde = 0.0;
 
-        if ($kmCalle > $c['cobertura_km']) {
-            return null;
+        foreach ($c['tramos'] as $t) {
+            if ($kmCalle <= $t['hasta_km']) {
+                return ['desde_km' => $desde, 'hasta_km' => $t['hasta_km'], 'precio' => $t['precio']];
+            }
+
+            $desde = $t['hasta_km'];
         }
 
-        return (float) max($c['minimo'], round($c['base'] + $c['por_km'] * $kmCalle));
+        return null;
+    }
+
+    /**
+     * Los tramos de la tarifa, ordenados por distancia.
+     *
+     * @return array<int, array{hasta_km: float, precio: float}>
+     */
+    public static function tramos(?array $config = null): array
+    {
+        return ($config !== null ? self::normalizar($config) : self::config())['tramos'];
+    }
+
+    /** Precio para una distancia por calle: el de su tramo. Null si queda más lejos que el último. */
+    public static function precio(float $kmCalle, ?array $config = null): ?float
+    {
+        return self::tramo($kmCalle, $config)['precio'] ?? null;
     }
 
     /**
@@ -83,7 +118,7 @@ class TarifaDomicilio
      * está calculada (Cobrar, la vista previa de Zonas); sin él solo se usa la que ya está guardada:
      * el mapa se actualiza solo cada pocos segundos y no tiene que pedir rutas.
      *
-     * @return array{km: float, km_calle: float, por_calle: bool, minutos: ?int, precio: ?float}
+     * @return array{km: float, km_calle: float, por_calle: bool, minutos: ?int, precio: ?float, tramo: ?array{desde_km: float, hasta_km: float, precio: float}}
      */
     public static function sugerir(float $lat, float $lng, bool $consultar = false, ?array $config = null): array
     {
@@ -91,6 +126,7 @@ class TarifaDomicilio
         $km = self::distanciaKm($lat, $lng);
         $ruta = $consultar ? RutaPorCalle::calcular($lat, $lng) : RutaPorCalle::guardada($lat, $lng);
         $kmCalle = $ruta['km'] ?? round($km * $c['factor_calle'], 2);
+        $tramo = self::tramo($kmCalle, $c);
 
         return [
             'km' => round($km, 2),
@@ -98,45 +134,34 @@ class TarifaDomicilio
             // false: la distancia por calle es una estimación (línea recta por el factor de calle)
             'por_calle' => $ruta !== null,
             'minutos' => $ruta['minutos'] ?? null,
-            'precio' => self::precio($kmCalle, $c),
+            'precio' => $tramo['precio'] ?? null,
+            'tramo' => $tramo,
         ];
     }
 
     /**
-     * Anillos para dibujar en el mapa, de referencia. El mapa mide en línea recta, así que cada anillo
-     * lleva el precio aproximado a esa distancia (línea recta por el factor de calle); el último es la
-     * cobertura. El precio de cada domicilio sale de su propia ruta por calle.
+     * Anillos para dibujar en el mapa, de referencia: uno por tramo. El mapa mide en línea recta, así
+     * que cada anillo va donde termina su tramo dividido por el factor de calle; "km_calle" es el final
+     * del tramo tal como está escrito. El precio de cada domicilio sale de su propia ruta por calle.
      *
-     * @return array<int, array{hasta_km: float, precio: float}>
+     * @return array<int, array{hasta_km: float, precio: float, km_calle: float}>
      */
     public static function anillosReferencia(?array $config = null): array
     {
         $c = $config !== null ? self::normalizar($config) : self::config();
-        $radio = $c['cobertura_km'] / $c['factor_calle'];
-        $cantidad = (int) min(self::MAX_ANILLOS, max(1, ceil($radio / 2)));
-        $anillos = [];
 
-        for ($i = 1; $i <= $cantidad; $i++) {
-            $hasta = round($radio * $i / $cantidad, 2);
-            $anillos[] = [
-                'hasta_km' => $hasta,
-                'precio' => self::precio(min($hasta * $c['factor_calle'], $c['cobertura_km']), $c) ?? 0.0,
-            ];
-        }
-
-        // Dos anillos seguidos con el mismo precio (por el mínimo) se juntan en el de afuera
-        return array_values(array_filter(
-            $anillos,
-            fn (array $a, int $i): bool => ! isset($anillos[$i + 1]) || $anillos[$i + 1]['precio'] !== $a['precio'],
-            ARRAY_FILTER_USE_BOTH,
-        ));
+        return array_map(fn (array $t): array => [
+            'hasta_km' => round($t['hasta_km'] / $c['factor_calle'], 2),
+            'precio' => $t['precio'],
+            'km_calle' => $t['hasta_km'],
+        ], $c['tramos']);
     }
 
     /**
-     * Lo que usan los mapas (Mapa de domicilios, Mi ruta): los anillos de referencia, qué pasa más
-     * lejos, la cobertura en km por calle y el factor de calle para estimar recorridos.
+     * Lo que usan los mapas (Mapa de domicilios, Mi ruta, Zonas y precios): los anillos de referencia,
+     * qué pasa más lejos, la cobertura en km por calle y el factor de calle para estimar recorridos.
      *
-     * @return array{anillos: array<int, array{hasta_km: float, precio: float}>, fuera_de_zona: string, cobertura_km: float, factor_calle: float}
+     * @return array{anillos: array<int, array{hasta_km: float, precio: float, km_calle: float}>, fuera_de_zona: string, cobertura_km: float, factor_calle: float}
      */
     public static function paraMapa(?array $config = null): array
     {
@@ -148,6 +173,39 @@ class TarifaDomicilio
             'cobertura_km' => $c['cobertura_km'],
             'factor_calle' => $c['factor_calle'],
         ];
+    }
+
+    /**
+     * Los tramos en palabras, para mostrar: "De 0 a 4 km" => "Bs 15", … y "Más de 12 km" => "a coordinar".
+     *
+     * @return array<int, array{tramo: string, precio: string}>
+     */
+    public static function resumen(?array $config = null): array
+    {
+        $c = $config !== null ? self::normalizar($config) : self::config();
+        $filas = [];
+        $desde = 0.0;
+
+        foreach ($c['tramos'] as $t) {
+            $filas[] = [
+                'tramo' => 'De ' . self::km($desde) . ' a ' . self::km($t['hasta_km']) . ' km',
+                'precio' => CobroDomicilio::bs($t['precio']),
+            ];
+            $desde = $t['hasta_km'];
+        }
+
+        $filas[] = [
+            'tramo' => 'Más de ' . self::km($desde) . ' km',
+            'precio' => $c['fuera_de_zona'] === 'sin_cobertura' ? 'sin cobertura' : 'a coordinar',
+        ];
+
+        return $filas;
+    }
+
+    /** Un número de kilómetros como se escribe: "4", "7,5". */
+    public static function km(float $valor): string
+    {
+        return str_replace('.', ',', (string) round($valor, 2));
     }
 
     /** Distancia en línea recta desde la oficina, en km (la misma que dibuja el mapa). */
@@ -164,41 +222,6 @@ class TarifaDomicilio
         return 2 * $radioTierra * asin(min(1, sqrt($a)));
     }
 
-    /**
-     * Los montos de la tarifa nueva a partir de los anillos de antes, para que el precio no cambie de
-     * golpe: el mínimo es el precio del primer anillo, la cobertura llega hasta el último (por calle) y
-     * la base y el precio por km son la recta que pasa por el primero y el último.
-     *
-     * @return array{base?: float, por_km?: float, minimo?: float, cobertura_km?: float}
-     */
-    public static function desdeAnillos(array $anillos, float $factorCalle): array
-    {
-        $factor = $factorCalle >= 1 && $factorCalle <= 2 ? $factorCalle : self::INICIAL['factor_calle'];
-        $lista = collect($anillos)
-            ->filter(fn ($a) => is_array($a))
-            ->map(fn (array $a) => ['km' => (float) ($a['hasta_km'] ?? 0) * $factor, 'bs' => (float) ($a['precio'] ?? -1)])
-            ->filter(fn (array $a) => $a['km'] > 0 && $a['bs'] >= 0)
-            ->sortBy('km')
-            ->values();
-
-        if ($lista->isEmpty()) {
-            return [];
-        }
-
-        $primero = $lista->first();
-        $ultimo = $lista->last();
-        $porKm = $ultimo['km'] > $primero['km']
-            ? max(0, ($ultimo['bs'] - $primero['bs']) / ($ultimo['km'] - $primero['km']))
-            : self::INICIAL['por_km'];
-
-        return [
-            'base' => round(max(0, $primero['bs'] - $porKm * $primero['km']), 2),
-            'por_km' => round($porKm, 2),
-            'minimo' => round($primero['bs'], 2),
-            'cobertura_km' => round($ultimo['km'], 1),
-        ];
-    }
-
     private static function guardado(): array
     {
         $guardado = Ajuste::obtener(self::CLAVE, []);
@@ -206,30 +229,41 @@ class TarifaDomicilio
         return is_array($guardado) ? $guardado : [];
     }
 
-    private static function esDeAnillos(array $guardado): bool
-    {
-        return ! isset($guardado['base']) && ! empty($guardado['anillos']) && is_array($guardado['anillos']);
-    }
-
     /**
-     * Deja la tarifa con todos sus datos y dentro de límites razonables; lo que falte o no sea un número
-     * toma el valor inicial.
+     * Deja la tarifa con todos sus datos y dentro de límites razonables. Los tramos quedan ordenados
+     * por distancia, sin repetidos y con números válidos; si no queda ninguno, valen los iniciales.
      *
-     * @return array{base: float, por_km: float, minimo: float, cobertura_km: float, fuera_de_zona: string, factor_calle: float}
+     * @return array{tramos: array<int, array{hasta_km: float, precio: float}>, cobertura_km: float, fuera_de_zona: string, factor_calle: float}
      */
     private static function normalizar(array $c): array
     {
-        $numero = fn (string $clave, float $min, float $max): float => is_numeric($c[$clave] ?? null)
-            ? round(min($max, max($min, (float) $c[$clave])), 2)
-            : (float) self::INICIAL[$clave];
+        $tramos = collect(is_array($c['tramos'] ?? null) ? $c['tramos'] : [])
+            ->filter(fn ($t): bool => is_array($t) && is_numeric($t['hasta_km'] ?? null) && is_numeric($t['precio'] ?? null))
+            ->map(fn (array $t): array => [
+                'hasta_km' => round((float) $t['hasta_km'], 2),
+                'precio' => round((float) $t['precio'], 2),
+            ])
+            ->filter(fn (array $t): bool => $t['hasta_km'] > 0 && $t['hasta_km'] <= self::MAX_KM && $t['precio'] >= 0 && $t['precio'] <= self::MAX_PRECIO)
+            ->sortBy('hasta_km')
+            // Dos tramos que terminan en el mismo km: vale el primero
+            ->unique(fn (array $t): string => number_format($t['hasta_km'], 2, '.', ''))
+            ->take(self::MAX_TRAMOS)
+            ->values()
+            ->all();
+
+        if ($tramos === []) {
+            $tramos = self::INICIAL['tramos'];
+        }
+
+        $factor = is_numeric($c['factor_calle'] ?? null)
+            ? round(min(2, max(1, (float) $c['factor_calle'])), 2)
+            : self::INICIAL['factor_calle'];
 
         return [
-            'base' => $numero('base', 0, 500),
-            'por_km' => $numero('por_km', 0, 100),
-            'minimo' => $numero('minimo', 0, 500),
-            'cobertura_km' => $numero('cobertura_km', 0.5, 60),
+            'tramos' => $tramos,
+            'cobertura_km' => end($tramos)['hasta_km'],
             'fuera_de_zona' => in_array($c['fuera_de_zona'] ?? null, self::FUERA_DE_ZONA, true) ? $c['fuera_de_zona'] : 'coordinar',
-            'factor_calle' => $numero('factor_calle', 1, 2),
+            'factor_calle' => $factor,
         ];
     }
 }

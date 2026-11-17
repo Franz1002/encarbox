@@ -87,7 +87,7 @@ class MapaDomicilios extends Page
                 'datos' => asset('mapa/cochabamba.json'),
                 'oficina' => config('encarbox.oficina'),
                 'estados' => EstadoDomicilio::paraMapa(),
-                // La tarifa por km, para los anillos de referencia y para estimar recorridos
+                // La tarifa por tramos, para los anillos de referencia y para estimar recorridos
                 'zonas' => TarifaDomicilio::paraMapa(),
                 // Para asignar: todos los usuarios activos
                 'repartidores' => $activos->map(fn ($nombre, $id) => ['id' => (int) $id, 'nombre' => $nombre])->values()->all(),
@@ -703,10 +703,11 @@ class MapaDomicilios extends Page
     }
 
     /**
-     * Lo que dice "Cobrar" debajo del monto: de dónde sale el precio sugerido. Por calle si la ruta
-     * está calculada; si no, con la distancia estimada (y por qué). Más lejos que la cobertura no hay precio.
+     * Lo que dice "Cobrar" debajo del monto: de dónde sale el precio sugerido (a qué distancia queda y
+     * qué tramo de la tarifa le toca). Por calle si la ruta está calculada; si no, con la distancia
+     * estimada (y por qué). Más lejos que el último tramo no hay precio.
      *
-     * @param  array{km: float, km_calle: float, por_calle: bool, minutos: ?int, precio: ?float}|null  $sugerencia
+     * @param  array{km: float, km_calle: float, por_calle: bool, minutos: ?int, precio: ?float, tramo?: ?array{desde_km: float, hasta_km: float, precio: float}}|null  $sugerencia
      */
     private static function textoSugerido(?array $sugerencia): string
     {
@@ -724,13 +725,17 @@ class MapaDomicilios extends Page
         if ($sugerencia['precio'] === null) {
             $tarifa = TarifaDomicilio::config();
 
-            return 'Queda a ' . $distancia . ', más lejos que la cobertura (' . $km($tarifa['cobertura_km']) . ' km): '
+            return 'Queda a ' . $distancia . ', más lejos que el último tramo (' . $km($tarifa['cobertura_km']) . ' km): '
                 . ($tarifa['fuera_de_zona'] === 'sin_cobertura'
                     ? 'no se hace domicilio a esa distancia.'
                     : 'el precio se acuerda con el cliente.');
         }
 
-        return 'Sugerido por la distancia, ' . $distancia . ': ' . CobroDomicilio::bs($sugerencia['precio']) . '.';
+        $tramo = $sugerencia['tramo'] ?? null;
+
+        return 'Queda a ' . $distancia . ': '
+            . ($tramo !== null ? 'le toca el tramo de ' . TarifaDomicilio::km($tramo['desde_km']) . ' a ' . TarifaDomicilio::km($tramo['hasta_km']) . ' km, ' : '')
+            . CobroDomicilio::bs($sugerencia['precio']) . '. Es el precio sugerido: lo puedes cambiar.';
     }
 
     /**

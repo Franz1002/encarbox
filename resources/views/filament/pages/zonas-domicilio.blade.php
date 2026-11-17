@@ -14,8 +14,8 @@
     @endif
     <script src="{{ $v('js/mapa-encarbox.js') }}"></script>
     <script>
-        // La vista previa de la tarifa: anillos de referencia y, al tocar un punto, su distancia por calle
-        // y su precio con los montos escritos (los calcula el servidor: ZonasDomicilio::vistaPrevia y probar)
+        // La vista previa de la tarifa: anillos de referencia (uno por tramo) y, al tocar un punto, su distancia
+        // por calle, su tramo y su precio con lo que está escrito (lo calcula el servidor: ZonasDomicilio::vistaPrevia y probar)
         window.zonasDomicilio = function (cfg) {
             let mapa = null;
             let ultimo = null;
@@ -34,7 +34,7 @@
                         alTocar: (ll) => this.probar(ll),
                     }).then((m) => {
                         mapa = m;
-                        // Al cambiar un monto (al salir del campo), los anillos y el punto se recalculan con lo escrito
+                        // Al cambiar un tramo (al salir del campo), los anillos y el punto se recalculan con lo escrito
                         this.$wire.$watch('data', () => this.redibujar());
                     });
                 },
@@ -79,9 +79,11 @@
                         ? MapaEncarbox.km1(r.km_calle * 1000) + ' por calle' + (r.minutos ? ', unos ' + r.minutos + ' min en auto' : '')
                         : 'Unos ' + MapaEncarbox.km1(r.km_calle * 1000) + ' por calle (estimado)';
                     this.punto.precio = precio;
-                    this.punto.nota = r.por_calle
-                        ? 'Con la ruta por calle'
-                        : (r.clave ? 'No se pudo calcular la ruta: es una estimación' : 'Sin clave de openrouteservice: es una estimación');
+                    const como = r.por_calle
+                        ? 'con la ruta por calle'
+                        : (r.clave ? 'no se pudo calcular la ruta: es una estimación' : 'sin clave de openrouteservice: es una estimación');
+                    // "Tramo de 4 a 8 km, con la ruta por calle"
+                    this.punto.nota = r.tramo_texto ? r.tramo_texto + ', ' + como : como.charAt(0).toUpperCase() + como.slice(1);
                     mapa.punto(ll, precio);
                 },
 
