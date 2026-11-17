@@ -65,6 +65,8 @@ return [
     'openrouteservice' => [
         'key' => env('ORS_API_KEY'),
         'perfil' => env('ORS_PERFIL', 'driving-car'),
+        // Solo si el servicio vuelve a cambiar de dirección, como en noviembre de 2026. Vacío: la de RutaPorCalle::URL
+        'url' => env('ORS_URL'),
     ],
 
 ];

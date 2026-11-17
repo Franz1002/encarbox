@@ -24,8 +24,8 @@ use Illuminate\Support\HtmlString;
 
 /**
  * La tarifa del domicilio: un precio por tramo de distancia por calle (mira App\Services\TarifaDomicilio).
- * El mapa de la derecha sirve para probarla: al tocar un punto se calcula su ruta por calle y su precio
- * con los tramos que estén escritos, aunque no se hayan guardado.
+ * El mapa de la derecha sirve para probarla: al tocar un punto se dibuja su ruta por las calles y se
+ * calcula su precio con los tramos que estén escritos, aunque no se hayan guardado.
  */
 class ZonasDomicilio extends Page implements HasForms
 {
@@ -167,7 +167,7 @@ class ZonasDomicilio extends Page implements HasForms
                         ]),
 
                     Section::make('Vista previa')
-                        ->description('Los anillos son de referencia: el mapa mide en línea recta, así que marcan más o menos dónde termina cada tramo. Toca el mapa para ver la distancia por calle y el precio de cualquier punto.')
+                        ->description('Toca el mapa: se dibuja la ruta por las calles desde la oficina, con su distancia y su precio. Los anillos de "Ver zonas de precio" son solo una referencia: van en línea recta, así que marcan más o menos dónde termina cada tramo.')
                         ->columnSpan(['default' => 1, 'lg' => 3])
                         ->schema([
                             View::make('filament.pages.zonas-domicilio-mapa'),
@@ -213,11 +213,13 @@ class ZonasDomicilio extends Page implements HasForms
     }
 
     /**
-     * Distancia y precio de un punto tocado en el mapa, con la tarifa escrita. Pide la ruta por calle
-     * (queda guardada: si después un cliente pide un domicilio ahí, ya está). Tampoco es "Renderless",
-     * por lo mismo que vistaPrevia().
+     * Distancia, recorrido y precio de un punto tocado en el mapa, con la tarifa escrita. Al tocarlo se le
+     * pide la ruta a openrouteservice con su recorrido por las calles, para dibujarlo: la distancia queda
+     * guardada (si después un cliente pide un domicilio ahí, ya está), el recorrido no. Al cambiar un tramo
+     * se vuelve a calcular solo el precio, con $recorrido en false: la ruta ya está guardada y no se pide de
+     * nuevo. Tampoco es "Renderless", por lo mismo que vistaPrevia().
      */
-    public function probar(float $lat, float $lng): array
+    public function probar(float $lat, float $lng, bool $recorrido = true): array
     {
         $enCochabamba = $lat > -18.0 && $lat < -16.9 && $lng > -66.7 && $lng < -65.6;
 
@@ -225,11 +227,14 @@ class ZonasDomicilio extends Page implements HasForms
             return ['ok' => false];
         }
 
-        $s = TarifaDomicilio::sugerir($lat, $lng, true, $this->data ?? []);
+        $ruta = $recorrido ? RutaPorCalle::conRecorrido($lat, $lng) : null;
+        // Aquí no se pide nada afuera: la distancia ya quedó guardada, o no se pudo y se estima
+        $s = TarifaDomicilio::sugerir($lat, $lng, false, $this->data ?? []);
 
         return $s + [
             'ok' => true,
             'clave' => RutaPorCalle::activa(),
+            'recorrido' => $ruta['recorrido'] ?? [],
             'fuera_de_zona' => ($this->data['fuera_de_zona'] ?? 'coordinar') === 'sin_cobertura' ? 'sin_cobertura' : 'coordinar',
             'tramo_texto' => $s['tramo'] !== null
                 ? 'Tramo de ' . TarifaDomicilio::km($s['tramo']['desde_km']) . ' a ' . TarifaDomicilio::km($s['tramo']['hasta_km']) . ' km'

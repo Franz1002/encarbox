@@ -37,6 +37,9 @@ window.MapaEncarbox = (function () {
 
     function km1(m) { return nfKm1.format(m / 1000) + ' km'; }
     function km2(m) { return nfKm2.format(m / 1000) + ' km'; }
+    // Kilómetros (no metros) con hasta 2 decimales, sin ceros de más: "4 km", "4,8 km", "4,04 km". Es como los
+    // escribe TarifaDomicilio::km, así una distancia nunca parece de otro tramo (4,04 no se lee "4,0")
+    function km(k) { return nfNum.format(k) + ' km'; }
     function bs(v) { return 'Bs ' + nfNum.format(v); }
     function rad(d) { return d * Math.PI / 180; }
 
@@ -91,6 +94,8 @@ window.MapaEncarbox = (function () {
             anillos: [],
             fuera: 'coordinar',
             cobertura: null,
+            // Km en línea recta que se ven al abrir (y con el botón de la oficina) cuando no hay anillos
+            radio: null,
             limites: true,
             distritos: false,
             alTocar: null
@@ -145,6 +150,8 @@ window.MapaEncarbox = (function () {
     }
 
     function construir(el, cont, G, o) {
+        // Hasta dónde se ve al abrir, en km en línea recta, cuando no hay anillos (o.radio; si no, 6 km)
+        var RADIO = parseFloat(o.radio) > 0 ? Math.min(parseFloat(o.radio), 60) : 6;
         var OFI = o.oficina ? L.latLng(o.oficina.lat, o.oficina.lng) : L.latLng(G.ofi[0], G.ofi[1]);
         var bb = G.bbox;
         var reducido = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -438,21 +445,57 @@ window.MapaEncarbox = (function () {
         }
 
         /* ---------- punto marcado ---------- */
+        // linea: el recorrido por las calles ([[lat, lng], …]), que se dibuja desde la oficina; true (o nada), la
+        // línea recta desde la oficina, para una distancia que sale de ella; false, solo el punto
         var capaPunto = L.layerGroup().addTo(map);
-        function punto(ll, texto) {
+        var ATRIB_ORS = 'Ruta: <a href="https://openrouteservice.org/" target="_blank" rel="noopener">openrouteservice</a>';
+        var ultimoPunto = null, marcaPunto = null;
+        function punto(ll, texto, linea) {
             capaPunto.clearLayers();
+            marcaPunto = null;
+            ultimoPunto = ll ? [ll, texto, linea] : null;
             if (!ll) return;
             ll = L.latLng(ll);
             if (texto === undefined) {
                 var i = info(ll);
                 texto = km2(i.metros) + ' · ' + (i.precio === null ? textoFuera() : bs(i.precio));
             }
-            L.polyline([OFI, ll], op({ color: T.hl, weight: 1.6, opacity: 0.85, dashArray: '4 6' })).addTo(capaPunto);
-            L.marker(ll, {
-                icon: L.divIcon({ className: 'me-icono', iconSize: [0, 0], html: '<span class="me-pto"><span class="me-pto-dot"></span>' + (texto ? '<span class="me-pto-et">' + esc(texto) + '</span>' : '') + '</span>' }),
-                interactive: false, keyboard: false, zIndexOffset: 900
+            if (Array.isArray(linea) && linea.length > 1) {
+                // Con un borde del color de fondo, para que se lea encima de las calles de cualquier tipo de mapa.
+                // La atribución la pide openrouteservice cuando se muestra una ruta suya
+                L.polyline(linea, op({ color: T.hlCase, weight: 7, opacity: 0.9, lineCap: 'round', lineJoin: 'round' })).addTo(capaPunto);
+                L.polyline(linea, op({ color: T.hl, weight: 4, opacity: 1, lineCap: 'round', lineJoin: 'round', attribution: ATRIB_ORS })).addTo(capaPunto);
+            } else if (linea === undefined || linea === true) {
+                L.polyline([OFI, ll], op({ color: T.hl, weight: 1.6, opacity: 0.85, dashArray: '4 6' })).addTo(capaPunto);
+            }
+            // "4,3 km por calle · Bs 20": cada parte por separado, para poder ponerlas en dos líneas si no entra
+            var et = texto ? '<span class="me-pto-et">' + String(texto).split(' · ').map(function (x) { return '<span class="me-pto-l">' + esc(x) + '</span>'; }).join('<span class="me-pto-sep"> · </span>') + '</span>' : '';
+            // Encima del letrero de la oficina (1000): cerca de ella, lo que se lee es lo del punto
+            marcaPunto = L.marker(ll, {
+                icon: L.divIcon({ className: 'me-icono', iconSize: [0, 0], html: '<span class="me-pto"><span class="me-pto-dot"></span>' + et + '</span>' }),
+                interactive: false, keyboard: false, zIndexOffset: 1100
             }).addTo(capaPunto);
+            acomodarEtiqueta();
         }
+        // El letrero del punto, del lado en que entra entero en el mapa: a la derecha, si no a la izquierda, y si
+        // tampoco (un celular angosto) en dos líneas. Se vuelve a mirar al mover, acercar o girar el mapa
+        function acomodarEtiqueta() {
+            var el = marcaPunto && marcaPunto.getElement();
+            var pto = el && el.querySelector('.me-pto'), et = el && el.querySelector('.me-pto-et');
+            if (!et) return;
+            var caja = map.getContainer().getBoundingClientRect();
+            var cabe = function () { var r = et.getBoundingClientRect(); return r.left >= caja.left + 4 && r.right <= caja.right - 4; };
+            var formas = [[], ['me-pto-izq'], ['me-pto-dos'], ['me-pto-dos', 'me-pto-izq']];
+            for (var i = 0; i < formas.length; i++) {
+                pto.classList.remove('me-pto-izq', 'me-pto-dos');
+                formas[i].forEach(function (c) { pto.classList.add(c); });
+                if (cabe()) return;
+            }
+            // No entra de ningún modo: en dos líneas, del lado con más lugar
+            var x = pto.querySelector('.me-pto-dot').getBoundingClientRect().left - caja.left;
+            if (x < caja.width / 2) pto.classList.remove('me-pto-izq');
+        }
+        map.on('moveend zoomend rotate', acomodarEtiqueta);
 
         /* ---------- capas para otras páginas (paquetes, rutas) ---------- */
         var capas = {};
@@ -463,7 +506,7 @@ window.MapaEncarbox = (function () {
 
         /* ---------- vista ---------- */
         function encuadrar(radioKm) {
-            var r = (radioKm || (zonas.anillos.length ? zonas.anillos[zonas.anillos.length - 1].km : 6)) * 1000;
+            var r = (radioKm || (zonas.anillos.length ? zonas.anillos[zonas.anillos.length - 1].km : RADIO)) * 1000;
             var b = L.latLngBounds([destino(OFI.lat, OFI.lng, 0, r), destino(OFI.lat, OFI.lng, 90, r), destino(OFI.lat, OFI.lng, 180, r), destino(OFI.lat, OFI.lng, 270, r)]);
             // Es un círculo alrededor de la oficina: entra igual con el mapa girado
             encuadreDirecto.call(map, b, { padding: [18, 18], animate: !reducido });
@@ -479,6 +522,7 @@ window.MapaEncarbox = (function () {
             leerTema();
             estiloBase();
             dibujarZonas();
+            if (ultimoPunto) punto(ultimoPunto[0], ultimoPunto[1], ultimoPunto[2]);
             alTema.forEach(function (fn) { try { fn(T); } catch (e) { console.error(e); } });
         }
         var obs = new MutationObserver(retemar);
@@ -1092,5 +1136,5 @@ window.MapaEncarbox = (function () {
         };
     }
 
-    return { crear: crear, distancia: distancia, km1: km1, km2: km2, bs: bs, esc: esc };
+    return { crear: crear, distancia: distancia, km1: km1, km2: km2, km: km, bs: bs, esc: esc };
 })();

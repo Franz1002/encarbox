@@ -21,7 +21,8 @@ use Illuminate\Support\Str;
 class RutaPorCalle
 {
     // La dirección de siempre (api.openrouteservice.org) dejó de funcionar en noviembre de 2026:
-    // HeiGIT, que lo mantiene, la pasó a api.heigit.org. La clave es la misma
+    // HeiGIT, que lo mantiene, la pasó a api.heigit.org. La clave es la misma. Si vuelve a cambiar,
+    // se puede poner la nueva en ORS_URL sin tocar el código
     public const URL = 'https://api.heigit.org/openrouteservice/v2/directions/';
 
     /** Segundos para esperar la respuesta: quien cobra está esperando con la ventana abierta. */
@@ -32,6 +33,9 @@ class RutaPorCalle
 
     /** Una ruta más larga que esto no es de un domicilio en Cochabamba: es un error. */
     private const KM_MAXIMO = 200;
+
+    /** Un recorrido codificado más largo que esto no es de una ruta en la ciudad: no se intenta leer. */
+    private const MAX_LARGO_RECORRIDO = 60000;
 
     /** ¿Hay clave para pedir rutas? */
     public static function activa(): bool
@@ -83,16 +87,53 @@ class RutaPorCalle
             return null;
         }
 
-        DistanciaCalle::query()->updateOrCreate(
-            ['desde' => self::desde(), 'lat' => self::coordenada($lat), 'lng' => self::coordenada($lng)],
-            ['metros' => $ruta['metros'], 'segundos' => $ruta['segundos']],
-        );
+        self::guardar($lat, $lng, $ruta);
 
         return self::resultado($ruta['metros'], $ruta['segundos']);
     }
 
-    /** @return array{metros: int, segundos: ?int}|null */
-    private static function pedir(float $lat, float $lng): ?array
+    /**
+     * La ruta con su recorrido por las calles, para dibujarlo en el mapa (la vista previa de Zonas y
+     * precios). El recorrido no se guarda, así que se pide siempre a openrouteservice, aunque la distancia
+     * ya esté guardada; la distancia y el tiempo sí se guardan, como en calcular(). Si el recorrido no se
+     * pudo leer, "recorrido" viene vacío: la distancia sirve igual. Null si no hay clave o el servicio no
+     * respondió bien.
+     *
+     * @return array{km: float, minutos: ?int, recorrido: array<int, array{0: float, 1: float}>}|null
+     */
+    public static function conRecorrido(float $lat, float $lng): ?array
+    {
+        if (! self::activa()) {
+            return null;
+        }
+
+        $ruta = self::pedir($lat, $lng, true);
+
+        if ($ruta === null) {
+            return null;
+        }
+
+        self::guardar($lat, $lng, $ruta);
+
+        return self::resultado($ruta['metros'], $ruta['segundos']) + ['recorrido' => $ruta['recorrido']];
+    }
+
+    /** @param array{metros: int, segundos: ?int} $ruta */
+    private static function guardar(float $lat, float $lng, array $ruta): void
+    {
+        DistanciaCalle::query()->updateOrCreate(
+            ['desde' => self::desde(), 'lat' => self::coordenada($lat), 'lng' => self::coordenada($lng)],
+            ['metros' => $ruta['metros'], 'segundos' => $ruta['segundos']],
+        );
+    }
+
+    /**
+     * Con $recorrido, openrouteservice manda también el dibujo de la ruta. Sin él no lo manda: la respuesta
+     * es más corta, y para el precio basta la distancia.
+     *
+     * @return array{metros: int, segundos: ?int, recorrido: array<int, array{0: float, 1: float}>}|null
+     */
+    private static function pedir(float $lat, float $lng, bool $recorrido = false): ?array
     {
         $oficina = config('encarbox.oficina');
         $perfil = (string) config('services.openrouteservice.perfil', 'driving-car');
@@ -106,13 +147,13 @@ class RutaPorCalle
                 ->asJson()
                 ->connectTimeout(5)
                 ->timeout(self::SEGUNDOS_ESPERA)
-                ->post(self::URL . $perfil, [
+                ->post(self::direccion() . $perfil, [
                     // openrouteservice pide primero la longitud y después la latitud
                     'coordinates' => [[(float) $oficina['lng'], (float) $oficina['lat']], [$lng, $lat]],
                     // La oficina está sobre la calle; el cliente puede marcar dentro de su terreno
                     'radiuses' => [-1, self::METROS_HASTA_LA_CALLE],
                     'instructions' => false,
-                    'geometry' => false,
+                    'geometry' => $recorrido,
                 ]);
         } catch (ConnectionException $e) {
             Log::warning('Rutas: openrouteservice no respondió (' . Str::limit(preg_replace('/\s+/', ' ', $e->getMessage()), 140) . ')');
@@ -138,10 +179,79 @@ class RutaPorCalle
             return null;
         }
 
+        $puntos = $recorrido ? self::decodificar($respuesta->json('routes.0.geometry')) : [];
+
+        if ($recorrido && $puntos === []) {
+            Log::warning('Rutas: la respuesta de openrouteservice no trae un recorrido que se pueda leer');
+        }
+
         return [
             'metros' => (int) round($metros),
             'segundos' => isset($resumen['duration']) && is_numeric($resumen['duration']) ? (int) round((float) $resumen['duration']) : null,
+            'recorrido' => $puntos,
         ];
+    }
+
+    /**
+     * El recorrido llega como "polilínea codificada", el formato de Google: un texto con los puntos, cada
+     * uno como la diferencia con el anterior, primero la latitud y después la longitud, con 5 decimales.
+     * Lo pasamos a una lista de [latitud, longitud]. Si el texto no se puede leer (cortado, con letras que
+     * no son del formato o con puntos imposibles) devuelve una lista vacía: el precio no depende del dibujo.
+     * Ojo: con "elevation" cada punto trae un tercer número y esto ya no sirve; no se le pide.
+     *
+     * @return array<int, array{0: float, 1: float}>
+     */
+    private static function decodificar(mixed $codigo): array
+    {
+        if (! is_string($codigo) || $codigo === '' || strlen($codigo) > self::MAX_LARGO_RECORRIDO) {
+            return [];
+        }
+
+        $largo = strlen($codigo);
+        $i = 0;
+        $lat = 0;
+        $lng = 0;
+        $puntos = [];
+
+        while ($i < $largo) {
+            $diferencias = [];
+
+            // Cada número va en trozos de 5 bits; el bit 0x20 dice que sigue otro trozo
+            for ($eje = 0; $eje < 2; $eje++) {
+                $valor = 0;
+                $corrimiento = 0;
+
+                do {
+                    if ($i >= $largo || $corrimiento > 30) {
+                        return [];
+                    }
+
+                    $trozo = ord($codigo[$i++]) - 63;
+
+                    if ($trozo < 0 || $trozo > 63) {
+                        return [];
+                    }
+
+                    $valor |= ($trozo & 0x1f) << $corrimiento;
+                    $corrimiento += 5;
+                } while ($trozo >= 0x20);
+
+                // El último bit es el signo
+                $diferencias[] = ($valor & 1) ? ~($valor >> 1) : ($valor >> 1);
+            }
+
+            $lat += $diferencias[0];
+            $lng += $diferencias[1];
+            $punto = [round($lat / 1e5, 5), round($lng / 1e5, 5)];
+
+            if (abs($punto[0]) > 90 || abs($punto[1]) > 180) {
+                return [];
+            }
+
+            $puntos[] = $punto;
+        }
+
+        return count($puntos) >= 2 ? $puntos : [];
     }
 
     /** @return array{km: float, minutos: ?int} */
@@ -151,6 +261,14 @@ class RutaPorCalle
             'km' => round($metros / 1000, 2),
             'minutos' => $segundos !== null ? (int) max(1, ceil($segundos / 60)) : null,
         ];
+    }
+
+    /** La dirección del servicio, terminada en "/": la de ORS_URL si está puesta, si no la de siempre. */
+    private static function direccion(): string
+    {
+        $url = config('services.openrouteservice.url');
+
+        return rtrim(is_string($url) && $url !== '' ? $url : self::URL, '/') . '/';
     }
 
     /** Desde dónde se mide: la oficina. Si cambia de lugar, las rutas guardadas dejan de valer. */
