@@ -5,6 +5,7 @@ namespace App\Filament\Pages;
 use App\Models\Package;
 use App\Services\UbicacionEnVivo;
 use App\Support\EstadoDomicilio;
+use App\Support\Permisos;
 use Filament\Notifications\Notification;
 use Illuminate\Database\Eloquent\Builder;
 use Livewire\Attributes\Renderless;
@@ -32,6 +33,23 @@ class MiRuta extends MapaDomicilios
     protected static string $view = 'filament.pages.mi-ruta';
 
     protected const DESDE = 'ruta';
+
+    /** Es de quien reparte: los administradores y los repartidores (App\Support\Permisos). Caja no reparte. */
+    public static function canAccess(): bool
+    {
+        return Permisos::puede(Permisos::REPARTIR);
+    }
+
+    /**
+     * La app del celular abre aquí (public/manifest.json). A quien no reparte se lo lleva a su inicio, en
+     * vez de mostrarle "403". Los pedidos que la página hace después siguen rechazados (hydrateCanAuthorizeAccess).
+     */
+    public function mountCanAuthorizeAccess(): void
+    {
+        if (! static::canAccess()) {
+            $this->redirect(filament()->getUrl());
+        }
+    }
 
     /** El aviso de cobros por vencer va solo en "Mapa de domicilios": no es asunto de la ruta del repartidor. */
     public static function getNavigationBadge(): ?string

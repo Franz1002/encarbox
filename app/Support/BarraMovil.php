@@ -9,10 +9,10 @@ use App\Filament\Resources\PackageResource;
 
 /**
  * La barra de abajo que se ve en el celular: los accesos de todos los días, a un toque.
- *
- * El administrador tiene sus cuatro accesos y "Más", que abre el menú completo.
- * El cajero es quien reparte: Mi ruta, Entregar, Paquetes y Mi cuenta (para su contraseña).
- * Un acceso que la persona no puede abrir no se muestra.
+ * Cada rol ve lo suyo (App\Support\Permisos), y un acceso que la persona no puede abrir no se muestra:
+ * - Administrador: Mi ruta, Mapa, Entregar, Paquetes y "Más", que abre el menú completo.
+ * - Caja: Mapa (cobra y asigna), Entregar, Paquetes y "Más". No reparte.
+ * - Repartidor: Mi ruta y Mi cuenta (para su contraseña). Entrega desde cada parada de Mi ruta.
  */
 class BarraMovil
 {
@@ -27,7 +27,8 @@ class BarraMovil
             return [];
         }
 
-        $admin = $usuario->hasRole('admin');
+        // Quien atiende la oficina tiene más pantallas que las de la barra: "Más" abre el menú
+        $oficina = Permisos::puede(Permisos::REGISTRAR);
 
         $botones = [
             MiRuta::canAccess()
@@ -35,7 +36,7 @@ class BarraMovil
                 : null,
 
             // El mapa es de quien cobra y asigna. Lleva el mismo número que en el menú: cobros que piden atención
-            $admin && MapaDomicilios::canAccess()
+            MapaDomicilios::canAccess()
                 ? self::boton(
                     'Mapa',
                     'map-pin',
@@ -46,7 +47,8 @@ class BarraMovil
                 )
                 : null,
 
-            EntregaPaquete::canAccess()
+            // El repartidor entrega desde cada parada de Mi ruta: no necesita buscar paquetes
+            $oficina && EntregaPaquete::canAccess()
                 ? self::boton('Entregar', 'check-circle', EntregaPaquete::getUrl(), request()->routeIs(EntregaPaquete::getRouteName()))
                 : null,
 
@@ -54,7 +56,7 @@ class BarraMovil
                 ? self::boton('Paquetes', 'rectangle-stack', PackageResource::getUrl(), request()->routeIs(PackageResource::getRouteBaseName() . '.*'))
                 : null,
 
-            $admin
+            $oficina
                 // "Más" no lleva a ninguna página: abre el menú completo
                 ? self::boton('Más', 'bars-3', null, false, menu: true)
                 : self::boton('Mi cuenta', 'user-circle', filament()->getProfileUrl(), request()->routeIs('filament.admin.auth.profile')),

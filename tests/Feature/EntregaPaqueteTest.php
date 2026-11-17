@@ -133,21 +133,24 @@ class EntregaPaqueteTest extends TestCase
 
     public function test_un_domicilio_pagado_no_se_vuelve_a_cobrar(): void
     {
-        $this->actingAs($repartidor = $this->usuario('cajero'));
+        // Caja cobra y confirma el pago; lo lleva y lo entrega el repartidor (permisos del 17 de noviembre)
+        $this->actingAs($this->usuario('cajero'));
+        $repartidor = $this->usuario('repartidor');
         $paquete = $this->paquete([], ['domicilio' => true, 'domicilio_estado' => 'solicitado']);
         CobroDomicilio::cobrar($paquete, 15);
         CobroDomicilio::confirmarPago($paquete->fresh(), now());
         $paquete->forceFill(['domicilio_estado' => 'en_ruta', 'domicilio_repartidor_id' => $repartidor->id])->save();
         $enCaja = Movimiento::count();
 
+        $this->actingAs($repartidor);
         $this->entregar($paquete)
             ->set('telefonoVerificacion', '70000001')
-            ->set('domicilioRepartidorId', (string) $repartidor->id)
             ->call('confirmarEntrega');
 
         $paquete->refresh();
         $this->assertSame('entregado', $paquete->estado);
         $this->assertSame('entregado', $paquete->domicilio_estado);
+        $this->assertSame($repartidor->id, (int) $paquete->domicilio_repartidor_id);
         $this->assertSame($enCaja, Movimiento::count(), 'no entra nada más a la caja: ya se pagó por QR');
     }
 

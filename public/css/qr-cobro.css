@@ -34,3 +34,6 @@
 .dark .qr-cobro-estado.vencido { color: rgb(var(--danger-400)); }
 .dark .qr-cobro-estado.por_vencer { color: rgb(var(--warning-400)); }
 .dark .qr-cobro-vacio { border-color: rgba(255, 255, 255, 0.15); color: rgb(var(--gray-400)); }
+
+/* Caja mira el QR sin poder cambiarlo (App\Support\Permisos): en lugar del formulario, quién lo cambia */
+.qr-cobro-nota { font-size: 0.875rem; color: var(--eb-text-muted); }

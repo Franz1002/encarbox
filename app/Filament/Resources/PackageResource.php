@@ -13,6 +13,7 @@ use App\Services\WhatsApp\AvisosWhatsapp;
 use App\Support\Domicilio;
 use App\Support\LugarDeEntrega;
 use App\Support\OpcionesRegistro;
+use App\Support\Permisos;
 use App\Support\Telefono;
 use App\Support\VistaPaquetes;
 use Filament\Forms;
@@ -937,6 +938,17 @@ class PackageResource extends Resource
         return $ultimo
             ? $texto . ' Ya se le envió el ' . Domicilio::fechaLegible($ultimo->created_at) . ' a las ' . $ultimo->created_at->format('H:i') . '.'
             : $texto;
+    }
+
+    /** Paquetes y registrar: administradores y caja (App\Support\Permisos). El repartidor ve lo suyo en Mi ruta. */
+    public static function canViewAny(): bool
+    {
+        return Permisos::puede(Permisos::REGISTRAR);
+    }
+
+    public static function canCreate(): bool
+    {
+        return Permisos::puede(Permisos::REGISTRAR);
     }
 
     public static function canEdit(\Illuminate\Database\Eloquent\Model $record): bool

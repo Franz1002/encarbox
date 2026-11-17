@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Package;
 use App\Services\ComprobanteRemitente;
+use App\Support\Permisos;
 use Illuminate\Http\Response;
 
 /**
@@ -14,6 +15,9 @@ class ComprobanteRemitenteController extends Controller
 {
     public function __invoke(int $paquete): Response
     {
+        // Lleva los datos de todos los destinatarios del recibo: es de quien registra (administradores y caja)
+        abort_unless(Permisos::puede(Permisos::REGISTRAR), 403);
+
         $paquetes = ComprobanteRemitente::paquetes(Package::findOrFail($paquete));
 
         $respuesta = ComprobanteRemitente::pdf($paquetes)

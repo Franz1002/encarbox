@@ -4,13 +4,15 @@ namespace App\Filament\Pages;
 
 use App\Models\Movimiento;
 use App\Models\Package;
-use App\Models\User;
 use App\Services\CobroDomicilio;
 use App\Services\TicketTermico;
 use App\Services\UbicacionEnVivo;
+use App\Support\EstadoDomicilio;
+use App\Support\Permisos;
 use App\Support\Telefono;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 class EntregaPaquete extends Page
@@ -49,6 +51,24 @@ class EntregaPaquete extends Page
     public ?float $entregaLat = null;
     public ?float $entregaLng = null;
     public ?int $entregaExactitud = null;
+
+    /**
+     * La abre quien entrega en la oficina (administrador y caja) y quien reparte (administrador y repartidor).
+     * Qué puede entregar cada uno lo dicen alcance() y sinPermisoParaEntregar() (App\Support\Permisos).
+     */
+    public static function canAccess(): bool
+    {
+        return Permisos::puede(Permisos::REGISTRAR) || Permisos::puede(Permisos::REPARTIR);
+    }
+
+    /**
+     * En el menú, para quien atiende la oficina. El repartidor llega desde cada parada de Mi ruta; sin
+     * esto, además, al iniciar sesión caería aquí (Filament abre el primer acceso del menú) y no en Mi ruta.
+     */
+    public static function shouldRegisterNavigation(): bool
+    {
+        return Permisos::puede(Permisos::REGISTRAR);
+    }
 
     public function mount(): void
     {
@@ -95,16 +115,68 @@ class EntregaPaquete extends Page
             return collect();
         }
 
-        return Package::where('estado', 'pendiente')
+        return $this->alcance()
+            ->where('estado', 'pendiente')
             ->where('codigo', 'like', strtoupper($this->busqueda) . '%')
             ->limit(5)
             ->get();
     }
 
-    /** Usuarios activos que pueden llevar un paquete a domicilio. */
+    /**
+     * Quién puede llevar el paquete a domicilio: el administrador elige entre los que reparten
+     * (administradores y repartidores); el repartidor lo lleva él mismo.
+     */
     public function getRepartidoresProperty()
     {
-        return User::where('activo', true)->orderBy('name')->pluck('name', 'id');
+        if (! Permisos::esAdmin()) {
+            return collect([auth()->id() => auth()->user()?->name]);
+        }
+
+        return Permisos::repartidores()->pluck('name', 'id');
+    }
+
+    /** Para la pantalla: null si esta persona puede confirmar la entrega del paquete abierto; si no, por qué. */
+    public function getSinPermisoEntregaProperty(): ?string
+    {
+        return $this->paquete ? $this->sinPermisoParaEntregar($this->paquete) : null;
+    }
+
+    /**
+     * Los paquetes que esta persona puede abrir aquí. Quien entrega en la oficina, todos. El repartidor,
+     * solo sus domicilios ya pagados que están por salir o en camino: no ve los datos de otros clientes.
+     */
+    private function alcance(): Builder
+    {
+        $consulta = Package::query();
+
+        if (Permisos::puede(Permisos::REGISTRAR)) {
+            return $consulta;
+        }
+
+        return $consulta
+            ->where('domicilio', true)
+            ->where('domicilio_repartidor_id', auth()->id())
+            ->whereIn('domicilio_estado', EstadoDomicilio::EN_RUTA);
+    }
+
+    /**
+     * null si esta persona puede confirmar la entrega de este paquete; si no, lo que se le explica.
+     * En la oficina entregan caja y el administrador. Un domicilio lo entrega quien reparte: el
+     * repartidor, solo los suyos (Permisos::puedeRepartir).
+     */
+    private function sinPermisoParaEntregar(Package $paquete): ?string
+    {
+        if (! $paquete->domicilio) {
+            return Permisos::puede(Permisos::REGISTRAR) ? null : 'Las entregas en la oficina las hacen caja y los administradores.';
+        }
+
+        if (Permisos::puedeRepartir($paquete)) {
+            return null;
+        }
+
+        return Permisos::puede(Permisos::COBRAR) && CobroDomicilio::puedeQuitar($paquete)
+            ? 'Este paquete es a domicilio. Si el cliente vino a la oficina, primero quítale el domicilio.'
+            : 'Esta entrega a domicilio la confirma quien la lleva, desde Mi ruta, o un administrador.';
     }
 
     /**
@@ -134,7 +206,7 @@ class EntregaPaquete extends Page
 
     public function seleccionar(int $packageId): void
     {
-        $this->paquete = Package::find($packageId);
+        $this->paquete = $this->alcance()->find($packageId);
 
         if ($this->paquete) {
             $this->busqueda = $this->paquete->codigo;
@@ -150,9 +222,9 @@ class EntregaPaquete extends Page
 
         if (preg_match('/REF-(\d+)/', $valor, $coincidencia)) {
             // Adhesivo del paquete
-            $this->paquete = Package::find((int) $coincidencia[1]);
+            $this->paquete = $this->alcance()->find((int) $coincidencia[1]);
         } else {
-            $this->paquete = Package::where('codigo', $valor)->first();
+            $this->paquete = $this->alcance()->where('codigo', $valor)->first();
         }
 
         if (! $this->paquete) {
@@ -168,7 +240,8 @@ class EntregaPaquete extends Page
 
     public function activarEdicionAlmacenaje(): void
     {
-        if (! $this->paquete) {
+        // Cambiar lo que se cobra es de quien atiende la caja, no del repartidor
+        if (! $this->paquete || ! Permisos::puede(Permisos::REGISTRAR)) {
             return;
         }
 
@@ -202,6 +275,18 @@ class EntregaPaquete extends Page
                 ->send();
 
             return;
+        }
+
+        // 0. Si esta persona puede entregarlo (la pantalla ya no le muestra el botón, pero se revisa igual)
+        if (($motivo = $this->sinPermisoParaEntregar($paquete)) !== null) {
+            $this->error($motivo);
+
+            return;
+        }
+
+        // Cambiar el almacenaje es de quien atiende la caja: lo de otro rol no cuenta
+        if ($this->editarAlmacenaje && ! Permisos::puede(Permisos::REGISTRAR)) {
+            $this->cancelarEdicionAlmacenaje();
         }
 
         // 1. Celular del destinatario
@@ -247,12 +332,14 @@ class EntregaPaquete extends Page
             return;
         }
 
-        // 4. Domicilio: el repartidor es un usuario activo del sistema
+        // 4. Domicilio: lo lleva alguien que reparte (el administrador elige quién; el repartidor, él mismo)
         $domicilio = 0.0;
         $repartidor = null;
 
         if ($paquete->domicilio) {
-            $repartidor = User::where('activo', true)->find((int) $this->domicilioRepartidorId);
+            $repartidor = Permisos::esAdmin()
+                ? Permisos::repartidores()->find((int) $this->domicilioRepartidorId)
+                : auth()->user();
 
             if (! $repartidor) {
                 $this->error('Elige quién lleva el paquete a domicilio');
@@ -429,7 +516,8 @@ class EntregaPaquete extends Page
      */
     public function quitarDomicilio(): void
     {
-        if (! $this->paquete) {
+        // Es parte de cobrar: lo hacen caja y el administrador (App\Support\Permisos)
+        if (! $this->paquete || ! Permisos::puede(Permisos::COBRAR)) {
             return;
         }
 
@@ -455,7 +543,7 @@ class EntregaPaquete extends Page
      */
     public function reimprimirComprobante(): void
     {
-        if (! $this->paquete || $this->paquete->estado !== 'entregado') {
+        if (! $this->paquete || $this->paquete->estado !== 'entregado' || ! Permisos::puede(Permisos::REGISTRAR)) {
             return;
         }
 

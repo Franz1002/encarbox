@@ -201,6 +201,7 @@
             {{-- El dólar --}}
             <section class="wc-bloque">
                 <h2 class="wc-titulo">Tipo de cambio</h2>
+                @if ($puedeCambiar)
                 <p class="wc-nota">Meta cobra en dólares. Pon aquí a cuánto les sale el dólar con la tarjeta, para ver el gasto en bolivianos.</p>
                 <form wire:submit="guardarCambio" class="wc-cambio">
                     <label for="wc-cambio">Bolivianos por 1 dólar</label>
@@ -212,6 +213,10 @@
                     </div>
                     @error('cambio') <p class="wc-cambio__error">{{ $message }}</p> @enderror
                 </form>
+                @else
+                    {{-- Caja lo ve; lo cambia un administrador --}}
+                    <p class="wc-nota">Meta cobra en dólares. El gasto en bolivianos se calcula con Bs {{ $cambio }} por dólar, el valor que puso un administrador.</p>
+                @endif
             </section>
         </div>
     </div>

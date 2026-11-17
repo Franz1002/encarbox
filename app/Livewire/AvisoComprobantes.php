@@ -7,6 +7,7 @@ use App\Services\AvisoDestinatario;
 use App\Services\ComprobanteRemitente;
 use App\Services\TicketTermico;
 use App\Services\WhatsApp\AvisosWhatsapp;
+use App\Support\Permisos;
 use Filament\Notifications\Notification;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
@@ -101,7 +102,8 @@ class AvisoComprobantes extends Component
      */
     private function avisos(): Collection
     {
-        if (! auth()->check()) {
+        // Es trabajo de la oficina (caja y administradores): el repartidor no lo ve ni lo resuelve
+        if (! auth()->check() || ! Permisos::puede(Permisos::REGISTRAR)) {
             return collect();
         }
 

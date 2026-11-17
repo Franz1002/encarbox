@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Exports\ArqueoExport;
 use App\Models\Package;
+use App\Support\Permisos;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Filament\Pages\Page;
 use Illuminate\Support\Facades\Auth;
@@ -87,6 +88,7 @@ class ReportePorFecha extends Page
 
     public static function canAccess(): bool
     {
-        return Auth::user()->hasRole('admin');
+        // Caja también lo ve desde el 17 de noviembre (App\Support\Permisos)
+        return Permisos::puede(Permisos::VER_CAJA);
     }
 }

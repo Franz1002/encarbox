@@ -21,40 +21,51 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
- * Qué puede abrir cada rol. Si cambian los permisos (por ejemplo, con el rol de repartidor),
- * esta tabla cambia con ellos.
+ * Qué pantallas abre cada rol: la tabla de permisos del 17 de noviembre (App\Support\Permisos).
+ * Si cambian los permisos, esta tabla cambia con ellos. Lo que cada rol puede hacer dentro de una
+ * pantalla (cobrar, asignar, entregar, guardar) está en PermisosPorRolTest.
  */
 class AccesoPorRolTest extends TestCase
 {
     use RefreshDatabase;
 
-    /** Pantalla => [¿la abre el administrador?, ¿la abre el cajero?] */
+    /**
+     * Pantalla => [administrador, caja, repartidor]: 200 la abre, 403 no; "a Mi ruta" y "al inicio",
+     * lo lleva ahí (el repartidor empieza en Mi ruta; caja no reparte, y la app del celular abre en Mi ruta).
+     */
     public static function pantallas(): array
     {
         return [
-            'Inicio' => [fn () => Dashboard::getUrl(), true, true],
-            'Paquetes' => [fn () => PackageResource::getUrl('index'), true, true],
-            'Registrar paquete' => [fn () => PackageResource::getUrl('create'), true, true],
-            'Entregar paquete' => [fn () => EntregaPaquete::getUrl(), true, true],
-            'Mapa de domicilios' => [fn () => MapaDomicilios::getUrl(), true, true],
-            'Mi ruta' => [fn () => MiRuta::getUrl(), true, true],
-            'Conversaciones' => [fn () => Conversaciones::getUrl(), true, true],
-            'Cierre de caja' => [fn () => CierreCajaResource::getUrl('index'), true, true],
-            'Libro de caja' => [fn () => MovimientoResource::getUrl('index'), true, false],
-            'Zonas y precios' => [fn () => ZonasDomicilio::getUrl(), true, false],
-            'QR de cobro' => [fn () => QrDeCobro::getUrl(), true, false],
-            'Uso de mapas' => [fn () => UsoMapas::getUrl(), true, false],
-            'Costos de WhatsApp' => [fn () => CostosWhatsapp::getUrl(), true, false],
-            'Reporte por fecha' => [fn () => ReportePorFecha::getUrl(), true, false],
-            'Usuarios' => [fn () => UserResource::getUrl('index'), true, false],
+            'Inicio' => [fn () => Dashboard::getUrl(), 200, 200, 'a Mi ruta'],
+            'Paquetes' => [fn () => PackageResource::getUrl('index'), 200, 200, 403],
+            'Registrar paquete' => [fn () => PackageResource::getUrl('create'), 200, 200, 403],
+            'Entregar paquete' => [fn () => EntregaPaquete::getUrl(), 200, 200, 200],
+            'Mapa de domicilios' => [fn () => MapaDomicilios::getUrl(), 200, 200, 403],
+            'Mi ruta' => [fn () => MiRuta::getUrl(), 200, 'al inicio', 200],
+            'Conversaciones' => [fn () => Conversaciones::getUrl(), 200, 200, 403],
+            'Cierre de caja' => [fn () => CierreCajaResource::getUrl('index'), 200, 200, 403],
+            'Libro de caja' => [fn () => MovimientoResource::getUrl('index'), 200, 200, 403],
+            'Reporte por fecha' => [fn () => ReportePorFecha::getUrl(), 200, 200, 403],
+            'Zonas y precios' => [fn () => ZonasDomicilio::getUrl(), 200, 200, 403],
+            'QR de cobro' => [fn () => QrDeCobro::getUrl(), 200, 200, 403],
+            'Uso de mapas' => [fn () => UsoMapas::getUrl(), 200, 200, 403],
+            'Costos de WhatsApp' => [fn () => CostosWhatsapp::getUrl(), 200, 200, 403],
+            'Usuarios' => [fn () => UserResource::getUrl('index'), 200, 403, 403],
         ];
     }
 
     #[DataProvider('pantallas')]
-    public function test_el_administrador_y_el_cajero_abren_lo_que_les_toca(callable $url, bool $admin, bool $cajero): void
+    public function test_cada_rol_abre_lo_que_le_toca(callable $url, int|string $admin, int|string $caja, int|string $repartidor): void
     {
-        $this->actingAs($this->usuario('admin'))->get($url())->assertStatus($admin ? 200 : 403);
-        $this->actingAs($this->usuario('cajero'))->get($url())->assertStatus($cajero ? 200 : 403);
+        foreach (['admin' => $admin, 'cajero' => $caja, 'repartidor' => $repartidor] as $rol => $esperado) {
+            $respuesta = $this->actingAs($this->usuario($rol))->get($url());
+
+            match ($esperado) {
+                'a Mi ruta' => $respuesta->assertRedirect(MiRuta::getUrl()),
+                'al inicio' => $respuesta->assertRedirect(Dashboard::getUrl()),
+                default => $respuesta->assertStatus($esperado),
+            };
+        }
     }
 
     public function test_sin_sesion_el_panel_lleva_a_iniciar_sesion(): void

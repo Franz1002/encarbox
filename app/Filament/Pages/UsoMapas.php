@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Services\RutaPorCalle;
 use App\Services\UsoMapas as Uso;
+use App\Support\Permisos;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 
@@ -32,9 +33,10 @@ class UsoMapas extends Page
     /** Qué mes se mira: "actual" o "anterior". */
     public string $mes = 'actual';
 
+    /** La miran administradores y caja; los interruptores, solo el administrador (App\Support\Permisos). */
     public static function canAccess(): bool
     {
-        return auth()->user()?->hasRole('admin') ?? false;
+        return Permisos::puede(Permisos::VER_AJUSTES);
     }
 
     public function verMes(string $mes): void
@@ -44,6 +46,12 @@ class UsoMapas extends Page
 
     public function encender(bool $si): void
     {
+        if (! Permisos::puede(Permisos::CAMBIAR_AJUSTES)) {
+            Notification::make()->title('Solo un administrador puede cambiar esto')->warning()->send();
+
+            return;
+        }
+
         Uso::encender($si);
 
         Notification::make()
@@ -55,6 +63,12 @@ class UsoMapas extends Page
 
     public function girar(bool $si): void
     {
+        if (! Permisos::puede(Permisos::CAMBIAR_AJUSTES)) {
+            Notification::make()->title('Solo un administrador puede cambiar esto')->warning()->send();
+
+            return;
+        }
+
         Uso::girar($si);
 
         Notification::make()
@@ -77,6 +91,8 @@ class UsoMapas extends Page
         $proyeccion = $esteMes && now()->day > 0 ? (int) round($cargas / now()->day * now()->daysInMonth) : null;
 
         return [
+            // Los interruptores son del administrador; caja mira el uso
+            'puedeCambiar' => Permisos::puede(Permisos::CAMBIAR_AJUSTES),
             'esteMes' => $esteMes,
             'hoy' => $esteMes ? now()->day : null,
             'nombres' => [

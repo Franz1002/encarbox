@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\QrCobro;
+use App\Support\Permisos;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
@@ -14,6 +15,9 @@ class QrCobroController extends Controller
 {
     public function __invoke(Request $request): BinaryFileResponse
     {
+        // Lo ven administradores y caja (para cobrar y en "QR de cobro"); el repartidor no cobra
+        abort_unless(Permisos::puede(Permisos::COBRAR) || Permisos::puede(Permisos::VER_AJUSTES), 403);
+
         $qr = QrCobro::datos();
 
         abort_if($qr === null, 404);

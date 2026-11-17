@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Services\WhatsApp\CostosWhatsapp as Costos;
+use App\Support\Permisos;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Illuminate\Support\Facades\Validator;
@@ -35,10 +36,10 @@ class CostosWhatsapp extends Page
     /** Bolivianos por dólar, como está escrito en el campo. */
     public string $cambio = '';
 
-    /** Los costos son cosa de los socios: solo administradores. */
+    /** Los costos los miran administradores y caja; el tipo de cambio lo pone el administrador (App\Support\Permisos). */
     public static function canAccess(): bool
     {
-        return auth()->user()?->hasRole('admin') ?? false;
+        return Permisos::puede(Permisos::VER_AJUSTES);
     }
 
     public function mount(): void
@@ -59,6 +60,12 @@ class CostosWhatsapp extends Page
 
     public function guardarCambio(): void
     {
+        if (! Permisos::puede(Permisos::CAMBIAR_AJUSTES)) {
+            Notification::make()->title('Solo un administrador puede cambiar esto')->warning()->send();
+
+            return;
+        }
+
         $valor = str_replace(',', '.', trim($this->cambio));
 
         $validacion = Validator::make(['cambio' => $valor], ['cambio' => ['required', 'numeric', 'min:1', 'max:100']], [
@@ -86,6 +93,8 @@ class CostosWhatsapp extends Page
         $mes = $this->mes === 'anterior' ? now()->subMonthNoOverflow() : now();
 
         return [
+            // El tipo de cambio lo pone el administrador; caja lo ve
+            'puedeCambiar' => Permisos::puede(Permisos::CAMBIAR_AJUSTES),
             'gasto' => Costos::delMes($mes),
             'esteMes' => $this->mes === 'actual',
             'nombres' => [

@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Services\QrCobro;
+use App\Support\Permisos;
 use Closure;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
@@ -45,9 +46,10 @@ class QrDeCobro extends Page implements HasForms
     /** Estado del QR para el aviso del menú: se consulta una sola vez por página. */
     private static ?array $estadoMenu = null;
 
+    /** Lo miran administradores y caja (para mostrárselo a un cliente); subirlo o cambiarlo, solo el administrador. */
     public static function canAccess(): bool
     {
-        return auth()->user()?->hasRole('admin') ?? false;
+        return Permisos::puede(Permisos::VER_AJUSTES);
     }
 
     /** Un "!" en el menú cuando falta el QR, ya venció o está por vencer. */
@@ -89,6 +91,8 @@ class QrDeCobro extends Page implements HasForms
             'subido' => QrCobro::textoSubido(),
             'url' => QrCobro::url(),
             'descarga' => QrCobro::url(descargar: true),
+            // Caja lo mira (para mostrárselo a un cliente); subirlo o cambiarlo es del administrador
+            'puedeCambiar' => Permisos::puede(Permisos::CAMBIAR_AJUSTES),
         ];
     }
 
@@ -97,6 +101,7 @@ class QrDeCobro extends Page implements HasForms
         return $form
             ->schema([
                 Section::make(fn (): string => QrCobro::existe() ? 'Reemplazar el QR' : 'Subir el QR')
+                    ->visible(fn (): bool => Permisos::puede(Permisos::CAMBIAR_AJUSTES))
                     ->description('Sube la imagen tal como la da el banco, o una captura donde el QR se vea completo.')
                     ->schema([
                         FileUpload::make('archivo')
@@ -131,6 +136,10 @@ class QrDeCobro extends Page implements HasForms
 
     protected function getFormActions(): array
     {
+        if (! Permisos::puede(Permisos::CAMBIAR_AJUSTES)) {
+            return [];
+        }
+
         return [
             Action::make('guardar')
                 ->label('Guardar')
@@ -140,6 +149,12 @@ class QrDeCobro extends Page implements HasForms
 
     public function guardar(): void
     {
+        if (! Permisos::puede(Permisos::CAMBIAR_AJUSTES)) {
+            Notification::make()->title('Solo un administrador puede cambiar esto')->warning()->send();
+
+            return;
+        }
+
         $datos = $this->form->getState();
 
         $archivo = $datos['archivo'] ?? null;

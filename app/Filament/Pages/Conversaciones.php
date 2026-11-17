@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Models\WhatsappMensaje;
 use App\Services\WhatsApp\Conversaciones as Servicio;
+use App\Support\Permisos;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Livewire\Attributes\Url;
@@ -44,7 +45,7 @@ class Conversaciones extends Page
 
     public static function canAccess(): bool
     {
-        return auth()->user()?->hasAnyRole(['admin', 'cajero']) ?? false;
+        return Permisos::puede(Permisos::CONVERSACIONES);
     }
 
     /** En el menú: cuántas conversaciones tienen algo que el cliente escribió y nadie leyó. */

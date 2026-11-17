@@ -50,11 +50,15 @@
             @endif
         </x-filament::section>
 
-        {{-- Subirlo o reemplazarlo --}}
-        <x-filament-panels::form wire:submit="guardar">
-            {{ $this->form }}
+        {{-- Subirlo o reemplazarlo: solo el administrador. Caja lo mira --}}
+        @if ($puedeCambiar)
+            <x-filament-panels::form wire:submit="guardar">
+                {{ $this->form }}
 
-            <x-filament-panels::form.actions :actions="$this->getFormActions()" />
-        </x-filament-panels::form>
+                <x-filament-panels::form.actions :actions="$this->getFormActions()" />
+            </x-filament-panels::form>
+        @else
+            <p class="qr-cobro-nota">Solo un administrador sube o cambia el QR.</p>
+        @endif
     </div>
 </x-filament-panels::page>

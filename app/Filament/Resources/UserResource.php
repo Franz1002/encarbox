@@ -4,6 +4,7 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\UserResource\Pages;
 use App\Models\User;
+use App\Support\Permisos;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Resources\Resource;
@@ -21,15 +22,13 @@ class UserResource extends Resource
     protected static ?string $navigationGroup = 'Administración';
     protected static ?int $navigationSort = 90;
 
-    public const ROLES = [
-        'admin' => 'Administrador',
-        'cajero' => 'Cajero',
-    ];
+    /** Los roles con su nombre para el personal. Qué puede cada uno: App\Support\Permisos. */
+    public const ROLES = Permisos::ROLES;
 
     // Solo el administrador gestiona usuarios; las cuentas no se borran, se desactivan
     public static function canViewAny(): bool
     {
-        return auth()->user()?->hasRole('admin') ?? false;
+        return Permisos::puede(Permisos::USUARIOS);
     }
 
     public static function canCreate(): bool
@@ -91,7 +90,7 @@ class UserResource extends Resource
                             $component->state($record?->roles->first()?->name ?? 'cajero');
                         })
                         ->disabled(fn (?Model $record) => $record?->getKey() === auth()->id())
-                        ->helperText('Administrador: todo, incluidos reportes y usuarios. Cajero: registrar y entregar paquetes.'),
+                        ->helperText('Administrador: todo. Caja: registra y entrega en la oficina, cobra los domicilios y ve la caja; las zonas, el QR y los costos solo los mira. Repartidor: solo Mi ruta y sus entregas a domicilio.'),
 
                     Forms\Components\Toggle::make('activo')
                         ->label('Cuenta activa')

@@ -6,6 +6,7 @@ use App\Filament\Pages\MiRuta;
 use App\Services\UbicacionEnVivo;
 use App\Services\UsoMapas;
 use App\Support\BarraMovil;
+use App\Support\Permisos;
 use Filament\Support\Facades\FilamentView;
 use Filament\View\PanelsRenderHook;
 use Illuminate\Support\Facades\Blade;
@@ -41,10 +42,13 @@ class PwaServiceProvider extends ServiceProvider
                 : '',
         );
 
-        // Arriba del contenido, en todas las pantallas: los mensajes de WhatsApp que no llegaron
+        // Arriba del contenido, en todas las pantallas: los mensajes de WhatsApp que no llegaron.
+        // Es trabajo de la oficina: al repartidor no le aparece (App\Support\Permisos)
         FilamentView::registerRenderHook(
             PanelsRenderHook::CONTENT_START,
-            fn (): string => filament()->auth()->check() ? Blade::render("@livewire('aviso-comprobantes')") : '',
+            fn (): string => filament()->auth()->check() && Permisos::puede(Permisos::REGISTRAR)
+                ? Blade::render("@livewire('aviso-comprobantes')")
+                : '',
         );
 
         FilamentView::registerRenderHook(

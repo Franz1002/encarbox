@@ -1,0 +1,145 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\Package;
+use App\Models\User;
+use App\Services\CobroDomicilio;
+use Illuminate\Database\Eloquent\Builder;
+
+/**
+ * Qué puede hacer cada rol. Es la tabla de permisos que confirmó Franz el 17 de noviembre de 2026
+ * (documento del proyecto `claude/plan-seguridad-pruebas-y-mejoras.md`):
+ *
+ *                                                  Admin   Caja                          Repartidor
+ *   Registrar paquetes y entregar en la oficina     sí      sí                            no
+ *   Cobrar domicilios y confirmar pagos             sí      sí                            no
+ *   Asignar repartidor                              sí      sí, con el pago comprobado    no
+ *   Mi ruta y entregar a domicilio                  sí      no                            solo lo suyo
+ *   Caja: libro, reporte por fecha y cierre         sí      sí (el libro, solo verlo)     no
+ *   Conversaciones de WhatsApp                      sí      sí                            no
+ *   Usuarios                                        sí      no                            no
+ *   Zonas y precios, QR de cobro, Uso de mapas,     sí      ver, sin cambiar              no
+ *   Costos de WhatsApp
+ *
+ * El superusuario es un administrador que, además, nadie más puede cambiar (mira User::protegidaPara).
+ * Una pantalla nueva pregunta aquí (Permisos::puede) en vez de preguntar por el nombre del rol: así la
+ * tabla vive en un solo lugar.
+ */
+final class Permisos
+{
+    public const ADMIN = 'admin';
+
+    public const CAJA = 'cajero';
+
+    public const REPARTIDOR = 'repartidor';
+
+    /** Los roles, con el nombre que ve el personal. */
+    public const ROLES = [
+        self::ADMIN => 'Administrador',
+        self::CAJA => 'Caja',
+        self::REPARTIDOR => 'Repartidor',
+    ];
+
+    /** Registrar paquetes, verlos en Paquetes y entregarlos en la oficina. */
+    public const REGISTRAR = 'registrar';
+
+    /** Cobrar domicilios, enviar el cobro, confirmar pagos y quitar el domicilio. */
+    public const COBRAR = 'cobrar';
+
+    /** Asignar repartidor. Caja, solo con el pago comprobado (puedeAsignar). */
+    public const ASIGNAR = 'asignar';
+
+    /** Mi ruta, salir a ruta, "no estaba" y entregar a domicilio. El repartidor, solo lo suyo. */
+    public const REPARTIR = 'repartir';
+
+    /** El Mapa de domicilios, con los domicilios de todos. */
+    public const VER_DOMICILIOS = 'ver_domicilios';
+
+    /** El libro de caja, el reporte por fecha y el cierre de caja. */
+    public const VER_CAJA = 'ver_caja';
+
+    public const CONVERSACIONES = 'conversaciones';
+
+    public const USUARIOS = 'usuarios';
+
+    /** Mirar Zonas y precios, QR de cobro, Uso de mapas y Costos de WhatsApp. */
+    public const VER_AJUSTES = 'ver_ajustes';
+
+    /** Cambiar lo de esas cuatro pantallas. */
+    public const CAMBIAR_AJUSTES = 'cambiar_ajustes';
+
+    private const TABLA = [
+        self::REGISTRAR => [self::ADMIN, self::CAJA],
+        self::COBRAR => [self::ADMIN, self::CAJA],
+        self::ASIGNAR => [self::ADMIN, self::CAJA],
+        self::REPARTIR => [self::ADMIN, self::REPARTIDOR],
+        self::VER_DOMICILIOS => [self::ADMIN, self::CAJA],
+        self::VER_CAJA => [self::ADMIN, self::CAJA],
+        self::CONVERSACIONES => [self::ADMIN, self::CAJA],
+        self::USUARIOS => [self::ADMIN],
+        self::VER_AJUSTES => [self::ADMIN, self::CAJA],
+        self::CAMBIAR_AJUSTES => [self::ADMIN],
+    ];
+
+    /** ¿Esta persona (sin decir quién, la de la sesión) puede hacer esto? Una cuenta desactivada, nada. */
+    public static function puede(string $accion, ?User $usuario = null): bool
+    {
+        $usuario ??= auth()->user();
+
+        if (! $usuario instanceof User || ! $usuario->activo) {
+            return false;
+        }
+
+        return $usuario->hasAnyRole(self::TABLA[$accion] ?? []);
+    }
+
+    public static function esAdmin(?User $usuario = null): bool
+    {
+        $usuario ??= auth()->user();
+
+        return $usuario instanceof User && (bool) $usuario->activo && $usuario->hasRole(self::ADMIN);
+    }
+
+    /**
+     * ¿Puede asignar (o quitar) el repartidor de este domicilio? El administrador, siempre que esté
+     * pendiente; caja, solo cuando el pago ya está comprobado (la tabla: "con el pago comprobado").
+     */
+    public static function puedeAsignar(Package $paquete, ?User $usuario = null): bool
+    {
+        if (! self::puede(self::ASIGNAR, $usuario)) {
+            return false;
+        }
+
+        return self::esAdmin($usuario) || CobroDomicilio::pagado($paquete);
+    }
+
+    /**
+     * ¿Puede entregar este domicilio? El administrador, cualquiera; el repartidor, solo los suyos que ya
+     * están pagados y listos para salir o en camino.
+     */
+    public static function puedeRepartir(Package $paquete, ?User $usuario = null): bool
+    {
+        $usuario ??= auth()->user();
+
+        if (! self::puede(self::REPARTIR, $usuario)) {
+            return false;
+        }
+
+        if (self::esAdmin($usuario)) {
+            return true;
+        }
+
+        return (int) $paquete->domicilio_repartidor_id === (int) $usuario->id
+            && in_array((string) $paquete->domicilio_estado, EstadoDomicilio::EN_RUTA, true);
+    }
+
+    /** Quienes pueden llevar un domicilio: los administradores y los repartidores con la cuenta activa. */
+    public static function repartidores(): Builder
+    {
+        return User::query()
+            ->where('activo', true)
+            ->whereHas('roles', fn (Builder $q) => $q->whereIn('name', self::TABLA[self::REPARTIR]))
+            ->orderBy('name');
+    }
+}

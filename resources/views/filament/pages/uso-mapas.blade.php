@@ -93,12 +93,16 @@
                             el tipo: calles, oscuro o simple. Cambiar entre calles y oscuro no suma cargas; el simple no gasta
                             ninguna.
                         </p>
-                        <x-filament::button color="gray" wire:click="encender(false)" wire:confirm="¿Apagar el mapa detallado para todos? Se usará el mapa propio de Encarbox.">Apagar para todos</x-filament::button>
+                        @if ($puedeCambiar)
+                            <x-filament::button color="gray" wire:click="encender(false)" wire:confirm="¿Apagar el mapa detallado para todos? Se usará el mapa propio de Encarbox.">Apagar para todos</x-filament::button>
+                        @endif
                         @break
                     @default
                         <p class="um-estado"><span class="wc-estado wc-estado--ojo">Apagado</span></p>
                         <p class="wc-nota">Todas las pantallas usan el mapa propio de Encarbox. No se gastan cargas.</p>
-                        <x-filament::button wire:click="encender(true)">Encender</x-filament::button>
+                        @if ($puedeCambiar)
+                            <x-filament::button wire:click="encender(true)">Encender</x-filament::button>
+                        @endif
                 @endswitch
             </section>
 
@@ -135,11 +139,15 @@
                     <li><strong>En la computadora:</strong> con Shift + la rueda del ratón, o arrastrando con el botón derecho.</li>
                     <li><strong>Para volver al norte:</strong> el botón de brújula que aparece en el mapa mientras está girado.</li>
                 </ul>
-                <x-filament::button color="gray" wire:click="girar(false)" wire:confirm="¿Apagar el giro del mapa para todos? El norte quedará siempre arriba.">Apagar para todos</x-filament::button>
+                @if ($puedeCambiar)
+                    <x-filament::button color="gray" wire:click="girar(false)" wire:confirm="¿Apagar el giro del mapa para todos? El norte quedará siempre arriba.">Apagar para todos</x-filament::button>
+                @endif
             @else
                 <p class="um-estado"><span class="wc-estado wc-estado--ojo">Apagado</span></p>
                 <p class="wc-nota">El norte queda siempre arriba en todas las pantallas con mapa.</p>
-                <x-filament::button wire:click="girar(true)">Encender</x-filament::button>
+                @if ($puedeCambiar)
+                    <x-filament::button wire:click="girar(true)">Encender</x-filament::button>
+                @endif
             @endif
         </section>
 

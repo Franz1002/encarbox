@@ -2,6 +2,7 @@
 
 use App\Models\Package;
 use App\Models\WhatsappConversation;
+use App\Support\Permisos;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\WhatsappWebhookController;
@@ -18,6 +19,9 @@ Route::view('/privacidad', 'publico.privacidad')->name('privacidad');
 Route::view('/terminos', 'publico.terminos')->name('terminos');
 
 Route::get('/ticket/{package}', function (Package $package) {
+    // El ticket lleva los datos del destinatario: lo abre quien registra (administradores y caja), con la cuenta activa
+    abort_unless(Permisos::puede(Permisos::REGISTRAR), 403);
+
     return $package->generarTicketPdf()->stream();
 })->middleware('auth')->name('ticket.show');
 

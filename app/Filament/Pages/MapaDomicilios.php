@@ -5,7 +5,6 @@ namespace App\Filament\Pages;
 use App\Filament\Resources\PackageResource;
 use App\Jobs\CalcularRutaCalle;
 use App\Models\Package;
-use App\Models\User;
 use App\Services\CobroDomicilio;
 use App\Services\ComprobantePago;
 use App\Services\QrCobro;
@@ -16,6 +15,7 @@ use App\Services\WhatsApp\CobroWhatsapp;
 use App\Support\Domicilio;
 use App\Support\EstadoDomicilio;
 use App\Support\LugarDeEntrega;
+use App\Support\Permisos;
 use App\Support\Ruta;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
@@ -50,6 +50,12 @@ class MapaDomicilios extends Page
 
     protected static string $view = 'filament.pages.mapa-domicilios';
 
+    /** Los domicilios de todos: es de quien cobra y asigna (Permisos). Mi ruta, que hereda de aquí, tiene su propia regla. */
+    public static function canAccess(): bool
+    {
+        return Permisos::puede(Permisos::VER_DOMICILIOS);
+    }
+
     /**
      * En el menú, al lado de "Mapa de domicilios": cuántos cobros llevan 23 horas o más sin pago
      * o ya vencieron. Así se ve desde cualquier pantalla, sin tener el mapa abierto.
@@ -78,10 +84,11 @@ class MapaDomicilios extends Page
 
     protected function getViewData(): array
     {
-        $activos = User::query()->where('activo', true)->orderBy('name')->pluck('name', 'id');
+        // Quienes pueden llevar un domicilio: administradores y repartidores (caja no reparte)
+        $activos = Permisos::repartidores()->pluck('name', 'id');
 
         return [
-            // Para el filtro: los demás usuarios (el propio aparece como "Mis entregas")
+            // Para el filtro: los demás (el propio aparece como "Mis entregas")
             'repartidores' => $activos->except(auth()->id()),
             'config' => [
                 'datos' => asset('mapa/cochabamba.json'),
@@ -89,7 +96,7 @@ class MapaDomicilios extends Page
                 'estados' => EstadoDomicilio::paraMapa(),
                 // La tarifa por tramos, para los anillos de referencia y para estimar recorridos
                 'zonas' => TarifaDomicilio::paraMapa(),
-                // Para asignar: todos los usuarios activos
+                // Para asignar: los que pueden repartir
                 'repartidores' => $activos->map(fn ($nombre, $id) => ['id' => (int) $id, 'nombre' => $nombre])->values()->all(),
                 // La lista de entregas en PDF, para imprimir y hacer firmar. La página le agrega el día y el repartidor
                 'lista' => route('filament.admin.domicilios.lista-entregas'),
@@ -111,6 +118,11 @@ class MapaDomicilios extends Page
     #[Renderless]
     public function cargar(string $fecha, ?string $repartidor = null): array
     {
+        // Quien no ve los domicilios de todos (el repartidor, desde Mi ruta) ve solo los suyos, pida lo que pida
+        if (! Permisos::puede(Permisos::VER_DOMICILIOS)) {
+            $repartidor = (string) auth()->id();
+        }
+
         $fecha = $this->fechaValida($fecha);
         $hoy = now(self::ZONA_HORARIA)->toDateString();
 
@@ -187,6 +199,11 @@ class MapaDomicilios extends Page
     #[Renderless]
     public function ubicar(int $id, float $lat, float $lng): bool
     {
+        // Corregir la ubicación es parte de cobrar: de ella sale el precio
+        if (! Permisos::puede(Permisos::COBRAR)) {
+            return $this->sinPermiso();
+        }
+
         $enCochabamba = $lat > -18.0 && $lat < -16.9 && $lng > -66.7 && $lng < -65.6;
         $paquete = Package::query()->where('domicilio', true)->find($id);
 
@@ -230,6 +247,11 @@ class MapaDomicilios extends Page
             return false;
         }
 
+        // Lo marca quien reparte: el repartidor, solo en sus paquetes en camino
+        if (! Permisos::puedeRepartir($paquete)) {
+            return $this->sinPermiso();
+        }
+
         $paquete->update(['domicilio_estado' => 'no_estaba']);
 
         logger()->info('Domicilio: el cliente no estaba', ['paquete' => $paquete->id, 'usuario' => auth()->id()]);
@@ -258,10 +280,15 @@ class MapaDomicilios extends Page
             return false;
         }
 
-        $repartidor = $repartidorId ? User::query()->where('activo', true)->find($repartidorId) : null;
+        // Caja asigna solo con el pago comprobado; el administrador, siempre
+        if (! Permisos::puedeAsignar($paquete)) {
+            return $this->sinPermiso('Caja asigna el repartidor después de confirmar el pago');
+        }
+
+        $repartidor = $repartidorId ? Permisos::repartidores()->find($repartidorId) : null;
 
         if ($repartidorId && ! $repartidor) {
-            Notification::make()->title('Ese usuario no está activo')->danger()->send();
+            Notification::make()->title('Esa persona no puede repartir')->body('Tiene que ser una cuenta activa de administrador o de repartidor.')->danger()->send();
 
             return false;
         }
@@ -296,7 +323,14 @@ class MapaDomicilios extends Page
     #[Renderless]
     public function asignarVarios(array $ids, int $repartidorId): int
     {
-        $repartidor = User::query()->where('activo', true)->find($repartidorId);
+        // Solo toca paquetes por entregar, que ya están pagados: caja también puede
+        if (! Permisos::puede(Permisos::ASIGNAR)) {
+            $this->sinPermiso();
+
+            return 0;
+        }
+
+        $repartidor = Permisos::repartidores()->find($repartidorId);
         $ids = array_slice(array_values(array_unique(array_filter(array_map('intval', $ids)))), 0, 300);
 
         if (! $repartidor || $ids === []) {
@@ -332,7 +366,13 @@ class MapaDomicilios extends Page
             ->modalDescription(fn (array $arguments): ?string => $this->tituloPaquete($arguments))
             ->modalSubmitActionLabel('Cobrar')
             ->modalWidth(MaxWidth::Medium)
+            ->visible(fn (): bool => Permisos::puede(Permisos::COBRAR))
             ->mountUsing(function (Form $form, array $arguments, Action $action): void {
+                if (! Permisos::puede(Permisos::COBRAR)) {
+                    $this->sinPermiso();
+                    $action->cancel();
+                }
+
                 $paquete = $this->paqueteDomicilio($arguments);
 
                 if (! $paquete || ! CobroDomicilio::puedeCobrar($paquete)) {
@@ -409,6 +449,8 @@ class MapaDomicilios extends Page
                     }),
             ])
             ->action(function (array $data): void {
+                abort_unless(Permisos::puede(Permisos::COBRAR), 403);
+
                 $paquete = $this->paqueteDomicilio($data);
                 $cobro = $paquete ? CobroDomicilio::cobrar($paquete, (float) $data['domicilio']) : null;
 
@@ -459,6 +501,10 @@ class MapaDomicilios extends Page
     #[Renderless]
     public function enviarCobro(int $id): bool
     {
+        if (! Permisos::puede(Permisos::COBRAR)) {
+            return $this->sinPermiso();
+        }
+
         $paquete = $this->paqueteDomicilio(['paquete' => $id]);
 
         if (! $paquete || EstadoDomicilio::de($paquete) !== 'esperando_pago') {
@@ -497,6 +543,10 @@ class MapaDomicilios extends Page
     #[Renderless]
     public function cobroEnviadoAMano(int $id): bool
     {
+        if (! Permisos::puede(Permisos::COBRAR)) {
+            return false;
+        }
+
         $paquete = $this->paqueteDomicilio(['paquete' => $id]);
 
         if (! $paquete) {
@@ -527,7 +577,13 @@ class MapaDomicilios extends Page
             // Un poco más ancha que la de cobrar: las tres opciones de día entran en una sola línea
             ->modalWidth(MaxWidth::Large)
             ->color('success')
+            ->visible(fn (): bool => Permisos::puede(Permisos::COBRAR))
             ->mountUsing(function (Form $form, array $arguments, Action $action): void {
+                if (! Permisos::puede(Permisos::COBRAR)) {
+                    $this->sinPermiso();
+                    $action->cancel();
+                }
+
                 $paquete = $this->paqueteDomicilio($arguments);
 
                 if (! $paquete || ! CobroDomicilio::puedeConfirmar($paquete)) {
@@ -573,6 +629,8 @@ class MapaDomicilios extends Page
                     ->minDate(fn () => now(self::ZONA_HORARIA)->startOfDay()),
             ])
             ->action(function (array $data): void {
+                abort_unless(Permisos::puede(Permisos::COBRAR), 403);
+
                 $paquete = $this->paqueteDomicilio($data);
                 $entrega = match ($data['dia'] ?? 'habil') {
                     'hoy' => now(self::ZONA_HORARIA)->startOfDay(),
@@ -673,7 +731,10 @@ class MapaDomicilios extends Page
             ->modalDescription(fn (array $arguments): string => collect([$this->tituloPaquete($arguments), 'El paquete queda para retirar en la oficina.'])->filter()->implode('. '))
             ->modalSubmitActionLabel('Quitar domicilio')
             ->color('danger')
+            ->visible(fn (): bool => Permisos::puede(Permisos::COBRAR))
             ->action(function (array $arguments): void {
+                abort_unless(Permisos::puede(Permisos::COBRAR), 403);
+
                 $paquete = $this->paqueteDomicilio($arguments);
 
                 if ($paquete && CobroDomicilio::quitar($paquete)) {
@@ -684,6 +745,14 @@ class MapaDomicilios extends Page
 
                 $this->dispatch('domicilios-cambio');
             });
+    }
+
+    /** Avisa que el rol de esta persona no puede hacer eso (la pantalla ya no le muestra el botón: llegó por otro lado). */
+    protected function sinPermiso(?string $detalle = null): bool
+    {
+        Notification::make()->title('Tu rol no puede hacer eso')->body($detalle)->danger()->send();
+
+        return false;
     }
 
     /** El paquete a domicilio pendiente que indica la ventana (por "paquete" => id). */
@@ -753,6 +822,8 @@ class MapaDomicilios extends Page
         $ubicado = $p->domicilio_lat !== null && $p->domicilio_lng !== null;
         $sugerencia = $ubicado ? TarifaDomicilio::sugerir((float) $p->domicilio_lat, (float) $p->domicilio_lng) : null;
         $pendiente = $p->estado !== 'entregado';
+        // Lo que cada rol puede hacer con este paquete (App\Support\Permisos): la página muestra solo esos botones
+        $cobra = Permisos::puede(Permisos::COBRAR);
 
         $digitos = preg_replace('/\D+/', '', (string) $p->destinatario_telefono);
         if (strlen($digitos) === 8) {
@@ -784,39 +855,44 @@ class MapaDomicilios extends Page
             // Dónde se entregó (la ubicación del celular al confirmar) y a qué distancia de la del cliente
             'lugar' => LugarDeEntrega::de($p),
             'llegar' => $ubicado ? 'https://www.google.com/maps/dir/?api=1&destination=' . $p->domicilio_lat . ',' . $p->domicilio_lng : null,
-            // Se entrega lo que ya está pagado; lo demás primero se cobra
-            'entregar' => $pendiente && in_array($estado, [...EstadoDomicilio::EN_RUTA, 'no_estaba'], true)
+            // Se entrega lo que ya está pagado; lo demás primero se cobra. Un domicilio en camino lo entrega quien
+            // reparte; uno que volvió ("no estaba") se entrega en la oficina, si el cliente va
+            'entregar' => $pendiente && (
+                (in_array($estado, EstadoDomicilio::EN_RUTA, true) && Permisos::puedeRepartir($p))
+                || ($estado === 'no_estaba' && Permisos::puede(Permisos::REGISTRAR))
+            )
                 ? EntregaPaquete::getUrl(['paquete' => $p->id, 'desde' => static::DESDE])
                 : null,
-            'no_estaba' => $pendiente && in_array($estado, EstadoDomicilio::EN_RUTA, true),
-            'asignar' => $pendiente,
+            'no_estaba' => $pendiente && in_array($estado, EstadoDomicilio::EN_RUTA, true) && Permisos::puedeRepartir($p),
+            'asignar' => $pendiente && Permisos::puedeAsignar($p),
             'cobro' => CobroDomicilio::texto($p),
             // "por_vencer" (23 horas o más sin pago), "vencido" o null: la página lo destaca
             'cobro_alerta' => CobroDomicilio::alerta($p),
             'cobro_alerta_texto' => CobroDomicilio::alertaTexto($p),
-            'cobrar' => CobroDomicilio::puedeCobrar($p),
+            'cobrar' => $cobra && CobroDomicilio::puedeCobrar($p),
             'cobrar_texto' => match ($estado) {
                 'esperando_pago' => 'Cambiar monto',
                 'vencido' => 'Volver a cobrar',
                 'no_estaba' => 'Cobrar otro domicilio',
                 default => 'Cobrar',
             },
-            'confirmar' => CobroDomicilio::puedeConfirmar($p),
-            'quitar' => CobroDomicilio::puedeQuitar($p),
+            'confirmar' => $cobra && CobroDomicilio::puedeConfirmar($p),
+            'quitar' => $cobra && CobroDomicilio::puedeQuitar($p),
             // Para enviarle el cobro; con el comprobante ya recibido no hace falta
-            'cobro_whatsapp' => $estado === 'esperando_pago' && ! $porConfirmar && $digitos !== ''
+            'cobro_whatsapp' => $cobra && $estado === 'esperando_pago' && ! $porConfirmar && $digitos !== ''
                 ? 'https://wa.me/' . $digitos . '?text=' . rawurlencode(CobroDomicilio::mensaje($p))
                 : null,
-            'qr' => $estado === 'esperando_pago' && ! $porConfirmar ? $qr : null,
+            'qr' => $cobra && $estado === 'esperando_pago' && ! $porConfirmar ? $qr : null,
             // El envío del cobro: si ya salió, si falta, y si el sistema lo puede enviar por su cuenta
             'envio' => $envio['texto'] ?? null,
             'envio_alerta' => $envio['alerta'] ?? false,
             'cobro_enviado' => $envio['enviado'] ?? false,
-            'cobro_auto' => $estado === 'esperando_pago' && ! $porConfirmar && CobroWhatsapp::activo(),
+            'cobro_auto' => $cobra && $estado === 'esperando_pago' && ! $porConfirmar && CobroWhatsapp::activo(),
             // El comprobante que envió el cliente por WhatsApp
             'comprobante' => ComprobantePago::texto($p),
-            'comprobante_url' => ComprobantePago::url($p),
-            'ver' => $this->urlPaquete($p),
+            'comprobante_url' => $cobra ? ComprobantePago::url($p) : null,
+            // Lleva a editar el paquete, que es del administrador (PackageResource::canEdit)
+            'ver' => PackageResource::canEdit($p) ? $this->urlPaquete($p) : null,
         ];
     }
 

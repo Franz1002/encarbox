@@ -5,6 +5,7 @@ namespace App\Filament\Resources;
 use App\Filament\Resources\CierreCajaResource\Pages;
 use App\Models\CierreCaja;
 use App\Services\TicketTermico;
+use App\Support\Permisos;
 use Filament\Infolists\Components\Section;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Infolists\Infolist;
@@ -29,7 +30,7 @@ class CierreCajaResource extends Resource
     // Pueden entrar administradores y cajeros; los cierres se crean con el botón "Cerrar caja"
     public static function canViewAny(): bool
     {
-        return auth()->user()?->hasAnyRole(['admin', 'cajero']) ?? false;
+        return Permisos::puede(Permisos::VER_CAJA);
     }
 
     public static function canCreate(): bool

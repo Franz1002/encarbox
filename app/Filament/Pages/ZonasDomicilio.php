@@ -5,6 +5,7 @@ namespace App\Filament\Pages;
 use App\Services\CobroDomicilio;
 use App\Services\RutaPorCalle;
 use App\Services\TarifaDomicilio;
+use App\Support\Permisos;
 use Closure;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Grid;
@@ -58,9 +59,10 @@ class ZonasDomicilio extends Page implements HasForms
 
     public ?array $data = [];
 
+    /** La miran administradores y caja; la tarifa la cambia el administrador (App\Support\Permisos). */
     public static function canAccess(): bool
     {
-        return auth()->user()?->hasRole('admin') ?? false;
+        return Permisos::puede(Permisos::VER_AJUSTES);
     }
 
     public function mount(): void
@@ -71,6 +73,8 @@ class ZonasDomicilio extends Page implements HasForms
     public function form(Form $form): Form
     {
         return $form
+            // Caja la mira sin poder cambiarla
+            ->disabled(fn (): bool => ! Permisos::puede(Permisos::CAMBIAR_AJUSTES))
             ->schema([
                 Grid::make(['default' => 1, 'lg' => 5])->schema([
                     Section::make('Precio por tramos de distancia por calle')
@@ -244,6 +248,11 @@ class ZonasDomicilio extends Page implements HasForms
 
     protected function getFormActions(): array
     {
+        // Caja la mira, sin guardar
+        if (! Permisos::puede(Permisos::CAMBIAR_AJUSTES)) {
+            return [];
+        }
+
         return [
             Action::make('guardar')
                 ->label('Guardar tarifa')
@@ -253,6 +262,12 @@ class ZonasDomicilio extends Page implements HasForms
 
     public function guardar(): void
     {
+        if (! Permisos::puede(Permisos::CAMBIAR_AJUSTES)) {
+            Notification::make()->title('Solo un administrador puede cambiar esto')->warning()->send();
+
+            return;
+        }
+
         TarifaDomicilio::guardar($this->form->getState());
 
         // Vuelven ordenados por distancia, que es como quedaron guardados

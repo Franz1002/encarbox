@@ -61,6 +61,10 @@
                 $periodos = $paquete->periodosAlmacenaje();
                 $cobro = $this->cobro;
                 $cobradoEnEntrega = (float) $paquete->recargo_cobrado + ($paquete->domicilio ? (float) $paquete->domicilio_monto : 0);
+                // Lo que puede hacer el rol de esta persona (App\Support\Permisos)
+                $sinPermiso = $this->sinPermisoEntrega;
+                $atiendeCaja = \App\Support\Permisos::puede(\App\Support\Permisos::REGISTRAR);
+                $cobraDomicilios = \App\Support\Permisos::puede(\App\Support\Permisos::COBRAR);
             @endphp
 
             <div wire:key="paquete-{{ $paquete->id }}" class="eb-fade-in eb-card space-y-4">
@@ -159,9 +163,11 @@
                                     </x-filament::button>
                                 @else
                                     <span class="eb-mono font-semibold" style="color:var(--eb-accent);">Bs. {{ number_format($cobro['calculado'], 2) }}</span>
-                                    <x-filament::button size="xs" color="gray" icon="heroicon-o-pencil-square" wire:click="activarEdicionAlmacenaje">
-                                        Editar
-                                    </x-filament::button>
+                                    @if ($atiendeCaja)
+                                        <x-filament::button size="xs" color="gray" icon="heroicon-o-pencil-square" wire:click="activarEdicionAlmacenaje">
+                                            Editar
+                                        </x-filament::button>
+                                    @endif
                                 @endif
                             </div>
                         </div>
@@ -204,7 +210,7 @@
                                     @endif
                                 </div>
                             </div>
-                            @if (\App\Services\CobroDomicilio::puedeQuitar($paquete))
+                            @if ($cobraDomicilios && \App\Services\CobroDomicilio::puedeQuitar($paquete))
                                 <div style="padding-bottom:.25rem;">
                                     <x-filament::button
                                         size="xs"
@@ -216,6 +222,7 @@
                                     </x-filament::button>
                                 </div>
                             @endif
+                            @if (! $sinPermiso)
                             <div style="padding:.5rem 0;">
                                 <p class="text-xs text-gray-500" style="margin-bottom:.25rem;">¿Quién lleva el paquete? (por defecto, tú)</p>
                                 <select
@@ -227,8 +234,10 @@
                                     @endforeach
                                 </select>
                             </div>
+                            @endif
                         @endif
 
+                        @if (! $sinPermiso)
                         <div style="border-top:1px solid var(--eb-border-strong); margin-top:.5rem; padding-top:.75rem;">
                             <p class="eb-eyebrow mb-1">Total a cobrar hoy</p>
                             <p class="eb-mono" style="font-size:1.5rem; font-weight:700; color:var(--eb-accent);">Bs. {{ number_format($cobro['total'], 2) }}</p>
@@ -255,7 +264,16 @@
                                 </label>
                             @endif
                         </div>
+                        @endif
                     </div>
+
+                    @if ($sinPermiso)
+                        {{-- Este rol no entrega este paquete: en lugar de "Confirmar entrega", el porqué --}}
+                        <div class="border-t eb-borde pt-4">
+                            <p class="eb-eyebrow mb-2">Entrega</p>
+                            <p class="text-sm">{{ $sinPermiso }}</p>
+                        </div>
+                    @else
 
                     {{-- Quién retira --}}
                     <div class="border-t eb-borde pt-4">
@@ -328,6 +346,7 @@
                             </p>
                         @endif
                     </div>
+                    @endif
 
                 @elseif ($paquete->estado === 'entregado')
 
@@ -385,7 +404,7 @@
                                 <span class="font-medium text-right">{{ $metodos[$paquete->metodo_pago_entrega] ?? $paquete->metodo_pago_entrega }}</span>
                             </div>
                         @endif
-                        @if ($cobradoEnEntrega > 0)
+                        @if ($cobradoEnEntrega > 0 && $atiendeCaja)
                             <div style="padding-top:.75rem;">
                                 <x-filament::button
                                     size="sm"
