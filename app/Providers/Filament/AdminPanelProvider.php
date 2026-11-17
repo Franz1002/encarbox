@@ -2,6 +2,7 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\Pages\Auth\IniciarSesion;
 use App\Filament\Pages\Auth\MiCuenta;
 use App\Http\Controllers\ComprobanteController;
 use App\Http\Controllers\ComprobanteRemitenteController;
@@ -36,7 +37,8 @@ class AdminPanelProvider extends PanelProvider
             ->default()
             ->id('admin')
             ->path('admin')
-            ->login()
+            // Con el bloqueo por contraseñas equivocadas: 5 intentos, 5 minutos (App\Services\BloqueoCuentas)
+            ->login(IniciarSesion::class)
             // "Mi cuenta": cada persona cambia su contraseña. Va dentro del panel (con su menú), no en una página suelta
             ->profile(MiCuenta::class, isSimple: false)
             ->brandName('EncarBox')

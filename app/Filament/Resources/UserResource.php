@@ -4,9 +4,11 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\UserResource\Pages;
 use App\Models\User;
+use App\Services\BloqueoCuentas;
 use App\Support\Permisos;
 use Filament\Forms;
 use Filament\Forms\Form;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
@@ -117,7 +119,11 @@ class UserResource extends Resource
             ->columns([
                 Tables\Columns\TextColumn::make('name')
                     ->label('Nombre')
-                    ->description(fn (User $record): ?string => $record->superusuario ? 'Superusuario: solo él cambia su cuenta' : null)
+                    ->description(fn (User $record): ?string => collect([
+                        $record->superusuario ? 'Superusuario: solo él cambia su cuenta' : null,
+                        // 5 contraseñas equivocadas: la quita el superusuario o se va sola (App\Services\BloqueoCuentas)
+                        BloqueoCuentas::texto($record->email),
+                    ])->filter()->implode('. ') ?: null)
                     ->searchable(),
 
                 Tables\Columns\TextColumn::make('email')
@@ -139,6 +145,8 @@ class UserResource extends Resource
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->actions([
+                // Primero: solo aparece en una cuenta bloqueada, y así no queda fuera de la vista en pantallas angostas
+                static::quitarBloqueo(),
                 Tables\Actions\EditAction::make(),
                 static::alternar(),
             ])
@@ -152,7 +160,7 @@ class UserResource extends Resource
                 ->recordClasses('eb-tarjeta')
                 ->actions([
                     Tables\Actions\EditAction::make(),
-                    Tables\Actions\ActionGroup::make([static::alternar()]),
+                    Tables\Actions\ActionGroup::make([static::alternar(), static::quitarBloqueo()]),
                 ])
             : $tabla;
     }
@@ -177,6 +185,33 @@ class UserResource extends Resource
     }
 
     /**
+     * Quitar el bloqueo por contraseñas equivocadas antes de los 5 minutos. Solo el superusuario
+     * (la tabla de permisos: "Bitácora y quitar bloqueos"), y la persona tiene que haberle avisado.
+     */
+    protected static function quitarBloqueo(): Tables\Actions\Action
+    {
+        return Tables\Actions\Action::make('quitarBloqueo')
+            ->label('Quitar bloqueo')
+            ->icon('heroicon-o-lock-open')
+            ->color('warning')
+            ->visible(fn (User $record): bool => (bool) auth()->user()?->superusuario && BloqueoCuentas::hasta($record->email) !== null)
+            ->requiresConfirmation()
+            ->modalHeading('Quitar el bloqueo')
+            ->modalDescription(fn (User $record): string => 'La cuenta de ' . $record->name . ' se bloqueó por contraseñas equivocadas. Quítalo solo si esa persona te avisó que fue ella.')
+            ->modalSubmitActionLabel('Quitar bloqueo')
+            ->action(function (User $record): void {
+                // Lo mismo que esconde el botón, por si el pedido llega igual
+                if (! auth()->user()?->superusuario) {
+                    return;
+                }
+
+                BloqueoCuentas::quitar($record->email);
+
+                Notification::make()->title('Bloqueo quitado')->body($record->name . ' ya puede iniciar sesión.')->success()->send();
+            });
+    }
+
+    /**
      * Una cuenta en el celular. Es una sola columna con su propia vista
      * (resources/views/filament/tables/tarjeta-usuario.blade.php); el estilo es el de las tarjetas de
      * Paquetes, en public/css/app-movil.css. Se busca por nombre y por correo, como en la tabla.
@@ -193,6 +228,7 @@ class UserResource extends Resource
                         'rol' => self::ROLES[$record->roles->first()?->name] ?? 'Sin rol',
                         'activo' => (bool) $record->activo,
                         'superusuario' => (bool) $record->superusuario,
+                        'bloqueo' => BloqueoCuentas::texto($record->email),
                     ])
                     ->searchable(['name', 'email']),
             ]),

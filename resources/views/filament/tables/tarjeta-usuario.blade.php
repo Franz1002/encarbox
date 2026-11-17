@@ -31,4 +31,11 @@
             <span>Superusuario: solo él cambia su cuenta</span>
         </span>
     @endif
+
+    @if (! empty($t['bloqueo']))
+        <span class="eb-tj-linea eb-tj-aviso">
+            <x-filament::icon icon="heroicon-m-lock-closed" class="eb-tj-pin" />
+            <span>{{ $t['bloqueo'] }}</span>
+        </span>
+    @endif
 </span>
