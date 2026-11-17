@@ -118,6 +118,31 @@ window.MapaEncarbox = (function () {
         });
     }
 
+    // leaflet-rotate recalcula cada lienzo y cada dibujo vectorial (la ruta, las zonas) en cada paso del giro. A mitad
+    // de un gesto de dos dedos eso los descoloca: los trazos siguen medidos con el acercamiento y el origen de antes
+    // del gesto (Leaflet los vuelve a medir recién al terminar) y el recálculo los deja corridos hasta soltar. Se veía
+    // la ruta arrastrándose respecto de las paradas y del fondo. Por eso, mientras cambia el acercamiento, al girar no
+    // se recalculan: giran con su panel, como una imagen, y Leaflet los acomoda solo al terminar.
+    // Se cambia la clase de Leaflet una sola vez; vale para todos los lienzos y dibujos de la página
+    function cuidarDibujosAlGirar() {
+        var P = L.Renderer.prototype;
+        if (P._ebCuidaElGiro) return;
+        P._ebCuidaElGiro = true;
+        var deAntes = P.getEvents;
+        L.Renderer.include({
+            getEvents: function () {
+                var e = deAntes.call(this), alGirar = e.rotate, yo = this;
+                if (alGirar) {
+                    e.rotate = function () {
+                        if (yo._map && yo._map._ebEnZoom) return;
+                        alGirar.call(yo);
+                    };
+                }
+                return e;
+            }
+        });
+    }
+
     function construir(el, cont, G, o) {
         var OFI = o.oficina ? L.latLng(o.oficina.lat, o.oficina.lng) : L.latLng(G.ofi[0], G.ofi[1]);
         var bb = G.bbox;
@@ -147,16 +172,38 @@ window.MapaEncarbox = (function () {
         // si está encendido en "Uso de mapas": sin él, el mapa queda como siempre, con el norte arriba
         var GIRA = typeof L.Map.prototype.setBearing === 'function' && !!L.Browser.any3d;
 
+        // Cuánto se resiste el mapa cuando se lo arrastra más allá de sus límites (1 sería un tope duro)
+        var FRENO_EN_EL_BORDE = 0.85;
+
         var map = L.map(cont, L.extend({
             zoomControl: false, minZoom: 11, maxZoom: 17, zoomSnap: 1,
             maxBounds: L.latLngBounds([bb[0] - 0.06, bb[1] - 0.1], [bb[2] + 0.06, bb[3] + 0.1]),
-            maxBoundsViscosity: 0.85, zoomAnimation: !reducido, fadeAnimation: !reducido
+            maxBoundsViscosity: FRENO_EN_EL_BORDE, zoomAnimation: !reducido, fadeAnimation: !reducido
         }, GIRA ? {
             // Del complemento se usa el giro con dos dedos. Su rueda con Shift no gira en Chrome de Windows y su
             // brújula cambia de modo con cada toque: esas dos cosas son nuestras (mira "giro del mapa")
             rotate: true, touchRotate: true, shiftKeyRotate: false, rotateControl: false
         } : {}));
         GIRA = GIRA && !!map._rotate;
+        if (GIRA) {
+            // Mientras cambia el acercamiento (el gesto de dos dedos o la animación), los dibujos no se recalculan
+            // al girar: mira cuidarDibujosAlGirar(). "moveend" está por si un cambio termina sin avisar "zoomend"
+            map.on('zoomstart', function () { map._ebEnZoom = true; });
+            map.on('zoomend moveend', function () { map._ebEnZoom = false; });
+            cuidarDibujosAlGirar();
+            // En un celular, Leaflet ya había encendido su propio "acercar con dos dedos" antes de que el complemento
+            // pusiera el suyo (touchGestures, que acerca y gira), y los dos atendían el mismo gesto. Con el mapa girado,
+            // el de Leaflet calcula mal hacia dónde correr el mapa y pelea con el otro: el fondo y la ruta saltaban
+            // durante el gesto y se iban de lugar al soltar. Se apaga el de Leaflet, que quedó suelto (ya no es
+            // map.touchZoom); el del complemento hace las dos cosas
+            (map._handlers || []).forEach(function (h) {
+                var deDosDedos = typeof h._onTouchStart === 'function' && typeof h._onTouchMove === 'function';
+                if (deDosDedos && h !== map.touchGestures && h.enabled()) h.disable();
+            });
+            // Al apagarse, el de Leaflet le quita al mapa la clase que le dice al navegador "los dos dedos son del
+            // mapa" (sin ella el celular agranda la página entera en vez de acercar el mapa): se vuelve a poner
+            if (map.touchZoom && map.touchZoom.enabled()) L.DomUtil.addClass(map.getContainer(), 'leaflet-touch-zoom');
+        }
 
         // Cuánto está girado el mapa, en grados: 0 es el norte arriba y crece en el sentido del reloj
         function giro() { return GIRA ? map.getBearing() : 0; }
@@ -440,8 +487,8 @@ window.MapaEncarbox = (function () {
 
         /* ---------- tipos de mapa (Mapbox) ---------- */
         // Si el sistema tiene Mapbox encendido (window.EncarboxMapbox, lo pone PwaServiceProvider), el fondo
-        // puede ser un mapa de Mapbox en vez del propio: calles, oscuro o satélite, a elegir con el botón de
-        // capas. Va debajo de todo lo nuestro (límites, zonas, marcas). El mapa propio queda a la vista hasta
+        // puede ser un mapa de Mapbox en vez del propio: calles u oscuro (y satélite, si algún día se vuelve a
+        // configurar), a elegir con el botón de capas. Va debajo de todo lo nuestro (límites, zonas, marcas). El mapa propio queda a la vista hasta
         // que Mapbox termina de cargar y vuelve solo si Mapbox falla: nunca queda la pantalla sin mapa.
         var MB = window.EncarboxMapbox || null;
         var capaGL = null, glListo = false, tipo = 'simple', pedido = null, esperaGL = null;
@@ -481,6 +528,7 @@ window.MapaEncarbox = (function () {
 
         function guardado() { try { return localStorage.getItem(CLAVE_BASE); } catch (e) { return null; } }
         function recordar(valor) { try { localStorage.setItem(CLAVE_BASE, valor); } catch (e) { /* sin permiso para guardar */ } }
+        function olvidar() { try { localStorage.removeItem(CLAVE_BASE); } catch (e) { /* sin permiso para guardar */ } }
         function temaOscuro() { return document.documentElement.classList.contains('dark'); }
         function existe(id) { return TIPOS.some(function (t) { return t[0] === id; }); }
         function pausar() { try { localStorage.setItem(CLAVE_PAUSA, String(Date.now())); } catch (e) { /* sin permiso para guardar */ } }
@@ -499,6 +547,12 @@ window.MapaEncarbox = (function () {
             if (propio) return propio;
             var porTema = temaOscuro() ? 'oscuro' : 'calles';
             return existe(porTema) ? porTema : TIPOS[0][0];
+        }
+        // Un tipo guardado que ya no se ofrece (el satélite se quitó el 16 de noviembre de 2026) se olvida, y con él
+        // la pausa que pudo dejar su último intento: el mapa vuelve a seguir al tema del panel
+        if (MB) {
+            var guardadoViejo = guardado();
+            if (guardadoViejo && !existe(guardadoViejo)) { olvidar(); reanudar(); }
         }
 
         // Un aviso corto sobre el mapa, que se va solo
@@ -628,12 +682,35 @@ window.MapaEncarbox = (function () {
                         e.rotate = this._alGirar;
                         return e;
                     },
+                    // Mapbox dibuja recién en el cuadro siguiente al pedido. Cuando el mapa se mueve desde una animación
+                    // (la brújula, el enderezado solo, el impulso al soltar), las marcas y la ruta ya cambiaron en este
+                    // cuadro y el fondo llegaría un cuadro tarde: se ve como si lo demás se arrastrara. Por eso aquí se
+                    // dibuja en el momento. _render y _frame son internos de Mapbox GL 2.15 (el de public/vendor/mapbox):
+                    // si no están o fallan, se pide el dibujo como siempre
+                    _pedirDibujo: function () {
+                        var gl = this._glMap;
+                        if (gl._update) gl._update(); else gl.update();
+                    },
+                    _dibujarYa: function () {
+                        var gl = this._glMap;
+                        try {
+                            if (typeof gl._render !== 'function') { this._pedirDibujo(); return; }
+                            // El cuadro que Mapbox ya tenía pedido sobra: dibujaría lo mismo otra vez
+                            if (gl._frame && gl._frame.cancel) { gl._frame.cancel(); gl._frame = null; }
+                            gl._renderNextFrame = null;
+                            gl._sourcesDirty = true;
+                            gl._render(performance.now());
+                        } catch (e) {
+                            try { this._pedirDibujo(); } catch (e2) { /* Mapbox ya no está */ }
+                        }
+                    },
                     _alGirar: function () {
                         var gl = this._glMap;
                         // A mitad de un acercamiento animado el lienzo va estirado: se acomoda al terminar (_transitionEnd)
                         if (!gl || !this._map || this._map._animatingZoom) return;
                         this._transformGL(gl);
-                        if (gl._update) gl._update(); else gl.update();
+                        // Con dos dedos el giro llega junto con el acercamiento, que pide su propio dibujo (_pinchZoom)
+                        if (this._zooming) this._pedirDibujo(); else this._dibujarYa();
                     },
                     _update: function () {
                         if (!this._map) return;
@@ -648,7 +725,7 @@ window.MapaEncarbox = (function () {
                             caja.style.width = ancho + 'px';
                             caja.style.height = alto + 'px';
                             if (gl._resize) gl._resize(); else gl.resize();
-                        } else if (gl._update) gl._update(); else gl.update();
+                        } else this._dibujarYa();
                     },
                     _transformGL: function (gl) {
                         Base.prototype._transformGL.call(this, gl);
@@ -800,6 +877,9 @@ window.MapaEncarbox = (function () {
             soltarAnimacion();
             var desde = giro();
             if (!desde) return;
+            // A mitad de un acercamiento animado (el que hace el mapa al soltar los dos dedos, por ejemplo) el fondo
+            // de Mapbox va estirado y no puede acompañar el giro: se vería arrastrado. Se endereza cuando termina
+            if (map._animatingZoom) { animNorte = requestAnimationFrame(alNorte); return; }
             if (reducido) { map.setBearing(0); return; }
             var hasta = desde > 180 ? 360 : 0, t0 = performance.now(), DURA = 280;
             (function paso() {
@@ -819,6 +899,11 @@ window.MapaEncarbox = (function () {
             // Girado, cada lienzo tiene que cubrir la pantalla torcida y sale más grande. Con menos margen de sobra
             // queda del tamaño de siempre: en un celular son varios megapíxeles por lienzo
             rBase.options.padding = rLim.options.padding = g ? 0.15 : 0.4;
+            // Para frenar el arrastre en el borde, Leaflet mira dónde están en la pantalla dos esquinas de los límites
+            // (arriba a la izquierda y abajo a la derecha). Con el mapa girado esas esquinas quedan en cualquier lado
+            // y la cuenta sale mal: lejos de todo borde, el mapa se frenaba o se adelantaba al dedo. Girado, el
+            // arrastre va libre; si se pasa de los límites, Leaflet lo devuelve al soltar, como siempre
+            map.options.maxBoundsViscosity = g ? 0 : FRENO_EN_EL_BORDE;
             girarEtiquetas();
             // Con el giro cambia qué nombres entran en la pantalla: se revisa cuando el mapa se queda quieto
             clearTimeout(esperaEtq);

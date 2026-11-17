@@ -90,8 +90,8 @@
                         <p class="um-estado"><span class="wc-estado wc-estado--bien">Encendido</span></p>
                         <p class="wc-nota">
                             Mapa de domicilios, Mi ruta y Zonas y precios usan Mapbox. Con el botón de capas del mapa cada persona elige
-                            el tipo: calles, oscuro, satélite o simple. Cambiar entre calles, oscuro y satélite no suma cargas; el simple
-                            no gasta ninguna.
+                            el tipo: calles, oscuro o simple. Cambiar entre calles y oscuro no suma cargas; el simple no gasta
+                            ninguna.
                         </p>
                         <x-filament::button color="gray" wire:click="encender(false)" wire:confirm="¿Apagar el mapa detallado para todos? Se usará el mapa propio de Encarbox.">Apagar para todos</x-filament::button>
                         @break

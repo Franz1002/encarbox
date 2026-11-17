@@ -45,15 +45,18 @@ return [
     ],
 
     // El mapa detallado del panel (Mapbox). La clave empieza con "pk." y es pública por diseño: viaja al
-    // navegador. Se protege en la cuenta de Mapbox, restringida a https://encarbox.org. Sin clave se usa
-    // el mapa propio. El uso se cuenta en App\Services\UsoMapas.
+    // navegador. La cuenta de Encarbox se creó sin tarjeta: usa el token público predeterminado, que no
+    // se puede restringir por dirección pero tampoco puede generar una factura. Sin clave se usa el mapa
+    // propio. El uso se cuenta en App\Services\UsoMapas.
     'mapbox' => [
         'token' => env('MAPBOX_TOKEN'),
-        // Los tipos de mapa que se eligen con el botón de capas del mapa. Uno vacío no se ofrece
+        // Los tipos de mapa que se eligen con el botón de capas del mapa. Uno vacío no se ofrece.
+        // El satélite se quitó el 16 de noviembre de 2026: con la clave de Encarbox no cargó. Para probarlo
+        // de nuevo: MAPBOX_ESTILO_SATELITE=mapbox://styles/mapbox/satellite-streets-v12
         'estilos' => [
             'calles' => env('MAPBOX_ESTILO_CALLES', 'mapbox://styles/mapbox/streets-v12'),
             'oscuro' => env('MAPBOX_ESTILO_OSCURO', 'mapbox://styles/mapbox/dark-v11'),
-            'satelite' => env('MAPBOX_ESTILO_SATELITE', 'mapbox://styles/mapbox/satellite-streets-v12'),
+            'satelite' => env('MAPBOX_ESTILO_SATELITE'),
         ],
     ],
 
