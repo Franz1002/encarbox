@@ -6,6 +6,7 @@ use App\Support\Permisos;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\SeguimientoController;
+use App\Http\Controllers\VendedorController;
 use App\Http\Controllers\WhatsappWebhookController;
 
 // Sitio público
@@ -31,6 +32,13 @@ Route::get('/seguimiento/{codigo}/en-vivo', [SeguimientoController::class, 'enVi
     ->where('codigo', '[A-Za-z0-9-]{6,12}')
     ->middleware('throttle:60,1')
     ->name('seguimiento.en-vivo');
+
+// La página privada de cada vendedor (VendedorController): sus paquetes de los últimos 30 días, con el enlace fijo
+// que se le envía por WhatsApp y va como QR en su comprobante. Corta, para que el QR del ticket sea chico
+Route::get('/v/{enlace}', [VendedorController::class, 'pagina'])
+    ->where('enlace', '[A-Za-z0-9]{20}')
+    ->middleware('throttle:30,1')
+    ->name('vendedor');
 
 Route::get('/ticket/{package}', function (Package $package) {
     // El ticket lleva los datos del destinatario: lo abre quien registra (administradores y caja), con la cuenta activa

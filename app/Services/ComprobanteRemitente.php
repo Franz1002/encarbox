@@ -3,11 +3,14 @@
 namespace App\Services;
 
 use App\Models\Package;
+use App\Models\Vendedor;
 use App\Models\WhatsappMensaje;
 use App\Support\MotivoWhatsapp;
 use App\Support\Telefono;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Barryvdh\DomPDF\PDF as DocumentoPdf;
+use Endroid\QrCode\QrCode;
+use Endroid\QrCode\Writer\PngWriter;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
@@ -60,6 +63,7 @@ class ComprobanteRemitente
     public static function pdf(Collection $paquetes): DocumentoPdf
     {
         $primero = $paquetes->first();
+        $vendedor = self::vendedor($primero);
 
         return Pdf::loadView('pdf.comprobante-remitente', [
             'paquetes' => $paquetes->values(),
@@ -70,7 +74,37 @@ class ComprobanteRemitente
             'tarifaDesde' => (float) $paquetes->min('costo_almacenaje'),
             'tarifaUnica' => $paquetes->pluck('costo_almacenaje')->map(fn ($t) => (float) $t)->unique()->count() === 1,
             'negocio' => config('encarbox.negocio'),
+            // Su enlace privado (App\Services\EnlaceVendedor), como QR y como enlace para tocar desde el celular.
+            // Cambiar el PDF no toca la plantilla de Meta: el que se subió al crearla es solo un ejemplo
+            'vendedorUrl' => $vendedor?->url(),
+            'vendedorQr' => $vendedor !== null ? self::qr($vendedor->url()) : null,
         ])->setPaper('a5');
+    }
+
+    /** El vendedor del recibo (y lo anota, si todavía no estaba). Si algo falla, el comprobante sale sin su enlace. */
+    private static function vendedor(Package $primero): ?Vendedor
+    {
+        try {
+            return Vendedor::delPaquete($primero);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return null;
+        }
+    }
+
+    /** El QR de un enlace, como imagen dentro del PDF. */
+    private static function qr(string $enlace): ?string
+    {
+        try {
+            $imagen = (new PngWriter())->write(new QrCode(data: $enlace, size: 240, margin: 0));
+
+            return 'data:image/png;base64,' . base64_encode($imagen->getString());
+        } catch (\Throwable $e) {
+            report($e);
+
+            return null;
+        }
     }
 
     /**

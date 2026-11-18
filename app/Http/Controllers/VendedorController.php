@@ -1,0 +1,58 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Acceso;
+use App\Models\Vendedor;
+use App\Services\EnlaceVendedor;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Cache;
+
+/**
+ * La página privada de un vendedor, sin cuenta: encarbox.org/v/… (App\Services\EnlaceVendedor). El enlace es la
+ * llave: 20 letras y números al azar, que nadie adivina probando. Cada visita va al registro de accesos, una vez
+ * cada 10 minutos por conexión (volver a cargar la página no es abrirla de nuevo), y también cada enlace que no
+ * existe. El personal que la mira con la sesión del panel abierta no cuenta.
+ */
+class VendedorController extends Controller
+{
+    /** Cada cuántos minutos se anota de nuevo la visita de una misma conexión. */
+    private const MINUTOS_ENTRE_VISITAS = 10;
+
+    public function pagina(Request $request, string $enlace): Response
+    {
+        $vendedor = Vendedor::query()->where('enlace', $enlace)->first();
+        $delPanel = auth()->check();
+
+        if ($vendedor === null) {
+            if (! $delPanel) {
+                Acceso::anotar('vendedor_fallido');
+            }
+
+            // Un enlace viejo (se cambió) o mal copiado: se explica, sin decir de quién era
+            return $this->privada(response()->view('publico.vendedor', ['vendedor' => null], 404));
+        }
+
+        if (! $delPanel && Cache::add('vendedor-visita:' . $vendedor->getKey() . ':' . $request->ip(), true, now()->addMinutes(self::MINUTOS_ENTRE_VISITAS))) {
+            Acceso::anotar('vendedor', detalle: 'Enlace de ' . $vendedor->nombre);
+        }
+
+        $paquetes = EnlaceVendedor::paquetes($vendedor);
+
+        return $this->privada(response()->view('publico.vendedor', [
+            'vendedor' => $vendedor,
+            'paquetes' => $paquetes,
+            'resumen' => EnlaceVendedor::resumen($paquetes),
+        ]));
+    }
+
+    /** Lo de un vendedor no queda guardado en el navegador ni en un buscador. */
+    private function privada(Response $respuesta): Response
+    {
+        $respuesta->headers->set('Cache-Control', 'no-store, private');
+        $respuesta->headers->set('X-Robots-Tag', 'noindex, nofollow');
+
+        return $respuesta;
+    }
+}

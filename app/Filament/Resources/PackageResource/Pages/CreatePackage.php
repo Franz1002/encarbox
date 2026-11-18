@@ -4,6 +4,7 @@ namespace App\Filament\Resources\PackageResource\Pages;
 
 use App\Filament\Resources\PackageResource;
 use App\Models\Package;
+use App\Models\Vendedor;
 use App\Services\AvisoDestinatario;
 use App\Services\ComprobanteRemitente;
 use App\Services\TicketTermico;
@@ -88,11 +89,25 @@ class CreatePackage extends CreateRecord
 
     protected function afterCreate(): void
     {
+        $this->anotarVendedor();
         $this->imprimirTickets();
         $this->enviarWhatsapp();
         // El remitente está en el mostrador: su comprobante entra a la cola antes que los avisos
         $this->enviarComprobanteAlRemitente();
         $this->avisarDestinatarios();
+    }
+
+    /**
+     * El remitente queda en Vendedores, con su enlace privado (App\Services\EnlaceVendedor). Nunca frena el
+     * registro: si falla, se anota igual al imprimir su comprobante.
+     */
+    private function anotarVendedor(): void
+    {
+        try {
+            Vendedor::delPaquete($this->record);
+        } catch (\Throwable $e) {
+            report($e);
+        }
     }
 
     /**

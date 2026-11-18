@@ -32,6 +32,8 @@ class Bitacora extends Model
         'paquetes' => ['Paquetes', 'heroicon-m-cube'],
         'cobros' => ['Cobros', 'heroicon-m-banknotes'],
         'ajustes' => ['Ajustes', 'heroicon-m-cog-6-tooth'],
+        // Desde el 18 de noviembre: cambiar el enlace privado de un vendedor (VendedorResource)
+        'vendedores' => ['Vendedores', 'heroicon-m-building-storefront'],
     ];
 
     protected $table = 'bitacora';

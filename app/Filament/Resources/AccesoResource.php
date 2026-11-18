@@ -108,11 +108,16 @@ class AccesoResource extends Resource
                     ->wrap()
                     ->extraAttributes(['style' => 'max-width: 24rem']),
 
-                // La cuenta; si el correo escrito no tiene cuenta, el correo. Las consultas del seguimiento no tienen cuenta
+                // La cuenta; si el correo escrito no tiene cuenta, el correo. Las consultas del seguimiento y los enlaces
+                // de los vendedores no tienen cuenta
                 Tables\Columns\TextColumn::make('quien')
                     ->label('Quién')
                     ->state(fn (Acceso $record): string => $record->usuario?->name ?? $record->correo
-                        ?? (str_starts_with((string) $record->tipo, 'seguimiento') ? 'Seguimiento en la web' : '—'))
+                        ?? match (true) {
+                            str_starts_with((string) $record->tipo, 'seguimiento') => 'Seguimiento en la web',
+                            str_starts_with((string) $record->tipo, 'vendedor') => 'Enlace de un vendedor',
+                            default => '—',
+                        })
                     ->description(fn (Acceso $record): ?string => $record->usuario === null && $record->correo !== null ? 'Sin cuenta con ese correo' : null)
                     ->searchable(query: fn (Builder $query, string $search): Builder => $query->where(fn (Builder $q) => $q
                         ->where('correo', 'like', "%{$search}%")

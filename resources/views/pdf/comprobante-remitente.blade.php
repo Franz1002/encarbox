@@ -201,6 +201,42 @@
             color: #0b1b4d;
         }
 
+        /* Su enlace privado: el QR y el enlace para tocar (en el celular no se puede escanear la propia pantalla) */
+        .enlace {
+            margin-top: 14px;
+            border: 1px solid #dbe3f3;
+            border-radius: 6px;
+            page-break-inside: avoid;
+            white-space: normal;
+        }
+
+        .enlace td {
+            padding: 10px 12px;
+            vertical-align: middle;
+        }
+
+        .enlace-titulo {
+            font-size: 12px;
+            font-weight: bold;
+            color: #001147;
+        }
+
+        .enlace-texto {
+            margin-top: 2px;
+            font-size: 10px;
+            color: #26346a;
+        }
+
+        .enlace-url {
+            margin-top: 4px;
+            font-size: 9.5px;
+            word-wrap: break-word;
+        }
+
+        .enlace-url a {
+            color: #00785a;
+        }
+
         .pie {
             position: fixed;
             left: 0;
@@ -297,6 +333,19 @@
             </p>
             <p class="ultima">Comparta cada código solo con su destinatario. No respondemos por contenido no declarado.</p>
         </div>
+
+        @if ($vendedorQr)
+            <table class="enlace" width="100%">
+                <tr>
+                    <td style="width: 76px; padding-right: 4px;"><img src="{{ $vendedorQr }}" width="76" height="76" alt="QR de su enlace"></td>
+                    <td style="width: 100%;">
+                        <div class="enlace-titulo">Vea cómo van todos sus paquetes</div>
+                        <div class="enlace-texto">Escanee el código o toque el enlace. Es solo para usted: no lo comparta.</div>
+                        <div class="enlace-url"><a href="{{ $vendedorUrl }}">{{ $vendedorUrl }}</a></div>
+                    </td>
+                </tr>
+            </table>
+        @endif
 
     </div>
 

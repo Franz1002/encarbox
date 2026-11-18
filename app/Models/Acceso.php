@@ -11,8 +11,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * El registro de accesos (plan de seguridad del 17 de noviembre de 2026; lo ve solo el superusuario, en
  * Seguridad → Accesos): cada inicio de sesión, bien o mal, los bloqueos y desbloqueos y las sesiones
  * cerradas por no usarlas, con la conexión (IP) y el equipo. Desde el 18 de noviembre, también cada consulta
- * del seguimiento del paquete en la web, acierte o no (SeguimientoController). Más adelante, los enlaces de los
- * vendedores (parte 5 del plan).
+ * del seguimiento del paquete en la web, acierte o no (SeguimientoController), y cada vez que se abre el enlace
+ * privado de un vendedor, o uno que no existe (VendedorController).
  *
  * Lo sospechoso queda marcado: una cuenta bloqueada, 5 o más intentos fallidos seguidos desde una misma
  * conexión en una hora, y una entrada después de varios intentos fallidos con esa cuenta o desde una
@@ -20,7 +20,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * oficina todos salen a internet por la misma conexión, y así los errores de unos y otros, con entradas
  * correctas entre medio, no se suman ni hacen sospechosa la entrada de un compañero. Con el seguimiento de la web
  * es igual, contado aparte: 5 o más consultas fallidas seguidas desde una conexión, el freno por demasiadas, y
- * un acierto después de esas 5 (alguien que prueba números hasta encontrar un paquete).
+ * un acierto después de esas 5 (alguien que prueba números hasta encontrar un paquete). Con los enlaces de los
+ * vendedores, lo mismo, contado aparte: 5 o más enlaces que no existen, seguidos, desde una conexión.
  *
  * Se guarda un año (lo aprobó Franz el 17 de noviembre) y no se cambia ni se borra a mano.
  */
@@ -49,6 +50,9 @@ class Acceso extends Model
         'seguimiento' => ['Consultó un paquete en la web', 'success'],
         'seguimiento_fallido' => ['Seguimiento: datos equivocados', 'danger'],
         'seguimiento_frenado' => ['Seguimiento frenado: muchos intentos', 'warning'],
+        // El enlace privado de un vendedor (VendedorController)
+        'vendedor' => ['Abrió el enlace de un vendedor', 'success'],
+        'vendedor_fallido' => ['Enlace de vendedor que no existe', 'danger'],
     ];
 
     /** Los que cuentan como intento fallido de una conexión. */
@@ -56,6 +60,9 @@ class Acceso extends Model
 
     /** Lo mismo en el seguimiento de la web, que se cuenta aparte del inicio de sesión. */
     private const FALLOS_SEGUIMIENTO = ['seguimiento_fallido', 'seguimiento_frenado'];
+
+    /** Y en los enlaces de los vendedores, aparte de los dos. */
+    private const FALLOS_VENDEDOR = ['vendedor_fallido'];
 
     protected $table = 'accesos';
 
@@ -89,18 +96,21 @@ class Acceso extends Model
             $correo = $correo !== null ? mb_substr(mb_strtolower(trim($correo)), 0, 191) : null;
             $usuario ??= self::cuentaDe($correo);
             $ip = request()->ip();
-            // El seguimiento de la web se cuenta aparte: sus aciertos y fallos no se mezclan con los del inicio de sesión
-            $web = in_array($tipo, ['seguimiento', ...self::FALLOS_SEGUIMIENTO], true);
-            $fallos = $web ? self::FALLOS_SEGUIMIENTO : self::FALLOS;
-            $acierto = $web ? 'seguimiento' : 'ingreso';
+            // Lo de la web se cuenta aparte, cada cosa con lo suyo: sus aciertos y fallos no se mezclan con los del
+            // inicio de sesión
+            [$fallos, $acierto] = match (true) {
+                in_array($tipo, ['seguimiento', ...self::FALLOS_SEGUIMIENTO], true) => [self::FALLOS_SEGUIMIENTO, 'seguimiento'],
+                in_array($tipo, ['vendedor', ...self::FALLOS_VENDEDOR], true) => [self::FALLOS_VENDEDOR, 'vendedor'],
+                default => [self::FALLOS, 'ingreso'],
+            };
             $deLaConexion = in_array($tipo, [...$fallos, $acierto], true) ? self::fallosRecientes($ip, $fallos, $acierto) : 0;
             $deLaCuenta = $tipo === 'ingreso' ? self::fallosDeLaCuenta($usuario) : 0;
 
             $sospechoso = match ($tipo) {
                 'bloqueo', 'seguimiento_frenado' => true,
-                'fallido', 'bloqueada', 'demasiados', 'seguimiento_fallido' => $deLaConexion + 1 >= self::FALLOS_SOSPECHOSOS,
+                'fallido', 'bloqueada', 'demasiados', 'seguimiento_fallido', 'vendedor_fallido' => $deLaConexion + 1 >= self::FALLOS_SOSPECHOSOS,
                 'ingreso' => $deLaCuenta >= self::FALLOS_ANTES_DE_ENTRAR || $deLaConexion >= self::FALLOS_SOSPECHOSOS,
-                'seguimiento' => $deLaConexion >= self::FALLOS_SOSPECHOSOS,
+                'seguimiento', 'vendedor' => $deLaConexion >= self::FALLOS_SOSPECHOSOS,
                 default => false,
             };
 
@@ -117,6 +127,12 @@ class Acceso extends Model
                 $detalle = $detalle !== null ? rtrim($detalle, '.') . '. ' . $motivo : $motivo;
             } elseif ($tipo === 'seguimiento' && $sospechoso) {
                 $motivo = "Acertó después de {$deLaConexion} consultas fallidas seguidas desde esta conexión en la última hora.";
+                $detalle = $detalle !== null ? rtrim($detalle, '.') . '. ' . $motivo : $motivo;
+            } elseif ($tipo === 'vendedor_fallido' && $sospechoso) {
+                $motivo = 'Van ' . ($deLaConexion + 1) . ' enlaces que no existen, seguidos, desde esta conexión en la última hora.';
+                $detalle = $detalle !== null ? rtrim($detalle, '.') . '. ' . $motivo : $motivo;
+            } elseif ($tipo === 'vendedor' && $sospechoso) {
+                $motivo = "Llegó después de {$deLaConexion} enlaces que no existen, seguidos, desde esta conexión en la última hora.";
                 $detalle = $detalle !== null ? rtrim($detalle, '.') . '. ' . $motivo : $motivo;
             }
 

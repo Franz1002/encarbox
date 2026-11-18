@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Filament\Resources\PackageResource;
 use App\Models\Package;
+use App\Models\Vendedor;
 use Endroid\QrCode\QrCode;
 use Endroid\QrCode\Writer\PngWriter;
 use Illuminate\Support\Collection;
@@ -239,6 +240,33 @@ class TicketTermico
         $this->parrafo('El destinatario debe presentar este código y su número de celular.');
     }
 
+    /**
+     * El QR de su enlace privado (App\Services\EnlaceVendedor), donde ve cómo van todos sus paquetes. Lo aprobó
+     * Franz el 18 de noviembre. Si algo falla, el ticket sale igual, sin él.
+     */
+    private function enlaceVendedor(Package $primero): void
+    {
+        try {
+            $vendedor = Vendedor::delPaquete($primero);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return;
+        }
+
+        if ($vendedor === null) {
+            return;
+        }
+
+        $this->linea();
+        $this->centrado('VEA COMO VAN SUS PAQUETES', true);
+        $this->parrafo('Escanee este código con su celular: ahí están todos los paquetes que nos deja. Es solo para usted.');
+        $this->p->setJustification(Printer::JUSTIFY_CENTER);
+        $this->p->qrCode($vendedor->url(), Printer::QR_ECLEVEL_M, 6);
+        $this->p->setJustification(Printer::JUSTIFY_LEFT);
+        $this->linea();
+    }
+
     /** Varios paquetes en un mismo recibo: lista compacta con todos los códigos. */
     private function detalleVarios(Collection $paquetes): void
     {
@@ -290,6 +318,8 @@ class TicketTermico
         foreach (config('encarbox.terminos', []) as $linea) {
             $this->parrafo($linea);
         }
+
+        $this->enlaceVendedor($primero);
 
         $this->p->text('Atendido por: ' . ($primero->registradoPor?->name ?? '-') . "\n");
         $this->centrado('Gracias por confiar en Encarbox');
