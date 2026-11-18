@@ -81,6 +81,9 @@ class Package extends Model
         'devolucion_pedida_at' => 'datetime',
         'devolucion_at' => 'datetime',
         'domicilio_pide_oficina_at' => 'datetime',
+        // Cuándo se marcó "No estaba" (y quién, en domicilio_no_estaba_por), para el reporte de domicilios.
+        // Tampoco está en $fillable: lo anota MapaDomicilios::noEstaba
+        'domicilio_no_estaba_at' => 'datetime',
     ];
 
     protected static function boot()

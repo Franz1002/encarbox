@@ -60,6 +60,41 @@ class RutaPorCalle
     }
 
     /**
+     * Las rutas ya guardadas de varios puntos a la vez, sin pedir nada afuera (el reporte de domicilios, que mira
+     * cientos de entregas): por clave(), "lat,lng" con 5 decimales. Los que no tienen ruta guardada no vienen.
+     *
+     * @param  array<int, array{0: float, 1: float}>  $puntos  [lat, lng]
+     * @return array<string, array{km: float, minutos: ?int}>
+     */
+    public static function guardadas(array $puntos): array
+    {
+        if ($puntos === []) {
+            return [];
+        }
+
+        // Una consulta: las latitudes y las longitudes buscadas, y después se queda con los pares pedidos
+        $filas = DistanciaCalle::query()
+            ->where('desde', self::desde())
+            ->whereIn('lat', array_values(array_unique(array_map(fn (array $p): string => self::coordenada((float) $p[0]), $puntos))))
+            ->whereIn('lng', array_values(array_unique(array_map(fn (array $p): string => self::coordenada((float) $p[1]), $puntos))))
+            ->get();
+
+        $rutas = [];
+
+        foreach ($filas as $fila) {
+            $rutas[self::clave((float) $fila->lat, (float) $fila->lng)] = self::resultado($fila->metros, $fila->segundos);
+        }
+
+        return $rutas;
+    }
+
+    /** Cómo se busca un punto en guardadas(): "lat,lng" con 5 decimales, como se guarda. */
+    public static function clave(float $lat, float $lng): string
+    {
+        return self::coordenada($lat) . ',' . self::coordenada($lng);
+    }
+
+    /**
      * La ruta hasta ese punto: la guardada o, si no hay, la que calcula openrouteservice, que se guarda.
      * Null si no hay clave o el servicio no respondió bien.
      *

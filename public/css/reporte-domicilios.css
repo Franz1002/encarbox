@@ -1,0 +1,41 @@
+/*
+ * El reporte de domicilios (App\Filament\Pages\ReporteDomicilios): las tablas por distancia y por repartidor y el
+ * mapa de las entregas. Con las variables del panel (--eb-…), así sigue a los tres temas.
+ */
+
+.rd-vacio { margin: 0; font-size: 0.875rem; color: var(--eb-text-muted); }
+
+/* En el celular, una tabla ancha se corre de costado en vez de apretar las columnas */
+.rd-tabla-caja { overflow-x: auto; }
+
+.rd-tabla { width: 100%; border-collapse: collapse; font-size: 0.875rem; color: var(--eb-text); }
+.rd-tabla th,
+.rd-tabla td { padding: 0.5rem 0 0.5rem 1rem; text-align: right; white-space: nowrap; }
+.rd-tabla th:first-child { padding-left: 0; text-align: left; white-space: normal; }
+.rd-tabla thead th { padding-top: 0; font-size: 0.75rem; font-weight: 500; color: var(--eb-text-muted); }
+.rd-tabla tbody th { font-weight: 500; }
+.rd-tabla tbody tr { border-top: 1px solid var(--eb-border); }
+/* Los números con el mismo ancho, así las columnas quedan alineadas */
+.rd-tabla td { font-variant-numeric: tabular-nums; }
+.rd-tabla tfoot tr { border-top: 1px solid var(--eb-border-strong); }
+.rd-tabla tfoot th,
+.rd-tabla tfoot td { font-weight: 600; }
+/* Un cero no tiene nada que mirar: más tenue */
+.rd-tabla .rd-cero { color: var(--eb-text-muted); }
+/* En el celular, las cinco columnas por repartidor entran sin correrse: menos aire y títulos en dos líneas */
+@media (max-width: 640px) {
+  .rd-tabla { font-size: 0.8125rem; }
+  .rd-tabla th,
+  .rd-tabla td { padding-left: 0.625rem; }
+  .rd-tabla thead th { white-space: normal; }
+}
+
+/* Por distancia: debajo del tramo, una barra con su parte del total */
+.rd-barra { display: block; width: 100%; max-width: 12rem; height: 0.25rem; margin-top: 0.375rem; border-radius: 999px; background: var(--eb-track); overflow: hidden; }
+.rd-barra > span { display: block; height: 100%; border-radius: inherit; background: var(--eb-success); }
+
+/* El mapa de las entregas: más bajo que el del Mapa de domicilios, que ocupa casi toda la pantalla */
+.rd-mapa .mapa-encarbox { height: 30rem; min-height: 0; }
+@media (max-width: 640px) {
+  .rd-mapa .mapa-encarbox { height: 22rem; }
+}

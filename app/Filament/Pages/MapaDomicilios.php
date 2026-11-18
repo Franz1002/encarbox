@@ -341,7 +341,13 @@ class MapaDomicilios extends Page
             return $this->sinPermiso();
         }
 
-        $paquete->update(['domicilio_estado' => 'no_estaba']);
+        // Cuándo y quién, para el reporte de domicilios (App\Services\ReporteDomicilios). Si vuelve a salir y
+        // otra vez no está, queda la última vez
+        $paquete->forceFill([
+            'domicilio_estado' => 'no_estaba',
+            'domicilio_no_estaba_at' => now(),
+            'domicilio_no_estaba_por' => auth()->id(),
+        ])->save();
 
         logger()->info('Domicilio: el cliente no estaba', ['paquete' => $paquete->id, 'usuario' => auth()->id()]);
 

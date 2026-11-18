@@ -21,6 +21,7 @@ use Illuminate\Database\Eloquent\Builder;
  *   Usuarios                                        sí      no                            no
  *   Zonas y precios, QR de cobro, Uso de mapas,     sí      ver, sin cambiar              no
  *   Costos de WhatsApp
+ *   Reporte de domicilios (desde el 18 de nov.)     sí      no                            no
  *
  * El superusuario es un administrador que, además, nadie más puede cambiar (mira User::protegidaPara).
  * Una pantalla nueva pregunta aquí (Permisos::puede) en vez de preguntar por el nombre del rol: así la
@@ -69,6 +70,9 @@ final class Permisos
     /** Cambiar lo de esas cuatro pantallas. */
     public const CAMBIAR_AJUSTES = 'cambiar_ajustes';
 
+    /** El reporte de domicilios: compara a los repartidores entre sí (lo decidió Franz el 18 de noviembre). */
+    public const VER_REPORTES = 'ver_reportes';
+
     private const TABLA = [
         self::REGISTRAR => [self::ADMIN, self::CAJA],
         self::COBRAR => [self::ADMIN, self::CAJA],
@@ -80,6 +84,7 @@ final class Permisos
         self::USUARIOS => [self::ADMIN],
         self::VER_AJUSTES => [self::ADMIN, self::CAJA],
         self::CAMBIAR_AJUSTES => [self::ADMIN],
+        self::VER_REPORTES => [self::ADMIN],
     ];
 
     /** ¿Esta persona (sin decir quién, la de la sesión) puede hacer esto? Una cuenta desactivada, nada. */

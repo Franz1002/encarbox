@@ -6,6 +6,7 @@ use App\Models\Package;
 use App\Models\User;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\Http;
+use Livewire\Livewire;
 use RuntimeException;
 
 abstract class TestCase extends BaseTestCase
@@ -40,6 +41,11 @@ abstract class TestCase extends BaseTestCase
 
         // Ninguna prueba sale a internet (Meta, openrouteservice): lo que no esté simulado con Http::fake falla
         Http::preventStrayRequests();
+
+        // Livewire guarda en memoria los guiones (@assets) de las páginas que dibuja y los pega en la próxima
+        // página completa que se pide. En el servidor cada pedido empieza de cero; aquí, sin esto, el mapa de
+        // una prueba aparecía en la página de la siguiente (el seguimiento en la web)
+        Livewire::flushState();
     }
 
     /** Una cuenta activa (salvo que se pida otra cosa) con su rol: admin o cajero. */
