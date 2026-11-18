@@ -120,7 +120,8 @@ class MiRuta extends MapaDomicilios
             ->where('estado', '!=', 'entregado')
             ->where('domicilio_estado', 'programado')
             ->where(fn (Builder $q) => $q->whereDate('domicilio_fecha', '<=', $hoy)->orWhereNull('domicilio_fecha'))
-            ->update(['domicilio_estado' => 'en_ruta']);
+            // La hora de salida la ve el cliente en el seguimiento de la web ("En camino desde las 10:15")
+            ->update(['domicilio_estado' => 'en_ruta', 'domicilio_en_ruta_at' => now()]);
 
         Notification::make()
             ->title($cantidad === 1 ? 'Saliste a ruta con 1 paquete' : "Saliste a ruta con {$cantidad} paquetes")

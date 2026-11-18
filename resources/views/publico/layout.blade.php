@@ -22,6 +22,8 @@
             'como-funciona' => 'Cómo funciona',
             'tarifas' => 'Tarifas',
             'como-llegar' => 'Cómo llegar',
+            // Desde el 18 de noviembre: el destinatario ve dónde está su paquete (SeguimientoController)
+            'seguimiento' => 'Seguir mi paquete',
         ];
 
         // Datos del negocio para los buscadores (Google muestra con esto la ficha del local)
@@ -76,6 +78,8 @@
     <link rel="stylesheet" href="{{ $v('css/sitio.css') }}">
     {{-- Lo de las páginas nuevas: el recorrido animado, los videos, las tarifas por tamaño --}}
     <link rel="stylesheet" href="{{ $v('css/sitio-paginas.css') }}">
+    {{-- Lo propio de una página (el seguimiento del paquete trae el suyo y, con el paquete en camino, el mapa) --}}
+    @stack('cabeza')
 
     {{-- Marca que hay JavaScript antes de pintar, para que el menú del celular no parpadee --}}
     <script>document.documentElement.classList.add('js');</script>
@@ -99,7 +103,7 @@
             <nav class="menu" id="menu" aria-label="Principal" data-menu>
                 <ul>
                     @foreach ($menu as $id => $texto)
-                        <li><a href="{{ route($id) }}" @if (request()->routeIs($id)) aria-current="page" @endif>{{ $texto }}</a></li>
+                        <li><a href="{{ route($id) }}" @if (request()->routeIs($id, $id . '.*')) aria-current="page" @endif>{{ $texto }}</a></li>
                     @endforeach
                 </ul>
                 <a class="boton boton--chico" href="https://wa.me/{{ $s['whatsapp'] }}" target="_blank" rel="noopener">
@@ -181,5 +185,6 @@
     {{-- Si el archivo no llega a cargar, se quita la marca "js" y el menú del celular queda a la vista --}}
     <script src="{{ $v('js/sitio.js') }}" defer onerror="document.documentElement.classList.remove('js')"></script>
     <script src="{{ $v('js/sitio-paginas.js') }}" defer></script>
+    @stack('guiones')
 </body>
 </html>

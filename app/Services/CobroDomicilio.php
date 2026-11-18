@@ -397,6 +397,8 @@ class CobroDomicilio
 
         return 'Hola, ' . trim((string) $p->destinatario_nombre) . ". Confirmamos su pago de {$total}.\n\n"
             . "Entregaremos su paquete {$p->codigo}{$dia} en la dirección que nos indicó.\n\n"
+            // El seguimiento en la web: el día de la entrega muestra por dónde va el repartidor
+            . 'Puede seguir su paquete aquí: ' . SeguimientoPaquete::enlace($p) . "\n\n"
             . 'Le pedimos estar atento' . ($esHoy ? '' : ' ese día')
             . '. Para cualquier consulta, nuestros números son 62208746 y 67547583.';
     }

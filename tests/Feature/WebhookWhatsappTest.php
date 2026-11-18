@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Package;
 use App\Models\WhatsappBaja;
 use App\Models\WhatsappMensaje;
+use App\Services\SeguimientoPaquete;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
@@ -176,6 +177,23 @@ class WebhookWhatsappTest extends TestCase
 
         $this->assertStringContainsString("Puede retirar su paquete {$paquete->codigo} en nuestra oficina", $this->respuesta());
         $this->assertStringContainsString(config('encarbox.sitio.direccion'), $this->respuesta());
+        // Y el seguimiento en la web, desde el 18 de noviembre
+        $this->assertStringContainsString('Puede ver su paquete aquí: ' . SeguimientoPaquete::enlace($paquete), $this->respuesta());
+    }
+
+    public function test_quiero_domicilio_con_el_paquete_en_camino_manda_el_seguimiento(): void
+    {
+        $paquete = $this->paquete([], [
+            'domicilio' => true,
+            'domicilio_estado' => 'en_ruta',
+            'domicilio_pagado_at' => now(),
+        ]);
+
+        $this->boton('DOMICILIO', $paquete)->assertOk();
+
+        $this->assertSame('en_ruta', $paquete->fresh()->domicilio_estado);
+        $this->assertStringContainsString("Su paquete {$paquete->codigo} ya está en camino.", $this->respuesta());
+        $this->assertStringContainsString('Puede ver por dónde va aquí: ' . SeguimientoPaquete::enlace($paquete), $this->respuesta());
     }
 
     public function test_darse_de_baja(): void

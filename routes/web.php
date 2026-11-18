@@ -5,6 +5,7 @@ use App\Models\WhatsappConversation;
 use App\Support\Permisos;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\SeguimientoController;
 use App\Http\Controllers\WhatsappWebhookController;
 
 // Sitio público
@@ -17,6 +18,19 @@ Route::view('/tarifas', 'publico.tarifas')->name('tarifas');
 Route::view('/como-llegar', 'publico.como-llegar')->name('como-llegar');
 Route::view('/privacidad', 'publico.privacidad')->name('privacidad');
 Route::view('/terminos', 'publico.terminos')->name('terminos');
+
+// El seguimiento del paquete, sin cuenta (SeguimientoController): un paquete se ve solo con su número y los
+// últimos 4 dígitos del celular del destinatario. El freno de las consultas fallidas está en el controlador;
+// el de la ruta es aparte, para quien insiste a lo bruto
+Route::get('/seguimiento', [SeguimientoController::class, 'formulario'])->name('seguimiento');
+Route::post('/seguimiento', [SeguimientoController::class, 'consultar'])->middleware('throttle:30,1')->name('seguimiento.consultar');
+Route::get('/seguimiento/{codigo}', [SeguimientoController::class, 'paquete'])
+    ->where('codigo', '[A-Za-z0-9-]{6,12}')
+    ->name('seguimiento.paquete');
+Route::get('/seguimiento/{codigo}/en-vivo', [SeguimientoController::class, 'enVivo'])
+    ->where('codigo', '[A-Za-z0-9-]{6,12}')
+    ->middleware('throttle:60,1')
+    ->name('seguimiento.en-vivo');
 
 Route::get('/ticket/{package}', function (Package $package) {
     // El ticket lleva los datos del destinatario: lo abre quien registra (administradores y caja), con la cuenta activa

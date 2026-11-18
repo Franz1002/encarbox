@@ -22,6 +22,8 @@ class SitioPublicoTest extends TestCase
             'cómo llegar' => ['/como-llegar'],
             'privacidad' => ['/privacidad'],
             'términos' => ['/terminos'],
+            // Sin los 4 dígitos, el seguimiento no muestra nada del paquete (mira SeguimientoPaqueteTest)
+            'seguimiento' => ['/seguimiento'],
         ];
     }
 

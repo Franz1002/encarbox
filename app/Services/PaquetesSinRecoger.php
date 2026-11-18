@@ -71,7 +71,9 @@ final class PaquetesSinRecoger
      * El mensaje para el destinatario, como lo aprobó Franz el 18 de noviembre:
      * "Hola, María. Le escribimos de Encarbox: su paquete ENB-K3A7UV sigue en nuestra oficina desde el
      * 11 de noviembre. Puede recogerlo de lunes a viernes de 8:00 a 19:00 y los sábados de 7:00 a 17:00, con
-     * este número de paquete y su celular. Si prefiere que se lo llevemos, responda a este mensaje. ¡Gracias!"
+     * este número de paquete y su celular. Si prefiere que se lo llevemos, responda a este mensaje. Puede ver
+     * su paquete aquí: https://encarbox.org/seguimiento/ENB-K3A7UV ¡Gracias!"
+     * (el enlace al seguimiento lo agregó el mismo día, con la página: App\Services\SeguimientoPaquete).
      *
      * El nombre va como está registrado, igual que en los mensajes del cobro (CobroDomicilio).
      */
@@ -81,7 +83,8 @@ final class PaquetesSinRecoger
             . 'Le escribimos de Encarbox: su paquete ' . $paquete->codigo . ' sigue en nuestra oficina desde el '
             . Domicilio::fechaLegible($paquete->created_at) . '. '
             . 'Puede recogerlo ' . self::horario() . ', con este número de paquete y su celular. '
-            . 'Si prefiere que se lo llevemos, responda a este mensaje. ¡Gracias!';
+            . 'Si prefiere que se lo llevemos, responda a este mensaje. '
+            . 'Puede ver su paquete aquí: ' . SeguimientoPaquete::enlace($paquete) . ' ¡Gracias!';
     }
 
     /**

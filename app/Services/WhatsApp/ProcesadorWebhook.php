@@ -9,6 +9,7 @@ use App\Models\WhatsappMensaje;
 use App\Services\CobroDomicilio;
 use App\Services\ComprobantePago;
 use App\Services\RutaPorCalle;
+use App\Services\SeguimientoPaquete;
 use App\Support\Domicilio;
 use App\Support\EstadoDomicilio;
 use Illuminate\Support\Carbon;
@@ -145,7 +146,9 @@ class ProcesadorWebhook
                 . 'Presente su número de paquete y su número de celular. '
                 // Como en Entregar paquete: si retira otra persona, se anotan su nombre y su carnet
                 . 'Si lo recoge otra persona, debe presentar los mismos datos y además su carnet de identidad. '
-                . 'El almacenaje se paga al retirar.',
+                . 'El almacenaje se paga al retirar.'
+                // El seguimiento en la web (App\Services\SeguimientoPaquete), si se sabe de qué paquete se trata
+                . ($paquete ? "\n\nPuede ver su paquete aquí: " . SeguimientoPaquete::enlace($paquete) : ''),
                 $paquete?->id,
             ),
             'DOMICILIO' => $this->pedirUbicacion($telefono, $paquete, $codigo),
@@ -209,7 +212,8 @@ class ProcesadorWebhook
                 . "después envíenos el comprobante por este medio.\n\n"
                 . 'Si necesita el QR de nuevo, escríbanos al 62208746 o al 67547583.',
             'programado' => "Su pago ya está confirmado. Entregaremos su paquete {$codigo}" . rtrim(CobroDomicilio::diaDeEntrega($paquete), ',') . '.',
-            'en_ruta' => "Su paquete {$codigo} ya está en camino. Le pedimos estar atento.",
+            'en_ruta' => "Su paquete {$codigo} ya está en camino. Le pedimos estar atento.\n\n"
+                . 'Puede ver por dónde va aquí: ' . SeguimientoPaquete::enlace($paquete),
             default => null,
         };
     }

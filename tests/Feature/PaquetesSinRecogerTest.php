@@ -14,6 +14,7 @@ use App\Support\Telefono;
 use Filament\Navigation\NavigationItem;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\URL;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -58,12 +59,17 @@ class PaquetesSinRecogerTest extends TestCase
 
     public function test_el_mensaje_es_el_que_aprobo_franz(): void
     {
+        // Como en el hosting, donde el enlace sale con su dirección
+        URL::forceRootUrl('https://encarbox.org');
+        URL::forceScheme('https');
         $paquete = $this->enOficina(datos: ['codigo' => 'ENB-K3A7UV', 'destinatario_nombre' => ' María ']);
 
+        // El enlace al seguimiento lo agregó Franz el 18 de noviembre, con la página del seguimiento
         $this->assertSame(
             'Hola, María. Le escribimos de Encarbox: su paquete ENB-K3A7UV sigue en nuestra oficina desde el 11 de noviembre. '
             . 'Puede recogerlo de lunes a viernes de 8:00 a 19:00 y los sábados de 7:00 a 17:00, con este número de paquete y su celular. '
-            . 'Si prefiere que se lo llevemos, responda a este mensaje. ¡Gracias!',
+            . 'Si prefiere que se lo llevemos, responda a este mensaje. '
+            . 'Puede ver su paquete aquí: https://encarbox.org/seguimiento/ENB-K3A7UV ¡Gracias!',
             PaquetesSinRecoger::mensaje($paquete),
         );
     }

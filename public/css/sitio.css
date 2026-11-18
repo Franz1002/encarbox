@@ -385,7 +385,8 @@ h3 {
     }
 }
 
-@media (max-width: 1100px) {
+/* Con "Seguir mi paquete" (18 de noviembre) el menú ya no entra en una línea por debajo de unos 1170 px */
+@media (max-width: 1180px) {
     /* Sin JavaScript el menú queda a la vista debajo de la marca; con JavaScript se pliega */
     .menu {
         flex-basis: calc(100% + 12px);
