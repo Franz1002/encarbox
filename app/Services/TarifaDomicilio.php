@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Ajuste;
+use App\Models\Bitacora;
 
 /**
  * Precio sugerido del domicilio según la distancia por calle desde la oficina, por tramos: hasta
@@ -66,11 +67,37 @@ class TarifaDomicilio
 
     public static function guardar(array $datos): void
     {
+        $antes = self::config();
         $tarifa = self::normalizar($datos);
         // La cobertura sale de los tramos: no se guarda dos veces
         unset($tarifa['cobertura_km']);
 
         Ajuste::guardar(self::CLAVE, $tarifa);
+
+        self::anotarCambio($antes, self::config());
+    }
+
+    /** A la bitácora, si algo cambió: la tarifa de antes y la de ahora, en palabras. */
+    private static function anotarCambio(array $antes, array $ahora): void
+    {
+        $enPalabras = fn (array $c): string => collect(self::resumen($c))
+            ->map(fn (array $fila): string => $fila['tramo'] . ': ' . $fila['precio'])
+            ->implode(' · ');
+
+        $lineas = [];
+
+        if ($enPalabras($antes) !== $enPalabras($ahora)) {
+            $lineas[] = Bitacora::dato('Antes', $enPalabras($antes));
+            $lineas[] = Bitacora::dato('Ahora', $enPalabras($ahora));
+        }
+
+        if (self::km($antes['factor_calle']) !== self::km($ahora['factor_calle'])) {
+            $lineas[] = Bitacora::cambio('Factor de calle', self::km($antes['factor_calle']), self::km($ahora['factor_calle']));
+        }
+
+        if ($lineas !== []) {
+            Bitacora::anotar('ajustes', 'Cambió la tarifa del domicilio', null, $lineas);
+        }
     }
 
     /**

@@ -90,6 +90,7 @@ final class BloqueoCuentas
             'usuario' => auth()->id(),
         ]);
         Acceso::anotar('desbloqueo', null, self::normal($correo), 'Lo quitó ' . (auth()->user()?->name ?? 'alguien desde el servidor'));
+        BitacoraCuentas::bloqueoQuitado(self::normal($correo));
     }
 
     /** "Bloqueada hasta las 19:52", para mostrar en Usuarios; null si no está bloqueada. */

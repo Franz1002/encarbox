@@ -4,6 +4,7 @@ namespace App\Filament\Pages\Auth;
 
 use App\Models\Acceso;
 use App\Models\User;
+use App\Services\BitacoraCuentas;
 use App\Services\BloqueoCuentas;
 use App\Services\SesionInactiva;
 use Filament\Facades\Filament;
@@ -66,7 +67,8 @@ class IniciarSesion extends Login
             $this->avisarBloqueo($hasta);
         }
 
-        $respuesta = parent::authenticate();
+        // Si al entrar Laravel vuelve a cifrar la contraseña, no es un cambio de contraseña (BitacoraCuentas::alEntrar)
+        $respuesta = BitacoraCuentas::alEntrar(fn () => parent::authenticate());
 
         // Filament devuelve null solo cuando frena por demasiados intentos desde esta conexión (5 por minuto)
         if ($respuesta === null) {

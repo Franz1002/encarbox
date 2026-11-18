@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Ajuste;
+use App\Models\Bitacora;
 use App\Support\Domicilio;
 use Carbon\CarbonInterface;
 use Illuminate\Http\UploadedFile;
@@ -213,6 +214,10 @@ class QrCobro
 
         Ajuste::guardar(self::CLAVE, $datos);
 
+        Bitacora::anotar('ajustes', is_array($anterior) ? 'Cambió el QR de cobro' : 'Subió el QR de cobro', null, [
+            Bitacora::dato('Vence', self::venceEnPalabras($datos['vence'])),
+        ]);
+
         if (is_array($anterior) && filled($anterior['archivo'] ?? null) && $anterior['archivo'] !== $ruta) {
             $disco->delete($anterior['archivo']);
         }
@@ -272,7 +277,19 @@ class QrCobro
 
         Ajuste::guardar(self::CLAVE, ['vence' => $vence?->toDateString()] + $qr);
 
+        if (($qr['vence'] ?? null) !== $vence?->toDateString()) {
+            Bitacora::anotar('ajustes', 'Cambió el vencimiento del QR de cobro', null, [
+                Bitacora::cambio('Vence', self::venceEnPalabras($qr['vence'] ?? null), self::venceEnPalabras($vence?->toDateString())),
+            ]);
+        }
+
         return true;
+    }
+
+    /** "30 de noviembre", o "sin fecha". Para la bitácora. */
+    private static function venceEnPalabras(?string $fecha): string
+    {
+        return filled($fecha) ? self::fecha(Carbon::parse($fecha)) : 'sin fecha';
     }
 
     /** "Subido el 11 de noviembre a las 12:15 por Franz." Null si no hay QR. */

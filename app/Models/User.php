@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\BitacoraCuentas;
 use Database\Factories\UserFactory;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Panel;
@@ -72,6 +73,9 @@ class User extends Authenticatable implements FilamentUser
                 throw new AuthorizationException('La cuenta del superusuario solo la cambia él mismo.');
             }
         });
+
+        // Lo que cambió de la cuenta queda en la bitácora, venga de donde venga (Usuarios, Mi cuenta, un comando)
+        static::updated(fn (User $usuario) => BitacoraCuentas::cambiada($usuario));
 
         static::deleting(function (User $usuario): void {
             if ($usuario->superusuario && auth()->user() !== null) {

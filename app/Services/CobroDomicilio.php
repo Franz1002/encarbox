@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Bitacora;
 use App\Models\Movimiento;
 use App\Models\Package;
 use App\Support\Domicilio;
@@ -238,6 +239,13 @@ class CobroDomicilio
                 'almacenaje_pagado' => round($adelantado + $almacenaje, 2),
             ])->save();
 
+            // A la bitácora: quién dio por bueno el pago, cuánto y para qué día
+            Bitacora::anotar('cobros', 'Confirmó el pago del domicilio de ' . $fresco->codigo, $fresco, array_values(array_filter([
+                Bitacora::dato('Monto', self::bs(round($domicilio + $almacenaje, 2))),
+                Bitacora::dato('Entrega', Carbon::instance($entrega)->locale('es')->isoFormat('dddd D [de] MMMM')),
+                $referencia !== null ? Bitacora::dato('Comprobante', $referencia) : null,
+            ])));
+
             return true;
         });
     }
@@ -248,6 +256,8 @@ class CobroDomicilio
         if (! self::puedeQuitar($p)) {
             return false;
         }
+
+        $estaba = EstadoDomicilio::ESTADOS[EstadoDomicilio::enMapa($p)][0] ?? null;
 
         $p->forceFill([
             'domicilio' => false,
@@ -262,6 +272,8 @@ class CobroDomicilio
             'domicilio_repartidor_id' => null,
             'domicilio_repartidor' => null,
         ])->save();
+
+        Bitacora::anotar('cobros', 'Quitó el domicilio de ' . $p->codigo, $p, [Bitacora::dato('Estaba', $estaba)]);
 
         return true;
     }

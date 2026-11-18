@@ -3,6 +3,7 @@
 namespace App\Services\WhatsApp;
 
 use App\Models\Ajuste;
+use App\Models\Bitacora;
 use App\Models\WhatsappMensaje;
 use App\Support\MotivoWhatsapp;
 use Illuminate\Support\Carbon;
@@ -47,7 +48,15 @@ class CostosWhatsapp
 
     public static function guardarTipoDeCambio(float $cambio): void
     {
-        Ajuste::guardar(self::CLAVE_CAMBIO, round($cambio, 2));
+        $antes = self::tipoDeCambio();
+        $nuevo = round($cambio, 2);
+        Ajuste::guardar(self::CLAVE_CAMBIO, $nuevo);
+
+        if (abs($antes - $nuevo) >= 0.005) {
+            Bitacora::anotar('ajustes', 'Cambió el tipo de cambio del dólar', null, [
+                Bitacora::cambio('Bs por dólar', number_format($antes, 2, ',', ''), number_format($nuevo, 2, ',', '')),
+            ]);
+        }
     }
 
     /**

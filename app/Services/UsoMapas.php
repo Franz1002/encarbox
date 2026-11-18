@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Ajuste;
+use App\Models\Bitacora;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -113,7 +114,12 @@ class UsoMapas
 
     public static function encender(bool $si): void
     {
+        $antes = self::encendido();
         Ajuste::guardar(self::CLAVE_ENCENDIDO, $si);
+
+        if ($antes !== $si) {
+            Bitacora::anotar('ajustes', ($si ? 'Encendió' : 'Apagó') . ' el mapa de Mapbox');
+        }
     }
 
     /**
@@ -128,7 +134,12 @@ class UsoMapas
 
     public static function girar(bool $si): void
     {
+        $antes = self::giroActivo();
         Ajuste::guardar(self::CLAVE_GIRO, $si);
+
+        if ($antes !== $si) {
+            Bitacora::anotar('ajustes', ($si ? 'Encendió' : 'Apagó') . ' el giro del mapa');
+        }
     }
 
     /** ¿Se llegó al corte de este mes? */
