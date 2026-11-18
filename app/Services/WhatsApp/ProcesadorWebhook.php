@@ -8,6 +8,7 @@ use App\Models\WhatsappBaja;
 use App\Models\WhatsappMensaje;
 use App\Services\CobroDomicilio;
 use App\Services\ComprobantePago;
+use App\Services\DevolucionDomicilio;
 use App\Services\RutaPorCalle;
 use App\Services\SeguimientoPaquete;
 use App\Support\Domicilio;
@@ -94,6 +95,13 @@ class ProcesadorWebhook
                 return;
             }
 
+            // Los botones que manda el sistema (no los de la plantilla): vuelven con su id, "ACCION:ID_DEL_PAQUETE"
+            if ($tipo === 'interactive' && isset($m['interactive']['button_reply']['id'])) {
+                $this->responderBoton($registro, (string) $m['interactive']['button_reply']['id']);
+
+                return;
+            }
+
             if ($tipo === 'location' && $this->recibirUbicacion($registro, $m['location'] ?? [])) {
                 return;
             }
@@ -116,7 +124,10 @@ class ProcesadorWebhook
         }
     }
 
-    /** Botones de la plantilla. El payload es "ACCION:ID_DEL_PAQUETE". */
+    /**
+     * Botones de la plantilla (OFICINA, DOMICILIO, BAJA) y los que manda el sistema (RECOJO y LLEVAR, la
+     * pregunta de DevolucionDomicilio). El payload es "ACCION:ID_DEL_PAQUETE".
+     */
     private function responderBoton(WhatsappMensaje $registro, string $payload): void
     {
         [$accion, $id] = array_pad(explode(':', $payload, 2), 2, null);
@@ -134,31 +145,130 @@ class ProcesadorWebhook
         }
 
         $codigo = $paquete?->codigo ? " {$paquete->codigo}" : '';
-        $sitio = config('encarbox.sitio');
 
         match ($accion) {
-            'OFICINA' => $this->api->enviarTexto(
-                $telefono,
-                "Perfecto. Puede retirar su paquete{$codigo} en nuestra oficina.\n\n"
-                . "Dirección: {$sitio['direccion']}.\n"
-                . "Horario: {$sitio['horario']}.\n"
-                . "Ver en el mapa: {$sitio['mapa_url']}\n\n"
-                . 'Presente su número de paquete y su número de celular. '
-                // Como en Entregar paquete: si retira otra persona, se anotan su nombre y su carnet
-                . 'Si lo recoge otra persona, debe presentar los mismos datos y además su carnet de identidad. '
-                . 'El almacenaje se paga al retirar.'
-                // El seguimiento en la web (App\Services\SeguimientoPaquete), si se sabe de qué paquete se trata
-                . ($paquete ? "\n\nPuede ver su paquete aquí: " . SeguimientoPaquete::enlace($paquete) : ''),
-                $paquete?->id,
-            ),
+            'OFICINA' => $this->retiroEnOficina($telefono, $paquete, $codigo),
             'DOMICILIO' => $this->pedirUbicacion($telefono, $paquete, $codigo),
             'BAJA' => $this->darDeBaja($telefono, $paquete),
+            // Solo con un paquete que es suyo: si no, no se responde
+            'RECOJO' => $paquete ? $this->loRecoge($telefono, $paquete) : null,
+            'LLEVAR' => $paquete ? $this->seLoLlevamos($telefono, $paquete) : null,
             default => null,
         };
     }
 
+    /**
+     * "Retiro en oficina". Con la entrega a domicilio ya pagada, se le pregunta si de verdad prefiere recogerlo
+     * (DevolucionDomicilio); con el paquete en camino, se le dice y se avisa al personal; con un domicilio que
+     * todavía no pagó, se quita y queda para retirar en la oficina.
+     */
+    private function retiroEnOficina(string $telefono, ?Package $paquete, string $codigo): array
+    {
+        if ($paquete?->estado === 'entregado') {
+            return $this->api->enviarTexto($telefono, "Su paquete{$codigo} ya fue entregado.", $paquete->id);
+        }
+
+        if ($paquete && DevolucionDomicilio::puedePasarAOficina($paquete)) {
+            return $this->api->enviarBotones($telefono, DevolucionDomicilio::pregunta($paquete), [
+                'RECOJO:' . $paquete->id => 'Sí, lo recojo',
+                'LLEVAR:' . $paquete->id => 'No, tráiganmelo',
+            ], $paquete->id);
+        }
+
+        if ($paquete && DevolucionDomicilio::enCamino($paquete)) {
+            DevolucionDomicilio::anotarQuePideOficina($paquete);
+
+            return $this->api->enviarTexto($telefono, DevolucionDomicilio::respuestaEnCamino($paquete), $paquete->id);
+        }
+
+        // Ya lo había pasado a la oficina (tocó otra vez): lo mismo que la primera vez
+        if ($paquete && DevolucionDomicilio::pendiente($paquete) !== null) {
+            return $this->api->enviarTexto($telefono, DevolucionDomicilio::respuestaRecojo($paquete), $paquete->id);
+        }
+
+        if ($paquete && CobroDomicilio::puedeQuitar($paquete)) {
+            // Mandó el comprobante y el pago está por confirmar: puede haber pagado. No se quita solo; el
+            // personal lo ve en el mapa y lo coordina con él
+            if (in_array($paquete->domicilio_estado, CobroDomicilio::SE_CONFIRMA, true) && ComprobantePago::tiene($paquete)) {
+                DevolucionDomicilio::anotarQuePideOficina($paquete);
+
+                return $this->api->enviarTexto($telefono, DevolucionDomicilio::respuestaPagoEnRevision($paquete), $paquete->id);
+            }
+
+            // Sin pagar (o de vuelta en la oficina, "no estaba"): deja de ser a domicilio
+            CobroDomicilio::quitar($paquete, 'El cliente eligió "Retiro en oficina" por WhatsApp');
+        } elseif ($paquete && ! $paquete->domicilio && in_array($paquete->domicilio_estado, ['esperando_ubicacion', 'esperando_referencia'], true)) {
+            // Había tocado "Quiero domicilio" y no terminó de pedirlo: una ubicación que llegue después ya no es un pedido
+            $paquete->update(['domicilio_estado' => null]);
+        }
+
+        return $this->api->enviarTexto($telefono, $this->textoOficina($paquete, $codigo), $paquete?->id);
+    }
+
+    /**
+     * "Sí, lo recojo": la entrega pagada pasa a retiro en oficina, con la devolución para cuando venga. Si ya no se
+     * puede (salió en ruta, ya lo había pasado, el domicilio cambió), lo mismo que "Retiro en oficina".
+     */
+    private function loRecoge(string $telefono, Package $paquete): array
+    {
+        if (DevolucionDomicilio::pasarAOficina($paquete, 'WhatsApp (el cliente tocó "Sí, lo recojo")')) {
+            return $this->api->enviarTexto($telefono, DevolucionDomicilio::respuestaRecojo($paquete), $paquete->id);
+        }
+
+        return $this->retiroEnOficina($telefono, $paquete, " {$paquete->codigo}");
+    }
+
+    /**
+     * "No, tráiganmelo": todo sigue igual. Si ya lo había pasado a la oficina, se le dice que escriba y lo coordina
+     * el personal. Si el domicilio cambió mientras tanto, no se le responde nada que pueda no ser cierto.
+     */
+    private function seLoLlevamos(string $telefono, Package $paquete): ?array
+    {
+        if ($paquete->estado === 'entregado') {
+            return $this->api->enviarTexto($telefono, "Su paquete {$paquete->codigo} ya fue entregado.", $paquete->id);
+        }
+
+        if (DevolucionDomicilio::puedePasarAOficina($paquete) || DevolucionDomicilio::enCamino($paquete)) {
+            return $this->api->enviarTexto($telefono, DevolucionDomicilio::respuestaLlevar($paquete), $paquete->id);
+        }
+
+        if (! $paquete->domicilio) {
+            return $this->api->enviarTexto($telefono, DevolucionDomicilio::respuestaQuiereDomicilio($paquete), $paquete->id);
+        }
+
+        return null;
+    }
+
+    /** Dónde y cuándo retirarlo en la oficina, lo de siempre de "Retiro en oficina". */
+    private function textoOficina(?Package $paquete, string $codigo): string
+    {
+        $sitio = config('encarbox.sitio');
+
+        return "Perfecto. Puede retirar su paquete{$codigo} en nuestra oficina.\n\n"
+            . "Dirección: {$sitio['direccion']}.\n"
+            . "Horario: {$sitio['horario']}.\n"
+            . "Ver en el mapa: {$sitio['mapa_url']}\n\n"
+            . 'Presente su número de paquete y su número de celular. '
+            // Como en Entregar paquete: si retira otra persona, se anotan su nombre y su carnet
+            . 'Si lo recoge otra persona, debe presentar los mismos datos y además su carnet de identidad. '
+            . 'El almacenaje se paga al retirar.'
+            // El seguimiento en la web (App\Services\SeguimientoPaquete), si se sabe de qué paquete se trata
+            . ($paquete ? "\n\nPuede ver su paquete aquí: " . SeguimientoPaquete::enlace($paquete) : '');
+    }
+
     private function pedirUbicacion(string $telefono, ?Package $paquete, string $codigo): array
     {
+        // Eligió recogerlo en la oficina con la entrega pagada: no se rehace solo, lo coordina el personal
+        if ($paquete && DevolucionDomicilio::pendiente($paquete) !== null) {
+            return $this->api->enviarTexto($telefono, DevolucionDomicilio::respuestaQuiereDomicilio($paquete), $paquete->id);
+        }
+
+        // Si antes había pedido recogerlo en la oficina (DevolucionDomicilio::aviso), ahora quiere que se lo lleven:
+        // ese aviso ya no vale
+        if ($paquete && $paquete->domicilio_pide_oficina_at !== null && $paquete->estado !== 'entregado') {
+            $paquete->forceFill(['domicilio_pide_oficina_at' => null])->save();
+        }
+
         // Un domicilio que ya está cobrado, pagado o entregado no se empieza de nuevo
         if ($paquete && ($respuesta = $this->domicilioEnMarcha($paquete)) !== null) {
             return $this->api->enviarTexto($telefono, $respuesta, $paquete->id);

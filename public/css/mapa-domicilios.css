@@ -188,6 +188,9 @@
 /* Dónde se entregó: en rojo si fue lejos de la ubicación del cliente */
 .me-dom-lugar { font-size: 0.8125rem; color: var(--eb-text-muted); }
 .me-dom-lugar.alerta { font-weight: 600; color: var(--eb-danger); }
+/* El cliente pidió recogerlo en la oficina con el paquete en camino o el pago por confirmar
+   (App\Services\DevolucionDomicilio::aviso): lo tiene que ver quien lo lleva antes de ir */
+.me-dom-pide-oficina { margin-top: 0.25rem; padding: 0.5rem 0.625rem; border-radius: 0.5rem; background: rgba(var(--danger-500), 0.08); box-shadow: inset 0 0 0 1px rgba(var(--danger-600), 0.45); font-size: 0.8125rem; font-weight: 600; color: rgb(var(--danger-700)); }
 /* El comprobante dentro de la ventana "Confirmar pago" */
 .me-dom-vista { display: block; width: fit-content; max-width: 100%; padding: 0.25rem; border-radius: 0.5rem; background: #ffffff; box-shadow: 0 0 0 1px rgba(3, 7, 18, 0.1); }
 .me-dom-vista img { display: block; max-width: 100%; max-height: 18rem; width: auto; height: auto; border-radius: 0.25rem; }
@@ -280,6 +283,7 @@
 .dark .me-dom-envio { color: rgb(var(--gray-400)); }
 .dark .me-dom-envio.alerta { color: rgb(var(--danger-400)); }
 .dark .me-dom-comprobante { color: #22d3ee; }
+.dark .me-dom-pide-oficina { background: rgba(var(--danger-500), 0.14); box-shadow: inset 0 0 0 1px rgba(var(--danger-400), 0.5); color: rgb(var(--danger-300)); }
 .dark .me-dom-vista-enlace { color: rgb(var(--primary-400)); }
 .dark .me-dom-vista-pie { color: rgb(var(--gray-400)); }
 .dark .me-dom-asignar,

@@ -60,6 +60,30 @@ class CloudApi
         ], $packageId);
     }
 
+    /**
+     * Mensaje con botones para responder (hasta 3), solo dentro de las 24 h. $botones: id => texto del botón
+     * (hasta 20 letras). Lo que toque el cliente vuelve al webhook con ese id (ProcesadorWebhook::responderBoton).
+     */
+    public function enviarBotones(string $telefono, string $texto, array $botones, ?int $packageId = null): array
+    {
+        $respuestas = [];
+
+        foreach (array_slice($botones, 0, 3, true) as $id => $titulo) {
+            $respuestas[] = ['type' => 'reply', 'reply' => ['id' => (string) $id, 'title' => mb_substr((string) $titulo, 0, 20)]];
+        }
+
+        return $this->enviar([
+            'messaging_product' => 'whatsapp',
+            'to' => $this->numero($telefono),
+            'type' => 'interactive',
+            'interactive' => [
+                'type' => 'button',
+                'body' => ['text' => $texto],
+                'action' => ['buttons' => $respuestas],
+            ],
+        ], $packageId);
+    }
+
     /** Imagen con un texto debajo. Como el texto libre, solo funciona dentro de las 24 h. */
     public function enviarImagen(string $telefono, string $mediaId, ?string $texto = null, ?int $packageId = null): array
     {

@@ -5,6 +5,7 @@ namespace App\Filament\Pages;
 use App\Models\Movimiento;
 use App\Models\Package;
 use App\Services\CobroDomicilio;
+use App\Services\DevolucionDomicilio;
 use App\Services\TicketTermico;
 use App\Services\UbicacionEnVivo;
 use App\Support\EstadoDomicilio;
@@ -41,6 +42,11 @@ class EntregaPaquete extends Page
     public string $almacenajeMotivo = '';
     public string $domicilioRepartidorId = '';
     public string $domicilioMonto = '';
+
+    // La devolución del domicilio (App\Services\DevolucionDomicilio): pagó la entrega a domicilio y lo recoge
+    // aquí. Se le devuelve al entregarlo, en efectivo o por transferencia ("qr": sale de la cuenta del banco)
+    public string $metodoDevolucion = 'efectivo';
+    public bool $devolucionConfirmada = false;
 
     // Si se abrió desde el mapa de domicilios o desde Mi ruta, al entregar se vuelve ahí
     public bool $volverAlMapa = false;
@@ -174,6 +180,11 @@ class EntregaPaquete extends Page
             return null;
         }
 
+        // Ya pagado y sin salir: si el cliente lo recoge aquí, se pasa a la oficina y se le devuelve el domicilio
+        if (Permisos::puede(Permisos::COBRAR) && DevolucionDomicilio::puedePasarAOficina($paquete)) {
+            return 'Este domicilio ya está pagado. Si el cliente lo recoge aquí, toca "Lo recoge en la oficina": al entregarlo le devuelves el domicilio.';
+        }
+
         return Permisos::puede(Permisos::COBRAR) && CobroDomicilio::puedeQuitar($paquete)
             ? 'Este paquete es a domicilio. Si el cliente vino a la oficina, primero quítale el domicilio.'
             : 'Esta entrega a domicilio la confirma quien la lleva, desde Mi ruta, o un administrador.';
@@ -181,12 +192,12 @@ class EntregaPaquete extends Page
 
     /**
      * Montos del cobro al destinatario: almacenaje (calculado o editado) y domicilio.
-     * Lo que ya pagó por adelantado (QR) no se vuelve a cobrar.
+     * Lo que ya pagó por adelantado (QR) no se vuelve a cobrar. Aparte, lo que hay que devolverle del domicilio.
      */
     public function getCobroProperty(): array
     {
         if (! $this->paquete) {
-            return ['calculado' => 0.0, 'almacenaje' => 0.0, 'domicilio' => 0.0, 'total' => 0.0, 'adelantado' => 0.0, 'prepago' => false];
+            return ['calculado' => 0.0, 'almacenaje' => 0.0, 'domicilio' => 0.0, 'total' => 0.0, 'adelantado' => 0.0, 'prepago' => false, 'devolucion' => 0.0];
         }
 
         $prepago = CobroDomicilio::pagado($this->paquete);
@@ -201,6 +212,7 @@ class EntregaPaquete extends Page
             'total' => round($almacenaje + $domicilio, 2),
             'adelantado' => round((float) $this->paquete->almacenaje_pagado, 2),
             'prepago' => $prepago,
+            'devolucion' => DevolucionDomicilio::pendiente($this->paquete) ?? 0.0,
         ];
     }
 
@@ -370,16 +382,39 @@ class EntregaPaquete extends Page
             return;
         }
 
+        // 6. La devolución del domicilio: pagó la entrega a domicilio y prefirió recogerlo aquí
+        $devolucion = DevolucionDomicilio::pendiente($paquete);
+
+        if ($devolucion !== null) {
+            if (! in_array($this->metodoDevolucion, ['efectivo', 'qr'], true)) {
+                $this->error('Elige cómo le devuelves el domicilio: efectivo o transferencia');
+
+                return;
+            }
+
+            if (! $this->devolucionConfirmada) {
+                $this->error('Devuélvele Bs ' . number_format($devolucion, 2) . ' del domicilio y márcalo antes de entregar');
+
+                return;
+            }
+        }
+
         $dias = $paquete->diasAlmacenaje();
         $periodos = $paquete->periodosAlmacenaje();
         // Solo en los domicilios: en la oficina, el lugar es siempre el mismo
         $lugar = $paquete->domicilio ? $this->lugarDeEntrega() : null;
 
-        $entregado = DB::transaction(function () use ($paquete, $retiraOtro, $calculado, $almacenaje, $montoModificado, $domicilio, $repartidor, $total, $dias, $periodos, $prepago, $adelantado, $lugar) {
+        $resultado = DB::transaction(function () use ($paquete, $retiraOtro, $calculado, $almacenaje, $montoModificado, $domicilio, $repartidor, $total, $dias, $periodos, $prepago, $adelantado, $lugar, $devolucion): string {
             $fresco = Package::lockForUpdate()->find($paquete->id);
 
             if ($fresco->estado === 'entregado') {
-                return false;
+                return 'ya_entregado';
+            }
+
+            // Con el paquete bloqueado: la devolución que se marcó tiene que ser la que sigue pendiente (mientras
+            // tanto, otra persona pudo volverlo a domicilio o el cliente pasarlo a la oficina)
+            if (DevolucionDomicilio::pendiente($fresco) !== $devolucion) {
+                return 'cambio';
             }
 
             $nota = $montoModificado ? trim($this->almacenajeMotivo) : null;
@@ -470,10 +505,29 @@ class EntregaPaquete extends Page
                 ]));
             }
 
-            return true;
+            // Lo que pagó por la entrega a domicilio sale de la caja con la entrega: si la entrega no se guarda,
+            // la devolución tampoco
+            if ($devolucion !== null) {
+                DevolucionDomicilio::devolver($fresco, $devolucion, $this->metodoDevolucion);
+            }
+
+            return 'entregado';
         });
 
-        if (! $entregado) {
+        if ($resultado === 'cambio') {
+            $this->paquete = $this->alcance()->find($paquete->id);
+            $this->limpiarFormulario();
+
+            Notification::make()
+                ->title('El paquete cambió mientras lo tenías abierto')
+                ->body('Revisa lo que hay que cobrar o devolver y vuelve a confirmar.')
+                ->warning()
+                ->send();
+
+            return;
+        }
+
+        if ($resultado !== 'entregado') {
             Notification::make()
                 ->title('Este paquete ya fue entregado anteriormente')
                 ->warning()
@@ -487,9 +541,14 @@ class EntregaPaquete extends Page
             $this->imprimirComprobante($paquete->id);
         }
 
+        $montos = array_filter([
+            $total > 0 ? 'Cobrado al destinatario: Bs ' . number_format($total, 2) : null,
+            $devolucion !== null ? 'Devuelto del domicilio: Bs ' . number_format($devolucion, 2) : null,
+        ]);
+
         Notification::make()
             ->title('Paquete entregado correctamente')
-            ->body($total > 0 ? 'Cobrado al destinatario: Bs ' . number_format($total, 2) : null)
+            ->body($montos !== [] ? implode('. ', $montos) : null)
             ->success()
             ->send();
 
@@ -534,6 +593,35 @@ class EntregaPaquete extends Page
 
         Notification::make()
             ->title('Queda para retirar en oficina')
+            ->success()
+            ->send();
+    }
+
+    /**
+     * El domicilio ya está pagado y el cliente lo recoge aquí (App\Services\DevolucionDomicilio): deja de ser a
+     * domicilio (sale del mapa y de Mi ruta) y al entregarlo se le devuelve lo que pagó por la entrega.
+     */
+    public function recogeEnOficina(): void
+    {
+        // Como quitar el domicilio: es parte de cobrar (caja y el administrador)
+        if (! $this->paquete || ! Permisos::puede(Permisos::COBRAR)) {
+            return;
+        }
+
+        $paquete = Package::find($this->paquete->id);
+
+        if (! $paquete || ! DevolucionDomicilio::pasarAOficina($paquete, 'Entregar paquete')) {
+            $this->error('Este domicilio ya no se puede pasar a la oficina');
+
+            return;
+        }
+
+        $this->paquete = $paquete;
+        $this->limpiarFormulario();
+
+        Notification::make()
+            ->title('Queda para retirar en la oficina')
+            ->body('Al entregarlo, devuélvele Bs ' . number_format((float) $paquete->devolucion_monto, 2) . ' del domicilio.')
             ->success()
             ->send();
     }
@@ -647,6 +735,8 @@ class EntregaPaquete extends Page
         $this->editarAlmacenaje = false;
         $this->almacenajeMonto = '';
         $this->almacenajeMotivo = '';
+        $this->metodoDevolucion = 'efectivo';
+        $this->devolucionConfirmada = false;
         // Por defecto, quien lleva el paquete es quien tiene la sesión iniciada
         $this->domicilioRepartidorId = (string) ($this->paquete?->domicilio_repartidor_id ?? auth()->id());
         $this->domicilioMonto = ($this->paquete && $this->paquete->domicilio_monto !== null)

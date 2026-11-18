@@ -9,6 +9,7 @@ use App\Models\Movimiento;
 use App\Models\WhatsappBaja;
 use App\Services\CobroDomicilio;
 use App\Services\ComprobanteRemitente;
+use App\Services\DevolucionDomicilio;
 use App\Services\PaquetesSinRecoger;
 use App\Services\TicketTermico;
 use App\Services\WhatsApp\AvisosWhatsapp;
@@ -299,6 +300,13 @@ class PackageResource extends Resource
                         ->placeholder('—')
                         ->columnSpanFull()
                         ->visible(fn($record) => (bool) $record->domicilio),
+                    // Pagó la entrega a domicilio y prefirió recogerlo en la oficina (App\Services\DevolucionDomicilio)
+                    \Filament\Infolists\Components\TextEntry::make('devolucion')
+                        ->label('Devolución del domicilio')
+                        ->state(fn (Package $record): ?string => DevolucionDomicilio::resumen($record))
+                        ->color(fn (Package $record): ?string => DevolucionDomicilio::pendiente($record) !== null ? 'warning' : null)
+                        ->columnSpanFull()
+                        ->visible(fn (Package $record): bool => $record->devolucion_pedida_at !== null),
                     \Filament\Infolists\Components\TextEntry::make('costo_almacenaje')
                         ->label('Tarifa de almacenaje')
                         ->formatStateUsing(fn ($state): string => $bs($state) . ' por cada ' . config('encarbox.periodo_dias') . ' días'),
@@ -477,9 +485,16 @@ class PackageResource extends Resource
                     ->state(fn (Package $record): string => CobroDomicilio::bs(
                         max(0.0, round($record->almacenajeTotal() - (float) $record->almacenaje_pagado, 2))
                     ))
-                    ->description(fn (Package $record): string => $record->periodosAlmacenaje() === 1
-                        ? '1 período'
-                        : $record->periodosAlmacenaje() . ' períodos')
+                    // Debajo, los períodos; y si pagó la entrega a domicilio y lo recoge aquí, lo que hay que
+                    // devolverle al entregarlo (App\Services\DevolucionDomicilio)
+                    ->description(function (Package $record): string|HtmlString {
+                        $periodos = $record->periodosAlmacenaje() === 1 ? '1 período' : $record->periodosAlmacenaje() . ' períodos';
+                        $devolver = DevolucionDomicilio::pendiente($record);
+
+                        return $devolver !== null
+                            ? new HtmlString(e($periodos) . '<br><span class="eb-devolver">Devolverle ' . e(CobroDomicilio::bs($devolver)) . '</span>')
+                            : $periodos;
+                    })
                     ->fontFamily(FontFamily::Mono)
                     ->tooltip('Almacenaje si lo retiran hoy')
                     ->visible($en(VistaPaquetes::OFICINA)),
@@ -731,6 +746,36 @@ class PackageResource extends Resource
                             }
                         }),
 
+                    // Eligió recogerlo en la oficina con la entrega pagada (App\Services\DevolucionDomicilio) y cambió de
+                    // idea, o tocó "Sí, lo recojo" sin querer: vuelve al mapa, ya pagado. Es parte de cobrar
+                    Tables\Actions\Action::make('volver_domicilio')
+                        ->label('Volver a domicilio')
+                        ->icon('heroicon-o-truck')
+                        ->color('gray')
+                        ->visible(fn (Package $record): bool => Permisos::puede(Permisos::COBRAR) && DevolucionDomicilio::puedeVolverADomicilio($record))
+                        ->authorize(fn (): bool => Permisos::puede(Permisos::COBRAR))
+                        ->requiresConfirmation()
+                        ->modalIcon('heroicon-o-truck')
+                        ->modalHeading('Volver a domicilio')
+                        ->modalDescription('La entrega a domicilio ya está pagada: vuelve al Mapa de domicilios como "Por entregar", sin día y sin repartidor. Asígnale uno y avísale al cliente qué día se lo llevan. Ya no hay que devolverle nada.')
+                        ->modalSubmitActionLabel('Volver a domicilio')
+                        ->action(function (Package $record): void {
+                            if (! DevolucionDomicilio::volverADomicilio($record)) {
+                                Notification::make()
+                                    ->title('Este paquete ya no se puede volver a domicilio')
+                                    ->warning()
+                                    ->send();
+
+                                return;
+                            }
+
+                            Notification::make()
+                                ->title('Volvió a domicilio')
+                                ->body('Está en el Mapa de domicilios, ya pagado y sin repartidor.')
+                                ->success()
+                                ->send();
+                        }),
+
                     Tables\Actions\Action::make('ajustar_cobro')
                         ->label('Ajustar cobro')
                         ->icon('heroicon-o-scale')
@@ -936,8 +981,11 @@ class PackageResource extends Resource
                     $dias > $plazo ? 'danger' : ($dias > 7 ? 'warning' : 'gray'),
                     null,
                 ];
+                $devolver = DevolucionDomicilio::pendiente($paquete);
                 $datos = [
                     ['A cobrar hoy', CobroDomicilio::bs(max(0.0, round($paquete->almacenajeTotal() - (float) $paquete->almacenaje_pagado, 2)))],
+                    // Como en la tabla: pagó la entrega a domicilio y lo recoge aquí
+                    $devolver !== null ? ['Devolverle', CobroDomicilio::bs($devolver)] : null,
                 ];
                 break;
 

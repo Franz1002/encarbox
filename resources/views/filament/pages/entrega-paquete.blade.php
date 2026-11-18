@@ -65,6 +65,8 @@
                 $sinPermiso = $this->sinPermisoEntrega;
                 $atiendeCaja = \App\Support\Permisos::puede(\App\Support\Permisos::REGISTRAR);
                 $cobraDomicilios = \App\Support\Permisos::puede(\App\Support\Permisos::COBRAR);
+                // Pagó la entrega a domicilio y prefirió recogerlo aquí (App\Services\DevolucionDomicilio)
+                $pidioDevolucion = $paquete->devolucion_pedida_at?->copy()->setTimezone(config('app.timezone'));
             @endphp
 
             <div wire:key="paquete-{{ $paquete->id }}" class="eb-fade-in eb-card space-y-4">
@@ -210,6 +212,19 @@
                                     @endif
                                 </div>
                             </div>
+                            {{-- Ya pagado y sin salir: si el cliente lo recoge aquí, se le devuelve el domicilio al entregarlo --}}
+                            @if ($cobraDomicilios && \App\Services\DevolucionDomicilio::puedePasarAOficina($paquete))
+                                <div style="padding-bottom:.25rem;">
+                                    <x-filament::button
+                                        size="xs"
+                                        color="gray"
+                                        wire:click="recogeEnOficina"
+                                        wire:confirm="¿El cliente lo recoge en la oficina? Deja de ser a domicilio (sale del mapa) y al entregarlo le devuelves Bs. {{ number_format((float) $paquete->domicilio_monto, 2) }}."
+                                    >
+                                        Lo recoge en la oficina
+                                    </x-filament::button>
+                                </div>
+                            @endif
                             @if ($cobraDomicilios && \App\Services\CobroDomicilio::puedeQuitar($paquete))
                                 <div style="padding-bottom:.25rem;">
                                     <x-filament::button
@@ -266,6 +281,35 @@
                         </div>
                         @endif
                     </div>
+
+                    {{-- Lo que pagó por la entrega a domicilio: se le devuelve con el paquete. Aparte del cobro, porque va al revés --}}
+                    @if ($cobro['devolucion'] > 0 && ! $sinPermiso)
+                        <div style="border:1px solid var(--eb-border-strong); background:var(--eb-surface-2); border-radius:.5rem; padding:.75rem 1rem;">
+                            <p class="eb-eyebrow mb-1">Devolverle el domicilio</p>
+                            <p class="text-xs text-gray-500">
+                                Pagó la entrega a domicilio y prefirió recogerlo aquí@if ($pidioDevolucion) (lo pidió el {{ \App\Support\Domicilio::fechaLegible($pidioDevolucion) }} a las {{ $pidioDevolucion->format('H:i') }})@endif.
+                                Se lo devuelves al entregarle el paquete.
+                            </p>
+                            <p class="eb-mono" style="font-size:1.5rem; font-weight:700; margin-top:.5rem;">Bs. {{ number_format($cobro['devolucion'], 2) }}</p>
+
+                            <div class="flex gap-2" style="margin-top:.75rem;">
+                                @foreach (['efectivo' => 'Efectivo', 'qr' => 'Transferencia'] as $clave => $etiqueta)
+                                    <x-filament::button
+                                        size="sm"
+                                        wire:click="$set('metodoDevolucion', '{{ $clave }}')"
+                                        :color="$metodoDevolucion === $clave ? 'primary' : 'gray'"
+                                    >
+                                        {{ $etiqueta }}
+                                    </x-filament::button>
+                                @endforeach
+                            </div>
+
+                            <label style="display:flex; align-items:center; gap:.5rem; margin-top:.75rem; cursor:pointer;">
+                                <input type="checkbox" wire:model.live="devolucionConfirmada" style="accent-color:var(--eb-accent); width:1.1rem; height:1.1rem;">
+                                <span>Ya le devolví Bs. {{ number_format($cobro['devolucion'], 2) }}</span>
+                            </label>
+                        </div>
+                    @endif
 
                     @if ($sinPermiso)
                         {{-- Este rol no entrega este paquete: en lugar de "Confirmar entrega", el porqué --}}
@@ -397,6 +441,12 @@
                                     <a href="{{ $lugar['mapa'] }}" target="_blank" rel="noopener" class="font-medium text-right" style="color: {{ $lugar['lejos'] ? 'var(--eb-danger)' : 'var(--eb-accent)' }};">{{ $lugar['texto'] }}</a>
                                 </div>
                             @endif
+                        @endif
+                        @if ($paquete->devolucion_at)
+                            <div class="eb-row">
+                                <span class="text-gray-500">Devuelto del domicilio</span>
+                                <span class="eb-mono font-semibold text-right">Bs. {{ number_format((float) $paquete->devolucion_monto, 2) }}</span>
+                            </div>
                         @endif
                         @if ($paquete->metodo_pago_entrega)
                             <div class="eb-row">

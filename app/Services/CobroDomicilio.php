@@ -250,8 +250,11 @@ class CobroDomicilio
         });
     }
 
-    /** El paquete deja de ser a domicilio y queda para retirar en la oficina. Lo que ya pagó de almacenaje se respeta. */
-    public static function quitar(Package $p): bool
+    /**
+     * El paquete deja de ser a domicilio y queda para retirar en la oficina. Lo que ya pagó de almacenaje se respeta.
+     * $porque: por qué se quitó, si no fue alguien del personal desde el panel (va a la bitácora).
+     */
+    public static function quitar(Package $p, ?string $porque = null): bool
     {
         if (! self::puedeQuitar($p)) {
             return false;
@@ -273,7 +276,10 @@ class CobroDomicilio
             'domicilio_repartidor' => null,
         ])->save();
 
-        Bitacora::anotar('cobros', 'Quitó el domicilio de ' . $p->codigo, $p, [Bitacora::dato('Estaba', $estaba)]);
+        Bitacora::anotar('cobros', 'Quitó el domicilio de ' . $p->codigo, $p, array_values(array_filter([
+            Bitacora::dato('Estaba', $estaba),
+            $porque !== null ? Bitacora::dato('Por qué', $porque) : null,
+        ])));
 
         return true;
     }

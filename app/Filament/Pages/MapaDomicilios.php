@@ -7,6 +7,7 @@ use App\Jobs\CalcularRutaCalle;
 use App\Models\Package;
 use App\Services\CobroDomicilio;
 use App\Services\ComprobantePago;
+use App\Services\DevolucionDomicilio;
 use App\Services\QrCobro;
 use App\Services\RutaPorCalle;
 use App\Services\TarifaDomicilio;
@@ -866,6 +867,9 @@ class MapaDomicilios extends Page
             'no_estaba' => $pendiente && in_array($estado, EstadoDomicilio::EN_RUTA, true) && Permisos::puedeRepartir($p),
             'asignar' => $pendiente && Permisos::puedeAsignar($p),
             'cobro' => CobroDomicilio::texto($p),
+            // El cliente pidió recogerlo en la oficina cuando ya no se podía pasar solo (en camino o con el pago por
+            // confirmar): lo ven el personal y quien lo lleva, en el mapa y en Mi ruta
+            'aviso_cliente' => DevolucionDomicilio::aviso($p),
             // "por_vencer" (23 horas o más sin pago), "vencido" o null: la página lo destaca
             'cobro_alerta' => CobroDomicilio::alerta($p),
             'cobro_alerta_texto' => CobroDomicilio::alertaTexto($p),

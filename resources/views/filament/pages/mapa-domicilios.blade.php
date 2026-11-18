@@ -103,6 +103,8 @@
                         <div class="me-dom-nombre" x-text="actual.nombre"></div>
                         <div class="me-dom-dir" x-show="actual.direccion" x-text="actual.direccion"></div>
                         <div class="me-dom-meta" x-text="detalle(actual, true)"></div>
+                        {{-- El cliente pidió recogerlo en la oficina con el paquete en camino o el pago por confirmar (DevolucionDomicilio::aviso) --}}
+                        <p class="me-dom-pide-oficina" x-show="actual.aviso_cliente" x-text="actual.aviso_cliente"></p>
 
                         <label class="me-dom-asignar" x-show="actual.asignar">
                             <span>Repartidor</span>
@@ -233,6 +235,7 @@
                         <div class="me-dom-nombre" x-text="p.nombre"></div>
                         <div class="me-dom-dir" x-show="p.direccion" x-text="p.direccion"></div>
                         <div class="me-dom-meta" x-text="detalle(p)"></div>
+                        <div class="me-dom-pide-oficina" x-show="p.aviso_cliente" x-text="p.aviso_cliente"></div>
                     </article>
                 </template>
 
@@ -248,6 +251,7 @@
                         <div class="me-dom-nombre" x-text="p.nombre"></div>
                         <div class="me-dom-dir" x-show="p.direccion" x-text="p.direccion"></div>
                         <div class="me-dom-meta" x-text="detalle(p)"></div>
+                        <div class="me-dom-pide-oficina" x-show="p.aviso_cliente" x-text="p.aviso_cliente"></div>
                     </article>
                 </template>
 
@@ -262,6 +266,7 @@
                         <div class="me-dom-nombre" x-text="p.nombre"></div>
                         <div class="me-dom-dir" x-show="p.direccion" x-text="p.direccion"></div>
                         <div class="me-dom-meta" x-text="detalle(p)"></div>
+                        <div class="me-dom-pide-oficina" x-show="p.aviso_cliente" x-text="p.aviso_cliente"></div>
                         <div class="me-dom-acciones">
                             <button type="button" x-on:click.stop="empezarUbicar(p.id)">Ubicar en el mapa</button>
                         </div>

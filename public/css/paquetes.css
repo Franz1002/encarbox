@@ -40,3 +40,10 @@
   background: var(--eb-surface-2);
   overflow-wrap: anywhere;
 }
+
+/* "Devolverle Bs 15", debajo de "A cobrar hoy" en Retiro en oficina: pagó la entrega a domicilio y lo recoge
+   aquí (App\Services\DevolucionDomicilio). Resalta: al entregarlo hay que devolverle esa plata */
+.eb-devolver {
+  font-weight: 600;
+  color: var(--eb-accent);
+}

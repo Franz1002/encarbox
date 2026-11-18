@@ -75,6 +75,12 @@ class Package extends Model
         // Cuándo se le escribió al destinatario a los 7 días sin recoger (App\Services\PaquetesSinRecoger).
         // No está en $fillable: se anota con PaquetesSinRecoger::anotar
         'recordatorio_at' => 'datetime',
+        // La devolución del domicilio (App\Services\DevolucionDomicilio): eligió recogerlo en la oficina con la
+        // entrega pagada. Tampoco están en $fillable: las cambia solo ese servicio
+        'devolucion_monto' => 'decimal:2',
+        'devolucion_pedida_at' => 'datetime',
+        'devolucion_at' => 'datetime',
+        'domicilio_pide_oficina_at' => 'datetime',
     ];
 
     protected static function boot()
