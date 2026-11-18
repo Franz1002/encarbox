@@ -12,6 +12,8 @@ use App\Http\Controllers\SesionController;
 use App\Http\Controllers\CargaMapaController;
 use App\Http\Controllers\UbicacionController;
 use App\Http\Middleware\CerrarSesionInactiva;
+use App\Services\EstadoRespaldo;
+use App\Support\Permisos;
 use Filament\Enums\ThemeMode;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
@@ -21,6 +23,7 @@ use Filament\Pages;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
+use Filament\View\PanelsRenderHook;
 use Filament\Widgets;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
@@ -83,6 +86,13 @@ class AdminPanelProvider extends PanelProvider
             // La sesión se cierra a los 32 minutos sin uso si la página no lo hizo a los 30 (App\Services\SesionInactiva).
             // Persistente: también en los pedidos de Livewire, que de otro modo la mantendrían viva
             ->authMiddleware([CerrarSesionInactiva::class], isPersistent: true)
+            // Si el respaldo de cada noche falla o deja de correr, el superusuario lo ve arriba de todas las pantallas
+            ->renderHook(
+                PanelsRenderHook::CONTENT_START,
+                fn (): string => Permisos::esSuperusuario() && ($aviso = EstadoRespaldo::aviso())
+                    ? view('filament.aviso-respaldo', ['aviso' => $aviso])->render()
+                    : '',
+            )
             ->authenticatedRoutes(function (): void {
                 // El QR de cobro no está en la carpeta pública: solo lo ve quien inició sesión
                 Route::get('qr-cobro/imagen', QrCobroController::class)->name('qr-cobro.imagen');

@@ -54,6 +54,8 @@ php artisan impresion:atender                        # en la PC de la oficina: i
 php artisan usuario:superusuario correo@…            # marca la cuenta que nadie más puede cambiar (--quitar la desmarca; sin correo, lista las cuentas)
 php artisan ruta:prueba                              # prueba la distancia por calle (openrouteservice) y la clave ORS_API_KEY, sin mostrarla
 ~/actualizar-encarbox.sh                             # en el hosting, por SSH: baja lo último de GitHub, migra y optimiza
+php artisan respaldo:preparar                        # en el hosting, una vez: el acceso a la base para el respaldo de cada noche (no muestra la contraseña)
+bash scripts/hosting/respaldo-encarbox.sh            # en el hosting: el respaldo de cada noche, a mano (mira "Respaldos")
 cloudflared tunnel --url http://127.0.0.1:8001       # túnel para que Meta llegue al webhook
 ```
 
@@ -209,12 +211,25 @@ El detalle de cómo se subió está en el documento del proyecto `claude/hosting
 - No hay procesos que queden corriendo: lo que haga falta repetir va con una tarea programada (cron) de Hostinger.
 - **WhatsApp.** La cola la atiende una tarea programada que corre cada minuto `~/cola-encarbox.sh` (`queue:work --stop-when-empty --max-time=50`): por eso el aviso al registrar un paquete puede tardar hasta un minuto. Lo que responde el webhook (botones, ubicación, comprobante) sale al instante. Meta llama a `https://encarbox.org/webhook/whatsapp`. Las claves de Meta se ponen con `bash ~/whatsapp-claves.sh`, que las pide sin mostrarlas y deja la configuración en caché.
 - **Distancia por calle.** La clave de openrouteservice (`ORS_API_KEY`) va solo en el `.env` del hosting, puesta sin mostrarla. Las rutas de las ubicaciones nuevas las calcula la misma cola de cada minuto (`CalcularRutaCalle`). Para probar la clave: `php artisan ruta:prueba`.
-- Los guiones `~/actualizar-encarbox.sh`, `~/cola-encarbox.sh` y `~/whatsapp-claves.sh` están solo en el hosting, fuera del repositorio.
+- Los guiones `~/actualizar-encarbox.sh`, `~/cola-encarbox.sh` y `~/whatsapp-claves.sh` están solo en el hosting, fuera del repositorio. El del respaldo no: está en `scripts/hosting/` y la tarea programada lo corre desde la copia del repositorio, así se actualiza con lo demás (mira "Respaldos").
 - **Impresión.** El hosting no llega a la térmica de la oficina. Con `IMPRESION=cola`, `TicketTermico` arma el ticket igual que siempre (los mismos bytes) y `ColaImpresion` lo guarda en la tabla `impresiones`. En la PC de la oficina, `php artisan impresion:atender` (o doble clic en `impresora-encarbox.bat`) pregunta cada 3 segundos a `/api/impresion/pendientes`, imprime y avisa. Las dos partes comparten la clave `IMPRESION_TOKEN`; la PC de la oficina además tiene `IMPRESION_URL`. Sin `IMPRESION=cola` todo imprime directo, como siempre.
 - Un ticket que espera más de 3 horas vence y ya no sale solo. Lo que lleva talones es la excepción (`impresiones.sin_vencer`): espera hasta 7 días (`ColaImpresion::DIAS_DE_ESPERA_TALONES`), porque un paquete registrado desde la calle con la oficina cerrada necesita sus talones al abrir. Si la PC de la oficina no está preguntando, el panel lo avisa al pedir la impresión.
 - La ventana de la oficina usa una sola conexión para todas sus consultas y, si una consulta suelta falla, la repite sin avisar. Lo que muestra queda también en el registro de esa PC (`storage/logs/laravel.log`, líneas con `Impresora:`): ahí se ve cuándo se cortó la conexión y qué se imprimió.
 - El talón se dibuja en el hosting con Liberation Sans (`resources/fuentes/`), que mide lo mismo que Arial.
 - Solo una PC atiende la impresora. Dos ventanas a la vez en la misma PC no se puede; dos PC distintas imprimirían repetido.
+
+## Respaldos
+
+Desde el 17 de noviembre (parte 4 del plan de seguridad): cada noche, la base de datos y los archivos privados van al Google Drive de Encarbox, fuera del hosting.
+
+- Lo hace `scripts/hosting/respaldo-encarbox.sh`, con una tarea programada de Hostinger (hPanel → Avanzado → Cron Jobs) que lo corre una vez por noche desde la copia del repositorio: `bash ~/domains/encarbox.org/sistema/scripts/hosting/respaldo-encarbox.sh`. Se puede correr a mano igual.
+- En el Drive, la carpeta "Respaldos Encarbox": `diarios/` (la base de cada noche, los últimos 14 días), `quincenales/` (la del 1 y la del 15 de cada mes, un año), `archivos/` (el QR de cobro y los comprobantes de `storage/app/private`; cada noche se suben solo los nuevos y nunca se borran) y `archivos-cambiados/` (cómo era un archivo antes de cambiar). Lo que el guion borra del Drive va a su papelera, que se vacía sola a los 30 días.
+- La base se copia con `mysqldump --single-transaction` (no frena el sistema) y se revisa que esté completa (la última línea es "-- Dump completed"): si no, no se sube y cuenta como falla.
+- rclone (`~/bin/rclone`, el remoto `drive-encarbox`) entra al Drive con el permiso `drive.file`: solo ve y toca lo que él mismo creó, no el resto del Drive. Se conectó una vez con `rclone authorize` en una computadora con navegador, y la clave se pegó en el servidor sin mostrarla (`read -s`). Si Google la revoca, se repite eso.
+- El usuario y la contraseña de MySQL están en `~/.encarbox-respaldo.cnf` (permisos 600, fuera del repositorio), que arma `php artisan respaldo:preparar` desde la configuración sin mostrarlos. Si cambia la contraseña de la base, se vuelve a correr. La contraseña no va en la línea de `mysqldump`, donde la vería quien liste los procesos.
+- El `.env` no se respalda, porque tiene las claves: si hubiera que armar el hosting de nuevo, se ponen otra vez (documento `claude/hosting-hostinger.md`, `~/whatsapp-claves.sh`). Nada está cifrado con la `APP_KEY`: con una nueva, solo se cierran las sesiones.
+- Cómo le fue: `storage/app/respaldo.json` (lo lee `App\Services\EstadoRespaldo`) y `~/respaldos.log`. Si un respaldo falla, o si pasan 30 horas sin uno bueno (`encarbox.respaldo.horas_sin_respaldo`), el superusuario lo ve arriba de todas las pantallas (`resources/views/filament/aviso-respaldo.blade.php`). Mientras ese archivo no exista (en la laptop, en la oficina), no avisa nada.
+- `RespaldoTest` corre el guion de verdad, con un `mysqldump` y un `rclone` de mentira (las variables `ENCARBOX_…` del guion son solo para eso). En Windows esas pruebas se saltan.
 
 ## Roles y permisos
 
@@ -308,7 +323,7 @@ Pendiente para usarlo de verdad:
 
 - Unir la rama a `main`. Franz decide cuándo.
 - Antes de atender de verdad: vaciar los paquetes, la caja y los mensajes de prueba del hosting (las contraseñas, el QR de cobro y las zonas ya están).
-- Guardar en el repositorio los guiones que hoy están solo en el hosting.
+- Guardar en el repositorio los guiones que hoy están solo en el hosting (el del respaldo ya está, en `scripts/hosting/`).
 - Sacar `encarbox.sql` del repositorio: es un respaldo viejo con usuarios y paquetes.
 - Número propio de Encarbox en Meta: esperar la aprobación de las plantillas, cargar el medio de pago y cambiar el número en el hosting. La verificación del negocio queda para después (sin ella Meta permite hasta 2 números).
 - Número propio de WhatsApp (16 de noviembre): el sistema ya envía desde el +591 69769192 con las tres plantillas aprobadas y la tarjeta cargada en Meta. Franz probó en el hosting el aviso al destinatario y el comprobante del remitente, y `WHATSAPP_COMPROBANTE_REMITENTE` quedó encendido. Ese día también se probaron en el hosting las casillas del registro y el aviso grande de mensajes sin entregar. El módulo WhatsApp del panel (Conversaciones y Costos y límite) se probó con datos de prueba y respuestas de Meta simuladas: falta verlo en el hosting con Meta de verdad.

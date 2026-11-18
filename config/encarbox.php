@@ -131,4 +131,11 @@ return [
         'titular_legal' => env('SITIO_TITULAR_LEGAL', ''),
         'nit' => env('SITIO_NIT', ''),
     ],
+
+    // El respaldo de cada noche (scripts/hosting/respaldo-encarbox.sh) deja aquí cómo le fue. Si falla, o si
+    // pasan estas horas sin uno bueno, el panel se lo avisa al superusuario (App\Services\EstadoRespaldo)
+    'respaldo' => [
+        'estado' => storage_path('app/respaldo.json'),
+        'horas_sin_respaldo' => 30,
+    ],
 ];
