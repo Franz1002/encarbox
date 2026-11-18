@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Acceso;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 
@@ -61,6 +62,7 @@ final class BloqueoCuentas
             'hasta' => $hasta->format('H:i'),
             'ip' => request()->ip(),
         ]);
+        Acceso::anotar('bloqueo', null, self::normal($correo), 'Hasta las ' . $hasta->format('H:i') . ', por ' . self::INTENTOS . ' contraseñas equivocadas');
 
         return $hasta;
     }
@@ -87,6 +89,7 @@ final class BloqueoCuentas
             'correo' => self::normal($correo),
             'usuario' => auth()->id(),
         ]);
+        Acceso::anotar('desbloqueo', null, self::normal($correo), 'Lo quitó ' . (auth()->user()?->name ?? 'alguien desde el servidor'));
     }
 
     /** "Bloqueada hasta las 19:52", para mostrar en Usuarios; null si no está bloqueada. */

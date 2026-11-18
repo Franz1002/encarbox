@@ -94,6 +94,14 @@ final class Permisos
         return $usuario->hasAnyRole(self::TABLA[$accion] ?? []);
     }
 
+    /** El superusuario (la cuenta de Franz): el único que ve la bitácora y el registro de accesos y quita bloqueos. */
+    public static function esSuperusuario(?User $usuario = null): bool
+    {
+        $usuario ??= auth()->user();
+
+        return $usuario instanceof User && (bool) $usuario->activo && (bool) $usuario->superusuario;
+    }
+
     public static function esAdmin(?User $usuario = null): bool
     {
         $usuario ??= auth()->user();

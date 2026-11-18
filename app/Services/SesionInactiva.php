@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Models\Acceso;
+use App\Models\User;
 use Filament\Facades\Filament;
 use Illuminate\Http\Request;
 
@@ -46,6 +48,9 @@ final class SesionInactiva
     public static function cerrar(Request $request): void
     {
         logger()->info('Sesión cerrada por inactividad', ['usuario' => Filament::auth()->id()]);
+
+        $usuario = Filament::auth()->user();
+        Acceso::anotar('inactiva', $usuario instanceof User ? $usuario : null);
 
         Filament::auth()->logout();
         $request->session()->invalidate();

@@ -2,6 +2,8 @@
 
 namespace App\Filament\Pages\Auth;
 
+use App\Models\Acceso;
+use App\Models\User;
 use App\Services\BloqueoCuentas;
 use App\Services\SesionInactiva;
 use Filament\Facades\Filament;
@@ -18,6 +20,9 @@ use Illuminate\Validation\ValidationException;
  *
  * No tiene "Recordarme": la sesión se cierra a los 30 minutos sin uso (App\Services\SesionInactiva), y con
  * "Recordarme" volvía a abrirse sola al día siguiente.
+ *
+ * Cada intento queda en el registro de accesos (App\Models\Acceso): las entradas, las contraseñas
+ * equivocadas, los intentos con la cuenta bloqueada y los frenados por demasiados intentos.
  */
 class IniciarSesion extends Login
 {
@@ -57,13 +62,24 @@ class IniciarSesion extends Login
 
         // Bloqueada: no entra ni con la contraseña correcta. No se gasta un intento más
         if ($correo !== '' && ($hasta = BloqueoCuentas::hasta($correo)) !== null) {
+            Acceso::anotar('bloqueada', null, $correo, 'Bloqueada hasta las ' . $hasta->format('H:i'));
             $this->avisarBloqueo($hasta);
         }
 
         $respuesta = parent::authenticate();
 
+        // Filament devuelve null solo cuando frena por demasiados intentos desde esta conexión (5 por minuto)
+        if ($respuesta === null) {
+            Acceso::anotar('demasiados', null, $correo !== '' ? $correo : null);
+
+            return null;
+        }
+
         // Entró: los fallos de antes ya no cuentan
-        if ($respuesta !== null && $correo !== '') {
+        $usuario = Filament::auth()->user();
+        Acceso::anotar('ingreso', $usuario instanceof User ? $usuario : null);
+
+        if ($correo !== '') {
             BloqueoCuentas::entro($correo);
         }
 
@@ -77,6 +93,10 @@ class IniciarSesion extends Login
     protected function throwFailureValidationException(): never
     {
         $correo = $this->correo();
+
+        // Al registro de accesos; con la cuenta bien escrita pero desactivada, Filament también llega aquí
+        $cuenta = $correo !== '' ? User::query()->whereRaw('LOWER(email) = ?', [$correo])->first() : null;
+        Acceso::anotar('fallido', $cuenta, $correo, $cuenta !== null && ! $cuenta->activo ? 'La cuenta está desactivada' : null);
 
         if ($correo !== '' && ($hasta = BloqueoCuentas::fallo($correo)) !== null) {
             $this->avisarBloqueo($hasta);
