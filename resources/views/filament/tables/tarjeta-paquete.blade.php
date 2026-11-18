@@ -20,6 +20,10 @@
         <span class="eb-tj-persona">
             <span class="eb-tj-nombre">{{ $t['nombre'] }}</span>
             <span class="eb-tj-celular">{{ $t['celular'] }}</span>
+            {{-- Si ya se le escribió a los 7 días sin recoger (App\Services\PaquetesSinRecoger) --}}
+            @if ($t['escrito'] ?? null)
+                <span class="eb-tj-celular">{{ $t['escrito'] }}</span>
+            @endif
         </span>
 
         {{-- Lo que hay que saber para ir a buscarlo: por eso va grande y aparte --}}

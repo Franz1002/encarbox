@@ -72,6 +72,9 @@ class Package extends Model
         'fragil' => 'boolean',
         'domicilio' => 'boolean',
         'fecha_entrega' => 'datetime',
+        // Cuándo se le escribió al destinatario a los 7 días sin recoger (App\Services\PaquetesSinRecoger).
+        // No está en $fillable: se anota con PaquetesSinRecoger::anotar
+        'recordatorio_at' => 'datetime',
     ];
 
     protected static function boot()
@@ -110,6 +113,12 @@ class Package extends Model
     public function repartidor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'domicilio_repartidor_id');
+    }
+
+    /** Quién le escribió al destinatario a los 7 días sin recoger (App\Services\PaquetesSinRecoger). */
+    public function recordatorioPor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'recordatorio_por');
     }
 
     public function scopeEntreFechas(Builder $query, ?string $desde, ?string $hasta): Builder

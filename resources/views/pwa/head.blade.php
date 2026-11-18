@@ -13,6 +13,8 @@
 <link rel="stylesheet" href="{{ $v('css/app-movil.css') }}">
 {{-- El aviso grande de arriba del panel (mensajes de WhatsApp que no llegaron) --}}
 <link rel="stylesheet" href="{{ $v('css/avisos-panel.css') }}">
+{{-- La lista de Paquetes: la ventana "Escribirle por WhatsApp" de los que llevan 7 días sin recoger --}}
+<link rel="stylesheet" href="{{ $v('css/paquetes.css') }}">
 <script>
     // En el celular el menú lateral arranca cerrado: para moverse está la barra de abajo.
     // (El panel recuerda si quedó abierto; sin esto, la primera vez tapa toda la pantalla.)

@@ -50,6 +50,21 @@ class Telefono
     }
 
     /**
+     * Los dígitos para un enlace de WhatsApp (https://wa.me/59171234567): sin el "+" ni espacios.
+     * Un número viejo, guardado solo con los 8 dígitos de Bolivia, lleva el 591 adelante. Null si no hay número.
+     */
+    public static function paraWhatsapp(?string $numero): ?string
+    {
+        $digitos = (string) preg_replace('/\D+/', '', (string) $numero);
+
+        if (strlen($digitos) === 8) {
+            $digitos = '591' . $digitos;
+        }
+
+        return $digitos !== '' ? $digitos : null;
+    }
+
+    /**
      * Regla de validación reutilizable para los formularios de Filament.
      */
     public static function regla(): Closure

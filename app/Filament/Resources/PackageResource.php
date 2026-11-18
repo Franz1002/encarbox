@@ -6,8 +6,10 @@ use App\Filament\Pages\EntregaPaquete;
 use App\Filament\Resources\PackageResource\Pages;
 use App\Models\Package;
 use App\Models\Movimiento;
+use App\Models\WhatsappBaja;
 use App\Services\CobroDomicilio;
 use App\Services\ComprobanteRemitente;
+use App\Services\PaquetesSinRecoger;
 use App\Services\TicketTermico;
 use App\Services\WhatsApp\AvisosWhatsapp;
 use App\Support\Domicilio;
@@ -16,6 +18,7 @@ use App\Support\OpcionesRegistro;
 use App\Support\Permisos;
 use App\Support\Telefono;
 use App\Support\VistaPaquetes;
+use Filament\Actions\StaticAction;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Forms\Get;
@@ -30,6 +33,7 @@ use Filament\Tables\Columns\Layout\Stack;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
 
 class PackageResource extends Resource
@@ -325,6 +329,15 @@ class PackageResource extends Resource
                 ->schema([
                     \Filament\Infolists\Components\TextEntry::make('created_at')->label('Registrado el')->dateTime('d/m/Y H:i'),
                     \Filament\Infolists\Components\TextEntry::make('registradoPor.name')->label('Registrado por'),
+                    // El recordatorio de los 7 días sin recoger (App\Services\PaquetesSinRecoger): si ya se le
+                    // escribió, quién y cuándo; si todavía no, que falta. Antes de los 7 días no aparece
+                    \Filament\Infolists\Components\TextEntry::make('recordatorio')
+                        ->label('Recordatorio por WhatsApp')
+                        ->state(fn (Package $record): ?string => PaquetesSinRecoger::escrito($record, conHora: true)
+                            ?? (PaquetesSinRecoger::falta($record) ? 'Todavía no se le escribió' : null))
+                        ->color(fn (Package $record): ?string => PaquetesSinRecoger::falta($record) ? 'danger' : null)
+                        ->columnSpanFull()
+                        ->visible(fn (Package $record): bool => $record->recordatorio_at !== null || PaquetesSinRecoger::falta($record)),
                 ])->columns(2),
 
             \Filament\Infolists\Components\Section::make('Entrega')
@@ -381,7 +394,7 @@ class PackageResource extends Resource
 
         $tabla = $table
             ->modifyQueryUsing(fn (Builder $query) => VistaPaquetes::filtrar($query, $vista)
-                ->with(['registradoPor:id,name', 'entregadoPor:id,name', 'repartidor:id,name']))
+                ->with(['registradoPor:id,name', 'entregadoPor:id,name', 'repartidor:id,name', 'recordatorioPor:id,name']))
             ->columns([
                 Tables\Columns\TextColumn::make('codigo')
                     ->label('Código')
@@ -394,9 +407,10 @@ class PackageResource extends Resource
                     ->copyable()
                     ->copyMessage('Código copiado'),
 
+                // Debajo del celular, mientras el paquete espera en la oficina: si ya se le escribió a los 7 días
                 Tables\Columns\TextColumn::make('destinatario_nombre')
                     ->label('Destinatario')
-                    ->description(fn (Package $record): string => Telefono::corto($record->destinatario_telefono))
+                    ->description(fn (Package $record): string|HtmlString => static::celularYRecordatorio($record))
                     ->weight(FontWeight::Medium)
                     ->wrap()
                     ->extraAttributes(['style' => 'min-width: 11rem'])
@@ -531,6 +545,15 @@ class PackageResource extends Resource
                         ->where('created_at', '<', now()->subDays($plazo)->startOfDay()))
                     ->visible($en(VistaPaquetes::TODOS, VistaPaquetes::OFICINA, VistaPaquetes::DOMICILIO)),
 
+                // Los que ya cumplieron los 7 días del recordatorio (App\Services\PaquetesSinRecoger), se les haya
+                // escrito o no: a los que falta escribirles les queda el botón "Escribirle". Lo enciende también
+                // el botón de arriba de la página (ListPackages)
+                Tables\Filters\Filter::make('sin_recoger')
+                    ->label(PaquetesSinRecoger::DIAS . ' días o más')
+                    ->toggle()
+                    ->query(fn (Builder $query): Builder => PaquetesSinRecoger::filtrar($query))
+                    ->visible($en(VistaPaquetes::OFICINA)),
+
                 Tables\Filters\TernaryFilter::make('domicilio')
                     ->label('Domicilio')
                     ->placeholder('Todos')
@@ -577,6 +600,8 @@ class PackageResource extends Resource
                     ->label('Entregar')
                     ->visible(fn (Package $record): bool => $record->estado === 'pendiente')
                     ->url(fn (Package $record): string => EntregaPaquete::getUrl(['paquete' => $record->id])),
+
+                static::accionEscribirle(),
 
                 // El resto va en un menú: en fila, seis acciones no entraban en la pantalla
                 Tables\Actions\ActionGroup::make([
@@ -775,6 +800,87 @@ class PackageResource extends Resource
     }
 
     /**
+     * "Escribirle", en los paquetes que llevan 7 días sin recoger y a los que nadie les escribió todavía
+     * (App\Services\PaquetesSinRecoger). Abre una ventana con el mensaje tal cual le va a llegar, el botón
+     * "Escribirle por WhatsApp", que lo abre ya escrito, y "Ya le escribí", que lo anota. Van juntos a
+     * propósito: WhatsApp se abre aparte, y al volver "Ya le escribí" sigue a la vista.
+     */
+    protected static function accionEscribirle(): Tables\Actions\Action
+    {
+        return Tables\Actions\Action::make('escribirle')
+            ->label('Escribirle')
+            ->icon('heroicon-m-chat-bubble-left-right')
+            ->color('success')
+            // En la tarjeta del celular va a todo el ancho, como "Entregar", pero en verde (css/app-movil.css)
+            ->extraAttributes(['class' => 'eb-accion-escribir'])
+            ->authorize(fn (): bool => Permisos::puede(Permisos::REGISTRAR))
+            // Con la ventana ya abierta sigue en pie aunque otra persona lo anote mientras tanto: así
+            // "Ya le escribí" dice quién se adelantó, en vez de no hacer nada
+            ->visible(fn (Package $record, $livewire): bool => PaquetesSinRecoger::falta($record)
+                || (PaquetesSinRecoger::lleva($record)
+                    && in_array('escribirle', (array) $livewire->mountedTableActions, true)
+                    && (string) $livewire->mountedTableActionRecord === (string) $record->getKey()))
+            // Sin ícono en la ventana: al lado del título le quitaba un cuarto del ancho al mensaje en el celular
+            ->modalHeading('Escribirle por WhatsApp')
+            ->modalDescription(fn (Package $record): string => 'Para ' . trim((string) $record->destinatario_nombre)
+                . ', al ' . Telefono::corto($record->destinatario_telefono)
+                . '. Lleva ' . $record->diasAlmacenaje() . ' días en la oficina.')
+            ->modalContent(fn (Package $record) => view('filament.paquetes.escribirle', [
+                'mensaje' => PaquetesSinRecoger::mensaje($record),
+                'escrito' => PaquetesSinRecoger::escrito($record, conHora: true),
+                'deBaja' => WhatsappBaja::estaDeBaja($record->destinatario_telefono),
+                'sinWhatsapp' => PaquetesSinRecoger::enlace($record) === null,
+            ]))
+            // Con este ancho los tres botones entran en una fila en la computadora
+            ->modalWidth(MaxWidth::ExtraLarge)
+            ->modalSubmitActionLabel('Ya le escribí')
+            ->modalSubmitAction(fn (StaticAction $action): StaticAction => $action->color('primary'))
+            // Primero WhatsApp y después "Ya le escribí", en el orden en que se usan. Si alguien ya le
+            // escribió, solo queda cerrar
+            ->modalFooterActions(fn (Tables\Actions\Action $action, Package $record): array => $record->recordatorio_at !== null
+                ? [$action->getModalCancelAction()->label('Cerrar')]
+                : array_values(array_filter([
+                    ($enlace = PaquetesSinRecoger::enlace($record)) !== null
+                        ? $action->makeModalAction('whatsapp')
+                            ->label('Escribirle por WhatsApp')
+                            ->icon('heroicon-m-chat-bubble-left-right')
+                            ->color('success')
+                            ->url($enlace, shouldOpenInNewTab: true)
+                        : null,
+                    $action->getModalSubmitAction(),
+                    $action->getModalCancelAction(),
+                ])))
+            ->action(function (Package $record): void {
+                if (PaquetesSinRecoger::anotar($record, auth()->user())) {
+                    Notification::make()
+                        ->title('Anotado: le escribiste a ' . trim((string) $record->destinatario_nombre))
+                        ->success()
+                        ->send();
+
+                    return;
+                }
+
+                Notification::make()
+                    ->title('No hizo falta anotarlo')
+                    ->body(PaquetesSinRecoger::escrito($record, conHora: true) ?? 'El paquete ya no espera en la oficina.')
+                    ->warning()
+                    ->send();
+            });
+    }
+
+    /**
+     * Debajo del nombre del destinatario: su celular y, mientras el paquete espera en la oficina, si ya se
+     * le escribió a los 7 días ("Le escribió Ana el 18 de noviembre").
+     */
+    protected static function celularYRecordatorio(Package $paquete): string|HtmlString
+    {
+        $celular = Telefono::corto($paquete->destinatario_telefono);
+        $escrito = $paquete->estado === 'pendiente' ? PaquetesSinRecoger::escrito($paquete) : null;
+
+        return $escrito !== null ? new HtmlString(e($celular) . '<br>' . e($escrito)) : $celular;
+    }
+
+    /**
      * Un paquete en el celular: una tarjeta en vez de una fila de una tabla de un metro de ancho.
      *
      * Es una sola columna con su propia vista (resources/views/filament/tables/tarjeta-paquete.blade.php);
@@ -809,7 +915,7 @@ class PackageResource extends Resource
      * oficina", los días que lleva guardado; en "Entregados", dónde se entregó; en las demás, su estado.
      * Los datos son los que en la tabla van en las columnas propias de cada sección.
      *
-     * @return array{codigo: string, insignia: array{0: string, 1: string|array<int, string>, 2: ?string}, nombre: string, celular: string, casillero: ?string, datos: array<int, array{0: string, 1: string}>, direccion: ?string, paquete: string, avisos: array<int, string>}
+     * @return array{codigo: string, insignia: array{0: string, 1: string|array<int, string>, 2: ?string}, nombre: string, celular: string, casillero: ?string, datos: array<int, array{0: string, 1: string}>, direccion: ?string, paquete: string, avisos: array<int, string>, escrito: ?string}
      */
     protected static function datosDeTarjeta(Package $paquete, string $vista): array
     {
@@ -878,6 +984,8 @@ class PackageResource extends Resource
                 : null,
             'paquete' => collect([$paquete->descripcion, static::remitente($paquete)])->filter()->implode(' · '),
             'avisos' => static::avisos($paquete),
+            // Como en la tabla, debajo del celular: si ya se le escribió a los 7 días sin recoger
+            'escrito' => $paquete->estado === 'pendiente' ? PaquetesSinRecoger::escrito($paquete) : null,
         ];
     }
 
@@ -1009,7 +1117,7 @@ class PackageResource extends Resource
         ];
 
         foreach (array_values($secciones) as $orden => $vista) {
-            $items[] = NavigationItem::make(VistaPaquetes::dato($vista, 'etiqueta'))
+            $item = NavigationItem::make(VistaPaquetes::dato($vista, 'etiqueta'))
                 ->group(static::getNavigationGroup())
                 ->parentItem(static::getNavigationLabel())
                 ->icon(VistaPaquetes::dato($vista, 'icono'))
@@ -1017,9 +1125,40 @@ class PackageResource extends Resource
                 ->badge(fn (): ?string => $cantidad($vista), color: 'gray')
                 ->sort($orden)
                 ->url(static::getUrl($vista));
+
+            if ($vista === VistaPaquetes::OFICINA) {
+                static::avisoSinRecoger($item, fn (): ?string => $cantidad($vista));
+            }
+
+            $items[] = $item;
         }
 
         return $items;
+    }
+
+    /**
+     * Mientras falte escribirle a alguien que lleva 7 días sin recoger (App\Services\PaquetesSinRecoger), el
+     * número de "Retiro en oficina" se pone rojo y cuenta esos, como el del Mapa de domicilios con los cobros
+     * sin pagar. Cuando no falta ninguno, vuelve a ser el gris de siempre ($deSiempre): cuántos esperan en la
+     * oficina. Como los demás números, se cuenta solo si el menú se llega a dibujar, y una sola vez.
+     */
+    protected static function avisoSinRecoger(NavigationItem $item, \Closure $deSiempre): void
+    {
+        $porEscribir = null;
+        $cuantos = function () use (&$porEscribir): int {
+            return $porEscribir ??= PaquetesSinRecoger::cuantos();
+        };
+
+        $item
+            ->badge(
+                fn (): ?string => $cuantos() > 0 ? (string) $cuantos() : $deSiempre(),
+                color: fn (): string => $cuantos() > 0 ? 'danger' : 'gray',
+            )
+            ->badgeTooltip(fn (): ?string => match ($cuantos()) {
+                0 => null,
+                1 => '1 paquete lleva ' . PaquetesSinRecoger::DIAS . ' días o más sin recoger: escríbele por WhatsApp',
+                default => $cuantos() . ' paquetes llevan ' . PaquetesSinRecoger::DIAS . ' días o más sin recoger: escríbeles por WhatsApp',
+            });
     }
 
     public static function getNavigationBadge(): ?string

@@ -4,6 +4,7 @@ namespace App\Filament\Resources\PackageResource\Pages;
 
 use App\Filament\Pages\MapaDomicilios;
 use App\Filament\Resources\PackageResource;
+use App\Services\PaquetesSinRecoger;
 use App\Support\Pantalla;
 use App\Support\VistaPaquetes;
 use Filament\Actions;
@@ -76,6 +77,21 @@ class ListPackages extends ListRecords
                 ->color('gray')
                 ->url(MapaDomicilios::getUrl())
                 ->visible(in_array(static::VISTA, [VistaPaquetes::DOMICILIO, VistaPaquetes::EN_RUTA], true)),
+
+            // En "Retiro en oficina", mientras falte escribirle a alguien que lleva 7 días sin recoger
+            // (App\Services\PaquetesSinRecoger): pone el filtro "7 días o más", y así los que tienen el botón
+            // "Escribirle" quedan juntos, aunque la lista sea larga. El número es el mismo rojo del menú
+            Actions\Action::make('sin_recoger')
+                ->label(PaquetesSinRecoger::DIAS . ' días o más')
+                ->icon('heroicon-o-chat-bubble-left-right')
+                ->color('gray')
+                ->badge(fn (): int => PaquetesSinRecoger::cuantos())
+                ->badgeColor('danger')
+                ->tooltip('Los que llevan ' . PaquetesSinRecoger::DIAS . ' días o más sin recoger: a los que tienen el botón "Escribirle" les falta el mensaje')
+                ->url(fn (): string => static::getUrl(['tableFilters' => ['sin_recoger' => ['isActive' => true]]]))
+                ->visible(fn (): bool => static::VISTA === VistaPaquetes::OFICINA
+                    && ! ($this->tableFilters['sin_recoger']['isActive'] ?? false)
+                    && PaquetesSinRecoger::cuantos() > 0),
 
             Actions\CreateAction::make(),
         ];

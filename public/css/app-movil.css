@@ -207,6 +207,13 @@
 .eb-tarjeta .fi-ta-actions > .fi-ac-link-action:active { background: var(--eb-accent-line); }
 .eb-tarjeta .fi-ta-actions > .fi-ac-link-action:focus-visible { outline: 2px solid var(--eb-accent); outline-offset: 2px; }
 
+/* "Escribirle" (los que llevan 7 días sin recoger): otro botón a todo el ancho, debajo de "Entregar",
+   en el verde de WhatsApp para que no se confunda con él */
+.eb-tarjeta .fi-ta-actions > .fi-ac-link-action.eb-accion-escribir { margin-top: 0.5rem; background: rgba(var(--success-500), 0.14); }
+.eb-tarjeta .fi-ta-actions > .fi-ac-link-action.eb-accion-escribir > * { color: var(--eb-success) !important; }
+.eb-tarjeta .fi-ta-actions > .fi-ac-link-action.eb-accion-escribir:active { background: rgba(var(--success-500), 0.28); }
+.eb-tarjeta .fi-ta-actions > .fi-ac-link-action.eb-accion-escribir:focus-visible { outline-color: var(--eb-success); }
+
 /* Los tres puntos (el resto de las acciones) van en la esquina de arriba. Su lista se abre por encima
    de la barra de abajo (20) y por debajo del menú lateral (30) y de las ventanas (40). */
 .eb-tarjeta .fi-ta-actions .fi-dropdown { position: absolute; top: 0.5rem; right: 0.25rem; }
