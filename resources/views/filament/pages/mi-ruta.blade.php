@@ -142,6 +142,10 @@
                             <x-filament::button tag="a" size="sm" color="gray" icon="heroicon-m-chat-bubble-left-right" target="_blank" rel="noopener" x-show="actual.whatsapp" x-bind:href="actual.whatsapp">
                                 WhatsApp
                             </x-filament::button>
+                            {{-- Un problema con el paquete (llegó dañado, abierto…): lo ve la oficina en Incidencias. También ya entregado --}}
+                            <x-filament::button size="sm" color="gray" icon="heroicon-m-exclamation-triangle" x-show="actual.incidencia" x-on:click="$wire.mountAction('anotarIncidencia', { paquete: actual.id })">
+                                Anotar incidencia
+                            </x-filament::button>
                         </div>
 
                         <div class="mr-nav" x-show="actual.parada">
@@ -210,6 +214,7 @@
                         <button type="button" x-show="p.recoger && confirmarRecogido !== p.id" x-on:click="confirmarRecogido = p.id">Recogido</button>
                         <a x-show="p.llamar" :href="p.llamar">Llamar</a>
                         <a x-show="p.whatsapp" :href="p.whatsapp" target="_blank" rel="noopener">WhatsApp</a>
+                        <button type="button" x-show="p.incidencia" x-on:click="$wire.mountAction('anotarIncidencia', { paquete: p.id })">Anotar incidencia</button>
                     </div>
                     <div class="me-dom-confirmar positivo" x-show="confirmarRecogido === p.id">
                         <p x-text="'¿Ya recogiste los paquetes de ' + p.nombre + '?'"></p>
@@ -239,6 +244,10 @@
                         <span class="me-dom-num chico" :class="{ recojo: p.tipo === 'recojo' }" x-text="glifo(p)"></span>
                         <span class="me-dom-nombre" x-text="p.nombre"></span>
                         <span class="me-dom-estado" x-text="estado(p).etiqueta + (p.entregado || p.recogido ? ' ' + (p.entregado || p.recogido) : '')"></span>
+                    </div>
+                    {{-- Sin ubicación no abre el mapa: "Anotar incidencia" va aquí --}}
+                    <div class="me-dom-acciones" x-show="p.lat === null && p.incidencia">
+                        <button type="button" x-on:click.stop="$wire.mountAction('anotarIncidencia', { paquete: p.id })">Anotar incidencia</button>
                     </div>
                 </article>
             </template>

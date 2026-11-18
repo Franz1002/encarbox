@@ -22,6 +22,9 @@ use Illuminate\Database\Eloquent\Builder;
  *   Zonas y precios, QR de cobro, Uso de mapas,     sí      ver, sin cambiar              no
  *   Costos de WhatsApp
  *   Reporte de domicilios (desde el 18 de nov.)     sí      no                            no
+ *   Anotar una incidencia (desde el 18 de nov.)     sí      sí                            en sus paquetes
+ *   Incidencias: la lista y las fotos               sí      sí                            no
+ *   Resolver una incidencia                         sí      no                            no
  *
  * El superusuario es un administrador que, además, nadie más puede cambiar (mira User::protegidaPara).
  * Una pantalla nueva pregunta aquí (Permisos::puede) en vez de preguntar por el nombre del rol: así la
@@ -73,6 +76,18 @@ final class Permisos
     /** El reporte de domicilios: compara a los repartidores entre sí (lo decidió Franz el 18 de noviembre). */
     public const VER_REPORTES = 'ver_reportes';
 
+    /**
+     * Anotar un problema con un paquete (App\Services\Incidencias). Lo decidió Franz el 18 de noviembre: anotan
+     * todos; el repartidor, solo en sus paquetes (puedeAnotarIncidencia).
+     */
+    public const ANOTAR_INCIDENCIAS = 'anotar_incidencias';
+
+    /** La lista de Incidencias y sus fotos. */
+    public const VER_INCIDENCIAS = 'ver_incidencias';
+
+    /** Escribir cómo se resolvió una incidencia (cerrarla) y volver a abrirla: solo los administradores. */
+    public const RESOLVER_INCIDENCIAS = 'resolver_incidencias';
+
     private const TABLA = [
         self::REGISTRAR => [self::ADMIN, self::CAJA],
         self::COBRAR => [self::ADMIN, self::CAJA],
@@ -85,6 +100,9 @@ final class Permisos
         self::VER_AJUSTES => [self::ADMIN, self::CAJA],
         self::CAMBIAR_AJUSTES => [self::ADMIN],
         self::VER_REPORTES => [self::ADMIN],
+        self::ANOTAR_INCIDENCIAS => [self::ADMIN, self::CAJA, self::REPARTIDOR],
+        self::VER_INCIDENCIAS => [self::ADMIN, self::CAJA],
+        self::RESOLVER_INCIDENCIAS => [self::ADMIN],
     ];
 
     /** ¿Esta persona (sin decir quién, la de la sesión) puede hacer esto? Una cuenta desactivada, nada. */
@@ -145,6 +163,26 @@ final class Permisos
 
         return (int) $paquete->domicilio_repartidor_id === (int) $usuario->id
             && in_array((string) $paquete->domicilio_estado, EstadoDomicilio::EN_RUTA, true);
+    }
+
+    /**
+     * ¿Puede anotar una incidencia de este paquete? Administradores y caja, en cualquiera (son quienes ven
+     * Paquetes); el repartidor, solo en los que lleva o llevó (los de su Mi ruta).
+     */
+    public static function puedeAnotarIncidencia(Package $paquete, ?User $usuario = null): bool
+    {
+        $usuario ??= auth()->user();
+
+        if (! self::puede(self::ANOTAR_INCIDENCIAS, $usuario)) {
+            return false;
+        }
+
+        if (self::puede(self::REGISTRAR, $usuario)) {
+            return true;
+        }
+
+        return $paquete->domicilio_repartidor_id !== null
+            && (int) $paquete->domicilio_repartidor_id === (int) $usuario->id;
     }
 
     /** Quienes pueden llevar un domicilio: los administradores y los repartidores con la cuenta activa. */

@@ -1,0 +1,85 @@
+/* Las incidencias (App\Services\Incidencias): sus fotos, en el detalle de la incidencia y en el del paquete
+   (resources/views/filament/incidencias/fotos.blade.php). Chicas y cuadradas, una al lado de la otra: cada una se
+   abre en grande en otra pestaña. Colores del panel (--eb-…), así sigue el tema claro y el oscuro. */
+
+.eb-inc-fotos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.eb-inc-foto {
+  display: block;
+  width: 7.5rem;
+  height: 7.5rem;
+  overflow: hidden;
+  border-radius: 0.5rem;
+  background: var(--eb-surface-2);
+  box-shadow: 0 0 0 1px var(--eb-border);
+}
+
+.eb-inc-foto img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.eb-inc-foto:hover,
+.eb-inc-foto:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--eb-accent);
+}
+
+/* Una incidencia en la lista, en el celular (resources/views/filament/incidencias/fila-celular.blade.php): todo en
+   una sola columna, así el estado se ve sin mover la tabla de costado. En la computadora no se ve */
+.eb-inc-cel {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+  padding: 1rem 0.75rem;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  white-space: normal;
+}
+
+.eb-inc-cel__cab {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+/* El estado no se achica: si el problema es largo ("Le falta algo o llegó abierto"), es el problema el que baja de línea */
+.eb-inc-cel__cab > :last-child {
+  flex-shrink: 0;
+}
+
+.eb-inc-cel__tipo {
+  font-weight: 600;
+  color: var(--eb-text);
+}
+
+.eb-inc-cel__paquete,
+.eb-inc-cel__meta {
+  font-size: 0.8125rem;
+  color: var(--eb-text-muted);
+}
+
+.eb-inc-cel__codigo {
+  margin-right: 0.25rem;
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  color: var(--eb-text);
+}
+
+.eb-inc-cel__texto,
+.eb-inc-cel__resolucion {
+  margin: 0;
+  color: var(--eb-text-muted);
+}
+
+/* Cómo se resolvió, con una raya verde al costado */
+.eb-inc-cel__resolucion {
+  padding-left: 0.5rem;
+  border-left: 2px solid var(--eb-success);
+}

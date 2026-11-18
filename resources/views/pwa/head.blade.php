@@ -15,6 +15,8 @@
 <link rel="stylesheet" href="{{ $v('css/avisos-panel.css') }}">
 {{-- La lista de Paquetes: la ventana "Escribirle por WhatsApp" de los que llevan 7 días sin recoger --}}
 <link rel="stylesheet" href="{{ $v('css/paquetes.css') }}">
+{{-- Las fotos de las incidencias: en su detalle y en el del paquete --}}
+<link rel="stylesheet" href="{{ $v('css/incidencias.css') }}">
 <script>
     // En el celular el menú lateral arranca cerrado: para moverse está la barra de abajo.
     // (El panel recuerda si quedó abierto; sin esto, la primera vez tapa toda la pantalla.)

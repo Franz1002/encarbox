@@ -6,6 +6,7 @@ use App\Filament\Pages\Auth\IniciarSesion;
 use App\Filament\Pages\Auth\MiCuenta;
 use App\Http\Controllers\ComprobanteController;
 use App\Http\Controllers\ComprobanteRemitenteController;
+use App\Http\Controllers\IncidenciaFotoController;
 use App\Http\Controllers\ListaEntregasController;
 use App\Http\Controllers\QrCobroController;
 use App\Http\Controllers\SesionController;
@@ -107,6 +108,10 @@ class AdminPanelProvider extends PanelProvider
                 // La lista de entregas de un día, para imprimir y hacer firmar a quien recibe
                 Route::get('domicilios/lista-entregas', ListaEntregasController::class)
                     ->name('domicilios.lista-entregas');
+                // Las fotos de una incidencia (un paquete dañado, abierto…): fuera de la carpeta pública
+                Route::get('incidencias/{incidencia}/fotos/{foto}', IncidenciaFotoController::class)
+                    ->whereNumber(['incidencia', 'foto'])
+                    ->name('incidencia.foto');
                 // La ubicación del celular de quien está en ruta, desde cualquier pantalla de la app
                 Route::post('ubicacion', UbicacionController::class)->name('ubicacion');
                 // Cada vez que el mapa de Mapbox se abre en una pantalla, para contar las cargas del mes

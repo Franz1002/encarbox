@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Respaldo de Encarbox (parte 4 del plan de seguridad del 17 de noviembre de 2026): cada noche, la base de
-# datos y los archivos privados (el QR de cobro y los comprobantes de pago) van al Google Drive de Encarbox,
-# fuera del hosting. En el Drive, dentro de la carpeta "Respaldos Encarbox":
+# datos y los archivos privados (el QR de cobro, los comprobantes de pago y las fotos de las incidencias) van
+# al Google Drive de Encarbox, fuera del hosting. En el Drive, dentro de la carpeta "Respaldos Encarbox":
 #
 #   diarios/      la base de datos de cada noche; quedan los últimos 14 días
 #   quincenales/  la del 1 y la del 15 de cada mes; quedan un año

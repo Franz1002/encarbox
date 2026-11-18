@@ -374,6 +374,16 @@ class PackageResource extends Resource
                 ])
                 ->columns(2)
                 ->visible(fn (Package $record): bool => $record->estado === 'entregado'),
+
+            // Los problemas anotados con el paquete (App\Services\Incidencias), el más nuevo primero
+            \Filament\Infolists\Components\Section::make('Incidencias')
+                ->schema([
+                    \Filament\Infolists\Components\RepeatableEntry::make('incidencias')
+                        ->hiddenLabel()
+                        ->schema(IncidenciaResource::entradas())
+                        ->columns(2),
+                ])
+                ->visible(fn (Package $record): bool => $record->incidencias()->exists()),
         ]);
     }
 
@@ -627,6 +637,25 @@ class PackageResource extends Resource
                         ->modalWidth(MaxWidth::TwoExtraLarge)
                         ->modalAutofocus(false)
                         ->slideOver(),
+
+                    // Un problema con el paquete (App\Services\Incidencias): queda abierto en Incidencias hasta que un
+                    // administrador anota cómo se resolvió
+                    Tables\Actions\Action::make('anotar_incidencia')
+                        ->label('Anotar incidencia')
+                        ->icon('heroicon-o-exclamation-triangle')
+                        ->visible(fn (Package $record): bool => Permisos::puedeAnotarIncidencia($record))
+                        ->authorize(fn (Package $record): bool => Permisos::puedeAnotarIncidencia($record))
+                        ->modalHeading('Anotar incidencia')
+                        ->modalDescription(fn (Package $record): string => $record->codigo . ' · ' . $record->destinatario_nombre)
+                        ->modalWidth(MaxWidth::ExtraLarge)
+                        ->form(IncidenciaResource::campos())
+                        ->modalSubmitActionLabel('Anotar incidencia')
+                        ->action(function (Package $record, array $data, Tables\Actions\Action $action): void {
+                            // Si no se pudo (el aviso dice por qué), la ventana queda abierta con lo escrito
+                            if (IncidenciaResource::anotarDesdeFormulario($record, $data) === null) {
+                                $action->halt();
+                            }
+                        }),
 
                     Tables\Actions\Action::make('ver_ticket')
                         ->label('Ver ticket')

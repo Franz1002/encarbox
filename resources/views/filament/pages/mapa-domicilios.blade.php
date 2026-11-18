@@ -182,6 +182,8 @@
                             <a x-show="actual.llegar" :href="actual.llegar" target="_blank" rel="noopener">Cómo llegar</a>
                             <a x-show="actual.lugar" :href="actual.lugar ? actual.lugar.mapa : null" target="_blank" rel="noopener">Ver dónde se entregó</a>
                             <a x-show="actual.ver" :href="actual.ver">Ver paquete</a>
+                            {{-- Un problema con el paquete (dañado, perdido…): queda en Incidencias (App\Services\Incidencias) --}}
+                            <button type="button" x-show="actual.incidencia" x-on:click="$wire.mountAction('anotarIncidencia', { paquete: actual.id })">Anotar incidencia</button>
                             <button type="button" x-on:click="empezarUbicar(actual.id)" x-text="actual.lat === null ? 'Ubicar en el mapa' : 'Corregir ubicación'"></button>
                             <button type="button" x-show="actual.quitar" x-on:click="$wire.mountAction('quitarDomicilio', { paquete: actual.id })">Quitar domicilio</button>
                         </div>

@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -128,6 +129,12 @@ class Package extends Model
     public function recordatorioPor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'recordatorio_por');
+    }
+
+    /** Los problemas anotados con este paquete (App\Services\Incidencias), el más nuevo primero. */
+    public function incidencias(): HasMany
+    {
+        return $this->hasMany(Incidencia::class, 'package_id')->orderByDesc('created_at')->orderByDesc('id');
     }
 
     public function scopeEntreFechas(Builder $query, ?string $desde, ?string $hasta): Builder

@@ -245,6 +245,8 @@ final class Recojos
             'comprobante' => null,
             'comprobante_url' => null,
             'ver' => null,
+            // Un recojo no es un paquete: no lleva "Anotar incidencia"
+            'incidencia' => false,
         ];
     }
 

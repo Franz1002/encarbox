@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Resources\IncidenciaResource;
 use App\Filament\Resources\PackageResource;
 use App\Jobs\CalcularRutaCalle;
 use App\Models\Package;
@@ -842,6 +843,55 @@ class MapaDomicilios extends Page
             });
     }
 
+    /**
+     * Ventana "Anotar incidencia": un problema con el paquete (App\Services\Incidencias), con los mismos campos que en
+     * Paquetes. Desde la ficha del mapa y, en Mi ruta, desde la parada: el repartidor, solo en sus paquetes
+     * (Permisos::puedeAnotarIncidencia). Vale también para un paquete ya entregado.
+     */
+    public function anotarIncidenciaAction(): Action
+    {
+        return Action::make('anotarIncidencia')
+            ->modalHeading('Anotar incidencia')
+            ->modalDescription(fn (array $arguments): ?string => ($p = $this->paqueteIncidencia($arguments)) ? $p->codigo . ' · ' . $p->destinatario_nombre : null)
+            ->modalSubmitActionLabel('Anotar incidencia')
+            ->modalWidth(MaxWidth::ExtraLarge)
+            ->visible(fn (): bool => Permisos::puede(Permisos::ANOTAR_INCIDENCIAS))
+            ->mountUsing(function (Form $form, array $arguments, Action $action): void {
+                if ($this->paqueteIncidencia($arguments) === null) {
+                    // O no existe, o no es suyo (el repartidor, solo en sus paquetes)
+                    Package::query()->whereKey((int) ($arguments['paquete'] ?? 0))->exists()
+                        ? $this->sinPermiso()
+                        : Notification::make()->title('Ese paquete ya no está')->warning()->send();
+                    $action->cancel();
+                }
+
+                $form->fill();
+            })
+            ->form(IncidenciaResource::campos())
+            ->action(function (array $data, array $arguments, Action $action): void {
+                // Otra vez: el paquete de la ventana se puede cambiar con la ventana ya abierta, armando el pedido a mano
+                $paquete = $this->paqueteIncidencia($arguments);
+
+                abort_if($paquete === null, 403);
+
+                // Si no se pudo (el aviso dice por qué), la ventana queda abierta con lo escrito
+                if (IncidenciaResource::anotarDesdeFormulario($paquete, $data) === null) {
+                    $action->halt();
+                }
+            });
+    }
+
+    /**
+     * El paquete de la ventana "Anotar incidencia" (por "paquete" => id), entregado o no, solo si esta persona le puede
+     * anotar una: así la ventana tampoco muestra el nombre del destinatario de un paquete ajeno.
+     */
+    private function paqueteIncidencia(array $datos): ?Package
+    {
+        $paquete = Package::query()->find((int) ($datos['paquete'] ?? 0));
+
+        return $paquete !== null && Permisos::puedeAnotarIncidencia($paquete) ? $paquete : null;
+    }
+
     /** Avisa que el rol de esta persona no puede hacer eso (la pantalla ya no le muestra el botón: llegó por otro lado). */
     protected function sinPermiso(?string $detalle = null): bool
     {
@@ -991,6 +1041,8 @@ class MapaDomicilios extends Page
             'comprobante_url' => $cobra ? ComprobantePago::url($p) : null,
             // Lleva a editar el paquete, que es del administrador (PackageResource::canEdit)
             'ver' => PackageResource::canEdit($p) ? $this->urlPaquete($p) : null,
+            // "Anotar incidencia": administradores y caja en cualquiera; el repartidor, en los suyos
+            'incidencia' => Permisos::puedeAnotarIncidencia($p),
         ];
     }
 

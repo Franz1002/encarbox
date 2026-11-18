@@ -13,6 +13,7 @@ use App\Filament\Pages\ReportePorFecha;
 use App\Filament\Pages\UsoMapas;
 use App\Filament\Pages\ZonasDomicilio;
 use App\Filament\Resources\CierreCajaResource;
+use App\Filament\Resources\IncidenciaResource;
 use App\Filament\Resources\MovimientoResource;
 use App\Filament\Resources\PackageResource;
 use App\Filament\Resources\UserResource;
@@ -51,6 +52,8 @@ class AccesoPorRolTest extends TestCase
             'Uso de mapas' => [fn () => UsoMapas::getUrl(), 200, 200, 403],
             'Costos de WhatsApp' => [fn () => CostosWhatsapp::getUrl(), 200, 200, 403],
             'Usuarios' => [fn () => UserResource::getUrl('index'), 200, 403, 403],
+            // El repartidor anota las suyas desde Mi ruta, pero la lista no la ve (18 de noviembre)
+            'Incidencias' => [fn () => IncidenciaResource::getUrl('index'), 200, 200, 403],
         ];
     }
 
@@ -90,6 +93,7 @@ class AccesoPorRolTest extends TestCase
             route('filament.admin.domicilio.comprobante', ['paquete' => $paquete->id]),
             route('filament.admin.paquete.comprobante-remitente', ['paquete' => $paquete->id]),
             route('filament.admin.domicilios.lista-entregas'),
+            route('filament.admin.incidencia.foto', ['incidencia' => 1, 'foto' => 1]),
             route('ticket.show', ['package' => $paquete->id]),
         ] as $url) {
             $this->get($url)->assertRedirect(route('filament.admin.auth.login'));
