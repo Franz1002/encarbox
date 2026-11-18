@@ -8,8 +8,10 @@ use App\Http\Controllers\ComprobanteController;
 use App\Http\Controllers\ComprobanteRemitenteController;
 use App\Http\Controllers\ListaEntregasController;
 use App\Http\Controllers\QrCobroController;
+use App\Http\Controllers\SesionController;
 use App\Http\Controllers\CargaMapaController;
 use App\Http\Controllers\UbicacionController;
+use App\Http\Middleware\CerrarSesionInactiva;
 use Filament\Enums\ThemeMode;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
@@ -78,6 +80,9 @@ class AdminPanelProvider extends PanelProvider
             ->authMiddleware([
                 Authenticate::class,
             ])
+            // La sesión se cierra a los 32 minutos sin uso si la página no lo hizo a los 30 (App\Services\SesionInactiva).
+            // Persistente: también en los pedidos de Livewire, que de otro modo la mantendrían viva
+            ->authMiddleware([CerrarSesionInactiva::class], isPersistent: true)
             ->authenticatedRoutes(function (): void {
                 // El QR de cobro no está en la carpeta pública: solo lo ve quien inició sesión
                 Route::get('qr-cobro/imagen', QrCobroController::class)->name('qr-cobro.imagen');
@@ -96,6 +101,9 @@ class AdminPanelProvider extends PanelProvider
                 Route::post('ubicacion', UbicacionController::class)->name('ubicacion');
                 // Cada vez que el mapa de Mapbox se abre en una pantalla, para contar las cargas del mes
                 Route::post('mapa/carga', CargaMapaController::class)->name('mapa.carga');
+                // El uso del sistema (tocar, escribir) y el cierre de la sesión a los 30 minutos sin uso
+                Route::post('sesion/uso', [SesionController::class, 'uso'])->name('sesion.uso');
+                Route::post('sesion/inactiva', [SesionController::class, 'inactiva'])->name('sesion.inactiva');
             });
     }
 

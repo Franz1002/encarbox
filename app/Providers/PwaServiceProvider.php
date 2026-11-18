@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Filament\Pages\MiRuta;
+use App\Services\SesionInactiva;
 use App\Services\UbicacionEnVivo;
 use App\Services\UsoMapas;
 use App\Support\BarraMovil;
@@ -53,7 +54,7 @@ class PwaServiceProvider extends ServiceProvider
 
         FilamentView::registerRenderHook(
             PanelsRenderHook::BODY_END,
-            fn (): string => self::barra() . self::ubicacion(),
+            fn (): string => self::barra() . self::ubicacion() . self::sesion(),
         );
     }
 
@@ -79,6 +80,30 @@ class PwaServiceProvider extends ServiceProvider
             return '<script>window.EncarboxUbicacion && window.EncarboxUbicacion.iniciar(' . Js::from($config) . ');</script>';
         } catch (Throwable $e) {
             // Como la barra: si algo falla, queda anotado y el panel sigue funcionando sin ubicación en vivo
+            report($e);
+
+            return '';
+        }
+    }
+
+    /** Arranca el cierre de la sesión sin uso (public/js/sesion-inactiva.js), con los minutos y a dónde avisar. */
+    private static function sesion(): string
+    {
+        if (! filament()->auth()->check()) {
+            return '';
+        }
+
+        try {
+            $config = [
+                'minutos' => SesionInactiva::MINUTOS,
+                'uso' => route('filament.admin.sesion.uso'),
+                'inactiva' => route('filament.admin.sesion.inactiva'),
+                'inicio' => SesionInactiva::urlInicio(),
+            ];
+
+            return '<script>window.EncarboxSesion && window.EncarboxSesion.iniciar(' . Js::from($config) . ');</script>';
+        } catch (Throwable $e) {
+            // Sin esto la sesión se cierra igual, desde el servidor (CerrarSesionInactiva)
             report($e);
 
             return '';
