@@ -6,6 +6,8 @@ use App\Filament\Resources\UserResource\Pages;
 use App\Models\User;
 use App\Services\BloqueoCuentas;
 use App\Support\Permisos;
+use App\Support\Telefono;
+use Closure;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Notifications\Notification;
@@ -72,6 +74,29 @@ class UserResource extends Resource
                         ->maxLength(120)
                         ->unique(ignoreRecord: true),
 
+                    // Cada cuenta, su propio número (17 de noviembre). Se guarda como en los paquetes (+591…) y se
+                    // muestra con los 8 dígitos. Se compara ya normalizado: "70000001" y "+591 7000 0001" son el mismo
+                    Forms\Components\TextInput::make('celular')
+                        ->label('Celular')
+                        ->tel()
+                        ->required()
+                        ->maxLength(20)
+                        ->formatStateUsing(fn (?string $state): ?string => filled($state) ? Telefono::corto($state) : null)
+                        ->dehydrateStateUsing(fn (?string $state): ?string => Telefono::normalizar($state))
+                        ->rule(Telefono::regla())
+                        ->rule(fn (?Model $record): Closure => function (string $attribute, mixed $value, Closure $fail) use ($record): void {
+                            $numero = Telefono::normalizar((string) $value);
+
+                            if ($numero !== null && User::query()->where('celular', $numero)->when($record, fn ($q) => $q->whereKeyNot($record->getKey()))->exists()) {
+                                $fail('Ese celular ya es de otra cuenta: cada persona tiene el suyo.');
+                            }
+                        })
+                        ->validationMessages([
+                            'required' => 'Escribe el celular de esta persona.',
+                            'max' => 'Ese número es demasiado largo.',
+                        ])
+                        ->helperText('Su propio número. El cliente verá el de quien le lleva el paquete.'),
+
                     Forms\Components\TextInput::make('password')
                         ->label('Contraseña')
                         ->password()
@@ -128,6 +153,12 @@ class UserResource extends Resource
 
                 Tables\Columns\TextColumn::make('email')
                     ->label('Correo')
+                    ->searchable(),
+
+                Tables\Columns\TextColumn::make('celular')
+                    ->label('Celular')
+                    ->formatStateUsing(fn (?string $state): string => Telefono::corto($state))
+                    ->placeholder('Falta')
                     ->searchable(),
 
                 Tables\Columns\TextColumn::make('roles.name')
@@ -225,12 +256,13 @@ class UserResource extends Resource
                     ->state(fn (User $record): array => [
                         'nombre' => $record->name,
                         'correo' => $record->email,
+                        'celular' => filled($record->celular) ? Telefono::corto($record->celular) : null,
                         'rol' => self::ROLES[$record->roles->first()?->name] ?? 'Sin rol',
                         'activo' => (bool) $record->activo,
                         'superusuario' => (bool) $record->superusuario,
                         'bloqueo' => BloqueoCuentas::texto($record->email),
                     ])
-                    ->searchable(['name', 'email']),
+                    ->searchable(['name', 'email', 'celular']),
             ]),
         ];
     }

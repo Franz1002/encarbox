@@ -3,6 +3,7 @@
 namespace App\Filament\Pages\Auth;
 
 use App\Filament\Resources\UserResource;
+use App\Support\Telefono;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Section;
 use Filament\Forms\Components\TextInput;
@@ -38,8 +39,8 @@ class MiCuenta extends EditProfile
                 // Lo que se viene a hacer aquí es cambiar la contraseña, y tiene que quedar a la vista
                 Section::make('Tus datos')
                     ->description(fn (): string => $this->getUser()->hasRole('admin')
-                        ? 'Tu nombre y tu correo se cambian en Administración → Usuarios.'
-                        : 'Si hay que corregir tu nombre o tu correo, pídeselo a un administrador.')
+                        ? 'Tu nombre, tu correo y tu celular se cambian en Administración → Usuarios.'
+                        : 'Si hay que corregir tu nombre, tu correo o tu celular, pídeselo a un administrador.')
                     ->compact()
                     ->schema([
                         Placeholder::make('nombre')
@@ -51,6 +52,12 @@ class MiCuenta extends EditProfile
                         Placeholder::make('correo')
                             ->label('Correo (para iniciar sesión)')
                             ->content(fn (): string => (string) $this->getUser()->email)
+                            ->columnSpan(['default' => 2, 'sm' => 1]),
+                        Placeholder::make('celular')
+                            ->label('Celular')
+                            ->content(fn (): string => filled($this->getUser()->celular)
+                                ? Telefono::corto($this->getUser()->celular)
+                                : 'Falta: pídeselo a un administrador')
                             ->columnSpan(['default' => 2, 'sm' => 1]),
                     ])
                     ->columns(['default' => 2, 'sm' => 3]),

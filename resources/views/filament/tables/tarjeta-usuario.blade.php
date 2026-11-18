@@ -17,6 +17,12 @@
 
     <span class="eb-tj-celular eb-tj-corta">{{ $t['correo'] }}</span>
 
+    @if (filled($t['celular'] ?? null))
+        <span class="eb-tj-celular">{{ $t['celular'] }}</span>
+    @else
+        <span class="eb-tj-dato eb-tj-aviso">Falta su celular</span>
+    @endif
+
     <span class="eb-tj-datos">
         @if ($t['activo'])
             <span class="eb-tj-dato">Cuenta activa</span>

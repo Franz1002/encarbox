@@ -288,6 +288,7 @@ class PermisosPorRolTest extends TestCase
             ->fillForm([
                 'name' => 'Repartidor nuevo',
                 'email' => 'repartidor.nuevo@ejemplo.invalid',
+                'celular' => '71234567',
                 'password' => 'una-clave-larga',
                 'rol' => 'repartidor',
                 'activo' => true,

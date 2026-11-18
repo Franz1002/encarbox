@@ -24,6 +24,8 @@ class User extends Authenticatable implements FilamentUser
     protected $fillable = [
         'name',
         'email',
+        // Su propio celular, en E.164 (+591…): lo verá el cliente en el seguimiento de su paquete
+        'celular',
         'password',
         'activo',
     ];
