@@ -6,6 +6,9 @@
  * Mientras tiene paquetes en ruta, su celular comparte su ubicación con la oficina. La manda el guion
  * de toda la app (public/js/ubicacion-en-vivo.js), desde cualquier pantalla. Aquí se pide el permiso,
  * se dice si se está compartiendo y se ve el propio punto en el mapa.
+ *
+ * Los recojos de los vendedores (App\Services\Recojos) son paradas de la misma ruta, con tipo "recojo" y su
+ * botón "Recogido" en vez de "Entregar".
  */
 window.miRuta = function (cfg) {
     'use strict';
@@ -14,9 +17,9 @@ window.miRuta = function (cfg) {
     var PARADAS_POR_TRAMO = 10; // Google Maps acepta 9 paradas intermedias y el destino
     // Si este celular dibuja la línea de la ruta sugerida: el repartidor puede preferir armar su propio recorrido
     var CLAVE_RUTA = 'encarbox-ver-ruta';
-    var GLIFOS = { entregado: '✓', no_estaba: '✕' };
+    var GLIFOS = { entregado: '✓', no_estaba: '✕', recogido: '✓' };
     var SIN_PAGAR = ['solicitado', 'esperando_pago', 'vencido', 'por_confirmar'];
-    var TERMINADOS = ['entregado', 'no_estaba'];
+    var TERMINADOS = ['entregado', 'no_estaba', 'recogido'];
     // Estados de la ubicación en los que algo falta y hay que avisarle al repartidor
     var UBICACION_FALTA = ['pedir', 'bloqueada', 'sin_senal', 'no_soportada'];
     var ESTADOS = {};
@@ -66,7 +69,7 @@ window.miRuta = function (cfg) {
         siguiente: iso(siguiente),
         etiquetaSiguiente: iso(siguiente) === iso(manana) ? 'Mañana' : mayuscula(fmtDia.format(siguiente)),
         fecha: iso(hoy),
-        // Cuántas entregas ya pagadas tengo para el día siguiente: se ve en su botón
+        // Cuántas entregas ya pagadas y recojos tengo para el día siguiente: se ve en su botón
         proximos: 0,
         paquetes: [],
         cargado: false,
@@ -74,6 +77,8 @@ window.miRuta = function (cfg) {
         pantalla: false,
         actualId: null,
         confirmarNoEstaba: false,
+        // El recojo cuyo "Recogido" espera el "Sí" (no se deshace), en la hoja del mapa o en la lista
+        confirmarRecogido: null,
         saliendo: false,
         // ¿Tengo paquetes en ruta? Mientras sí, se comparte la ubicación
         enRuta: false,
@@ -100,10 +105,10 @@ window.miRuta = function (cfg) {
         },
         // Sin nada para el día que se mira. Si es hoy y hay algo para el día siguiente, lo dice
         get textoVacio() {
-            if (!this.esHoy) return 'No tienes domicilios asignados para ese día.';
-            if (!this.proximos) return 'No tienes domicilios asignados para hoy.';
+            if (!this.esHoy) return 'No tienes entregas ni recojos para ese día.';
+            if (!this.proximos) return 'No tienes entregas ni recojos para hoy.';
             var dia = this.etiquetaSiguiente === 'Mañana' ? 'mañana' : 'el ' + this.etiquetaSiguiente.toLowerCase();
-            return 'No tienes domicilios asignados para hoy. Para ' + dia + ' tienes ' + this.proximos + '.';
+            return 'No tienes entregas ni recojos para hoy. Para ' + dia + ' tienes ' + this.proximos + '.';
         },
         // La lista para firmar (PDF) con mis entregas del día que estoy mirando
         get urlLista() {
@@ -143,6 +148,10 @@ window.miRuta = function (cfg) {
         },
         get sinPagar() { return this.paquetes.filter(function (p) { return esta(SIN_PAGAR, p.estado); }); },
         get hechos() { return this.paquetes.filter(function (p) { return esta(TERMINADOS, p.estado); }); },
+        // Las entregas ya pagadas, con o sin ubicación: son las que van en la lista para firmar (los recojos no)
+        get porEntregar() {
+            return this.paquetes.filter(function (p) { return p.estado === 'programado' || p.estado === 'en_ruta'; });
+        },
         // A ruta se sale solo con lo de hoy: mirando otro día no hay nada por salir
         get porSalir() {
             if (!this.esHoy) return 0;
@@ -167,7 +176,7 @@ window.miRuta = function (cfg) {
                 antes = aqui;
             });
             var factor = parseFloat(cfg.zonas.factor_calle) || 1.3;
-            return paradas.length + (paradas.length === 1 ? ' entrega' : ' entregas') + ' · unos ' + MapaEncarbox.km1(metros * factor) + ' por calle';
+            return paradas.length + (paradas.length === 1 ? ' parada' : ' paradas') + ' · unos ' + MapaEncarbox.km1(metros * factor) + ' por calle';
         },
         // Enlaces de Google Maps con las paradas en orden, de 10 en 10.
         get tramos() {
@@ -239,7 +248,10 @@ window.miRuta = function (cfg) {
                 vigiaHoja = new ResizeObserver(function () { if (self.pantalla) self.enfocar(false); });
                 vigiaHoja.observe(this.$refs.hoja);
             }
-            this.$watch('actualId', function () { self.confirmarNoEstaba = false; });
+            this.$watch('actualId', function () {
+                self.confirmarNoEstaba = false;
+                self.confirmarRecogido = null;
+            });
             // Al cambiar de día se vuelve a pedir la lista y el mapa se acomoda a lo de ese día
             this.$watch('fecha', function () {
                 self.actualId = null;
@@ -365,6 +377,24 @@ window.miRuta = function (cfg) {
             this.enfocar();
         },
 
+        // "Recogido": los paquetes de un vendedor. Llega después del "Sí", porque no se deshace. Desde la hoja del
+        // mapa pasa a la parada que sigue, como "No estaba"; desde la lista (un recojo sin ubicación), se queda ahí
+        async marcarRecogido(id) {
+            this.confirmarRecogido = null;
+            var p = this.paquetes.find(function (q) { return q.id === id; });
+            if (!p) return;
+            var desdeHoja = this.pantalla && this.actualId === id;
+            var i = this.indice;
+            var ok = await this.$wire.recogido(p.recojo);
+            await this.cargar();
+            if (!ok || !desdeHoja) return;
+
+            var ruta = this.ruta;
+            this.actualId = ruta.length ? ruta[Math.min(Math.max(i, 0), ruta.length - 1)].id : id;
+            this.dibujar();
+            this.enfocar();
+        },
+
         async marcarNoEstaba(id) {
             this.confirmarNoEstaba = false;
             var i = this.indice;
@@ -404,12 +434,13 @@ window.miRuta = function (cfg) {
                 var e = self.estado(p);
                 var sel = p.id === self.actualId;
                 var enRuta = p.parada !== null;
-                var clases = 'me-paq' + (enRuta ? '' : ' chico') + (e.hueco ? ' hueco' : '') + (sel ? ' sel' : '');
+                var clases = 'me-paq' + (enRuta ? '' : ' chico') + (e.hueco ? ' hueco' : '') + (sel ? ' sel' : '')
+                    + (p.tipo === 'recojo' ? ' recojo' : '');
                 var html = '<span class="' + clases + '" style="--c:' + e.color + '">' + (enRuta ? p.parada : self.glifo(p)) + '</span>';
 
                 L.marker([p.lat, p.lng], {
                     icon: L.divIcon({ className: 'me-icono', iconSize: [0, 0], html: html }),
-                    title: (enRuta ? p.parada + '. ' : '') + p.nombre,
+                    title: (enRuta ? p.parada + '. ' : '') + (p.tipo === 'recojo' ? 'Recojo: ' : '') + p.nombre,
                     zIndexOffset: sel ? 1000 : (enRuta ? 500 - p.parada : 0),
                 })
                     .on('click', function () {
@@ -479,6 +510,8 @@ window.miRuta = function (cfg) {
             if (p.km_calle !== null && p.km_calle !== undefined) partes.push(MapaEncarbox.km1(p.km_calle * 1000) + ' por calle desde la oficina');
             else if (p.km !== null) partes.push(MapaEncarbox.km1(p.km * 1000) + ' de la oficina');
             if (p.monto !== null) partes.push('Domicilio ' + MapaEncarbox.bs(p.monto));
+            if (p.tipo === 'recojo') partes.unshift(p.atrasado ? 'Recojo atrasado' : 'Recojo');
+            if (p.recogido) partes.push('Recogido ' + p.recogido);
             if (p.telefono) partes.push(p.telefono);
             return partes.join(' · ');
         },

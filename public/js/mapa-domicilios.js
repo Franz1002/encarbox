@@ -3,13 +3,15 @@
  * con la ruta sugerida numerada (1, 2, 3...) desde la oficina.
  * Se actualiza solo cada 20 segundos mientras la página está a la vista.
  * El administrador ve además dónde está cada repartidor en ruta (lo manda su Mi ruta), mirando hoy.
+ * Los recojos de los vendedores (App\Services\Recojos) van en la misma lista y en la misma ruta, con tipo
+ * "recojo", su número como "r12" y su marca cuadrada: lo que se hace con ellos va a sus propios métodos.
  */
 window.mapaDomicilios = function (cfg) {
     'use strict';
 
     var CADA_MS = 20000;
     var PARADAS_POR_TRAMO = 10; // Google Maps acepta 9 paradas intermedias y el destino
-    var GLIFOS = { entregado: '✓', no_estaba: '✕' };
+    var GLIFOS = { entregado: '✓', no_estaba: '✕', recogido: '✓' };
     var ESTADOS = {};
     cfg.estados.forEach(function (e) { ESTADOS[e.clave] = e; });
     // Repartidores en vivo: "ver" (solo el administrador) y desde cuántos segundos sin noticias se ven en gris
@@ -68,6 +70,8 @@ window.mapaDomicilios = function (cfg) {
         seleccionado: null,
         ubicando: null,
         confirmarNoEstaba: false,
+        // "Recogido" de un recojo, esperando el "Sí" (no se deshace)
+        confirmarRecogido: false,
         repartidores: cfg.repartidores || [],
         repartidorMasivo: '',
         asignando: false,
@@ -80,7 +84,7 @@ window.mapaDomicilios = function (cfg) {
 
         get visibles() {
             var ver = this.verEntregados;
-            return this.paquetes.filter(function (p) { return ver || p.estado !== 'entregado'; });
+            return this.paquetes.filter(function (p) { return ver || (p.estado !== 'entregado' && p.estado !== 'recogido'); });
         },
         get ruta() { return this.visibles.filter(function (p) { return p.parada !== null; }); },
         get otros() { return this.visibles.filter(function (p) { return p.lat !== null && p.parada === null; }); },
@@ -132,6 +136,12 @@ window.mapaDomicilios = function (cfg) {
         get paqueteUbicando() {
             var id = this.ubicando;
             return this.paquetes.find(function (p) { return p.id === id; }) || null;
+        },
+        // El aviso mientras se marca una ubicación: un recojo se marca donde está el vendedor
+        get textoUbicando() {
+            var p = this.paqueteUbicando;
+            if (!p) return 'Toca el mapa donde vive el cliente';
+            return (p.tipo === 'recojo' ? 'Toca el mapa donde está ' : 'Toca el mapa donde vive ') + p.nombre;
         },
         get titulo() {
             if (!this.fecha) return '';
@@ -215,7 +225,10 @@ window.mapaDomicilios = function (cfg) {
                 encuadrarAlCargar = true;
                 self.cargar();
             });
-            this.$watch('seleccionado', function () { self.confirmarNoEstaba = false; });
+            this.$watch('seleccionado', function () {
+                self.confirmarNoEstaba = false;
+                self.confirmarRecogido = false;
+            });
             this.$watch('verEntregados', function () { self.dibujar(); });
             this.$watch('verRuta', function () { self.dibujar(); });
             this.$watch('verZonas', function (si) {
@@ -287,7 +300,8 @@ window.mapaDomicilios = function (cfg) {
                 var e = self.estado(p);
                 var sel = p.id === self.seleccionado;
                 var enRuta = p.parada !== null;
-                var clases = 'me-paq' + (enRuta ? '' : ' chico') + (e.hueco ? ' hueco' : '') + (sel ? ' sel' : '');
+                var clases = 'me-paq' + (enRuta ? '' : ' chico') + (e.hueco ? ' hueco' : '') + (sel ? ' sel' : '')
+                    + (p.tipo === 'recojo' ? ' recojo' : '');
                 var html = '<span class="' + clases + '" style="--c:' + e.color + '">' + (enRuta ? p.parada : self.glifo(p)) + '</span>';
 
                 L.marker([p.lat, p.lng], {
@@ -447,6 +461,8 @@ window.mapaDomicilios = function (cfg) {
             partes.push(p.repartidor ? p.repartidor : 'Sin repartidor');
             if (p.sin_fecha) partes.push('Sin fecha');
             if (p.entregado) partes.push('Entregado ' + p.entregado);
+            if (p.recogido) partes.push('Recogido ' + p.recogido);
+            if (p.atrasado) partes.push('Atrasado');
             if (p.telefono) partes.push(p.telefono);
             if (p.envio_alerta && !enFicha) partes.push('Cobro sin enviar');
             // El vencido ya lo dice su estado ("Pago vencido")
@@ -533,8 +549,20 @@ window.mapaDomicilios = function (cfg) {
 
         async asignar(id, valor) {
             var repartidorId = parseInt(valor, 10);
-            await this.$wire.asignar(id, repartidorId > 0 ? repartidorId : null);
+            var p = this.paquetes.find(function (q) { return q.id === id; });
+            if (p && p.tipo === 'recojo') await this.$wire.asignarRecojo(p.recojo, repartidorId > 0 ? repartidorId : null);
+            else await this.$wire.asignar(id, repartidorId > 0 ? repartidorId : null);
             await this.cargar();
+        },
+
+        // "Recogido": los paquetes de un vendedor. Llega después del "Sí" de la ficha, porque no se deshace
+        async marcarRecogido(id) {
+            this.confirmarRecogido = false;
+            var p = this.paquetes.find(function (q) { return q.id === id; });
+            if (!p) return;
+            var ok = await this.$wire.recogido(p.recojo);
+            await this.cargar();
+            if (ok) this.seleccionar(id, false);
         },
 
         // Asigna de una vez todos los "por entregar" de la lista que no tienen repartidor
@@ -568,8 +596,12 @@ window.mapaDomicilios = function (cfg) {
             }
 
             var id = this.ubicando;
+            var p = this.paqueteUbicando;
             this.ubicando = null;
-            var ok = await this.$wire.ubicar(id, ll.lat, ll.lng);
+            // Un recojo: la ubicación es del vendedor y queda para sus siguientes recojos
+            var ok = p && p.tipo === 'recojo'
+                ? await this.$wire.ubicarRecojo(p.recojo, ll.lat, ll.lng)
+                : await this.$wire.ubicar(id, ll.lat, ll.lng);
             await this.cargar();
             if (ok) this.seleccionar(id, false);
         },

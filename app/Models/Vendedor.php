@@ -6,6 +6,7 @@ use App\Support\Telefono;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Str;
 
 /**
@@ -25,7 +26,12 @@ class Vendedor extends Model
 
     protected function casts(): array
     {
-        return ['enlace_enviado_at' => 'datetime'];
+        return [
+            'enlace_enviado_at' => 'datetime',
+            // Dónde se le recoge (App\Services\Recojos): se guarda una sola vez y no es obligatoria
+            'lat' => 'decimal:7',
+            'lng' => 'decimal:7',
+        ];
     }
 
     protected static function booted(): void
@@ -44,6 +50,23 @@ class Vendedor extends Model
     public function enviadoPor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'enlace_enviado_por');
+    }
+
+    public function recojos(): HasMany
+    {
+        return $this->hasMany(Recojo::class);
+    }
+
+    /** El recojo que falta hacer, si hay: un vendedor tiene como mucho uno (App\Services\Recojos). */
+    public function recojoPendiente(): HasOne
+    {
+        return $this->hasOne(Recojo::class)->where('estado', 'pendiente');
+    }
+
+    /** ¿Ya sabemos dónde recogerle? */
+    public function tieneUbicacion(): bool
+    {
+        return $this->lat !== null && $this->lng !== null;
     }
 
     /**

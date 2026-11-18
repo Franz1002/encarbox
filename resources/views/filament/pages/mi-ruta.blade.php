@@ -77,7 +77,7 @@
                 <button type="button" class="mr-salir" x-on:click="cerrarMapa()" aria-label="Volver a la lista">
                     <span aria-hidden="true">←</span> Lista
                 </button>
-                <span class="mr-barra-texto" x-text="ruta.length === 0 ? 'Ruta terminada' : (ruta.length === 1 ? 'Falta 1 entrega' : 'Faltan ' + ruta.length + ' entregas')"></span>
+                <span class="mr-barra-texto" x-text="ruta.length === 0 ? 'Ruta terminada' : (ruta.length === 1 ? 'Falta 1 parada' : 'Faltan ' + ruta.length + ' paradas')"></span>
                 {{-- Con el mapa grande no se ve el aviso de la ubicación: esto lleva de vuelta a la lista, donde dice qué hacer --}}
                 <button type="button" class="mr-ubic-pastilla" x-show="ubicacionFalta" x-on:click="cerrarMapa()">Sin ubicación</button>
             </div>
@@ -86,7 +86,7 @@
                 <template x-if="actual">
                     <div class="mr-parada" :style="'--c:' + estado(actual).color">
                         <div class="me-dom-cab">
-                            <span class="me-dom-num" x-show="actual.parada" x-text="actual.parada"></span>
+                            <span class="me-dom-num" :class="{ recojo: actual.tipo === 'recojo' }" x-show="actual.parada" x-text="actual.parada"></span>
                             <span class="mr-parada-titulo" x-text="actual.parada ? 'Parada ' + actual.parada + ' de ' + ruta.length : actual.codigo"></span>
                             <span class="me-dom-estado" :class="{ hueco: estado(actual).hueco }" x-text="estado(actual).etiqueta"></span>
                         </div>
@@ -95,6 +95,8 @@
                         <div class="me-dom-meta" x-text="detalle(actual)"></div>
                         {{-- El cliente pidió recogerlo en la oficina con el paquete ya en camino (DevolucionDomicilio::aviso) --}}
                         <div class="me-dom-pide-oficina" x-show="actual.aviso_cliente" x-text="actual.aviso_cliente"></div>
+                        {{-- Un recojo: la nota de quien lo programó en Vendedores --}}
+                        <div class="me-dom-recojo-nota" x-show="actual.nota" x-text="actual.nota"></div>
 
                         {{-- Se entrega solo mirando hoy: otro día es para prepararse --}}
                         <div class="me-dom-botones" x-show="esHoy && ! confirmarNoEstaba && (actual.entregar || actual.no_estaba)">
@@ -111,6 +113,22 @@
                             <div class="me-dom-botones">
                                 <x-filament::button color="danger" x-on:click="marcarNoEstaba(actual.id)">Sí, no estaba</x-filament::button>
                                 <x-filament::button color="gray" x-on:click="confirmarNoEstaba = false">Cancelar</x-filament::button>
+                            </div>
+                        </div>
+
+                        {{-- Un recojo de un vendedor: "Recogido", con un "Sí" antes, porque no se deshace. También mirando otro
+                             día: si pasó antes a recogerlo, lo marca ahí --}}
+                        <div class="me-dom-botones" x-show="actual.recoger && confirmarRecogido !== actual.id">
+                            <x-filament::button size="lg" color="success" icon="heroicon-m-check-circle" x-on:click="confirmarRecogido = actual.id">
+                                Recogido
+                            </x-filament::button>
+                        </div>
+
+                        <div class="me-dom-confirmar positivo" x-show="confirmarRecogido === actual.id">
+                            <p x-text="'¿Ya recogiste los paquetes de ' + actual.nombre + '?'"></p>
+                            <div class="me-dom-botones">
+                                <x-filament::button color="success" x-on:click="marcarRecogido(actual.id)">Sí, ya los recogí</x-filament::button>
+                                <x-filament::button color="gray" x-on:click="confirmarRecogido = null">Cancelar</x-filament::button>
                             </div>
                         </div>
 
@@ -138,7 +156,8 @@
 
         {{-- Lista del día --}}
         <div class="mr-lista">
-            {{-- Se ve con cualquier paquete por entregar: los que no tienen ubicación no están en la ruta, pero sí en la lista para firmar --}}
+            {{-- Se ve con cualquier paquete por entregar (los que no tienen ubicación no están en la ruta, pero sí en la lista para
+                 firmar) y con los recojos. La lista para firmar es solo de las entregas --}}
             <div class="me-dom-ruta" x-show="ruta.length || sinUbicacion.length">
                 <span class="me-dom-sub" x-text="esHoy ? 'Ruta de hoy' : 'Ruta de ese día'"></span>
                 <div class="me-dom-tramos">
@@ -149,7 +168,7 @@
                     </template>
                     {{-- PDF para imprimir con mis entregas del día que estoy mirando: quien recibe firma en la fila de su paquete.
                          El enlace lo arma la página (cambia con el día), así que "target" también va con x-bind: si no, se pierde --}}
-                    <x-filament::button tag="a" size="sm" color="gray" icon="heroicon-m-clipboard-document-check" rel="noopener" x-bind:href="urlLista" x-bind:target="'_blank'">
+                    <x-filament::button tag="a" size="sm" color="gray" icon="heroicon-m-clipboard-document-check" rel="noopener" x-show="porEntregar.length" x-bind:href="urlLista" x-bind:target="'_blank'">
                         Lista para firmar
                     </x-filament::button>
                 </div>
@@ -163,13 +182,14 @@
             <template x-for="p in ruta" :key="p.id">
                 <article class="me-dom-item" :style="'--c:' + estado(p).color" x-on:click="abrirMapa(p.id)">
                     <div class="me-dom-cab">
-                        <span class="me-dom-num" x-text="p.parada"></span>
+                        <span class="me-dom-num" :class="{ recojo: p.tipo === 'recojo' }" x-text="p.parada"></span>
                         <span class="me-dom-nombre" x-text="p.nombre"></span>
                         <span class="me-dom-estado" x-text="estado(p).etiqueta"></span>
                     </div>
                     <div class="me-dom-dir" x-show="p.direccion" x-text="p.direccion"></div>
                     <div class="me-dom-meta" x-text="detalle(p)"></div>
                     <div class="me-dom-pide-oficina" x-show="p.aviso_cliente" x-text="p.aviso_cliente"></div>
+                    <div class="me-dom-recojo-nota" x-show="p.nota" x-text="p.nota"></div>
                 </article>
             </template>
 
@@ -183,10 +203,20 @@
                     <div class="me-dom-dir" x-show="p.direccion" x-text="p.direccion"></div>
                     <div class="me-dom-meta" x-text="detalle(p)"></div>
                     <div class="me-dom-pide-oficina" x-show="p.aviso_cliente" x-text="p.aviso_cliente"></div>
+                    <div class="me-dom-recojo-nota" x-show="p.nota" x-text="p.nota"></div>
                     <div class="me-dom-acciones">
                         <a x-show="esHoy && p.entregar" :href="p.entregar">Entregar</a>
+                        {{-- Un recojo sin ubicación no tiene parada en el mapa: su "Recogido" va aquí --}}
+                        <button type="button" x-show="p.recoger && confirmarRecogido !== p.id" x-on:click="confirmarRecogido = p.id">Recogido</button>
                         <a x-show="p.llamar" :href="p.llamar">Llamar</a>
                         <a x-show="p.whatsapp" :href="p.whatsapp" target="_blank" rel="noopener">WhatsApp</a>
+                    </div>
+                    <div class="me-dom-confirmar positivo" x-show="confirmarRecogido === p.id">
+                        <p x-text="'¿Ya recogiste los paquetes de ' + p.nombre + '?'"></p>
+                        <div class="me-dom-botones">
+                            <x-filament::button color="success" x-on:click="marcarRecogido(p.id)">Sí, ya los recogí</x-filament::button>
+                            <x-filament::button color="gray" x-on:click="confirmarRecogido = null">Cancelar</x-filament::button>
+                        </div>
                     </div>
                 </article>
             </template>
@@ -206,9 +236,9 @@
             <template x-for="p in hechos" :key="p.id">
                 <article class="me-dom-item mr-hecho" :style="'--c:' + estado(p).color" x-on:click="p.lat !== null && abrirMapa(p.id)">
                     <div class="me-dom-cab">
-                        <span class="me-dom-num chico" x-text="glifo(p)"></span>
+                        <span class="me-dom-num chico" :class="{ recojo: p.tipo === 'recojo' }" x-text="glifo(p)"></span>
                         <span class="me-dom-nombre" x-text="p.nombre"></span>
-                        <span class="me-dom-estado" x-text="estado(p).etiqueta + (p.entregado ? ' ' + p.entregado : '')"></span>
+                        <span class="me-dom-estado" x-text="estado(p).etiqueta + (p.entregado || p.recogido ? ' ' + (p.entregado || p.recogido) : '')"></span>
                     </div>
                 </article>
             </template>

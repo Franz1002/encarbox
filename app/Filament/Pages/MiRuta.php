@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Models\Package;
+use App\Services\Recojos;
 use App\Services\UbicacionEnVivo;
 use App\Support\EstadoDomicilio;
 use App\Support\Permisos;
@@ -72,7 +73,7 @@ class MiRuta extends MapaDomicilios
     }
 
     /**
-     * Cuántos domicilios ya pagados tengo para un día que todavía no llegó. Va en el botón
+     * Cuántos domicilios ya pagados tengo para un día que todavía no llegó, y cuántos recojos. Va en el botón
      * "Mañana": así se ve que hay algo que preparar sin tener que entrar a mirar.
      * Cuenta lo mismo que muestra la lista de ese día (los que no tienen fecha también salen ahí).
      */
@@ -87,7 +88,7 @@ class MiRuta extends MapaDomicilios
             ->where('estado', '!=', 'entregado')
             ->whereIn('domicilio_estado', EstadoDomicilio::EN_RUTA)
             ->where(fn (Builder $q) => $q->whereDate('domicilio_fecha', $fecha)->orWhereNull('domicilio_fecha'))
-            ->count();
+            ->count() + Recojos::cuantos($fecha, (int) auth()->id());
     }
 
     /**

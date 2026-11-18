@@ -301,7 +301,7 @@ class VendedoresTest extends TestCase
 
         $pagina
             ->assertCanSeeTableRecords([$vendedor])
-            ->assertSee(['2 paquetes', 'Todavía no se le envió'])
+            ->assertSee(['2 paquetes', '2 en la oficina', 'Todavía no se le envió'])
             ->assertTableActionVisible('enviar_enlace', $vendedor)
             ->assertTableActionHidden('cambiar_enlace', $vendedor)
             ->mountTableAction('enviar_enlace', $vendedor)

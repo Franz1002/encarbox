@@ -5,10 +5,12 @@ namespace App\Filament\Pages;
 use App\Filament\Resources\PackageResource;
 use App\Jobs\CalcularRutaCalle;
 use App\Models\Package;
+use App\Models\Recojo;
 use App\Services\CobroDomicilio;
 use App\Services\ComprobantePago;
 use App\Services\DevolucionDomicilio;
 use App\Services\QrCobro;
+use App\Services\Recojos;
 use App\Services\RutaPorCalle;
 use App\Services\TarifaDomicilio;
 use App\Services\UbicacionEnVivo;
@@ -94,7 +96,8 @@ class MapaDomicilios extends Page
             'config' => [
                 'datos' => asset('mapa/cochabamba.json'),
                 'oficina' => config('encarbox.oficina'),
-                'estados' => EstadoDomicilio::paraMapa(),
+                // Los del domicilio y los de los recojos de los vendedores (App\Services\Recojos)
+                'estados' => array_merge(EstadoDomicilio::paraMapa(), Recojos::paraMapa()),
                 // La tarifa por tramos, para los anillos de referencia y para estimar recorridos
                 'zonas' => TarifaDomicilio::paraMapa(),
                 // Para asignar: los que pueden repartir
@@ -163,8 +166,14 @@ class MapaDomicilios extends Page
 
         $paquetes = $paquetes->map(fn (Package $p) => $this->datosPaquete($p, $qr, $envios));
 
+        // Los recojos de los vendedores de ese día (App\Services\Recojos), con el mismo filtro de repartidor: van
+        // en la misma ruta que las entregas, ordenados por cercanía
+        $paquetes = $paquetes
+            ->concat(Recojos::delDia($fecha, $repartidor)->map(fn (Recojo $r) => Recojos::paraParada($r)))
+            ->values();
+
         $paradas = $paquetes
-            ->filter(fn (array $p) => in_array($p['estado'], EstadoDomicilio::EN_RUTA, true) && $p['lat'] !== null)
+            ->filter(fn (array $p) => (in_array($p['estado'], EstadoDomicilio::EN_RUTA, true) || $p['estado'] === 'recojo') && $p['lat'] !== null)
             ->map(fn (array $p) => [$p['lat'], $p['lng']])
             ->all();
         $oficina = config('encarbox.oficina');
@@ -194,6 +203,85 @@ class MapaDomicilios extends Page
         }
 
         return UbicacionEnVivo::repartidores($repartidor);
+    }
+
+    /**
+     * "Recogido": los paquetes de un vendedor (App\Services\Recojos). Lo marca quien va, si reparte, y el
+     * administrador; caja no reparte.
+     */
+    #[Renderless]
+    public function recogido(int $id): bool
+    {
+        $recojo = Recojo::query()->with('vendedor')->find($id);
+
+        if (! $recojo || ! Recojos::puedeRecoger($recojo)) {
+            return $this->sinPermiso();
+        }
+
+        if (! Recojos::recoger($recojo, auth()->user())) {
+            Notification::make()->title('Ese recojo ya no estaba pendiente')->warning()->send();
+
+            return false;
+        }
+
+        Notification::make()->title('Recogido: ' . $recojo->vendedor->nombre)->success()->send();
+
+        return true;
+    }
+
+    /** La ubicación de un vendedor, marcada en el mapa con su recojo: queda para los siguientes. */
+    #[Renderless]
+    public function ubicarRecojo(int $id, float $lat, float $lng): bool
+    {
+        // Como en Vendedores: es de quien registra (administradores y caja)
+        if (! Permisos::puede(Permisos::REGISTRAR)) {
+            return $this->sinPermiso();
+        }
+
+        $recojo = Recojo::query()->with('vendedor')->find($id);
+
+        if (! $recojo || ! Recojos::enCochabamba($lat, $lng)) {
+            Notification::make()->title('No se pudo guardar la ubicación')->danger()->send();
+
+            return false;
+        }
+
+        Recojos::guardarUbicacion($recojo->vendedor, ['lat' => round($lat, 7), 'lng' => round($lng, 7)]);
+
+        Notification::make()
+            ->title('Ubicación guardada')
+            ->body('Queda para los siguientes recojos de ' . $recojo->vendedor->nombre . '.')
+            ->success()
+            ->send();
+
+        return true;
+    }
+
+    /** Quién va a un recojo, desde la ficha del mapa. Como al programarlo: a alguien que puede repartir. */
+    #[Renderless]
+    public function asignarRecojo(int $id, ?int $repartidorId = null): bool
+    {
+        if (! Permisos::puede(Permisos::REGISTRAR)) {
+            return $this->sinPermiso();
+        }
+
+        $recojo = Recojo::query()->where('estado', 'pendiente')->find($id);
+        $repartidor = $repartidorId !== null ? Permisos::repartidores()->find($repartidorId) : null;
+
+        if (! $recojo || ($repartidorId !== null && ! $repartidor)) {
+            Notification::make()->title('No se pudo asignar')->danger()->send();
+
+            return false;
+        }
+
+        $recojo->update(['repartidor_id' => $repartidor?->getKey()]);
+
+        Notification::make()
+            ->title($repartidor ? 'Recojo asignado a ' . $repartidor->name : 'Recojo sin repartidor')
+            ->success()
+            ->send();
+
+        return true;
     }
 
     /** Guarda la ubicación que se marcó en el mapa para un domicilio. */
