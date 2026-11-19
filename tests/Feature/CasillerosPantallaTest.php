@@ -181,6 +181,34 @@ class CasillerosPantallaTest extends TestCase
         $this->assertTrue(Bitacora::query()->where('descripcion', 'Cambió el casillero del paquete ' . $paquete->codigo)->exists());
     }
 
+    public function test_cambiar_casillero_no_abre_un_paquete_que_ya_no_espera(): void
+    {
+        $this->armado();
+        $entregado = $this->paquete(['ubicacion' => 'A1', 'estado' => 'entregado']);
+        $this->actingAs($this->usuario('cajero'));
+
+        Livewire::test(PantallaCasilleros::class)
+            ->mountAction('cambiarCasillero', ['paquete' => $entregado->id])
+            ->assertNotified('Ese paquete ya no espera en la oficina');
+
+        $this->assertSame('A1', $entregado->fresh()->ubicacion);
+    }
+
+    public function test_la_pantalla_revisa_el_permiso_en_cada_pedido(): void
+    {
+        // A Ana le cambian el rol con la página abierta: lo que pida después ya no pasa (Filament revisa el acceso en
+        // cada pedido, y además cada método revisa su permiso)
+        $this->armado();
+        $ana = $this->usuario('cajero', ['name' => 'Ana']);
+        $this->actingAs($ana);
+        $pagina = Livewire::test(PantallaCasilleros::class);
+
+        $ana->syncRoles(['repartidor']);
+
+        $pagina->call('marcarLleno', 'A1')->assertForbidden();
+        $this->assertNull(Casillero::query()->where('codigo', 'A1')->value('llena_at'));
+    }
+
     public function test_cambiar_casillero_pide_uno_de_la_lista_y_distinto(): void
     {
         $this->armado();
@@ -288,6 +316,13 @@ class CasillerosPantallaTest extends TestCase
             ->set('buscar', 'nadie')
             ->assertSee('No hay nada esperando con «nadie».')
             ->assertDontSeeHtml('cs-c--encontrado');
+
+        // Lo que ya se entregó no está en ningún casillero: no aparece
+        $entregado = $this->paquete(['ubicacion' => 'B3', 'destinatario_nombre' => 'María Rojas', 'estado' => 'entregado']);
+        Livewire::test(PantallaCasilleros::class)
+            ->set('buscar', 'maría')
+            ->assertSee($paquete->codigo)
+            ->assertDontSee($entregado->codigo);
     }
 
     public function test_el_buscador_no_abre_un_casillero_que_no_es_del_mueble(): void
@@ -331,6 +366,15 @@ class CasillerosPantallaTest extends TestCase
             ->assertNotified($paquete->codigo . ' pasó a B3');
 
         $this->assertSame('B3', $paquete->fresh()->ubicacion);
+
+        // Uno ya entregado no tiene casillero que cambiar
+        $entregado = $this->paquete(['ubicacion' => 'A2', 'estado' => 'entregado']);
+        Livewire::test(ListPackages::class)->assertTableActionHidden('cambiar_casillero', $entregado);
+        $this->assertFalse(\App\Support\CambiarCasillero::puede($entregado));
+
+        // Y quien no usa los casilleros, tampoco (aunque llegue a llamarlo)
+        $this->actingAs($this->usuario('repartidor'));
+        $this->assertFalse(\App\Support\CambiarCasillero::puede($paquete->fresh()));
     }
 
     public function test_sin_el_mueble_armado_no_hay_cambiar_casillero_ni_filtro(): void
@@ -372,6 +416,12 @@ class CasillerosPantallaTest extends TestCase
             ->assertSee(['#' . str_pad((string) $otro->id, 4, '0', STR_PAD_LEFT), 'en B2'])
             ->assertSee(['#' . str_pad((string) $enCamino->id, 4, '0', STR_PAD_LEFT), 'en camino']);
 
+        // Los otros, sin el mismo paquete
+        $this->assertSame(
+            ['#' . str_pad((string) $otro->id, 4, '0', STR_PAD_LEFT), '#' . str_pad((string) $enCamino->id, 4, '0', STR_PAD_LEFT)],
+            array_column($pagina->instance()->otrosDelDestinatario, 'talon'),
+        );
+
         // El repartidor, en la puerta del cliente, no ve lo que espera en la oficina: entrega lo suyo
         $luis = $this->usuario('repartidor');
         $suyo = $this->paquete(['ubicacion' => 'A3', 'destinatario_telefono' => '+59170000001'], [
@@ -395,5 +445,9 @@ class CasillerosPantallaTest extends TestCase
 
         $this->assertNull($datos($abandonado, VistaPaquetes::TODOS)['casillero']);
         $this->assertSame('A2', $datos($guardado, VistaPaquetes::TODOS)['casillero']);
+
+        // Lo que va en ruta tampoco está en su casillero (su lugar lo espera, pero el paquete no está ahí)
+        $enRuta = $this->paquete(['ubicacion' => 'A3'], ['domicilio' => true, 'domicilio_estado' => 'en_ruta']);
+        $this->assertNull($datos($enRuta, VistaPaquetes::TODOS)['casillero']);
     }
 }

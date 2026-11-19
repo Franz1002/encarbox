@@ -159,6 +159,11 @@ class CasillerosTest extends TestCase
         $this->armar();
         $this->guardado('B3');
 
+        // La vista previa lo separa: lo vacío se quita, lo que tiene paquetes no
+        $previa = Casilleros::vistaPrevia(['filas' => 'A B', 'columnas' => 2, 'otros' => 'PISO']);
+        $this->assertSame(['A3'], $previa['quitar']);
+        $this->assertSame(['B3'], $previa['ocupados']);
+
         try {
             Casilleros::armar(['filas' => 'A B', 'columnas' => 2, 'otros' => 'PISO']);
             $this->fail('Quitó un casillero con paquetes');
@@ -240,6 +245,16 @@ class CasillerosTest extends TestCase
 
         $this->assertSame(['codigo' => 'B2', 'motivo' => 'destinatario', 'usados' => 2, 'capacidad' => 5, 'lleno' => false], $reparto[0]);
         $this->assertSame('Va a B2, junto a su otro paquete. Con este, 2 de 5.', Casilleros::porQue($reparto[0], 1));
+    }
+
+    public function test_junto_a_su_otro_paquete_es_solo_en_un_casillero(): void
+    {
+        // Lo suyo que espera en PISO no lleva lo chico a PISO: el "junto a" es solo en un casillero del mueble
+        $this->armar();
+        $this->guardado('PISO', 7, datos: ['destinatario_telefono' => '+59170000001']);
+        $this->guardado('B2', datos: ['destinatario_telefono' => '+59170000001']);
+
+        $this->assertSame(['+59170000001' => ['B2']], Casilleros::delDestinatario(['70000001'], $this->casilleros()));
     }
 
     public function test_lo_que_va_en_ruta_no_cuenta_como_junto_a_su_otro_paquete(): void
@@ -328,6 +343,18 @@ class CasillerosTest extends TestCase
 
         $this->assertSame(['PISO', 'otro'], [$reparto[0]['codigo'], $reparto[0]['motivo']]);
         $this->assertSame('No entra en ningún casillero: va a PISO.', Casilleros::porQue($reparto[0], 2));
+    }
+
+    public function test_lo_que_no_entra_va_al_otro_lugar_que_se_usa(): void
+    {
+        // MESA va antes que PISO (en orden alfabético), pero está apartada: va a PISO
+        $this->armar(['filas' => 'A', 'columnas' => 1, 'otros' => 'PISO, MESA']);
+        $this->guardado('A1', 3, 5);
+        Casilleros::ajustarCasillero('MESA', null, false);
+
+        $reparto = $this->repartir([['telefono' => null, 'lugares' => 1, 'elegido' => null]]);
+
+        $this->assertSame(['PISO', 'otro'], [$reparto[0]['codigo'], $reparto[0]['motivo']]);
     }
 
     public function test_lo_elegido_a_mano_se_respeta_y_los_siguientes_van_ahi(): void
@@ -513,6 +540,12 @@ class CasillerosTest extends TestCase
     public function test_en_fila_hace_lo_pedido_aunque_otro_tenga_el_candado(): void
     {
         $this->assertSame('hecho', Casilleros::enFila(fn (): string => 'hecho'));
+
+        // Mientras trabaja, el candado es suyo (otro que llegue espera) y al terminar lo suelta
+        $this->assertFalse(Casilleros::enFila(fn (): bool => Cache::lock('casilleros', 20)->get()));
+        $libre = Cache::lock('casilleros', 20);
+        $this->assertTrue($libre->get());
+        $libre->release();
 
         // Si alguien se quedó con el candado, espera su turno un rato y, si no llega, sigue igual: no se traba
         config(['encarbox.casilleros.espera' => 0]);

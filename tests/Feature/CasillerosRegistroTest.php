@@ -101,6 +101,9 @@ class CasillerosRegistroTest extends TestCase
             ->assertSee('Automático: A1')
             ->assertSee('Va a A1, el primero con lugar. Con este, 1 de 5.')
             ->assertSee('María Fernández · A1')
+            // En su lista, A1 sin contarlo a él mismo: vacío (no "quedan 4")
+            ->assertSee('A1 · vacío')
+            ->assertDontSee('A1 · quedan 4')
             ->call('create')
             ->assertHasNoFormErrors()
             ->assertNotified('Paquete registrado. Código: ' . Package::sole()->codigo);
@@ -216,6 +219,45 @@ class CasillerosRegistroTest extends TestCase
 
         $pagina->assertSee('Es voluminoso y no queda un casillero vacío: va a PISO.')->call('create')->assertHasNoFormErrors();
         $this->assertSame('PISO', Package::query()->where('destinatario_nombre', 'María Fernández')->value('ubicacion'));
+    }
+
+    public function test_sin_ningun_lugar_no_se_guarda(): void
+    {
+        // Todo ocupado y sin un otro lugar que se use (el panel no deja apartar el último: aquí se fuerza en la base)
+        $this->armar();
+        foreach (['A1', 'A2', 'A3', 'B1', 'B2', 'B3'] as $codigo) {
+            $this->paquete(['ubicacion' => $codigo, 'destinatario_telefono' => '+59170000009']);
+        }
+        Casillero::query()->where('tipo', Casillero::OTRO)->update(['activo' => false]);
+        $this->actingAs($this->usuario('cajero'));
+
+        [$pagina, $claves] = $this->formulario([$this->paqueteDelFormulario('María Fernández', '70000001', ['costo_almacenaje' => 7])]);
+
+        $pagina
+            ->assertSee('No queda lugar en los casilleros. Elige uno de la lista.')
+            ->call('create')
+            ->assertHasFormErrors(["paquetes.{$claves[0]}.ubicacion"]);
+
+        $this->assertSame(0, Package::query()->where('destinatario_nombre', 'María Fernández')->count());
+    }
+
+    public function test_esta_lleno_y_deshacer_revisan_el_permiso_en_cada_pedido(): void
+    {
+        // A Ana le cambian el rol con el registro abierto: lo que pida después ya no pasa
+        $this->armar();
+        Casilleros::marcarLleno('B3');
+        $ana = $this->usuario('cajero', ['name' => 'Ana']);
+        $this->actingAs($ana);
+        [$pagina, $claves] = $this->formulario([$this->paqueteDelFormulario('María Fernández', '70000001')]);
+        [$otra] = $this->formulario([$this->paqueteDelFormulario('Juan Rojas', '70000002')]);
+
+        $ana->syncRoles(['repartidor']);
+
+        $pagina->call('mountFormComponentAction', "data.paquetes.{$claves[0]}.ubicacion", 'estaLleno')->assertForbidden();
+        $this->assertNull(Casillero::query()->where('codigo', 'A1')->value('llena_at'));
+
+        $otra->dispatch('casillero-deshacer', codigo: 'B3')->assertForbidden();
+        $this->assertNotNull(Casillero::query()->where('codigo', 'B3')->value('llena_at'));
     }
 
     public function test_si_otro_se_adelanto_el_aviso_lo_dice(): void
