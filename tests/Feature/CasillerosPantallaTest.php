@@ -53,13 +53,15 @@ class CasillerosPantallaTest extends TestCase
         $this->actingAs($this->admin);
         Livewire::test(PantallaCasilleros::class)
             ->assertSee('Todavía no se armó el mueble')
-            ->assertSee('Ármalo el día que el mueble tenga sus etiquetas')
+            ->assertSee('Primero imprime las etiquetas')
+            // Antes de armar ya se pueden imprimir (las del mueble de fábrica): se pegan y después se arma
+            ->assertActionVisible('etiquetas')
             ->assertActionVisible('armar')
             ->assertActionHidden('ajustes');
 
         $this->actingAs($this->usuario('cajero'));
         Livewire::test(PantallaCasilleros::class)
-            ->assertSee('Lo arma un administrador.')
+            ->assertSee('Lo arma un administrador, con las etiquetas ya pegadas.')
             ->assertActionHidden('armar');
     }
 
@@ -124,12 +126,18 @@ class CasillerosPantallaTest extends TestCase
     public function test_esta_lleno_y_tiene_lugar_desde_la_pantalla(): void
     {
         $this->armado();
+        $this->paquete(['ubicacion' => 'A1']);
         $this->actingAs($this->usuario('cajero', ['name' => 'Ana']));
 
         Livewire::test(PantallaCasilleros::class)
             ->call('marcarLleno', 'a1')
-            ->assertNotified('A1 quedó lleno')
+            ->assertNotified(\Filament\Notifications\Notification::make()->title('A1 quedó lleno')->body('Vuelve a tener lugar cuando salga uno de sus paquetes.')->success())
             ->assertSee('lleno a mano');
+
+        // Sin paquetes en el sistema, la marca no se quita sola: el aviso lo dice
+        Livewire::test(PantallaCasilleros::class)
+            ->call('marcarLleno', 'A2')
+            ->assertNotified(\Filament\Notifications\Notification::make()->title('A2 quedó lleno')->body('No tiene paquetes en el sistema: queda lleno hasta que toques «Tiene lugar», en Casilleros.')->success());
 
         $this->assertSame('Ana', Casillero::query()->where('codigo', 'A1')->sole()->marcadoPor->name);
 
@@ -180,6 +188,48 @@ class CasillerosPantallaTest extends TestCase
         // A1 quedó vacío y marcado lleno a mano: sigue así hasta "Tiene lugar"
         $this->assertTrue(Casilleros::estado()['casilleros']['A1']['marcado']);
         $this->assertTrue(Bitacora::query()->where('descripcion', 'Cambió el casillero del paquete ' . $paquete->codigo)->exists());
+    }
+
+    public function test_cambiar_casillero_desde_piso_propone_algo_de_la_lista(): void
+    {
+        // Con todo lleno, al de PISO no le propone PISO (no está en la lista): propone algo que se pueda guardar
+        $this->armado();
+        foreach (['A1', 'A2', 'A3', 'B1', 'B2', 'B3'] as $codigo) {
+            Casilleros::marcarLleno($codigo);
+        }
+        $paquete = $this->paquete(['ubicacion' => 'PISO']);
+        $this->actingAs($this->usuario('cajero'));
+
+        $pagina = Livewire::test(PantallaCasilleros::class)->mountAction('cambiarCasillero', ['paquete' => $paquete->id]);
+        $this->assertNotSame('PISO', $pagina->get('mountedActionsData.0.casillero'));
+        $pagina->setActionData(['reimprimir' => false])->callMountedAction()->assertHasNoActionErrors();
+        $this->assertNotSame('PISO', $paquete->fresh()->ubicacion);
+    }
+
+    public function test_cambiar_casillero_reimprime_un_talon_por_bulto(): void
+    {
+        $this->armado();
+        config(['encarbox.impresion' => 'cola']);
+        $paquete = $this->paquete(['ubicacion' => 'A1', 'bultos' => 2, 'descripcion' => 'Ropa; Zapatos']);
+        $this->actingAs($this->usuario('cajero'));
+
+        Livewire::test(PantallaCasilleros::class)
+            ->mountAction('cambiarCasillero', ['paquete' => $paquete->id])
+            ->setActionData(['casillero' => 'B1', 'reimprimir' => true])
+            ->callMountedAction()
+            ->assertNotified(\Filament\Notifications\Notification::make()
+                ->title($paquete->codigo . ' pasó a B1')
+                ->body('Sus 2 talones nuevos van a la impresora: pégalos encima de los viejos. Valen los que dicen B1.')
+                ->success());
+
+        $this->assertSame(1, \App\Models\Impresion::query()->count());
+
+        // Sin reimprimir, nada va a la impresora
+        Livewire::test(PantallaCasilleros::class)
+            ->mountAction('cambiarCasillero', ['paquete' => $paquete->id])
+            ->setActionData(['casillero' => 'B2', 'reimprimir' => false])
+            ->callMountedAction();
+        $this->assertSame(1, \App\Models\Impresion::query()->count());
     }
 
     public function test_cambiar_casillero_no_abre_un_paquete_que_ya_no_espera(): void
@@ -305,6 +355,39 @@ class CasillerosPantallaTest extends TestCase
             ->callMountedAction()
             ->assertNotified('Lo chico tiene que costar menos que un contenedor');
         $this->assertSame(3.0, Casilleros::config()['tarifas'][0]['hasta']);
+
+        // Ni ocupar más que un contenedor, y un contenedor no ocupa más que un casillero
+        foreach ([
+            [['chico_lugares' => 3, 'contenedor_lugares' => 2], 'Lo chico no puede ocupar más lugares que un contenedor'],
+            [['lugares' => 3, 'contenedor_lugares' => 4], 'Un contenedor no puede ocupar más lugares que un casillero'],
+        ] as [$datos, $aviso]) {
+            Livewire::test(PantallaCasilleros::class)
+                ->mountAction('ajustes')
+                ->setActionData($datos)
+                ->callMountedAction()
+                ->assertNotified($aviso);
+        }
+
+        // Los errores, en español
+        Livewire::test(PantallaCasilleros::class)
+            ->mountAction('ajustes')
+            ->setActionData(['chico_lugares' => 0, 'contenedor_hasta' => ''])
+            ->callMountedAction()
+            ->assertHasActionErrors(['chico_lugares', 'contenedor_hasta'])
+            ->assertSee(['Al menos 1 lugar.', 'Escribe hasta qué precio es un contenedor.']);
+    }
+
+    public function test_los_textos_del_mueble(): void
+    {
+        $this->armado();
+        $this->paquete(['ubicacion' => 'A1'], ['domicilio' => true, 'domicilio_estado' => 'en_ruta']);
+        Casilleros::guardarConfig(['lugares' => 1, 'columnas_desde' => 'fin']);
+
+        Livewire::test(PantallaCasilleros::class)
+            // Lo que va en ruta también para el lector de pantalla
+            ->assertSeeHtml('aria-label="A1: 1 de 1 lugares, lleno, 1 en ruta"')
+            ->assertSee(['Cada casillero tiene 1 lugar.', 'desde la última columna'])
+            ->assertDontSee(['1 lugares.', 'la columna la última']);
     }
 
     public function test_el_buscador_resalta_donde_esta(): void
@@ -349,6 +432,12 @@ class CasillerosPantallaTest extends TestCase
 
     public function test_las_etiquetas_en_pdf(): void
     {
+        // Antes de armar, las del mueble de fábrica: se pegan primero
+        $this->actingAs($this->admin)
+            ->get(route('filament.admin.casilleros.etiquetas'))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf');
+
         $this->armado();
 
         $this->get(route('filament.admin.casilleros.etiquetas'))
@@ -425,6 +514,11 @@ class CasillerosPantallaTest extends TestCase
             ->assertSee(['#' . str_pad((string) $otro->id, 4, '0', STR_PAD_LEFT), 'en B2'])
             ->assertSee(['#' . str_pad((string) $enCamino->id, 4, '0', STR_PAD_LEFT), 'en camino']);
 
+        // Cada uno se abre tocándolo (el buscador no entiende "#1025"); el que va en camino, no
+        $pagina->assertSeeHtml('seleccionar(' . $otro->id . ')')
+            ->assertDontSeeHtml('seleccionar(' . $enCamino->id . ')')
+            ->assertSee('Toca uno para entregarlo.');
+
         // Los otros, sin el mismo paquete
         $this->assertSame(
             ['#' . str_pad((string) $otro->id, 4, '0', STR_PAD_LEFT), '#' . str_pad((string) $enCamino->id, 4, '0', STR_PAD_LEFT)],
@@ -442,6 +536,14 @@ class CasillerosPantallaTest extends TestCase
             ->call('seleccionar', $suyo->id)
             ->assertSee($suyo->codigo)
             ->assertDontSee('También tiene');
+
+        // Tocar uno lo abre, como al buscarlo
+        $this->actingAs($this->usuario('cajero'));
+        Livewire::test(EntregaPaquete::class)
+            ->call('seleccionar', $paquete->id)
+            ->call('seleccionar', $otro->id)
+            ->assertSet('busqueda', $otro->codigo)
+            ->assertSee('Paquete #' . str_pad((string) $otro->id, 4, '0', STR_PAD_LEFT));
     }
 
     public function test_la_tarjeta_del_celular_no_muestra_el_casillero_de_un_abandonado(): void

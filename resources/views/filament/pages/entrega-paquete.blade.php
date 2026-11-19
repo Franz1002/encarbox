@@ -138,12 +138,19 @@
                             <span class="text-gray-500">También tiene</span>
                             <span class="font-medium text-right">
                                 @foreach ($this->otrosDelDestinatario as $otro)
-                                    <span class="block">
-                                        <span class="eb-mono">{{ $otro['talon'] }}</span>
-                                        {{ $otro['enRuta'] ? 'en camino' : ($otro['casillero'] ? 'en ' . $otro['casillero'] : 'sin casillero') }}
-                                    </span>
+                                    @if ($otro['enRuta'])
+                                        <span class="block">
+                                            <span class="eb-mono">{{ $otro['talon'] }}</span> en camino
+                                        </span>
+                                    @else
+                                        {{-- Se abre tocándolo: el buscador no entiende "#1025" --}}
+                                        <x-filament::link tag="button" class="block" wire:click="seleccionar({{ (int) $otro['id'] }})">
+                                            <span class="eb-mono">{{ $otro['talon'] }}</span>
+                                            {{ $otro['casillero'] ? 'en ' . $otro['casillero'] : 'sin casillero' }}
+                                        </x-filament::link>
+                                    @endif
                                 @endforeach
-                                <span class="block text-xs text-gray-500">Para entregarlo, búscalo con su número.</span>
+                                <span class="block text-xs text-gray-500">Toca uno para entregarlo.</span>
                             </span>
                         </div>
                     @endif

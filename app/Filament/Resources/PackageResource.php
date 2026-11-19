@@ -882,7 +882,8 @@ class PackageResource extends Resource
                         ->icon('heroicon-o-arrows-right-left')
                         ->color('gray')
                         ->visible(fn (Package $record): bool => CambiarCasillero::puede($record, $armados))
-                        ->authorize(fn (Package $record): bool => CambiarCasillero::puede($record))
+                        // Con $armados de este mismo pedido: si no, eran 2 consultas por fila. Guardar lo vuelve a revisar
+                        ->authorize(fn (Package $record): bool => CambiarCasillero::puede($record, $armados))
                         ->modalHeading('Cambiar casillero')
                         ->modalDescription(fn (Package $record): string => $record->codigo . ' · ' . $record->destinatario_nombre)
                         ->modalWidth(MaxWidth::Medium)

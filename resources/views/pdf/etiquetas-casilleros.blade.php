@@ -1,5 +1,7 @@
 {{-- Las etiquetas de los casilleros (EtiquetasCasillerosController): 3 por fila y 6 filas por hoja carta, con el
-     código grande y un borde punteado para recortarlas. dompdf: tablas y CSS simple, sin flex ni grid --}}
+     código grande y un borde punteado para recortarlas. Las columnas son fijas y el tamaño de cada código viene medido
+     del controlador ($tamanos): un nombre largo ("MOSTRADORES") va más chico, sin ensanchar su columna ni salirse.
+     dompdf: tablas y CSS simple, sin flex ni grid --}}
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -8,7 +10,7 @@
     <style>
         @page { margin: 12mm 10mm; }
         body { font-family: DejaVu Sans, sans-serif; color: #111; margin: 0; }
-        table { width: 100%; border-collapse: separate; border-spacing: 3mm; page-break-inside: auto; }
+        table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 3mm; page-break-inside: auto; }
         tr { page-break-inside: avoid; }
         td {
             width: 33.33%;
@@ -17,8 +19,7 @@
             text-align: center;
             vertical-align: middle;
         }
-        .codigo { font-size: 58pt; font-weight: bold; letter-spacing: 1pt; line-height: 1; }
-        .codigo-largo { font-size: 30pt; }
+        .codigo { font-weight: bold; letter-spacing: 1pt; line-height: 1; white-space: nowrap; }
         .marca { font-size: 8pt; color: #555; margin-top: 2mm; letter-spacing: 2pt; }
     </style>
 </head>
@@ -28,7 +29,7 @@
             <tr>
                 @foreach ($fila as $codigo)
                     <td>
-                        <div class="codigo {{ mb_strlen($codigo) > 4 ? 'codigo-largo' : '' }}">{{ $codigo }}</div>
+                        <div class="codigo" style="font-size: {{ (int) ($tamanos[$codigo] ?? 30) }}pt;">{{ $codigo }}</div>
                         <div class="marca">ENCARBOX</div>
                     </td>
                 @endforeach

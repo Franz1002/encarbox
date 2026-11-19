@@ -15,11 +15,11 @@
         </p>
 
         @if ($marcado)
-            <p class="cs-detalle__marca">{{ $marcado }} Vuelve a tener lugar cuando salga un paquete de ahí.</p>
+            <p class="cs-detalle__marca">{{ $marcado }}</p>
         @endif
 
         @if (! $casillero['activo'])
-            <p class="cs-detalle__marca">Está apartado («No usar»): el registro no lo elige.</p>
+            <p class="cs-detalle__marca">Está apartado («No usar»): el registro no lo ofrece.</p>
         @endif
 
         @if ($paquetes === [])

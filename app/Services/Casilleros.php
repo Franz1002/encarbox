@@ -271,6 +271,9 @@ final class Casilleros
             ->get(['id', 'codigo', 'ubicacion', 'costo_almacenaje', 'bultos', 'domicilio', 'domicilio_estado']);
 
         $porCodigo = $paquetes->groupBy(fn (Package $p): string => (string) self::normalizar($p->ubicacion));
+        // Lo voluminoso pide un casillero vacío donde entre al menos lo más grande de las tarifas (un contenedor): no
+        // va a uno de 1 lugar, donde un contenedor no entra
+        $grande = (int) collect($config['tarifas'])->max('lugares');
         $resultado = [];
 
         foreach ($casilleros as $c) {
@@ -300,6 +303,9 @@ final class Casilleros
                 'marcado_at' => $marcado ? $c->llena_at : null,
                 'marcado_por' => $marcado ? $c->marcadoPor?->name : null,
                 'lleno' => ! $c->esOtroLugar() && ($marcado || $usados >= (int) $capacidad),
+                'aguanta_todo' => ! $c->esOtroLugar() && (int) $capacidad >= $grande,
+                // Una marca sin paquetes no se quita sola: hace falta "Tiene lugar" (los textos lo dicen)
+                'marcado_sin_paquetes' => $marcado && (array) $c->llena_con === [],
                 'paquetes' => $ids,
                 'en_ruta' => $adentro->filter(fn (Package $p): bool => self::vaEnRuta($p))->pluck('id')->map(fn ($id): int => (int) $id)->values()->all(),
             ];
@@ -393,7 +399,7 @@ final class Casilleros
             }
 
             return $lugares === self::TODO
-                ? $usados[$codigo] === 0
+                ? $usados[$codigo] === 0 && ($c['aguanta_todo'] ?? true)
                 : $usados[$codigo] + $lugares <= (int) $c['capacidad'];
         };
 
@@ -463,6 +469,7 @@ final class Casilleros
                 'capacidad' => $esCasillero ? (int) $c['capacidad'] : null,
                 // Elegido a mano en uno que ya estaba lleno (o que con este se pasa): se avisa, no se impide
                 'lleno' => $esCasillero && ($c['marcado'] || ! $c['activo'] || $usados[$codigo] > (int) $c['capacidad']),
+                'ya_lleno' => $esCasillero && ($c['marcado'] || ! $c['activo'] || $usados[$codigo] - ($lugares === self::TODO ? (int) $c['capacidad'] : $lugares) >= (int) $c['capacidad']),
             ];
         }
 
@@ -485,9 +492,11 @@ final class Casilleros
             'otro' => $lugares === self::TODO
                 ? "Es voluminoso y no queda un casillero vacío: va a {$codigo}."
                 : "No entra en ningún casillero: va a {$codigo}.",
-            'elegido' => $reparto['lleno']
-                ? "Lo elegiste tú. Fíjate que entre: {$codigo} ya está lleno."
-                : 'Lo elegiste tú.',
+            'elegido' => match (true) {
+                ! $reparto['lleno'] => 'Lo elegiste tú.',
+                ($reparto['ya_lleno'] ?? true) => "Lo elegiste tú. Fíjate que entre: {$codigo} ya está lleno.",
+                default => "Lo elegiste tú. Fíjate que entre: con este, {$codigo} se pasa.",
+            },
             'escrito' => "«{$codigo}» no es un casillero del mueble.",
             default => 'No queda lugar en los casilleros. Elige uno de la lista.',
         };
@@ -613,6 +622,17 @@ final class Casilleros
         return true;
     }
 
+    /**
+     * Cuándo vuelve a ofrecerse un casillero marcado lleno, en palabras: solo, cuando sale uno de sus paquetes; o, si
+     * se marcó sin paquetes en el sistema, recién con "Tiene lugar".
+     */
+    public static function cuandoSeQuita(bool $sinPaquetes): string
+    {
+        return $sinPaquetes
+            ? 'No tiene paquetes en el sistema: queda lleno hasta que toques «Tiene lugar», en Casilleros.'
+            : 'Vuelve a tener lugar cuando salga uno de sus paquetes.';
+    }
+
     /** "Tiene lugar": quita la marca de lleno. False si no estaba marcado (o no existe). */
     public static function tieneLugar(string $codigo): bool
     {
@@ -651,7 +671,16 @@ final class Casilleros
                 return ['antes' => $antes, 'despues' => $codigo];
             }
 
-            DB::table($paquete->getTable())->where('id', $paquete->getKey())->update(['ubicacion' => $codigo]);
+            // Revisa y cambia en una sola consulta: si justo lo estaban entregando, no se cambia uno ya entregado
+            $cambiados = DB::table($paquete->getTable())
+                ->where('id', $paquete->getKey())
+                ->where('estado', 'pendiente')
+                ->update(['ubicacion' => $codigo]);
+
+            if ($cambiados === 0) {
+                throw new InvalidArgumentException('Este paquete ya no espera en la oficina.');
+            }
+
             $paquete->ubicacion = $codigo;
             $paquete->syncOriginalAttribute('ubicacion');
 
@@ -714,6 +743,18 @@ final class Casilleros
     {
         $deseados = self::codigos($forma);
         $existentes = Casillero::query()->pluck('codigo')->all();
+
+        // Los otros lugares que quedan en uso, en el orden escrito: los nuevos y los que no están en «No usar». Tiene que
+        // quedar uno: es adonde va lo que no entra en ningún casillero
+        $otros = self::otrosLugares($forma['otros'] ?? []);
+        $apartados = Casillero::query()->where('tipo', Casillero::OTRO)->where('activo', false)->pluck('codigo')->all();
+        $otrosEnUso = array_values(array_diff($otros, $apartados));
+
+        if ($otrosEnUso === []) {
+            throw new InvalidArgumentException(self::enLista($otros) . (count($otros) === 1 ? ' está' : ' están')
+                . ' en «No usar»: actívalo antes de quitar los demás otros lugares. Hace falta uno en uso para lo que no entra en ningún casillero.');
+        }
+
         $quitar = array_values(array_diff($existentes, $deseados));
         // En el orden del mueble (G1, G2… G10) y no en el de la base, que puede venir por orden alfabético (G1, G10, G2…)
         sort($quitar, SORT_NATURAL);
@@ -750,6 +791,7 @@ final class Casilleros
             'ocupados' => array_values(array_filter($quitar, fn (string $c): bool => isset($usadosPorCodigo[$c]))),
             'reconocidos' => $reconocidos,
             'fuera' => $fuera,
+            'otros_en_uso' => $otrosEnUso,
         ];
     }
 
@@ -825,7 +867,7 @@ final class Casilleros
      * tiene paquetes, no hace nada y lo dice. La primera vez enciende el casillero automático. Queda en la bitácora.
      *
      * @param  array{filas: mixed, columnas: mixed, otros: mixed}  $forma
-     * @return array{crear: array<int, string>, quitar: array<int, string>, reconocidos: array<int, array{codigo: string, antes: string, despues: string}>, fuera: array<int, array{codigo: string, ubicacion: string}>}
+     * @return array{crear: array<int, string>, quitar: array<int, string>, reconocidos: array<int, array{codigo: string, antes: string, despues: string}>, fuera: array<int, array{codigo: string, ubicacion: string}>, igual: bool}
      */
     public static function armar(array $forma): array
     {
@@ -839,6 +881,17 @@ final class Casilleros
 
             $filas = self::letras($forma['filas']);
             $otros = self::otrosLugares($forma['otros'] ?? []);
+            $otrosAntes = self::forma()['otros'];
+            $config = self::config();
+            $orden = $config['orden_filas'] === [] ? $filas : array_values(array_intersect($config['orden_filas'], $filas));
+            // Las filas nuevas van al final del orden de llenado, hasta que alguien lo cambie
+            $orden = [...$orden, ...array_values(array_diff($filas, $orden))];
+
+            // Guardar sin cambiar nada no guarda ni anota nada (como los demás ajustes)
+            if (! $primeraVez && $previa['crear'] === [] && $previa['quitar'] === [] && $previa['reconocidos'] === []
+                && $otrosAntes === $otros && $orden === $config['orden_filas']) {
+                return ['crear' => [], 'quitar' => [], 'reconocidos' => [], 'fuera' => $previa['fuera'], 'igual' => true];
+            }
 
             DB::transaction(function () use ($previa, $otros) {
                 foreach ($previa['crear'] as $codigo) {
@@ -873,23 +926,20 @@ final class Casilleros
                 }
             });
 
-            $config = self::config();
-            $orden = $config['orden_filas'] === [] ? $filas : array_values(array_intersect($config['orden_filas'], $filas));
-
-            // Las filas nuevas van al final del orden de llenado, hasta que alguien lo cambie
-            $orden = [...$orden, ...array_values(array_diff($filas, $orden))];
             Ajuste::guardar(self::AJUSTE, array_replace($config, $primeraVez ? ['orden_filas' => $orden, 'encendido' => true] : ['orden_filas' => $orden]));
 
             Bitacora::anotar('ajustes', $primeraVez ? 'Armó los casilleros' : 'Cambió el mueble de casilleros', null, array_values(array_filter([
                 Bitacora::dato('Filas', implode(', ', $filas)),
                 Bitacora::dato('Columnas', (int) $forma['columnas']),
-                Bitacora::dato('Otros lugares', implode(', ', $otros)),
+                ! $primeraVez && $otrosAntes !== $otros
+                    ? Bitacora::cambio('Otros lugares', implode(', ', $otrosAntes), implode(', ', $otros))
+                    : Bitacora::dato('Otros lugares', implode(', ', $otros)),
                 $previa['crear'] !== [] ? Bitacora::dato('Casilleros nuevos', count($previa['crear'])) : null,
                 $previa['quitar'] !== [] ? Bitacora::dato('Quitados', implode(', ', $previa['quitar'])) : null,
                 $previa['reconocidos'] !== [] ? Bitacora::dato('Paquetes con el casillero escrito de otra forma, corregidos', count($previa['reconocidos'])) : null,
             ])));
 
-            return array_intersect_key($previa, array_flip(['crear', 'quitar', 'reconocidos', 'fuera']));
+            return array_intersect_key($previa, array_flip(['crear', 'quitar', 'reconocidos', 'fuera'])) + ['igual' => false];
         });
     }
 

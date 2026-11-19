@@ -183,6 +183,38 @@ class CasillerosTest extends TestCase
         $this->assertSame(['C1', 'C2', 'C3', 'C4', 'C5', 'C6', 'C7', 'C8', 'C9', 'C10', 'C11'], Casilleros::vistaPrevia(['filas' => 'A B', 'columnas' => 11, 'otros' => 'PISO, MESA'])['quitar']);
     }
 
+    public function test_cambiar_el_mueble_no_deja_sin_un_otro_lugar_en_uso(): void
+    {
+        $this->armar(['otros' => 'PISO, MESA']);
+        Casilleros::ajustarCasillero('PISO', null, false);
+
+        try {
+            Casilleros::armar(['filas' => 'A B', 'columnas' => 3, 'otros' => 'PISO']);
+            $this->fail('Quitó MESA y dejó solo a PISO, que no se usa');
+        } catch (InvalidArgumentException $e) {
+            $this->assertStringContainsString('PISO está en «No usar»', $e->getMessage());
+        }
+
+        $this->assertTrue(Casillero::query()->where('codigo', 'MESA')->exists());
+        // La vista previa nombra el que se usa
+        $this->assertSame(['MESA'], Casilleros::vistaPrevia(['filas' => 'A B', 'columnas' => 3, 'otros' => 'PISO, MESA'])['otros_en_uso']);
+    }
+
+    public function test_armar_sin_cambiar_nada_no_anota_y_el_orden_de_los_otros_si(): void
+    {
+        $this->armar(['otros' => 'PISO, MESA']);
+        $anotadas = Bitacora::query()->count();
+
+        $this->assertTrue(Casilleros::armar(['filas' => 'A B', 'columnas' => 3, 'otros' => 'PISO, MESA'])['igual']);
+        $this->assertSame($anotadas, Bitacora::query()->count());
+
+        // Dar vuelta los otros lugares sí es un cambio: queda en la bitácora
+        $this->assertFalse(Casilleros::armar(['filas' => 'A B', 'columnas' => 3, 'otros' => 'MESA, PISO'])['igual']);
+        $anotacion = Bitacora::query()->latest('id')->first();
+        $this->assertSame('Cambió el mueble de casilleros', $anotacion->descripcion);
+        $this->assertContains(['campo' => 'Otros lugares', 'antes' => 'PISO, MESA', 'despues' => 'MESA, PISO'], $anotacion->cambios);
+    }
+
     public function test_armar_pide_datos_que_tengan_sentido(): void
     {
         $this->actingAs($this->usuario('admin'));
@@ -243,7 +275,7 @@ class CasillerosTest extends TestCase
             ['telefono' => '70000001', 'lugares' => 1, 'elegido' => Casilleros::AUTOMATICO],
         ]);
 
-        $this->assertSame(['codigo' => 'B2', 'motivo' => 'destinatario', 'usados' => 2, 'capacidad' => 5, 'lleno' => false], $reparto[0]);
+        $this->assertSame(['codigo' => 'B2', 'motivo' => 'destinatario', 'usados' => 2, 'capacidad' => 5, 'lleno' => false, 'ya_lleno' => false], $reparto[0]);
         $this->assertSame('Va a B2, junto a su otro paquete. Con este, 2 de 5.', Casilleros::porQue($reparto[0], 1));
     }
 
@@ -334,6 +366,16 @@ class CasillerosTest extends TestCase
         $this->assertSame('Es voluminoso y no queda un casillero vacío: va a PISO.', Casilleros::porQue($reparto[1], Casilleros::TODO));
     }
 
+    public function test_lo_voluminoso_no_va_a_un_casillero_donde_no_entra_un_contenedor(): void
+    {
+        $this->armar(['filas' => 'A', 'columnas' => 2]);
+        Casilleros::ajustarCasillero('A1', 1, true);
+
+        $reparto = $this->repartir([['telefono' => null, 'lugares' => Casilleros::TODO, 'elegido' => null]]);
+
+        $this->assertSame('A2', $reparto[0]['codigo']);
+    }
+
     public function test_lo_que_no_entra_en_ninguno_va_a_piso(): void
     {
         $this->armar(['filas' => 'A', 'columnas' => 1]);
@@ -392,6 +434,10 @@ class CasillerosTest extends TestCase
             $reparto,
         ));
         $this->assertSame('Lo elegiste tú. Fíjate que entre: B3 ya está lleno. Con este, 6 de 5.', Casilleros::porQue($reparto[2], 1));
+
+        // Si tenía lugar y es este paquete el que lo pasa, no dice "ya está lleno"
+        $grande = $this->repartir([['telefono' => null, 'lugares' => 2, 'elegido' => 'A1'], ['telefono' => null, 'lugares' => 5, 'elegido' => 'A1']]);
+        $this->assertSame('Lo elegiste tú. Fíjate que entre: con este, A1 se pasa. Con este, 7 de 5.', Casilleros::porQue($grande[1], 5));
     }
 
     public function test_no_elige_uno_marcado_lleno_ni_uno_que_no_se_usa(): void

@@ -23,9 +23,10 @@
                 </p>
                 <p>
                     @if ($puedeArmar)
-                        Ármalo el día que el mueble tenga sus etiquetas, con «Armar los casilleros», arriba.
+                        Primero imprime las etiquetas («Etiquetas», arriba: salen en hoja carta, para recortar) y pégalas en
+                        el mueble. Después ármalo con «Armar los casilleros».
                     @else
-                        Lo arma un administrador.
+                        Lo arma un administrador, con las etiquetas ya pegadas.
                     @endif
                 </p>
             </div>
@@ -106,7 +107,7 @@
                                 <button type="button"
                                     class="cs-c cs-c--{{ $c['clase'] }} {{ in_array($c['codigo'], $resaltados, true) ? 'cs-c--encontrado' : '' }}"
                                     wire:click="mountAction('verCasillero', { codigo: @js($c['codigo']) })"
-                                    aria-label="{{ $c['codigo'] }}: {{ $c['usados'] }} de {{ $c['capacidad'] }} lugares, {{ $c['palabra'] }}">
+                                    aria-label="{{ $c['codigo'] }}: {{ $c['usados'] }} de {{ $c['capacidad'] }} lugares, {{ $c['palabra'] }}{{ count($c['en_ruta']) > 0 ? ', ' . count($c['en_ruta']) . ' en ruta' : '' }}">
                                     <span class="cs-c__codigo">{{ $c['codigo'] }}</span>
                                     <span class="cs-c__cuenta">{{ $c['usados'] }}/{{ $c['capacidad'] }}</span>
                                     <span class="cs-c__estado">
@@ -159,11 +160,11 @@
 
             <section class="cs-seccion cs-como">
                 <h3 class="cs-seccion__titulo">Cómo se llena</h3>
-                <p>Cada casillero tiene {{ $config['lugares'] }} lugares. {{ $tarifas }}.</p>
+                <p>Cada casillero tiene {{ $config['lugares'] === 1 ? '1 lugar' : $config['lugares'] . ' lugares' }}. {{ $tarifas }}.</p>
                 <p>
                     Primero, junto a otro paquete del mismo destinatario; si no, con el resto del recibo; si no, el
-                    primero con lugar: filas {{ implode(', ', $config['orden_filas']) }}, desde la columna
-                    {{ $config['columnas_desde'] === 'fin' ? 'la última' : '1' }}.
+                    primero con lugar: filas {{ implode(', ', $config['orden_filas']) }},
+                    desde {{ $config['columnas_desde'] === 'fin' ? 'la última columna' : 'la columna 1' }}.
                     @if ($primerOtro)
                         Lo que no entra en ninguno va a {{ $primerOtro }}{{ count($otros) > 1 ? '; los otros lugares se eligen en la lista al registrar' : '' }}.
                     @endif

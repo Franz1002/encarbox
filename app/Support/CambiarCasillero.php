@@ -45,6 +45,10 @@ final class CambiarCasillero
         $opciones = Casilleros::opciones($estado, $usados, null);
         unset($opciones[Casilleros::AUTOMATICO], $opciones[(string) $actual]);
 
+        // Lo que se ve elegido en la lista nativa es lo que se manda: el sugerido, si está en ella; si no, el primero
+        $sugerido = self::sugerido($paquete, $estado);
+        $sugerido = isset($opciones[(string) $sugerido]) ? $sugerido : array_key_first($opciones);
+
         return [
             Forms\Components\Placeholder::make('ahora')
                 ->label('Está en')
@@ -57,7 +61,7 @@ final class CambiarCasillero
             Forms\Components\Select::make('casillero')
                 ->label('Pasar a')
                 ->options($opciones)
-                ->default(self::sugerido($paquete, $estado))
+                ->default($sugerido)
                 ->selectablePlaceholder(false)
                 ->required()
                 ->rule(fn (): \Closure => function (string $attribute, mixed $valor, \Closure $fail) use ($actual): void {
@@ -69,7 +73,7 @@ final class CambiarCasillero
 
             Forms\Components\Checkbox::make('anterior_lleno')
                 ->label("{$actual} está lleno")
-                ->helperText('Queda marcado lleno: el registro no lo ofrece hasta que salga un paquete de ahí.')
+                ->helperText('Queda marcado lleno hasta que salga uno de los paquetes que quedan ahí (si no queda ninguno, hasta «Tiene lugar»).')
                 ->visible($esCasillero),
 
             Forms\Components\Checkbox::make('reimprimir')
@@ -87,8 +91,10 @@ final class CambiarCasillero
     {
         $actual = Casilleros::normalizar($paquete->ubicacion);
 
+        // Apartado y no solo "lleno": así tampoco vuelve como el otro lugar de respaldo (un paquete en PISO no
+        // puede pasar a PISO)
         if (isset($estado[$actual])) {
-            $estado[$actual]['marcado'] = true;
+            $estado[$actual]['activo'] = false;
         }
 
         $reparto = Casilleros::repartir(
@@ -114,16 +120,24 @@ final class CambiarCasillero
         }
 
         $nuevo = $cambio['despues'];
-        $texto = "Corrige el casillero en su talón: ahora es {$nuevo}.";
+        // Un paquete de varios bultos tiene un talón por bulto
+        $varios = (int) $paquete->bultos > 1;
+        $texto = $varios
+            ? "Corrige el casillero en sus {$paquete->bultos} talones: ahora es {$nuevo}."
+            : "Corrige el casillero en su talón: ahora es {$nuevo}.";
 
         if ($datos['reimprimir'] ?? false) {
             try {
                 TicketTermico::imprimir(collect([$paquete->fresh()]), conTalones: true, conRecibo: false);
                 // Si el talón de antes todavía no había salido de la cola de la oficina, salen los dos
-                $texto = "Su talón nuevo va a la impresora: pégalo encima del viejo. Vale el que dice {$nuevo}.";
+                $texto = $varios
+                    ? "Sus {$paquete->bultos} talones nuevos van a la impresora: pégalos encima de los viejos. Valen los que dicen {$nuevo}."
+                    : "Su talón nuevo va a la impresora: pégalo encima del viejo. Vale el que dice {$nuevo}.";
             } catch (\Throwable $e) {
                 report($e);
-                $texto = "No se pudo imprimir el talón nuevo: usa «Reimprimir» o corrige el casillero en su talón ({$nuevo}).";
+                $texto = $varios
+                    ? "No se pudieron imprimir los talones nuevos: usa «Reimprimir» o corrige el casillero en sus talones ({$nuevo})."
+                    : "No se pudo imprimir el talón nuevo: usa «Reimprimir» o corrige el casillero en su talón ({$nuevo}).";
             }
         }
 

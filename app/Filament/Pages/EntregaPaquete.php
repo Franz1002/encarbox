@@ -155,10 +155,11 @@ class EntregaPaquete extends Page
 
     /**
      * Los otros paquetes que esperan para el mismo destinatario (el mismo celular), para entregárselos juntos: el
-     * número de su talón y su casillero, o que va en camino. Solo en la oficina (quien registra): el repartidor ve
-     * lo suyo en Mi ruta.
+     * número de su talón y su casillero, o que va en camino. Cada uno se abre tocándolo (seleccionar(), con el mismo
+     * alcance que el buscador): el buscador no entiende "#1025". Solo en la oficina (quien registra): el repartidor
+     * ve lo suyo en Mi ruta.
      *
-     * @return array<int, array{talon: string, casillero: ?string, enRuta: bool}>
+     * @return array<int, array{id: int, talon: string, casillero: ?string, enRuta: bool}>
      */
     public function getOtrosDelDestinatarioProperty(): array
     {
@@ -176,6 +177,7 @@ class EntregaPaquete extends Page
             ->limit(10)
             ->get(['id', 'ubicacion', 'domicilio', 'domicilio_estado'])
             ->map(fn (Package $otro): array => [
+                'id' => (int) $otro->id,
                 'talon' => ListaEntregas::numero($otro),
                 'casillero' => filled($otro->ubicacion) ? (string) $otro->ubicacion : null,
                 'enRuta' => Casilleros::vaEnRuta($otro),

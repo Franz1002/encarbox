@@ -62,8 +62,7 @@ class Casilleros extends Page
                 ->icon('heroicon-o-printer')
                 ->color('gray')
                 ->url(fn (): string => route('filament.admin.casilleros.etiquetas'))
-                ->openUrlInNewTab()
-                ->visible(fn (): bool => Mueble::armados()),
+                ->openUrlInNewTab(),
             $this->ajustesAction(),
             $this->armarAction(),
         ];
@@ -85,7 +84,7 @@ class Casilleros extends Page
         if (Mueble::marcarLleno($codigo)) {
             Notification::make()
                 ->title("{$codigo} quedó lleno")
-                ->body('Vuelve a tener lugar cuando salga un paquete de ahí.')
+                ->body(Mueble::cuandoSeQuita((bool) (Mueble::estado()['casilleros'][$codigo]['marcado_sin_paquetes'] ?? false)))
                 ->success()
                 ->send();
         }
@@ -209,8 +208,8 @@ class Casilleros extends Page
             ->visible(fn (): bool => Permisos::puede(Permisos::ARMAR_CASILLEROS))
             ->modalHeading($primeraVez ? 'Armar los casilleros' : 'Cambiar el mueble')
             ->modalDescription($primeraVez
-                ? 'Arma el mueble el día que tenga sus etiquetas pegadas: desde ahí, al registrar, el sistema elige el casillero solo.'
-                : 'Para sumar o quitar filas, columnas u otros lugares. Un casillero con paquetes no se quita.')
+                ? 'Ármalo con las etiquetas ya pegadas (las imprime «Etiquetas», arriba): desde ahí, al registrar, el sistema elige el casillero solo. Si cambias las filas, las columnas o los otros lugares, imprímelas de nuevo después de armar.'
+                : 'Para sumar o quitar filas, columnas u otros lugares, o cambiar su orden. Un casillero con paquetes no se quita.')
             ->modalWidth(MaxWidth::Large)
             ->fillForm(function (): array {
                 $forma = Mueble::forma();
@@ -272,6 +271,12 @@ class Casilleros extends Page
 
                 if ($primeraVez && filled($data['lugares'] ?? null)) {
                     Mueble::guardarConfig(['lugares' => (int) $data['lugares']]);
+                }
+
+                if ($hecho['igual'] ?? false) {
+                    Notification::make()->title('El mueble quedó igual')->info()->send();
+
+                    return;
                 }
 
                 $nuevos = array_values(array_filter($hecho['crear'], fn (string $c): bool => Mueble::esCodigoDeCasillero($c)));
@@ -348,10 +353,14 @@ class Casilleros extends Page
                     ->validationMessages(['required' => 'Elige por dónde empezar.', 'in' => 'Elige por dónde empezar.']),
                 Forms\Components\Fieldset::make('Cuánto ocupa cada paquete, por su tarifa')
                     ->schema([
-                        Forms\Components\TextInput::make('chico_hasta')->label('Chico: hasta')->prefix('Bs')->numeric()->minValue(0)->required(),
-                        Forms\Components\TextInput::make('chico_lugares')->label('ocupa (lugares)')->numeric()->minValue(1)->maxValue(Mueble::MAX_LUGARES)->required(),
-                        Forms\Components\TextInput::make('contenedor_hasta')->label('Contenedor: hasta')->prefix('Bs')->numeric()->minValue(0)->required(),
-                        Forms\Components\TextInput::make('contenedor_lugares')->label('ocupa (lugares)')->numeric()->minValue(1)->maxValue(Mueble::MAX_LUGARES)->required(),
+                        Forms\Components\TextInput::make('chico_hasta')->label('Chico: hasta')->prefix('Bs')->numeric()->minValue(0)->required()
+                            ->validationMessages(['required' => 'Escribe hasta qué precio es chico.', 'numeric' => 'Escribe un número.', 'min' => 'No puede ser negativo.']),
+                        Forms\Components\TextInput::make('chico_lugares')->label('Chico: ocupa (lugares)')->numeric()->minValue(1)->maxValue(Mueble::MAX_LUGARES)->required()
+                            ->validationMessages(['required' => 'Escribe cuántos lugares ocupa.', 'numeric' => 'Escribe un número.', 'min' => 'Al menos 1 lugar.', 'max' => 'Como mucho ' . Mueble::MAX_LUGARES . ' lugares.']),
+                        Forms\Components\TextInput::make('contenedor_hasta')->label('Contenedor: hasta')->prefix('Bs')->numeric()->minValue(0)->required()
+                            ->validationMessages(['required' => 'Escribe hasta qué precio es un contenedor.', 'numeric' => 'Escribe un número.', 'min' => 'No puede ser negativo.']),
+                        Forms\Components\TextInput::make('contenedor_lugares')->label('Contenedor: ocupa (lugares)')->numeric()->minValue(1)->maxValue(Mueble::MAX_LUGARES)->required()
+                            ->validationMessages(['required' => 'Escribe cuántos lugares ocupa.', 'numeric' => 'Escribe un número.', 'min' => 'Al menos 1 lugar.', 'max' => 'Como mucho ' . Mueble::MAX_LUGARES . ' lugares.']),
                         Forms\Components\Placeholder::make('voluminoso')
                             ->hiddenLabel()
                             ->content('Lo que paga más (voluminoso) ocupa el casillero entero: va a uno vacío o, si no queda, a un otro lugar. Con varios bultos cuenta lo que sea más: los bultos o su tamaño.')
@@ -363,8 +372,15 @@ class Casilleros extends Page
             ->action(function (array $data, Action $action): void {
                 abort_unless(Permisos::puede(Permisos::ARMAR_CASILLEROS), 403);
 
-                if ((float) $data['chico_hasta'] >= (float) $data['contenedor_hasta']) {
-                    Notification::make()->title('Lo chico tiene que costar menos que un contenedor')->warning()->send();
+                $problema = match (true) {
+                    (float) $data['chico_hasta'] >= (float) $data['contenedor_hasta'] => 'Lo chico tiene que costar menos que un contenedor',
+                    (int) $data['chico_lugares'] > (int) $data['contenedor_lugares'] => 'Lo chico no puede ocupar más lugares que un contenedor',
+                    (int) $data['contenedor_lugares'] > (int) $data['lugares'] => 'Un contenedor no puede ocupar más lugares que un casillero',
+                    default => null,
+                };
+
+                if ($problema !== null) {
+                    Notification::make()->title($problema)->warning()->send();
                     $action->halt();
 
                     return;
@@ -508,7 +524,8 @@ class Casilleros extends Page
             'palabra' => $estado['tipo'] === Casillero::CASILLERO ? self::enPalabras($estado)[1] : null,
             'marcado' => $marcadoAt !== null
                 ? 'Lo marcó lleno ' . ($estado['marcado_por'] ?? 'alguien') . ' '
-                    . ($marcadoAt->isToday() ? 'hoy' : 'el ' . Domicilio::fechaLegible($marcadoAt)) . ' a las ' . $marcadoAt->format('H:i') . '.'
+                    . ($marcadoAt->isToday() ? 'hoy' : 'el ' . Domicilio::fechaLegible($marcadoAt)) . ' a las ' . $marcadoAt->format('H:i') . '. '
+                    . Mueble::cuandoSeQuita((bool) $estado['marcado_sin_paquetes'])
                 : null,
             'puede' => Permisos::puede(Permisos::CASILLEROS),
             'paquetes' => $paquetes->map(function (Package $p) use ($config): array {
@@ -572,9 +589,11 @@ class Casilleros extends Page
             'El mueble queda con ' . self::cuantos(count($casilleros), 'casillero', 'casilleros')
                 . ($casilleros !== [] ? ', de ' . $casilleros[0] . ' a ' . end($casilleros) : '')
                 . ', más ' . Mueble::enLista($otros) . '.',
-            // El primero que se escribió es el que propone el sistema (lo eligió Franz el 19 de noviembre)
-            'Lo que no entra en ningún casillero va a ' . $otros[0]
-                . (count($otros) > 1 ? ', el primero; ' . Mueble::enLista(array_slice($otros, 1)) . (count($otros) > 2 ? ' se eligen' : ' se elige') . ' en la lista al registrar.' : '.'),
+            // El primero en uso de los que se escribieron es el que propone el sistema (lo eligió Franz el 19 de noviembre)
+            'Lo que no entra en ningún casillero va a ' . $previa['otros_en_uso'][0]
+                . (count($previa['otros_en_uso']) > 1
+                    ? ', el primero; ' . Mueble::enLista(array_slice($previa['otros_en_uso'], 1)) . (count($previa['otros_en_uso']) > 2 ? ' se eligen' : ' se elige') . ' en la lista al registrar.'
+                    : '.'),
         ];
 
         if ($previa['crear'] !== [] && Mueble::armados()) {
