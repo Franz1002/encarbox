@@ -2,7 +2,15 @@
     @php
         $estados = \App\Filament\Resources\PackageResource::ESTADOS_RECEPCION;
         $metodos = \App\Filament\Resources\PackageResource::METODOS_PAGO;
+        // ?v= cambia cada vez que se modifica el archivo, así el navegador no usa una copia vieja
+        $v = fn (string $archivo) => asset($archivo) . '?v=' . filemtime(public_path($archivo));
     @endphp
+
+    {{-- "Escanear": la cámara lee el QR del talón o del ticket. La biblioteca que lee los QR se carga recién al tocarlo --}}
+    @assets
+        <link rel="stylesheet" href="{{ $v('css/escanear-talon.css') }}">
+        <script src="{{ $v('js/escanear-talon.js') }}"></script>
+    @endassets
 
     {{-- "eb-entrega": en el celular ocupa el ancho de la pantalla (css/app-movil.css). Sin eso, el campo de
          búsqueda no se achica y toda la página queda más ancha que la pantalla, con "Buscar" cortado --}}
@@ -13,10 +21,20 @@
             <p class="eb-eyebrow mb-3">Buscar paquete</p>
 
             <div class="relative">
-                <div class="flex gap-2">
+                {{-- "ebe-fila": en celulares angostos, "Escanear" pasa abajo, a todo el ancho (css/escanear-talon.css) --}}
+                <div class="flex gap-2 ebe-fila">
+                    {{-- Lo escrito queda en la página al instante (wire:model, sin .live) y va al servidor 200 ms después
+                         de la última tecla, para las sugerencias. Con wire:model.live.debounce, un lector USB (que escribe
+                         todo y da Enter en un instante) buscaba con el buscador todavía en "ENB-", y lo escrito llegaba
+                         después y cerraba el paquete. Con Enter, lo escrito va junto con "buscar" y la espera se cancela --}}
+                    {{-- data-eb-buscador: al cerrar "Escanear" en la computadora, el foco vuelve aquí (escanear-talon.js) --}}
                     <input
                         type="text"
-                        wire:model.live.debounce.200ms="busqueda"
+                        data-eb-buscador
+                        wire:model="busqueda"
+                        x-data="{ espera: null }"
+                        x-on:input="clearTimeout(espera); espera = setTimeout(() => $wire.$commit(), 200)"
+                        x-on:keydown.enter="clearTimeout(espera)"
                         wire:keydown.enter="buscar"
                         placeholder="ENB-XXXXXX o escanea el adhesivo"
                         class="fi-input eb-mono flex-1 rounded-lg border-0 ring-1 eb-campo px-4 py-3 text-lg uppercase tracking-widest focus:ring-2 transition"
@@ -26,6 +44,16 @@
                     >
                     <x-filament::button wire:click="buscar" size="lg" icon="heroicon-o-arrow-right">
                         Buscar
+                    </x-filament::button>
+                    {{-- Abre la cámara (la ventana de abajo). Un lector USB no necesita esto: escribe en el buscador --}}
+                    <x-filament::button
+                        color="gray"
+                        size="lg"
+                        icon="heroicon-o-qr-code"
+                        class="ebe-boton"
+                        x-on:click="$dispatch('eb-escanear')"
+                    >
+                        Escanear
                     </x-filament::button>
                 </div>
 
@@ -471,5 +499,68 @@
                 @endif
             </div>
         @endif
+    </div>
+
+    {{-- La ventana de "Escanear" (public/js/escanear-talon.js). wire:ignore: Livewire no la toca al actualizar la
+         página, así la cámara no se corta mientras busca. Va fuera de las tarjetas para cubrir toda la pantalla --}}
+    <div
+        wire:ignore
+        x-data="escanearTalon(@js(['biblioteca' => $v('vendor/qr-scanner/qr-scanner.min.js')]))"
+        x-on:eb-escanear.window="abrir()"
+        x-on:keydown.escape.window="abierto && cerrar()"
+        x-on:keydown.window="abierto && tecla($event)"
+    >
+        <div class="ebe" x-show="abierto" x-cloak x-on:click.self="cerrar()">
+            {{-- Como las ventanas de Filament, el foco no sale de la ventana, lo de atrás queda oculto para el lector de
+                 pantalla y la página no se mueve. Lo hace escanear-talon.js y no x-trap: x-trap se activa 15 ms después
+                 de abrir, y si la ventana se cerraba antes quedaba atrapando el foco en una ventana oculta --}}
+            <div
+                class="ebe-caja"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="ebe-titulo"
+                tabindex="-1"
+                x-ref="caja"
+            >
+                <div class="ebe-cabecera">
+                    <p id="ebe-titulo" class="ebe-titulo">Escanear el talón</p>
+                    <button type="button" class="ebe-cerrar" x-on:click="cerrar()" aria-label="Cerrar">
+                        <x-filament::icon icon="heroicon-m-x-mark" class="ebe-cerrar-icono" />
+                    </button>
+                </div>
+
+                {{-- La cámara: el video lo pone escanear-talon.js, uno nuevo cada vez que se abre --}}
+                <div class="ebe-marco" x-show="! error">
+                    <div class="ebe-camara" x-ref="camara"></div>
+                    <p class="ebe-abriendo" x-show="estado === 'cargando'">Abriendo la cámara…</p>
+                </div>
+
+                <p class="ebe-aviso" x-show="! error" x-text="aviso" x-bind:class="{ 'ebe-aviso-ajeno': ajeno }" aria-live="polite"></p>
+
+                {{-- Por qué no se puede usar la cámara, y qué hacer --}}
+                <div class="ebe-error" x-show="error" role="alert">
+                    <x-filament::icon icon="heroicon-o-video-camera-slash" class="ebe-error-icono" />
+                    <p class="ebe-error-titulo" x-text="error ? error.titulo : ''"></p>
+                    <p class="ebe-error-detalle" x-text="error ? error.detalle : ''"></p>
+                </div>
+
+                {{-- wire:loading.attr="data-cargando": Filament deshabilita sus botones mientras la página espera al
+                     servidor, y con la red colgada "Cancelar" no respondía. Estos no esperan a nadie: los maneja escanear-talon.js --}}
+                <div class="ebe-botones">
+                    <x-filament::button color="gray" icon="heroicon-o-bolt" x-show="linterna !== null && ! error" x-bind:disabled="ocupado" x-on:click="alternarLinterna()" wire:loading.attr="data-cargando">
+                        <span x-text="linterna ? 'Apagar linterna' : 'Linterna'"></span>
+                    </x-filament::button>
+                    <x-filament::button color="gray" icon="heroicon-o-arrow-path" x-show="camaras.length > 1 && ! error" x-bind:disabled="ocupado" x-on:click="cambiarCamara()" wire:loading.attr="data-cargando">
+                        Cambiar cámara
+                    </x-filament::button>
+                    <x-filament::button color="gray" x-show="error" x-on:click="volverAIntentar()" wire:loading.attr="data-cargando">
+                        Volver a intentar
+                    </x-filament::button>
+                    <x-filament::button color="gray" x-on:click="cerrar()" wire:loading.attr="data-cargando">
+                        Cancelar
+                    </x-filament::button>
+                </div>
+            </div>
+        </div>
     </div>
 </x-filament-panels::page>
