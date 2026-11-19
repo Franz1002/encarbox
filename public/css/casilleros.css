@@ -1,0 +1,367 @@
+/* "Casilleros" (resources/views/filament/pages/casilleros.blade.php): el mueble con lo que ocupa cada casillero.
+   Colores del panel: las variables --eb-… y los tonos de Filament (--success-500, --warning-500, --danger-500, en
+   "r, g, b"), así sigue el tema claro y el oscuro. Cada casillero dice su estado en una palabra, no solo en color.
+   En el celular va una fila a la vez: los botones A, B, C… de arriba eligen cuál. */
+
+.cs {
+  display: grid;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+.cs-vacio {
+  display: grid;
+  gap: 0.5rem;
+  max-width: 40rem;
+  padding: 1.25rem;
+  border-radius: 0.75rem;
+  background: var(--eb-surface);
+  box-shadow: 0 0 0 1px var(--eb-border);
+  color: var(--eb-text-muted);
+}
+
+.cs-vacio__titulo {
+  color: var(--eb-text);
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.cs-resumen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
+  color: var(--eb-text-muted);
+  font-size: 0.9rem;
+}
+
+.cs-resumen strong {
+  color: var(--eb-text);
+}
+
+.cs-buscar {
+  display: grid;
+  gap: 0.5rem;
+  max-width: 34rem;
+}
+
+.cs-buscar__nada {
+  color: var(--eb-text-muted);
+  font-size: 0.875rem;
+}
+
+.cs-buscar__lista {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.cs-buscar__fila {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.5rem;
+  width: 100%;
+  padding: 0.4rem 0.6rem;
+  border-radius: 0.5rem;
+  background: var(--eb-surface);
+  box-shadow: 0 0 0 1px var(--eb-border);
+  font-size: 0.875rem;
+  text-align: left;
+}
+
+button.cs-buscar__fila:hover,
+button.cs-buscar__fila:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--eb-accent);
+}
+
+.cs-talon {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 600;
+}
+
+/* ── El mueble ─────────────────────────────────────────────────────────────────────────────── */
+
+.cs-mueble {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+  overflow-x: auto;
+  padding-bottom: 0.25rem;
+}
+
+/* Los botones de las filas: solo en el celular */
+.cs-filas {
+  display: none;
+}
+
+.cs-fila {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr);
+  align-items: stretch;
+  gap: 0.4rem;
+}
+
+.cs-fila__letra {
+  display: grid;
+  place-items: center;
+  color: var(--eb-text-muted);
+  font-weight: 700;
+}
+
+/* 3,75rem por casillero: 13 columnas entran en una pantalla de 1280 px con el menú abierto. Con más columnas, el
+   mueble se desliza de costado (.cs-mueble) y la página no. */
+.cs-fila__casilleros {
+  display: grid;
+  grid-template-columns: repeat(var(--cs-columnas, 13), minmax(3.75rem, 1fr));
+  gap: 0.35rem;
+}
+
+.cs-c {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 0.05rem;
+  min-height: 4.6rem;
+  padding: 0.35rem 0.25rem;
+  border-radius: 0.55rem;
+  background: var(--eb-surface);
+  box-shadow: inset 0 0 0 1px var(--eb-border-strong);
+  color: var(--eb-text);
+  line-height: 1.15;
+  text-align: center;
+  cursor: pointer;
+}
+
+.cs-c:hover,
+.cs-c:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--eb-accent);
+}
+
+.cs-c__codigo {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.cs-c__cuenta {
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.cs-c__estado {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  color: var(--eb-text-muted);
+  font-size: 0.68rem;
+}
+
+.cs-c__candado {
+  width: 0.8rem;
+  height: 0.8rem;
+}
+
+.cs-c__ruta {
+  color: var(--eb-text-muted);
+  font-size: 0.62rem;
+}
+
+.cs-c--con-lugar {
+  background: rgba(var(--success-500), 0.1);
+  box-shadow: inset 0 0 0 1px rgba(var(--success-500), 0.4);
+}
+
+.cs-c--queda-1 {
+  background: rgba(var(--warning-500), 0.14);
+  box-shadow: inset 0 0 0 1px rgba(var(--warning-500), 0.5);
+}
+
+.cs-c--lleno,
+.cs-c--a-mano {
+  background: rgba(var(--danger-500), 0.12);
+  box-shadow: inset 0 0 0 1px rgba(var(--danger-500), 0.45);
+}
+
+.cs-c--a-mano {
+  box-shadow: inset 0 0 0 2px rgba(var(--danger-500), 0.6);
+}
+
+.cs-c--lleno .cs-c__estado,
+.cs-c--a-mano .cs-c__estado {
+  color: var(--eb-danger);
+  font-weight: 600;
+}
+
+.cs-c--sin-usar {
+  background: repeating-linear-gradient(135deg, var(--eb-surface) 0 0.4rem, var(--eb-track) 0.4rem 0.8rem);
+  color: var(--eb-text-muted);
+}
+
+/* Lo que se buscó: resaltado con el color del panel */
+.cs-c--encontrado {
+  outline: 3px solid var(--eb-accent);
+  outline-offset: 1px;
+}
+
+/* ── Otros lugares, fuera de los casilleros, cómo se llena ─────────────────────────────────── */
+
+.cs-seccion {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.cs-seccion__titulo {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.cs-ayuda {
+  color: var(--eb-text-muted);
+  font-size: 0.85rem;
+}
+
+.cs-otros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.cs-otro {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 7rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.55rem;
+  background: var(--eb-surface);
+  box-shadow: inset 0 0 0 1px var(--eb-border-strong);
+  text-align: left;
+}
+
+.cs-otro span {
+  color: var(--eb-text-muted);
+  font-size: 0.8rem;
+}
+
+.cs-otro:hover,
+.cs-otro:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--eb-accent);
+}
+
+.cs-otro--sin-usar {
+  background: repeating-linear-gradient(135deg, var(--eb-surface) 0 0.4rem, var(--eb-track) 0.4rem 0.8rem);
+}
+
+.cs-fuera {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.cs-fuera li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: 0.5rem;
+  background: var(--eb-surface);
+  box-shadow: 0 0 0 1px var(--eb-border);
+  font-size: 0.875rem;
+}
+
+.cs-como {
+  max-width: 46rem;
+  color: var(--eb-text-muted);
+  font-size: 0.875rem;
+}
+
+/* ── La ventana de un casillero ────────────────────────────────────────────────────────────── */
+
+.cs-detalle {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.cs-detalle__marca {
+  color: var(--eb-danger);
+  font-size: 0.875rem;
+}
+
+.cs-detalle__lista {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.cs-detalle__paquete {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: 0.5rem;
+  background: var(--eb-surface-2);
+  font-size: 0.875rem;
+}
+
+.cs-detalle__botones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.cs-previa-error {
+  color: var(--eb-danger);
+}
+
+/* ── En el celular: una fila a la vez ───────────────────────────────────────────────────────── */
+
+@media (max-width: 767px) {
+  .cs-mueble {
+    overflow-x: visible;
+  }
+
+  .cs-filas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-bottom: 0.35rem;
+  }
+
+  .cs-filas__boton {
+    min-width: 2.6rem;
+    min-height: 2.6rem;
+    border-radius: 0.5rem;
+    background: var(--eb-surface);
+    box-shadow: inset 0 0 0 1px var(--eb-border-strong);
+    font-weight: 700;
+  }
+
+  .cs-filas__boton--elegida {
+    background: var(--eb-accent-soft);
+    box-shadow: inset 0 0 0 2px var(--eb-accent);
+  }
+
+  .cs-fila {
+    display: none;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cs-fila--elegida {
+    display: grid;
+  }
+
+  .cs-fila__letra {
+    display: none;
+  }
+
+  .cs-fila__casilleros {
+    grid-template-columns: repeat(auto-fill, minmax(4.6rem, 1fr));
+  }
+
+  .cs-c {
+    min-height: 5rem;
+  }
+}

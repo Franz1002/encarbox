@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Pages\Casilleros;
 use App\Filament\Pages\Conversaciones;
 use App\Filament\Pages\CostosWhatsapp;
 use App\Filament\Pages\Dashboard;
@@ -54,6 +55,8 @@ class AccesoPorRolTest extends TestCase
             'Usuarios' => [fn () => UserResource::getUrl('index'), 200, 403, 403],
             // El repartidor anota las suyas desde Mi ruta, pero la lista no la ve (18 de noviembre)
             'Incidencias' => [fn () => IncidenciaResource::getUrl('index'), 200, 200, 403],
+            // El mueble lo usa quien está en la oficina; armarlo, solo el administrador (19 de noviembre)
+            'Casilleros' => [fn () => Casilleros::getUrl(), 200, 200, 403],
         ];
     }
 

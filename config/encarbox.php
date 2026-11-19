@@ -138,4 +138,21 @@ return [
         'estado' => storage_path('app/respaldo.json'),
         'horas_sin_respaldo' => 30,
     ],
+
+    // Los casilleros del mueble (App\Services\Casilleros, desde el 19 de noviembre). Son solo los valores con los
+    // que empieza "Armar los casilleros": después se cambian en la pantalla Casilleros (ajuste "casilleros")
+    'casilleros' => [
+        'filas' => ['A', 'B', 'C', 'D', 'E', 'F', 'G'],
+        'columnas' => 13,
+        // Cuántos paquetes chicos entran en un casillero
+        'lugares' => 5,
+        // Cuánto ocupa un paquete según su tarifa, que ya dice el tamaño: hasta Bs 3, 1 lugar; hasta Bs 5 (un
+        // contenedor), 2. Lo que paga más (lo voluminoso) ocupa el casillero entero
+        'tarifas' => [
+            ['hasta' => 3, 'lugares' => 1],
+            ['hasta' => 5, 'lugares' => 2],
+        ],
+        // Adonde va lo que no entra en ningún casillero
+        'otros' => ['PISO'],
+    ],
 ];
