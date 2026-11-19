@@ -409,14 +409,28 @@
                 this.aviso = BUSCANDO;
                 clearTimeout(relojAviso);
 
-                // Si el servidor no contesta, la cámara no se queda esperando para siempre
+                // Si el servidor no contesta, la cámara no se queda esperando para siempre. Cada pedido con su reloj:
+                // Livewire manda los pedidos de a uno, y la respuesta de uno anterior no puede borrar el de este
                 clearTimeout(relojEspera);
-                relojEspera = setTimeout(function () {
+                var reloj = setTimeout(function () {
                     if (mio === turno && self.estado === 'buscando') self.sinRespuesta();
                 }, ESPERA_MS);
+                relojEspera = reloj;
 
                 this.$wire.escaneado(texto).then(function (r) {
-                    clearTimeout(relojEspera);
+                    clearTimeout(reloj);
+
+                    // Es de Encarbox: la página ya muestra el paquete (o el aviso de que no se encontró). Se cierra aunque
+                    // la ventana se haya reiniciado mientras tanto (al salir y volver a la pestaña), para no dejar la
+                    // cámara encima del paquete
+                    if (r && r.ok === true) {
+                        if (self.abierto) {
+                            vibrar();
+                            self.cerrar();
+                        }
+                        return;
+                    }
+
                     if (mio !== turno) return;
 
                     // Una respuesta que no es la de escaneado() es un problema del pedido, no un QR ajeno
@@ -425,19 +439,12 @@
                         return;
                     }
 
-                    if (r.ok) {
-                        // Es de Encarbox: la página ya muestra el paquete (o el aviso de que no se encontró)
-                        vibrar();
-                        self.cerrar();
-                        return;
-                    }
-
                     self.estado = 'mirando';
                     ultimo.ajeno = true;
                     ultimo.t = Date.now();
                     self.avisarAjeno(mio);
                 }, function () {
-                    clearTimeout(relojEspera);
+                    clearTimeout(reloj);
                     if (mio === turno) self.sinRespuesta();
                 });
             },
@@ -558,9 +565,11 @@
 
             buscarEscrito(texto) {
                 this.cerrar();
-                // false: sin un pedido aparte, va junto con "buscar"
+                // El texto va como dato de "buscar", y no solo en el buscador: si la cámara tenía una lectura en camino,
+                // su respuesta pisaría el buscador antes de que salga este pedido. En el buscador se pone para verlo ya
+                // (false: sin un pedido aparte)
                 this.$wire.$set('busqueda', texto, false);
-                this.$wire.buscar();
+                this.$wire.buscar(texto);
             },
 
             // La biblioteca dice "Camera not found." también cuando falta el permiso: se averigua cuál de las dos es

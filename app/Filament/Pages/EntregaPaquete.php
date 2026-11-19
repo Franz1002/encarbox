@@ -232,8 +232,18 @@ class EntregaPaquete extends Page
         $this->ocultarSugerencias = true;
     }
 
-    public function buscar(): void
+    /**
+     * $texto: lo que escribió un lector USB con la ventana de "Escanear" abierta (escanear-talon.js). Llega como dato
+     * y no solo en el buscador: si la cámara tenía una lectura en camino, su respuesta lo pisaría en la página antes de
+     * que saliera este pedido. Con "Buscar" y con Enter no llega nada y se busca lo que dice el buscador.
+     */
+    public function buscar(mixed $texto = null): void
     {
+        if (is_string($texto)) {
+            $this->busqueda = mb_substr($texto, 0, 500);
+            $this->updatedBusqueda();
+        }
+
         // Escrito, escaneado con la cámara o con un lector USB: el talón (REF-0457) o el número del ticket
         $leido = CodigoEscaneado::leer($this->busqueda);
 

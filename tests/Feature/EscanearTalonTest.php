@@ -172,6 +172,41 @@ class EscanearTalonTest extends TestCase
         }
     }
 
+    public function test_lo_del_lector_con_la_ventana_abierta_llega_como_dato_de_buscar(): void
+    {
+        $this->actingAs($this->usuario('cajero'));
+        $leido = $this->paquete();
+        $otro = $this->paquete(['destinatario_telefono' => '+59170000002']);
+
+        // Con la ventana de "Escanear" abierta, lo que escribe el lector va como dato: gana a lo que diga el buscador
+        // (la respuesta de una lectura de la cámara que estaba en camino lo pudo cambiar)
+        $pantalla = Livewire::test(EntregaPaquete::class)
+            ->set('busqueda', $otro->codigo)
+            ->call('buscar', "REF'" . substr($this->talon($leido), 4))
+            ->assertSet('busqueda', $this->talon($leido));
+        $this->assertSame($leido->id, $pantalla->get('paquete')?->id);
+
+        // Lo que no es texto no cambia nada: se busca lo que dice el buscador
+        $pantalla = Livewire::test(EntregaPaquete::class)
+            ->set('busqueda', $otro->codigo)
+            ->call('buscar', ['REF-0001']);
+        $this->assertSame($otro->id, $pantalla->get('paquete')?->id);
+    }
+
+    public function test_los_botones_de_la_ventana_no_esperan_al_servidor(): void
+    {
+        $this->actingAs($this->usuario('cajero'));
+
+        // Filament deshabilita sus botones mientras la página espera al servidor: con la red colgada, "Cancelar" no
+        // respondía. Los de la ventana llevan su propio wire:loading, que no los deshabilita
+        $html = $this->get(EntregaPaquete::getUrl())->assertOk()->getContent();
+        $ventana = substr($html, strpos($html, 'class="ebe-botones"'));
+        $ventana = substr($ventana, 0, strpos($ventana, '</div>'));
+
+        $this->assertSame(4, substr_count($ventana, 'wire:loading.attr="data-cargando"'));
+        $this->assertStringNotContainsString('wire:loading.attr="disabled"', $ventana);
+    }
+
     public function test_con_el_lector_usb_se_escanea_un_paquete_detras_de_otro(): void
     {
         $this->actingAs($this->usuario('cajero'));

@@ -544,17 +544,19 @@
                     <p class="ebe-error-detalle" x-text="error ? error.detalle : ''"></p>
                 </div>
 
+                {{-- wire:loading.attr="data-cargando": Filament deshabilita sus botones mientras la página espera al
+                     servidor, y con la red colgada "Cancelar" no respondía. Estos no esperan a nadie: los maneja escanear-talon.js --}}
                 <div class="ebe-botones">
-                    <x-filament::button color="gray" icon="heroicon-o-bolt" x-show="linterna !== null && ! error" x-bind:disabled="ocupado" x-on:click="alternarLinterna()">
+                    <x-filament::button color="gray" icon="heroicon-o-bolt" x-show="linterna !== null && ! error" x-bind:disabled="ocupado" x-on:click="alternarLinterna()" wire:loading.attr="data-cargando">
                         <span x-text="linterna ? 'Apagar linterna' : 'Linterna'"></span>
                     </x-filament::button>
-                    <x-filament::button color="gray" icon="heroicon-o-arrow-path" x-show="camaras.length > 1 && ! error" x-bind:disabled="ocupado" x-on:click="cambiarCamara()">
+                    <x-filament::button color="gray" icon="heroicon-o-arrow-path" x-show="camaras.length > 1 && ! error" x-bind:disabled="ocupado" x-on:click="cambiarCamara()" wire:loading.attr="data-cargando">
                         Cambiar cámara
                     </x-filament::button>
-                    <x-filament::button color="gray" x-show="error" x-on:click="volverAIntentar()">
+                    <x-filament::button color="gray" x-show="error" x-on:click="volverAIntentar()" wire:loading.attr="data-cargando">
                         Volver a intentar
                     </x-filament::button>
-                    <x-filament::button color="gray" x-on:click="cerrar()">
+                    <x-filament::button color="gray" x-on:click="cerrar()" wire:loading.attr="data-cargando">
                         Cancelar
                     </x-filament::button>
                 </div>
