@@ -1,8 +1,6 @@
-{{-- Los colores del logo cambian con el tema del panel: están en .eb-logo (theme.css) --}}
+{{-- El logo de Encarbox: el cubo verde en su cuadrito azul (el ícono de la app, el mismo de la pestaña y del sitio) y el
+     nombre. Sale arriba del menú y en el inicio de sesión. El tamaño y el color del nombre están en .eb-logo (theme.css) --}}
 <div class="eb-logo">
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-        <path d="M12 2L21 7V17L12 22L3 17V7L12 2Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
-        <path d="M12 2V22M3 7L12 12L21 7" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
-    </svg>
-    <span>Encar<b>box</b></span>
+    <img src="{{ asset('img/pwa/icono-192.png') . '?v=' . (@filemtime(public_path('img/pwa/icono-192.png')) ?: 1) }}" alt="" width="32" height="32">
+    <span>Encarbox</span>
 </div>

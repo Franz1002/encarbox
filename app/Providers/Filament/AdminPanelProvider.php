@@ -49,7 +49,9 @@ class AdminPanelProvider extends PanelProvider
             ->profile(MiCuenta::class, isSimple: false)
             ->brandName('EncarBox')
             ->brandLogo(fn() => view('filament.admin.logo'))
-            ->brandLogoHeight('1.5rem')
+            ->brandLogoHeight('2rem')
+            // El ícono de la pestaña: el de la app, como en el sitio. ?v= cambia si cambia el archivo
+            ->favicon(asset('img/pwa/icono-192.png') . '?v=' . (@filemtime(public_path('img/pwa/icono-192.png')) ?: 1))
             ->font('Inter', provider: LocalFontProvider::class, url: asset('css/fonts.css'))
             ->theme(asset('css/filament/admin/theme.css'))
             ->darkMode(true)
