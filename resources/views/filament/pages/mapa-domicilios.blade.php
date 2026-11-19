@@ -102,6 +102,7 @@
                         </div>
                         <div class="me-dom-nombre" x-text="actual.nombre"></div>
                         <div class="me-dom-dir" x-show="actual.direccion" x-text="actual.direccion"></div>
+                        <div class="me-dom-casillero" x-show="casilleroDe(actual)" x-text="casilleroDe(actual)"></div>
                         <div class="me-dom-meta" x-text="detalle(actual, true)"></div>
                         {{-- El cliente pidió recogerlo en la oficina con el paquete en camino o el pago por confirmar (DevolucionDomicilio::aviso) --}}
                         <p class="me-dom-pide-oficina" x-show="actual.aviso_cliente" x-text="actual.aviso_cliente"></p>
@@ -255,6 +256,7 @@
                         </div>
                         <div class="me-dom-nombre" x-text="p.nombre"></div>
                         <div class="me-dom-dir" x-show="p.direccion" x-text="p.direccion"></div>
+                        <div class="me-dom-casillero" x-show="casilleroDe(p)" x-text="casilleroDe(p)"></div>
                         <div class="me-dom-meta" x-text="detalle(p)"></div>
                         <div class="me-dom-pide-oficina" x-show="p.aviso_cliente" x-text="p.aviso_cliente"></div>
                         <div class="me-dom-recojo-nota" x-show="p.nota" x-text="p.nota"></div>
@@ -272,6 +274,7 @@
                         </div>
                         <div class="me-dom-nombre" x-text="p.nombre"></div>
                         <div class="me-dom-dir" x-show="p.direccion" x-text="p.direccion"></div>
+                        <div class="me-dom-casillero" x-show="casilleroDe(p)" x-text="casilleroDe(p)"></div>
                         <div class="me-dom-meta" x-text="detalle(p)"></div>
                         <div class="me-dom-pide-oficina" x-show="p.aviso_cliente" x-text="p.aviso_cliente"></div>
                         <div class="me-dom-recojo-nota" x-show="p.nota" x-text="p.nota"></div>
@@ -288,6 +291,7 @@
                         </div>
                         <div class="me-dom-nombre" x-text="p.nombre"></div>
                         <div class="me-dom-dir" x-show="p.direccion" x-text="p.direccion"></div>
+                        <div class="me-dom-casillero" x-show="casilleroDe(p)" x-text="casilleroDe(p)"></div>
                         <div class="me-dom-meta" x-text="detalle(p)"></div>
                         <div class="me-dom-pide-oficina" x-show="p.aviso_cliente" x-text="p.aviso_cliente"></div>
                         <div class="me-dom-recojo-nota" x-show="p.nota" x-text="p.nota"></div>

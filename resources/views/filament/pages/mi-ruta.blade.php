@@ -47,6 +47,12 @@
             </div>
         </div>
 
+        {{-- De qué casilleros sacar lo que se lleva hoy, antes de salir (casilleros, 19 de noviembre) --}}
+        <p class="mr-sacalos" x-show="porSalir > 0 && sacalos" x-cloak>
+            <strong>Sácalos de:</strong>
+            <span x-text="sacalos"></span>
+        </p>
+
         {{-- Ubicación en vivo: mientras tengo paquetes en ruta, la oficina ve en el mapa por dónde voy (se manda desde
              cualquier pantalla de la app). Dice si se está compartiendo y, si algo falta (el permiso, la señal), qué hacer --}}
         <div class="mr-ubic" x-show="enRuta && avisoUbicacion.titulo" x-cloak :class="'mr-ubic-' + ubicacion" role="status">
@@ -92,6 +98,7 @@
                         </div>
                         <div class="mr-nombre" x-text="actual.nombre"></div>
                         <div class="mr-dir" x-show="actual.direccion" x-text="actual.direccion"></div>
+                        <div class="me-dom-casillero" x-show="casilleroDe(actual)" x-text="casilleroDe(actual)"></div>
                         <div class="me-dom-meta" x-text="detalle(actual)"></div>
                         {{-- El cliente pidió recogerlo en la oficina con el paquete ya en camino (DevolucionDomicilio::aviso) --}}
                         <div class="me-dom-pide-oficina" x-show="actual.aviso_cliente" x-text="actual.aviso_cliente"></div>
@@ -191,6 +198,7 @@
                         <span class="me-dom-estado" x-text="estado(p).etiqueta"></span>
                     </div>
                     <div class="me-dom-dir" x-show="p.direccion" x-text="p.direccion"></div>
+                    <div class="me-dom-casillero" x-show="casilleroDe(p)" x-text="casilleroDe(p)"></div>
                     <div class="me-dom-meta" x-text="detalle(p)"></div>
                     <div class="me-dom-pide-oficina" x-show="p.aviso_cliente" x-text="p.aviso_cliente"></div>
                     <div class="me-dom-recojo-nota" x-show="p.nota" x-text="p.nota"></div>
@@ -205,6 +213,7 @@
                         <span class="me-dom-estado" :class="{ hueco: estado(p).hueco }" x-text="estado(p).etiqueta"></span>
                     </div>
                     <div class="me-dom-dir" x-show="p.direccion" x-text="p.direccion"></div>
+                    <div class="me-dom-casillero" x-show="casilleroDe(p)" x-text="casilleroDe(p)"></div>
                     <div class="me-dom-meta" x-text="detalle(p)"></div>
                     <div class="me-dom-pide-oficina" x-show="p.aviso_cliente" x-text="p.aviso_cliente"></div>
                     <div class="me-dom-recojo-nota" x-show="p.nota" x-text="p.nota"></div>

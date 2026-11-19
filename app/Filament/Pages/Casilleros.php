@@ -54,6 +54,45 @@ class Casilleros extends Page
         return Permisos::puede(Permisos::CASILLEROS);
     }
 
+    /** Con cuántos casilleros con lugar (o menos) el menú empieza a avisar. */
+    public const POCOS = 10;
+
+    /**
+     * El número del menú cuando quedan pocos casilleros con lugar (lo eligió Franz el 19 de noviembre): en ámbar con
+     * 10 o menos, en rojo sin ninguno. Con más, nada. Se calcula al cargar cada página, como los demás números del menú.
+     */
+    public static function getNavigationBadge(): ?string
+    {
+        self::$conLugar = Permisos::puede(Permisos::CASILLEROS) && Mueble::armados()
+            ? collect(Mueble::estado()['casilleros'])
+                ->where('tipo', Casillero::CASILLERO)
+                ->where('activo', true)
+                ->where('lleno', false)
+                ->count()
+            : null;
+
+        return self::$conLugar !== null && self::$conLugar <= self::POCOS ? (string) self::$conLugar : null;
+    }
+
+    // Filament pide el color y el aviso enseguida del número, al armar el menú: usan la misma cuenta
+    public static function getNavigationBadgeColor(): ?string
+    {
+        return self::$conLugar === 0 ? 'danger' : 'warning';
+    }
+
+    public static function getNavigationBadgeTooltip(): ?string
+    {
+        return match (self::$conLugar) {
+            null => null,
+            0 => 'No queda ningún casillero con lugar',
+            1 => 'Queda 1 casillero con lugar',
+            default => 'Quedan ' . self::$conLugar . ' casilleros con lugar',
+        };
+    }
+
+    /** Los casilleros que se usan y tienen lugar, de getNavigationBadge(); null sin el mueble armado. */
+    private static ?int $conLugar = null;
+
     protected function getHeaderActions(): array
     {
         return [
