@@ -34,6 +34,8 @@ class Bitacora extends Model
         'ajustes' => ['Ajustes', 'heroicon-m-cog-6-tooth'],
         // Desde el 18 de noviembre: cambiar el enlace privado de un vendedor (VendedorResource)
         'vendedores' => ['Vendedores', 'heroicon-m-building-storefront'],
+        // Desde el 19 de noviembre: vaciar los datos de prueba antes de empezar a atender (`datos:vaciar-pruebas`)
+        'sistema' => ['Sistema', 'heroicon-m-server-stack'],
     ];
 
     protected $table = 'bitacora';

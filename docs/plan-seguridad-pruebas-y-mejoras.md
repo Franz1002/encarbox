@@ -173,6 +173,13 @@ Franz aprobó guardar los dos un año y qué anota la bitácora (mira "Lo que ya
   - 363 pruebas (`CodigoEscaneadoTest` y `EscanearTalonTest`, con 42 cambios a propósito, todos detectados) y revisión en el navegador con una cámara simulada (el talón real que dibuja `TicketTermico`), en la computadora y en un celular (también de 360 px y acostado), con los temas claro y oscuro: el talón, el ticket, un QR ajeno, el repartidor, sin permiso, sin red, cerrar y volver a abrir (la cámara queda apagada), salir y volver a la pestaña, el lector de QR del navegador simulado (como en Android), varias cámaras, y el lector USB con otro teclado, un paquete detrás de otro, con la ventana abierta y la red lenta, un pedido colgado y una lectura de la cámara en camino (67 casos). Además, la revisión independiente de más arriba. El 19 de noviembre, ya en el hosting, Franz lo probó con la cámara de su celular Android: funciona. El iPhone no hace falta (todos en Encarbox usan Android). Falta probarlo con un lector USB, cuando lo tengan.
 - Con esto la parte 6, y el plan, quedan completos.
 
+### Después del plan (19 de noviembre)
+
+- **El logo en el panel** (`16d87e4`, Franz1002/encarbox#3, en el hosting desde el 19 de noviembre): el ícono de la app y "Encarbox" arriba del menú y en el inicio de sesión, y el mismo ícono en la pestaña del panel y del sitio.
+- **Dejarlo listo para atender** (rama `feature/v3-listo-para-atender`, sin migraciones): `php artisan datos:vaciar-pruebas` vacía los datos de prueba del hosting, una sola vez. Lo que eligió Franz: los paquetes de verdad desde el #1001; la caja entera, con los movimientos y los cierres juntos, anotado en la bitácora (la única vez que se borra); y también los vendedores con sus recojos y las bajas de WhatsApp. Quedan las cuentas, el QR de cobro, los ajustes, los registros de seguridad y las sesiones. Pide un respaldo de los últimos 30 minutos y escribir dónde corre (`--confirmar=encarbox.org`), es todo o nada y sirve una sola vez.
+  - 10 pruebas (`VaciarDatosPruebaTest`, con 11 cambios a propósito, todos detectados), y el comando corrido de verdad en SQLite y en MariaDB 10.11: la numeración desde el #1001 (también después de reiniciar la base), el orden de borrado con las claves foráneas y que, si la bitácora falla, no se borra nada.
+  - Falta correrlo en el hosting: los pasos están en CLAUDE.md, "Dejarlo listo para atender".
+
 ## Preguntas abiertas
 
 Ninguna por ahora.
