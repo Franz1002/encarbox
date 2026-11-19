@@ -8,6 +8,7 @@ use App\Services\CobroDomicilio;
 use App\Services\DevolucionDomicilio;
 use App\Services\TicketTermico;
 use App\Services\UbicacionEnVivo;
+use App\Support\CodigoEscaneado;
 use App\Support\EstadoDomicilio;
 use App\Support\Permisos;
 use App\Support\Telefono;
@@ -94,8 +95,9 @@ class EntregaPaquete extends Page
     {
         $valor = strtoupper(trim($this->busqueda));
 
-        // Si se escanea el adhesivo (REF-0457) se deja tal cual; si no, se asegura el prefijo ENB-
-        if ($valor !== '' && ! str_contains($valor, 'REF') && ! str_starts_with($valor, 'ENB-')) {
+        // Si se escanea el adhesivo (REF-0457) se deja tal cual; si no, se asegura el prefijo ENB-. Lo que escribe un
+        // lector USB con otro teclado ("REF'0457", "ENB'K3A7UV") lo entiende buscar() (App\Support\CodigoEscaneado)
+        if ($valor !== '' && ! str_starts_with($valor, 'REF') && ! str_starts_with($valor, 'ENB-')) {
             $valor = 'ENB-' . $valor;
         }
 
@@ -117,7 +119,9 @@ class EntregaPaquete extends Page
 
     public function getSugerenciasProperty()
     {
-        if ($this->ocultarSugerencias || strlen($this->busqueda) <= 4 || str_contains($this->busqueda, 'REF')) {
+        // Con el talón (REF-0457) no se esconden: ningún número de paquete empieza así, y uno que lleva "REF" adentro
+        // ("ENB-REF2AB") se tiene que poder sugerir
+        if ($this->ocultarSugerencias || strlen($this->busqueda) <= 4) {
             return collect();
         }
 
@@ -230,13 +234,19 @@ class EntregaPaquete extends Page
 
     public function buscar(): void
     {
-        $valor = strtoupper(trim($this->busqueda));
+        // Escrito, escaneado con la cámara o con un lector USB: el talón (REF-0457) o el número del ticket
+        $leido = CodigoEscaneado::leer($this->busqueda);
 
-        if (preg_match('/REF-(\d+)/', $valor, $coincidencia)) {
+        if (isset($leido['referencia'])) {
             // Adhesivo del paquete
-            $this->paquete = $this->alcance()->find((int) $coincidencia[1]);
+            $this->paquete = $this->alcance()->find($leido['referencia']);
         } else {
-            $this->paquete = $this->alcance()->where('codigo', $valor)->first();
+            $this->paquete = $this->alcance()->where('codigo', $leido['codigo'] ?? strtoupper(trim($this->busqueda)))->first();
+        }
+
+        // En el buscador queda bien escrito: "REF-0457" y no "ENB-REF'0457"
+        if ($leido !== null) {
+            $this->busqueda = $leido['texto'];
         }
 
         if (! $this->paquete) {
@@ -248,6 +258,31 @@ class EntregaPaquete extends Page
 
         $this->limpiarFormulario();
         $this->ocultarSugerencias = true;
+    }
+
+    /**
+     * Lo que leyó la cámara con "Escanear" (public/js/escanear-talon.js). Si es el QR del talón o del ticket, entero
+     * (CodigoEscaneado::leerQr), se busca el paquete como al escribirlo, con lo que esta persona puede abrir
+     * (alcance()), y la cámara se cierra: ok true, también si no se encontró (lo dice el aviso de siempre). El celular
+     * del destinatario se sigue pidiendo para entregar: el talón va pegado al paquete y no prueba quién lo retira.
+     *
+     * Si es otro QR (el enlace de un vendedor, el de otro negocio aunque diga "REF-…" en el medio) no se busca ni se
+     * vuelve a dibujar la página: ok false y la cámara sigue mirando.
+     */
+    public function escaneado(mixed $texto = null): array
+    {
+        $leido = CodigoEscaneado::leerQr(is_string($texto) ? $texto : null);
+
+        if ($leido === null) {
+            $this->skipRender();
+
+            return ['ok' => false];
+        }
+
+        $this->busqueda = $leido['texto'];
+        $this->buscar();
+
+        return ['ok' => true];
     }
 
     public function activarEdicionAlmacenaje(): void

@@ -1,0 +1,330 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Filament\Pages\EntregaPaquete;
+use App\Http\Middleware\CabecerasSeguridad;
+use App\Models\Package;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+/**
+ * Escanear el talón en Entregar paquete: con la cámara ("Escanear", que llama a escaneado()) o con un lector USB,
+ * que escribe en el buscador. Sirven el QR del talón (REF-0457) y el del ticket (ENB-K3A7UV). Cada uno encuentra
+ * solo lo que puede abrir, y para entregar se sigue pidiendo el celular del destinatario.
+ */
+class EscanearTalonTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Carbon::setTestNow('2026-11-18 10:00:00');
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
+    }
+
+    /** Lo que dice el QR del talón de un paquete, como lo imprime TicketTermico: "REF-0457". */
+    private function talon(Package $paquete): string
+    {
+        return 'REF-' . str_pad((string) $paquete->id, 4, '0', STR_PAD_LEFT);
+    }
+
+    /** Un domicilio pagado y en camino, de un repartidor. */
+    private function enRuta(User $repartidor, string $telefono): Package
+    {
+        return $this->paquete(['destinatario_telefono' => $telefono], [
+            'domicilio' => true,
+            'domicilio_estado' => 'en_ruta',
+            'domicilio_monto' => 15,
+            'domicilio_pagado_at' => now(),
+            'almacenaje_pagado' => 3,
+            'domicilio_fecha' => now()->toDateString(),
+            'domicilio_repartidor_id' => $repartidor->id,
+            'domicilio_repartidor' => $repartidor->name,
+        ]);
+    }
+
+    public function test_la_camara_lee_el_talon_y_abre_el_paquete(): void
+    {
+        $this->actingAs($this->usuario('cajero'));
+        $paquete = $this->paquete();
+
+        $pantalla = Livewire::test(EntregaPaquete::class)
+            ->call('escaneado', $this->talon($paquete))
+            ->assertReturned(['ok' => true])
+            ->assertSet('busqueda', $this->talon($paquete))
+            ->assertNotNotified();
+
+        $this->assertSame($paquete->id, $pantalla->get('paquete')?->id);
+    }
+
+    public function test_la_camara_lee_el_ticket_del_destinatario(): void
+    {
+        $this->actingAs($this->usuario('cajero'));
+        $paquete = $this->paquete();
+
+        $pantalla = Livewire::test(EntregaPaquete::class)
+            ->call('escaneado', $paquete->codigo)
+            ->assertReturned(['ok' => true])
+            ->assertSet('busqueda', $paquete->codigo);
+
+        $this->assertSame($paquete->id, $pantalla->get('paquete')?->id);
+    }
+
+    public function test_un_qr_que_no_es_de_encarbox_no_cambia_nada(): void
+    {
+        $this->actingAs($this->usuario('cajero'));
+        $abierto = $this->paquete();
+
+        // Con un paquete ya abierto y el celular a medio escribir: el QR de otra cosa no lo cierra ni borra nada
+        $pantalla = Livewire::test(EntregaPaquete::class)
+            ->call('seleccionar', $abierto->id)
+            ->set('telefonoVerificacion', '7000')
+            ->call('escaneado', 'https://encarbox.org/v/Ab3dEf7hJk9mNp2qRs4t')
+            ->assertReturned(['ok' => false])
+            ->assertSet('busqueda', $abierto->codigo)
+            ->assertSet('telefonoVerificacion', '7000')
+            ->assertNotNotified();
+
+        $this->assertSame($abierto->id, $pantalla->get('paquete')?->id);
+        // Ni se vuelve a dibujar la página: la cámara sigue mirando y no hay nada que cambiar
+        $this->assertArrayNotHasKey('html', $pantalla->effects);
+        $this->assertArrayHasKey('html', $pantalla->call('escaneado', $abierto->codigo)->effects);
+
+        // El QR de otro negocio, aunque diga "REF" y el número de un paquete en el medio, tampoco: la cámara lee el QR
+        // entero, y el del talón dice solo "REF-0457"
+        Livewire::test(EntregaPaquete::class)
+            ->call('escaneado', 'PEDIDO-' . $this->talon($abierto))
+            ->assertReturned(['ok' => false])
+            ->call('escaneado', 'https://tienda.example/p?' . $this->talon($abierto))
+            ->assertReturned(['ok' => false])
+            ->assertSet('paquete', null)
+            ->assertNotNotified();
+
+        // Lo que no es texto (un pedido armado a mano) tampoco
+        Livewire::test(EntregaPaquete::class)
+            ->call('escaneado', ['REF-0001'])
+            ->assertReturned(['ok' => false])
+            ->call('escaneado')
+            ->assertReturned(['ok' => false])
+            ->assertSet('paquete', null);
+    }
+
+    public function test_un_talon_o_un_ticket_que_no_existe_lo_avisa(): void
+    {
+        $this->actingAs($this->usuario('cajero'));
+        $this->paquete();
+
+        // Es de Encarbox (la cámara se cierra), pero no hay ese paquete: el aviso de siempre
+        Livewire::test(EntregaPaquete::class)
+            ->call('escaneado', 'REF-9999')
+            ->assertReturned(['ok' => true])
+            ->assertSet('paquete', null)
+            ->assertNotified('No se encontró ningún paquete con ese código');
+
+        Livewire::test(EntregaPaquete::class)
+            ->call('escaneado', 'ENB-ZZZZZZ')
+            ->assertReturned(['ok' => true])
+            ->assertSet('paquete', null)
+            ->assertNotified('No se encontró ningún paquete con ese código');
+    }
+
+    public function test_un_lector_usb_con_otro_teclado_tambien_sirve(): void
+    {
+        $this->actingAs($this->usuario('cajero'));
+        $paquete = $this->paquete();
+        $numero = substr($this->talon($paquete), 4); // "0457"
+        $codigo = substr($paquete->codigo, 4);       // "K3A7UV"
+
+        // Lo que escribe el lector, seguido de Enter. Con la página recién abierta, el buscador ya dice "ENB-"
+        $leidos = [
+            "REF'{$numero}" => $this->talon($paquete),
+            "REF?{$numero}" => $this->talon($paquete),
+            "ENB-REF-{$numero}" => $this->talon($paquete),
+            "ENB-REF'{$numero}" => $this->talon($paquete),
+            "ENB'{$codigo}" => $paquete->codigo,
+            "ENB-ENB-{$codigo}" => $paquete->codigo,
+            "ENB-ENB'{$codigo}" => $paquete->codigo,
+            strtolower($paquete->codigo) => $paquete->codigo,
+        ];
+
+        foreach ($leidos as $leido => $queda) {
+            $pantalla = Livewire::test(EntregaPaquete::class)
+                ->set('busqueda', $leido)
+                ->call('buscar')
+                ->assertSet('busqueda', $queda)
+                ->assertNotNotified();
+
+            $this->assertSame($paquete->id, $pantalla->get('paquete')?->id, "No encontró el paquete con «{$leido}»");
+        }
+    }
+
+    public function test_con_el_lector_usb_se_escanea_un_paquete_detras_de_otro(): void
+    {
+        $this->actingAs($this->usuario('cajero'));
+        $primero = $this->paquete();
+        $segundo = $this->paquete(['destinatario_telefono' => '+59170000002']);
+
+        // Después de buscar, el cursor queda al final del número: el lector escribe el siguiente pegado a ese
+        $pantalla = Livewire::test(EntregaPaquete::class)
+            ->set('busqueda', 'ENB-' . $primero->codigo)
+            ->call('buscar')
+            ->assertSet('busqueda', $primero->codigo);
+        $this->assertSame($primero->id, $pantalla->get('paquete')?->id);
+
+        $pantalla->set('busqueda', $primero->codigo . $this->talon($segundo))
+            ->call('buscar')
+            ->assertSet('busqueda', $this->talon($segundo))
+            ->assertNotNotified();
+        $this->assertSame($segundo->id, $pantalla->get('paquete')?->id);
+
+        // Y talón tras talón
+        $pantalla->set('busqueda', $this->talon($segundo) . $this->talon($primero))
+            ->call('buscar')
+            ->assertSet('busqueda', $this->talon($primero));
+        $this->assertSame($primero->id, $pantalla->get('paquete')?->id);
+    }
+
+    public function test_un_numero_de_paquete_con_ref_adentro_no_se_confunde_con_un_talon(): void
+    {
+        $this->actingAs($this->usuario('cajero'));
+
+        // El paquete 234, y otro cuyo número es "ENB-REF234"
+        $elDoscientos = $this->paquete(['destinatario_telefono' => '+59170000002']);
+        DB::table('packages')->where('id', $elDoscientos->id)->update(['id' => 234]);
+        $conRef = $this->paquete(['codigo' => 'ENB-REF234']);
+
+        $pantalla = Livewire::test(EntregaPaquete::class)
+            ->set('busqueda', 'ENB-REF234')
+            ->call('buscar');
+        $this->assertSame($conRef->id, $pantalla->get('paquete')?->id);
+
+        $pantalla = Livewire::test(EntregaPaquete::class)->call('escaneado', 'ENB-REF234');
+        $this->assertSame($conRef->id, $pantalla->get('paquete')?->id);
+
+        // El talón del 234 sí es el 234
+        $pantalla = Livewire::test(EntregaPaquete::class)->call('escaneado', 'REF-0234');
+        $this->assertSame(234, $pantalla->get('paquete')?->id);
+    }
+
+    public function test_al_escribir_se_sugiere_el_numero_y_con_el_talon_no(): void
+    {
+        $this->actingAs($this->usuario('cajero'));
+        $paquete = $this->paquete(['codigo' => 'ENB-K3A7UV']);
+
+        // Un número a medias: lo sugiere. Si lleva "REF" adentro también se le pone el ENB- adelante
+        $pantalla = Livewire::test(EntregaPaquete::class)->set('busqueda', 'k3a');
+        $pantalla->assertSet('busqueda', 'ENB-K3A');
+        $this->assertSame([$paquete->id], $pantalla->instance()->sugerencias->pluck('id')->all());
+
+        Livewire::test(EntregaPaquete::class)
+            ->set('busqueda', 'k3ref2')
+            ->assertSet('busqueda', 'ENB-K3REF2');
+
+        // El talón no es un número de paquete: no hay nada que sugerir, y queda como se escribió hasta buscar
+        $pantalla = Livewire::test(EntregaPaquete::class)->set('busqueda', "REF'0457");
+        $pantalla->assertSet('busqueda', "REF'0457");
+        $this->assertCount(0, $pantalla->instance()->sugerencias);
+
+        // Un número de paquete que lleva "REF" y cifras sí se sugiere (antes, cualquier "REF" escondía las sugerencias)
+        $conRef = $this->paquete(['codigo' => 'ENB-REF2AB', 'destinatario_telefono' => '+59170000002']);
+        $pantalla = Livewire::test(EntregaPaquete::class)->set('busqueda', 'ENB-REF2');
+        $this->assertSame([$conRef->id], $pantalla->instance()->sugerencias->pluck('id')->all());
+    }
+
+    public function test_el_repartidor_solo_encuentra_lo_suyo_al_escanear(): void
+    {
+        $repartidor = $this->usuario('repartidor', ['name' => 'Repartidor uno']);
+        $otro = $this->usuario('repartidor', ['name' => 'Repartidor dos']);
+        $mio = $this->enRuta($repartidor, '+59170000001');
+        $ajeno = $this->enRuta($otro, '+59170000002');
+        $deOficina = $this->paquete(['destinatario_telefono' => '+59170000003']);
+
+        $this->actingAs($repartidor);
+
+        // El de otro repartidor y uno de la oficina, ni con el talón ni con el ticket
+        foreach ([$this->talon($ajeno), $ajeno->codigo, $this->talon($deOficina), $deOficina->codigo] as $leido) {
+            Livewire::test(EntregaPaquete::class)
+                ->call('escaneado', $leido)
+                ->assertSet('paquete', null)
+                ->assertNotified('No se encontró ningún paquete con ese código');
+        }
+
+        $pantalla = Livewire::test(EntregaPaquete::class)->call('escaneado', $this->talon($mio));
+        $this->assertSame($mio->id, $pantalla->get('paquete')?->id);
+    }
+
+    public function test_el_talon_no_reemplaza_el_celular_del_destinatario(): void
+    {
+        $this->actingAs($this->usuario('cajero'));
+        $paquete = $this->paquete();
+
+        // Escaneado el talón, con otro celular no se entrega
+        Livewire::test(EntregaPaquete::class)
+            ->call('escaneado', $this->talon($paquete))
+            ->set('telefonoVerificacion', '70000009')
+            ->set('cobroConfirmado', true)
+            ->call('confirmarEntrega')
+            ->assertNotified('El celular no coincide con el registrado. Verifica antes de entregar.');
+
+        $this->assertSame('pendiente', $paquete->fresh()->estado);
+
+        // Con el suyo, sí
+        Livewire::test(EntregaPaquete::class)
+            ->call('escaneado', $this->talon($paquete))
+            ->set('telefonoVerificacion', '70000001')
+            ->set('cobroConfirmado', true)
+            ->call('confirmarEntrega');
+
+        $this->assertSame('entregado', $paquete->fresh()->estado);
+    }
+
+    public function test_el_buscador_manda_lo_escrito_junto_con_el_enter(): void
+    {
+        $this->actingAs($this->usuario('cajero'));
+
+        // Un lector USB escribe todo y da Enter en un instante. Con wire:model.live.debounce, "buscar" salía antes que
+        // lo escrito (con el buscador en "ENB-") y lo escrito llegaba después y cerraba el paquete. Con wire:model, lo
+        // escrito queda en la página al instante y va con el Enter; la espera de 200 ms es solo para las sugerencias
+        $this->get(EntregaPaquete::getUrl())
+            ->assertOk()
+            ->assertSee('wire:model="busqueda"', false)
+            ->assertSee('wire:keydown.enter="buscar"', false)
+            ->assertSee('$wire.$commit()', false)
+            ->assertDontSee('wire:model.live.debounce.200ms="busqueda"', false);
+    }
+
+    public function test_la_pantalla_trae_el_boton_la_ventana_y_la_biblioteca(): void
+    {
+        foreach (['cajero', 'admin', 'repartidor'] as $rol) {
+            $this->actingAs($this->usuario($rol));
+
+            $this->get(EntregaPaquete::getUrl())
+                ->assertOk()
+                // El botón (que avisa a la ventana) con su nombre, y después la ventana
+                ->assertSeeInOrder(["\$dispatch('eb-escanear')", 'Escanear', 'Escanear el talón'])
+                ->assertSee('js/escanear-talon.js', false)
+                ->assertSee('css/escanear-talon.css', false)
+                ->assertSee('qr-scanner.min.js', false)
+                // La cámara solo funciona si el sitio la deja pedir para sí mismo (App\Http\Middleware\CabecerasSeguridad)
+                ->assertHeader('Permissions-Policy', CabecerasSeguridad::PERMISOS);
+        }
+
+        $this->assertStringContainsString('camera=(self)', CabecerasSeguridad::PERMISOS);
+
+        // La biblioteca va en el sistema, con su licencia: no se pide a otro sitio
+        foreach (['qr-scanner.min.js', 'qr-scanner-worker.min.js', 'qr-scanner-LICENCIA.txt'] as $archivo) {
+            $this->assertFileExists(public_path('vendor/qr-scanner/' . $archivo));
+        }
+    }
+}
