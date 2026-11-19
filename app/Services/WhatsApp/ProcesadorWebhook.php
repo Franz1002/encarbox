@@ -6,6 +6,7 @@ use App\Jobs\CalcularRutaCalle;
 use App\Models\Package;
 use App\Models\WhatsappBaja;
 use App\Models\WhatsappMensaje;
+use App\Services\Avisos\AvisosCelular;
 use App\Services\CobroDomicilio;
 use App\Services\ComprobantePago;
 use App\Services\DevolucionDomicilio;
@@ -310,6 +311,9 @@ class ProcesadorWebhook
         if (in_array($estado, ['vencido', 'no_estaba'], true)) {
             $paquete->update(['domicilio_estado' => 'solicitado']);
 
+            // Al celular de quienes cobran: hay que enviarle un cobro nuevo
+            AvisosCelular::avisar('otra_vez', $paquete);
+
             return $estado === 'vencido'
                 ? "Con gusto. Le enviaremos de nuevo, por este medio, el cobro de la entrega de su paquete {$codigo}."
                 : "Con gusto. Le confirmaremos por este medio el costo de una nueva entrega de su paquete {$codigo}.";
@@ -392,6 +396,9 @@ class ProcesadorWebhook
             $paquete->id,
         );
 
+        // Al celular de quienes cobran: ya se le puede cobrar
+        AvisosCelular::avisar('pedido', $paquete);
+
         return true;
     }
 
@@ -421,6 +428,9 @@ class ProcesadorWebhook
                 . 'Vamos a verificar el pago y le confirmaremos la entrega por este medio.',
                 $paquete->id,
             );
+
+            // Al celular de quienes cobran: a mirar el banco y confirmar el pago (varias fotos seguidas, un solo aviso)
+            AvisosCelular::avisar('comprobante', $paquete);
         }
 
         // El archivo se baja al final: si WhatsApp tarda, el cliente ya tiene su respuesta

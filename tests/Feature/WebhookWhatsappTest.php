@@ -2,12 +2,16 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\AvisarAlCelular;
 use App\Models\Package;
 use App\Models\WhatsappBaja;
 use App\Models\WhatsappMensaje;
+use App\Services\CobroDomicilio;
 use App\Services\SeguimientoPaquete;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
@@ -120,6 +124,52 @@ class WebhookWhatsappTest extends TestCase
         $this->assertTrue($paquete->domicilio);
         $this->assertStringContainsString('Casa azul de dos pisos', $paquete->domicilio_direccion);
         $this->assertStringContainsString('registramos su pedido de entrega a domicilio', $this->respuesta());
+    }
+
+    public function test_el_pedido_y_el_comprobante_avisan_al_celular_de_quienes_cobran(): void
+    {
+        // Solo el aviso al celular se queda en la cola (App\Services\Avisos\AvisosCelular): lo demás corre como siempre
+        Queue::fake([AvisarAlCelular::class]);
+        $paquete = $this->paquete();
+        $avisos = fn (string $tipo) => Queue::pushed(AvisarAlCelular::class, fn (AvisarAlCelular $t) => $t->tipo === $tipo && $t->paquete === $paquete->id);
+
+        $this->boton('DOMICILIO', $paquete)->assertOk();
+        $this->llega(['type' => 'location', 'location' => ['latitude' => -17.38, 'longitude' => -66.15]])->assertOk();
+        Queue::assertNothingPushed();
+
+        // Con la referencia queda pedido: ya se le puede cobrar
+        $this->llega(['type' => 'text', 'text' => ['body' => 'Casa azul de dos pisos']])->assertOk();
+        $this->assertCount(1, $avisos('pedido'));
+
+        CobroDomicilio::cobrar($paquete->fresh(), 15);
+
+        // El comprobante en dos fotos seguidas: un solo aviso, como la respuesta al cliente
+        $this->llega(['type' => 'image', 'image' => ['id' => 'media-1', 'mime_type' => 'image/jpeg']])->assertOk();
+        $this->llega(['type' => 'image', 'image' => ['id' => 'media-2', 'mime_type' => 'image/jpeg']])->assertOk();
+        $this->assertNotNull($paquete->fresh()->domicilio_comprobante_at);
+        $this->assertCount(1, $avisos('comprobante'));
+        $this->assertSame(
+            (string) Carbon::parse($paquete->fresh()->domicilio_comprobante_at)->getTimestamp(),
+            $avisos('comprobante')->first()->referencia,
+        );
+    }
+
+    public function test_volver_a_pedirlo_despues_de_un_cobro_vencido_avisa_al_celular(): void
+    {
+        Queue::fake([AvisarAlCelular::class]);
+        $paquete = $this->paquete([], [
+            'domicilio' => true,
+            'domicilio_estado' => 'vencido',
+            'domicilio_monto' => 15,
+            'domicilio_almacenaje' => 3,
+            'domicilio_cobrado_at' => now()->subDays(2),
+            'domicilio_vence_at' => now()->subDay(),
+        ]);
+
+        $this->boton('DOMICILIO', $paquete)->assertOk();
+
+        $this->assertSame('solicitado', $paquete->fresh()->domicilio_estado);
+        Queue::assertPushed(AvisarAlCelular::class, fn (AvisarAlCelular $t) => $t->tipo === 'otra_vez' && $t->paquete === $paquete->id);
     }
 
     public function test_un_paquete_ya_entregado_no_vuelve_a_empezar(): void

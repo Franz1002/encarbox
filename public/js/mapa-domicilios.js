@@ -55,6 +55,13 @@ window.mapaDomicilios = function (cfg) {
     var repetir = false;
     var encuadrarAlCargar = true;
     var vivoRecibido = Date.now(); // cuándo llegaron los repartidores, para sumarle a su "hace" lo que pasó desde entonces
+    // Al llegar desde un aviso al celular (?paquete=123, App\Services\Avisos\AvisosCelular): se abre ese paquete
+    // apenas carga el mapa
+    var abrirAlCargar = null;
+    try {
+        var pedido = new URLSearchParams(window.location.search).get('paquete');
+        if (pedido && /^\d+$/.test(pedido)) abrirAlCargar = Number(pedido);
+    } catch (e) { /* un navegador viejo: el mapa abre como siempre */ }
 
     return {
         hoy: iso(hoy),
@@ -264,6 +271,15 @@ window.mapaDomicilios = function (cfg) {
                 if (encuadrarAlCargar) {
                     encuadrarAlCargar = false;
                     this.encuadrar();
+                }
+
+                if (abrirAlCargar !== null) {
+                    var id = abrirAlCargar;
+                    abrirAlCargar = null;
+                    // La dirección vuelve a ser la del mapa: al recargar la página no se vuelve a abrir
+                    try { history.replaceState(history.state, '', window.location.pathname); } catch (e) { /* queda como está */ }
+                    // Si ya no está (lo resolvió otra persona), el mapa queda como siempre
+                    if (this.paquetes.some(function (p) { return p.id === id; })) this.seleccionar(id, true);
                 }
             } catch (e) {
                 this.error = true;

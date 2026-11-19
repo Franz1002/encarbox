@@ -56,3 +56,6 @@
 <script src="{{ $v('js/ubicacion-en-vivo.js') }}"></script>
 {{-- Cierra la sesión a los 30 minutos sin uso, salvo en ruta (App\Services\SesionInactiva). También la arranca PwaServiceProvider --}}
 <script src="{{ $v('js/sesion-inactiva.js') }}"></script>
+{{-- Los avisos al celular de quienes cobran: activarlos en "Mi cuenta" y mantenerlos al día (App\Services\Avisos\AvisosCelular).
+     También lo arranca PwaServiceProvider, solo para administradores y caja --}}
+<script src="{{ $v('js/avisos-celular.js') }}"></script>

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Bitacora;
 use App\Models\Movimiento;
 use App\Models\Package;
+use App\Services\Avisos\AvisosCelular;
 use App\Support\Domicilio;
 use App\Support\EstadoDomicilio;
 use Carbon\CarbonInterface;
@@ -113,6 +114,9 @@ class CobroDomicilio
             'domicilio_cobro_enviado_at' => null,
             'domicilio_cobro_wamid' => null,
         ])->save();
+
+        // Los avisos al celular de las 23 horas ("por vencer") y de las 24 ("vencido"), cada uno para su hora
+        AvisosCelular::alCobrar($p);
 
         return $cobro;
     }
@@ -338,15 +342,20 @@ class CobroDomicilio
         return now()->addHours(self::HORAS_PARA_PAGAR - self::HORAS_PARA_AVISAR);
     }
 
-    /** Pasa a "Pago vencido" los cobros que cumplieron el plazo sin pago. Devuelve cuántos. */
-    public static function vencer(): int
+    /**
+     * Pasa a "Pago vencido" los cobros que cumplieron el plazo sin pago. Devuelve cuántos. Lo hace el mapa al cargar
+     * y, desde el 19 de noviembre, el aviso de las 24 horas con ese paquete ($paquete: App\Jobs\AvisarAlCelular).
+     */
+    public static function vencer(?int $paquete = null): int
     {
         return Package::query()
+            ->when($paquete !== null, fn ($q) => $q->whereKey($paquete))
             ->where('domicilio', true)
             ->where('estado', '!=', 'entregado')
             ->where('domicilio_estado', 'esperando_pago')
             ->whereNotNull('domicilio_vence_at')
-            ->where('domicilio_vence_at', '<', now())
+            // Como alerta(): a las 24 horas justas ya venció
+            ->where('domicilio_vence_at', '<=', now())
             ->update(['domicilio_estado' => 'vencido']);
     }
 

@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Filament\Pages\MiRuta;
+use App\Services\Avisos\AvisosCelular;
 use App\Services\SesionInactiva;
 use App\Services\UbicacionEnVivo;
 use App\Services\UsoMapas;
@@ -22,8 +23,9 @@ use Throwable;
  *   y el aviso para instalar la app;
  * - arranca la ubicación en vivo, que se comparte desde cualquier pantalla mientras hay
  *   paquetes en ruta (public/js/ubicacion-en-vivo.js y App\Services\UbicacionEnVivo);
- * - y pone arriba de todas las pantallas el aviso de los mensajes de WhatsApp que no llegaron:
- *   avisos a destinatarios y comprobantes de remitentes (App\Livewire\AvisoComprobantes).
+ * - pone arriba de todas las pantallas el aviso de los mensajes de WhatsApp que no llegaron:
+ *   avisos a destinatarios y comprobantes de remitentes (App\Livewire\AvisoComprobantes);
+ * - y, a quienes cobran, les mantiene al día los avisos al celular (public/js/avisos-celular.js).
  */
 class PwaServiceProvider extends ServiceProvider
 {
@@ -54,7 +56,7 @@ class PwaServiceProvider extends ServiceProvider
 
         FilamentView::registerRenderHook(
             PanelsRenderHook::BODY_END,
-            fn (): string => self::barra() . self::ubicacion() . self::sesion(),
+            fn (): string => self::barra() . self::ubicacion() . self::sesion() . self::avisos(),
         );
     }
 
@@ -104,6 +106,26 @@ class PwaServiceProvider extends ServiceProvider
             return '<script>window.EncarboxSesion && window.EncarboxSesion.iniciar(' . Js::from($config) . ');</script>';
         } catch (Throwable $e) {
             // Sin esto la sesión se cierra igual, desde el servidor (CerrarSesionInactiva)
+            report($e);
+
+            return '';
+        }
+    }
+
+    /**
+     * Los avisos al celular (public/js/avisos-celular.js): con la clave del sistema y a dónde avisar, para activarlos en
+     * "Mi cuenta" y mantenerlos al día solos. Solo para quienes cobran: al repartidor no le llegan.
+     */
+    private static function avisos(): string
+    {
+        if (! filament()->auth()->check() || ! AvisosCelular::puedeRecibir()) {
+            return '';
+        }
+
+        try {
+            return '<script>window.EncarboxAvisos && window.EncarboxAvisos.iniciar(' . Js::from(AvisosCelular::paraLaPagina()) . ');</script>';
+        } catch (Throwable $e) {
+            // Sin esto los avisos siguen llegando a los equipos que ya los tienen; solo no se ponen al día
             report($e);
 
             return '';
