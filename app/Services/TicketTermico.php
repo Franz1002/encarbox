@@ -398,6 +398,16 @@ class TicketTermico
     // (sin código de retiro, celulares ni costos; el QR lleva la referencia)
     // ------------------------------------------------------------------
 
+    /**
+     * Lo que dice el QR del talón: "REF-0457", el número interno del paquete con al menos 4 cifras. A propósito no lleva
+     * el código de retiro: el adhesivo lo ve cualquiera. Es lo que lee "Escanear" en Entregar paquete
+     * (App\Support\CodigoEscaneado): si un día cambia, los talones ya pegados tienen que seguir sirviendo.
+     */
+    public static function qrDelTalon(Package $paquete): string
+    {
+        return 'REF-' . str_pad((string) $paquete->id, 4, '0', STR_PAD_LEFT);
+    }
+
     private function talon(Package $paquete, int $bulto, int $bultos): void
     {
         $regular = (string) config('encarbox.fuente_regular');
@@ -497,7 +507,7 @@ class TicketTermico
         $base = $topeRegion + (int) (($altoRegion + $tamCasillero * 0.72) / 2);
         $this->escribir($img, $casillero, $m, $base, $tamCasillero, $negrita, $negro);
 
-        $this->copiarQr($img, 'REF-' . $referencia, $ancho - $m - $tamQr, $y, $tamQr);
+        $this->copiarQr($img, self::qrDelTalon($paquete), $ancho - $m - $tamQr, $y, $tamQr);
         $y += $tamQr;
 
         $this->separador($img, $y + 4, $negro);

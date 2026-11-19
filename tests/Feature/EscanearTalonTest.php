@@ -4,8 +4,11 @@ namespace Tests\Feature;
 
 use App\Filament\Pages\EntregaPaquete;
 use App\Http\Middleware\CabecerasSeguridad;
+use App\Models\Movimiento;
 use App\Models\Package;
 use App\Models\User;
+use App\Services\TicketTermico;
+use App\Support\CodigoEscaneado;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -33,16 +36,16 @@ class EscanearTalonTest extends TestCase
         parent::tearDown();
     }
 
-    /** Lo que dice el QR del talón de un paquete, como lo imprime TicketTermico: "REF-0457". */
+    /** Lo que dice el QR del talón de un paquete, el mismo que imprime TicketTermico: "REF-0457". */
     private function talon(Package $paquete): string
     {
-        return 'REF-' . str_pad((string) $paquete->id, 4, '0', STR_PAD_LEFT);
+        return TicketTermico::qrDelTalon($paquete);
     }
 
     /** Un domicilio pagado y en camino, de un repartidor. */
-    private function enRuta(User $repartidor, string $telefono): Package
+    private function enRuta(User $repartidor, string $telefono, ?string $codigo = null): Package
     {
-        return $this->paquete(['destinatario_telefono' => $telefono], [
+        return $this->paquete(array_filter(['destinatario_telefono' => $telefono, 'codigo' => $codigo]), [
             'domicilio' => true,
             'domicilio_estado' => 'en_ruta',
             'domicilio_monto' => 15,
@@ -264,20 +267,44 @@ class EscanearTalonTest extends TestCase
         $this->assertSame($mio->id, $pantalla->get('paquete')?->id);
     }
 
-    public function test_el_talon_no_reemplaza_el_celular_del_destinatario(): void
+    public function test_al_repartidor_solo_se_le_sugieren_sus_paquetes(): void
+    {
+        $repartidor = $this->usuario('repartidor', ['name' => 'Repartidor uno']);
+        $otro = $this->usuario('repartidor', ['name' => 'Repartidor dos']);
+        $this->paquete(['codigo' => 'ENB-AB2CDE', 'destinatario_telefono' => '+59170000003']);
+        $this->enRuta($otro, '+59170000002', 'ENB-AB2CDF');
+        $mio = $this->enRuta($repartidor, '+59170000001', 'ENB-AB2CDG');
+
+        $this->actingAs($repartidor);
+
+        // Las sugerencias muestran el número y el nombre del destinatario: solo de lo suyo
+        $pantalla = Livewire::test(EntregaPaquete::class)->set('busqueda', 'ENB-AB2');
+        $this->assertSame([$mio->id], $pantalla->instance()->sugerencias->pluck('id')->all());
+    }
+
+    public function test_escanear_no_reemplaza_el_celular_del_destinatario(): void
     {
         $this->actingAs($this->usuario('cajero'));
         $paquete = $this->paquete();
 
-        // Escaneado el talón, con otro celular no se entrega
-        Livewire::test(EntregaPaquete::class)
-            ->call('escaneado', $this->talon($paquete))
-            ->set('telefonoVerificacion', '70000009')
-            ->set('cobroConfirmado', true)
-            ->call('confirmarEntrega')
-            ->assertNotified('El celular no coincide con el registrado. Verifica antes de entregar.');
+        // Ni el talón (pegado al paquete) ni el ticket (que trae quien lo retira) llenan ni se saltan el celular
+        foreach ([$this->talon($paquete), $paquete->codigo] as $qr) {
+            Livewire::test(EntregaPaquete::class)
+                ->call('escaneado', $qr)
+                ->assertSet('telefonoVerificacion', '')
+                ->set('cobroConfirmado', true)
+                ->call('confirmarEntrega')
+                ->assertNotified('El celular no coincide con el registrado. Verifica antes de entregar.');
 
-        $this->assertSame('pendiente', $paquete->fresh()->estado);
+            Livewire::test(EntregaPaquete::class)
+                ->call('escaneado', $qr)
+                ->set('telefonoVerificacion', '70000009')
+                ->set('cobroConfirmado', true)
+                ->call('confirmarEntrega')
+                ->assertNotified('El celular no coincide con el registrado. Verifica antes de entregar.');
+
+            $this->assertSame('pendiente', $paquete->fresh()->estado);
+        }
 
         // Con el suyo, sí
         Livewire::test(EntregaPaquete::class)
@@ -287,6 +314,54 @@ class EscanearTalonTest extends TestCase
             ->call('confirmarEntrega');
 
         $this->assertSame('entregado', $paquete->fresh()->estado);
+    }
+
+    public function test_al_escanear_otro_paquete_se_borra_lo_escrito_del_anterior(): void
+    {
+        $this->actingAs($this->usuario('cajero'));
+        // Dos paquetes de la misma destinataria: el segundo lleva 8 días (otro monto de almacenaje)
+        $primero = $this->paquete();
+        $segundo = $this->paquete([], ['created_at' => now()->subDays(8)]);
+
+        // Con la cámara y con el lector USB (pegado al número anterior): el celular y el "ya cobré" del primero no
+        // pasan al segundo, que se cobraría sin que nadie lo confirme
+        $caminos = [
+            fn ($pantalla) => $pantalla->call('escaneado', $this->talon($segundo)),
+            fn ($pantalla) => $pantalla->set('busqueda', $primero->codigo . $this->talon($segundo))->call('buscar'),
+        ];
+
+        foreach ($caminos as $leerElSegundo) {
+            $pantalla = Livewire::test(EntregaPaquete::class)
+                ->call('escaneado', $primero->codigo)
+                ->set('telefonoVerificacion', '70000001')
+                ->set('cobroConfirmado', true);
+
+            $leerElSegundo($pantalla)
+                ->assertSet('telefonoVerificacion', '')
+                ->assertSet('cobroConfirmado', false);
+            $this->assertSame($segundo->id, $pantalla->get('paquete')?->id);
+
+            $pantalla->call('confirmarEntrega');
+            $this->assertSame('pendiente', $segundo->fresh()->estado);
+        }
+
+        $this->assertSame(0, Movimiento::count());
+    }
+
+    public function test_el_qr_del_talon_es_el_numero_interno_y_la_camara_lo_entiende(): void
+    {
+        // Lo que imprime TicketTermico en el talón: no cambia, y a propósito no lleva el código de retiro
+        $paquete = $this->paquete();
+        DB::table('packages')->where('id', $paquete->id)->update(['id' => 457]);
+        $paquete = Package::findOrFail(457);
+
+        $this->assertSame('REF-0457', TicketTermico::qrDelTalon($paquete));
+        $this->assertStringNotContainsString($paquete->codigo, TicketTermico::qrDelTalon($paquete));
+        $this->assertSame(['referencia' => 457, 'texto' => 'REF-0457'], CodigoEscaneado::leerQr(TicketTermico::qrDelTalon($paquete)));
+
+        $grande = $this->paquete(['destinatario_telefono' => '+59170000002']);
+        DB::table('packages')->where('id', $grande->id)->update(['id' => 12345]);
+        $this->assertSame('REF-12345', TicketTermico::qrDelTalon(Package::findOrFail(12345)));
     }
 
     public function test_el_buscador_manda_lo_escrito_junto_con_el_enter(): void
