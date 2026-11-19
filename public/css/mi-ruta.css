@@ -205,3 +205,18 @@ html.mr-bloqueo body { overflow: hidden; }
 .dark .mr-nav { border-color: rgba(255, 255, 255, 0.1); color: rgb(var(--gray-400)); }
 .dark .mr-nav button { color: rgb(var(--primary-400)); }
 .dark .mr-nav button:disabled { color: rgb(var(--gray-600)); }
+
+/* "Sácalos de: B4 (2) · C8 (1)": de qué casilleros sacar lo que se lleva hoy, antes de salir a ruta */
+.mr-sacalos {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.5rem;
+    margin: 0;
+    padding: 0.5rem 0.75rem;
+    border-radius: 0.5rem;
+    background: var(--eb-surface);
+    box-shadow: 0 0 0 1px var(--eb-border);
+    color: var(--eb-text);
+    font-size: 0.9375rem;
+}

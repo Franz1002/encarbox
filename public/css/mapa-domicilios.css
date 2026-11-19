@@ -156,6 +156,8 @@
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
 .me-dom-meta { font-size: 0.75rem; color: rgb(var(--gray-500)); }
+/* Dónde espera en la oficina y su talón: "Sácalo de C8 · Paquete #1024" (casilleros) */
+.me-dom-casillero { font-size: 0.8125rem; font-weight: 600; color: var(--eb-text); }
 .me-dom-acciones { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin-top: 0.125rem; }
 .me-dom-acciones a,
 .me-dom-acciones button { padding: 0.25rem 0; font-size: 0.8125rem; font-weight: 600; color: rgb(var(--primary-600)); }

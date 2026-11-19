@@ -352,9 +352,14 @@ class MapaDomicilios extends Page
 
         logger()->info('Domicilio: el cliente no estaba', ['paquete' => $paquete->id, 'usuario' => auth()->id()]);
 
+        // Vuelve a su casillero: su lugar lo esperó mientras iba en ruta (casilleros, 19 de noviembre)
+        $casillero = \App\Services\Casilleros::normalizar($paquete->ubicacion);
+
         Notification::make()
             ->title('Marcado: no estaba')
-            ->body($paquete->codigo . ' vuelve a la oficina.')
+            ->body($casillero !== null
+                ? "{$paquete->codigo} vuelve a la oficina: guárdalo en {$casillero}."
+                : $paquete->codigo . ' vuelve a la oficina.')
             ->warning()
             ->send();
 
@@ -983,6 +988,11 @@ class MapaDomicilios extends Page
             'llamar' => $digitos !== '' ? 'tel:+' . $digitos : null,
             'whatsapp' => $digitos !== '' ? 'https://wa.me/' . $digitos : null,
             'direccion' => $p->domicilio_direccion,
+            // Dónde espera en la oficina y el número de su talón (casilleros, 19 de noviembre): de ahí lo saca el
+            // repartidor antes de salir ("Sácalos de: C8 (2)…") y ahí vuelve si el cliente no estaba. Su lugar lo
+            // espera mientras va en ruta. Entregado, ya no está en ninguno
+            'casillero' => $pendiente && filled($p->ubicacion) ? \App\Services\Casilleros::normalizar($p->ubicacion) : null,
+            'talon' => \App\Services\ListaEntregas::numero($p),
             'lat' => $ubicado ? (float) $p->domicilio_lat : null,
             'lng' => $ubicado ? (float) $p->domicilio_lng : null,
             'km' => $sugerencia['km'] ?? null,

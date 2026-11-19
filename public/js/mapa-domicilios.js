@@ -450,6 +450,16 @@ window.mapaDomicilios = function (cfg) {
 
         glifo(p) { return GLIFOS[p.estado] || ''; },
 
+        // Dónde espera en la oficina y el número de su talón (casilleros): antes de salir, de dónde sacarlo; si el
+        // cliente no estaba, dónde guardarlo (su lugar lo esperó mientras iba en ruta)
+        casilleroDe(p) {
+            if (!p || !p.casillero) return '';
+            var talon = p.talon ? ' · Paquete ' + p.talon : '';
+            if (p.estado === 'programado') return 'Sácalo de ' + p.casillero + talon;
+            if (p.estado === 'no_estaba') return 'Guárdalo en ' + p.casillero + talon;
+            return 'Casillero ' + p.casillero + talon;
+        },
+
         // enFicha: la ficha ya muestra aparte cómo va el envío del cobro
         detalle(p, enFicha) {
             var partes = [];

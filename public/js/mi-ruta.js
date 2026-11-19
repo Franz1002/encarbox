@@ -20,6 +20,7 @@ window.miRuta = function (cfg) {
     var GLIFOS = { entregado: '✓', no_estaba: '✕', recogido: '✓' };
     var SIN_PAGAR = ['solicitado', 'esperando_pago', 'vencido', 'por_confirmar'];
     var TERMINADOS = ['entregado', 'no_estaba', 'recogido'];
+    var SIN_CASILLERO = 'sin casillero';
     // Estados de la ubicación en los que algo falta y hay que avisarle al repartidor
     var UBICACION_FALTA = ['pedir', 'bloqueada', 'sin_senal', 'no_soportada'];
     var ESTADOS = {};
@@ -38,6 +39,17 @@ window.miRuta = function (cfg) {
         return r;
     }
     function mayuscula(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+
+    // Los casilleros en el orden del mueble (A1, A2… A10, B1…), los otros lugares (PISO) después y lo que no tiene
+    // casillero al final: así se recorre el mueble una sola vez
+    function ordenDelMueble(a, b) {
+        var ca = /^([A-Z]{1,2})(\d{1,3})$/.exec(a);
+        var cb = /^([A-Z]{1,2})(\d{1,3})$/.exec(b);
+        if (ca && cb) return ca[1] === cb[1] ? Number(ca[2]) - Number(cb[2]) : (ca[1] < cb[1] ? -1 : 1);
+        if (ca || cb) return ca ? -1 : 1;
+        if (a === SIN_CASILLERO || b === SIN_CASILLERO) return a === SIN_CASILLERO ? 1 : -1;
+        return a < b ? -1 : (a > b ? 1 : 0);
+    }
 
     var hoy = new Date();
     var manana = masDias(hoy, 1);
@@ -156,6 +168,17 @@ window.miRuta = function (cfg) {
         get porSalir() {
             if (!this.esHoy) return 0;
             return this.paquetes.filter(function (p) { return p.estado === 'programado'; }).length;
+        },
+        // "Sácalos de: B4 (2) · C8 (1) · PISO (1)": de qué casilleros sacar lo que se lleva hoy, antes de salir
+        get sacalos() {
+            if (!this.esHoy) return '';
+            var cuantos = {};
+            this.paquetes.forEach(function (p) {
+                if (p.estado !== 'programado' || p.tipo === 'recojo') return;
+                var donde = p.casillero || SIN_CASILLERO;
+                cuantos[donde] = (cuantos[donde] || 0) + 1;
+            });
+            return Object.keys(cuantos).sort(ordenDelMueble).map(function (c) { return c + ' (' + cuantos[c] + ')'; }).join(' · ');
         },
         get actual() {
             var id = this.actualId;
@@ -504,6 +527,16 @@ window.miRuta = function (cfg) {
         estado(p) { return ESTADOS[p.estado] || ESTADOS.programado; },
 
         glifo(p) { return GLIFOS[p.estado] || ''; },
+
+        // Dónde espera en la oficina y el número de su talón (casilleros): antes de salir, de dónde sacarlo; si el
+        // cliente no estaba, dónde guardarlo (su lugar lo esperó mientras iba en ruta)
+        casilleroDe(p) {
+            if (!p || !p.casillero) return '';
+            var talon = p.talon ? ' · Paquete ' + p.talon : '';
+            if (p.estado === 'programado') return 'Sácalo de ' + p.casillero + talon;
+            if (p.estado === 'no_estaba') return 'Guárdalo en ' + p.casillero + talon;
+            return 'Casillero ' + p.casillero + talon;
+        },
 
         detalle(p) {
             var partes = [];

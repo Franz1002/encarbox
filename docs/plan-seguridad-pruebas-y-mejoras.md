@@ -200,7 +200,9 @@ Franz aprobó guardar los dos un año y qué anota la bitácora (mira "Lo que ya
     - Mensajes en inglés en Ajustes; "1 lugares" y "desde la columna la última"; "Vuelve a tener lugar…" en una marca sin paquetes; el buscador no mostraba en el celular la fila de lo encontrado; el lector de pantalla no decía lo que va en ruta; los talones de varios bultos, en singular.
     - Y uno que apareció al revisarlo en el navegador: un paquete automático de antes en el recibo podía llevarse el casillero elegido a mano para uno de después. Ahora lo elegido a mano se reserva primero.
   - Lo que no se cambió, con su porqué: que una marca de lleno vuelva si regresan todos los paquetes que tenía (es lo que dice la regla: vale mientras estén todos), y que las pruebas cubran los permisos de dentro de los métodos (Filament ya rechaza con 403 a quien perdió el acceso).
-  - La segunda parte (el casillero en el Mapa de domicilios y en Mi ruta, "Sácalos de…", "No estaba: guárdalo en…" y un aviso cuando quedan pocos lugares) queda para otro PR.
+  - Unida el 19 de noviembre (`6089115`, Franz1002/encarbox#5).
+- **Casilleros, segunda parte: en la ruta** (rama `feature/v3-casilleros-ruta`, sin migraciones). Lo que eligió Franz, con las opciones recomendadas: en Mi ruta, arriba de "Salir a ruta", "Sácalos de: B4 (2) · C8 (1) · PISO (1)" con lo que se lleva hoy, y en cada parada "Sácalo de C8 · Paquete #1024" (también en el Mapa de domicilios); "No estaba" avisa "guárdalo en C8" (su lugar lo esperó mientras iba en ruta); y un número al lado de "Casilleros" en el menú cuando quedan 10 o menos casilleros con lugar (en rojo sin ninguno).
+  - 461 pruebas (`CasillerosRutaTest`) y revisión en el navegador: Mi ruta en el celular, con el repartidor, y el Mapa de domicilios en la computadora.
 
 ## Preguntas abiertas
 

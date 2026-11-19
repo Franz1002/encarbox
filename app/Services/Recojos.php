@@ -208,6 +208,9 @@ final class Recojos
             'lng' => $ubicado ? (float) $vendedor->lng : null,
             'km' => $ubicado && $oficina ? round(Ruta::km([$oficina['lat'], $oficina['lng']], [(float) $vendedor->lat, (float) $vendedor->lng]), 2) : null,
             'km_calle' => null,
+            // Un recojo no espera en ningún casillero (los datos de una entrega, vacíos: mira datosPaquete())
+            'casillero' => null,
+            'talon' => null,
             'monto' => null,
             'sugerido' => null,
             'estado' => $pendiente ? 'recojo' : 'recogido',
