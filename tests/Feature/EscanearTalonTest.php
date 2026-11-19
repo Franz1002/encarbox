@@ -364,6 +364,61 @@ class EscanearTalonTest extends TestCase
         $this->assertSame('REF-12345', TicketTermico::qrDelTalon(Package::findOrFail(12345)));
     }
 
+    public function test_el_talon_dibujado_lleva_ese_qr_y_no_el_codigo_de_retiro(): void
+    {
+        $regular = (string) config('encarbox.fuente_regular');
+        $negrita = (string) config('encarbox.fuente_negrita');
+
+        // Sin GD con sus fuentes, TicketTermico imprime el talón solo de texto, sin QR (talonTexto): no hay nada que mirar
+        if (! function_exists('imagettftext') || ! is_file($regular) || ! is_file($negrita)) {
+            $this->markTestSkipped('Sin GD con FreeType o sin las fuentes del talón, se imprime sin QR.');
+        }
+
+        // El talón como se manda a la térmica, dibujado sin imprimir (sus métodos son privados)
+        $paquete = $this->paquete(['ubicacion' => 'B1']);
+        $clase = new \ReflectionClass(TicketTermico::class);
+        $ticket = $clase->newInstanceWithoutConstructor();
+        $ruta = $clase->getMethod('imagenTalon')->invoke($ticket, $paquete, 1, 1, $regular, $negrita);
+        $talon = imagecreatefrompng($ruta);
+        @unlink($ruta);
+
+        // Un QR dibujado igual que el del talón (copiarQr), sobre blanco
+        $tam = $clase->getConstant('PX_QR');
+        $qr = function (string $contenido) use ($clase, $ticket, $tam) {
+            $imagen = imagecreatetruecolor($tam, $tam);
+            imagefill($imagen, 0, 0, imagecolorallocate($imagen, 255, 255, 255));
+            $clase->getMethod('copiarQr')->invoke($ticket, $imagen, $contenido, 0, 0, $tam);
+
+            return $imagen;
+        };
+
+        // Va a la derecha del talón: se busca a qué alto
+        $x = $clase->getConstant('PX_ANCHO') - $clase->getConstant('PX_MARGEN') - $tam;
+        $this->assertTrue($this->contiene($talon, $qr(TicketTermico::qrDelTalon($paquete)), $x), 'El QR del talón no es el de qrDelTalon');
+        $this->assertFalse($this->contiene($talon, $qr($paquete->codigo), $x), 'El talón lleva el código de retiro en el QR');
+    }
+
+    /** Si $parte está, píxel por píxel, dentro de $imagen en la columna $x (a cualquier alto). */
+    private function contiene($imagen, $parte, int $x): bool
+    {
+        $ancho = imagesx($parte);
+        $alto = imagesy($parte);
+
+        for ($y = 0; $y + $alto <= imagesy($imagen); $y++) {
+            for ($j = 0; $j < $alto; $j++) {
+                for ($i = 0; $i < $ancho; $i++) {
+                    if ((imagecolorat($imagen, $x + $i, $y + $j) & 0xFFFFFF) !== (imagecolorat($parte, $i, $j) & 0xFFFFFF)) {
+                        continue 3;
+                    }
+                }
+            }
+
+            return true;
+        }
+
+        return false;
+    }
+
     public function test_el_buscador_manda_lo_escrito_junto_con_el_enter(): void
     {
         $this->actingAs($this->usuario('cajero'));
