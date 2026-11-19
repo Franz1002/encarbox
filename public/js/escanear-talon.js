@@ -28,8 +28,6 @@
     var LECTURAS_POR_SEGUNDO = 10;
     // Cuadros seguidos en los que el lector falla por otra cosa que no ver un QR (su worker no cargó): se avisa
     var FALLAS_DEL_LECTOR = 5;
-    // Al volver a la pestaña, la biblioteca reabre la cámara sola. Si en este rato no hay imagen, se avisa
-    var VUELTA_MS = 4000;
     // Un lector USB escribe cada letra a pocos milisegundos de la anterior; una persona, mucho más despacio
     var ENTRE_TECLAS_MS = 80;
     var LARGO_LECTOR = 6;
@@ -60,9 +58,12 @@
             titulo: 'No se pudo abrir la cámara',
             detalle: 'Si el navegador te preguntó, elige Permitir. Si otra aplicación la está usando, ciérrala. Después toca "Volver a intentar".',
         },
+        // "Volver a intentar" recarga la página: el navegador recuerda que no pudo bajar la biblioteca (o su worker) y
+        // no la vuelve a pedir mientras la página siga abierta
         sin_biblioteca: {
             titulo: 'No se pudo cargar el lector de QR',
-            detalle: 'Revisa la conexión a internet y toca "Volver a intentar".',
+            detalle: 'Revisa la conexión a internet y toca "Volver a intentar": se vuelve a cargar la página.',
+            recargar: true,
         },
     };
 
@@ -175,11 +176,11 @@
         var foco = null;            // dónde estaba el foco al abrir (el botón "Escanear")
         var fallas = 0;             // cuadros seguidos en los que el lector falló (FALLAS_DEL_LECTOR)
         var teclado = { texto: '', t: 0 }; // lo que va escribiendo un lector USB con la ventana abierta
-        var alVolver = null;        // el aviso de la pestaña que vuelve a verse
+        var alOcultarse = null;     // salir y volver a la pestaña (o a la app) con la ventana abierta
+        var pausada = false;        // se soltó la cámara al salir: al volver se abre de nuevo
         var deshacerAtras = null;   // devuelve la página de atrás como estaba (apartarLoDeAtras)
         var relojAviso = null;
         var relojEspera = null;
-        var relojVuelta = null;
 
         return {
             abierto: false,
@@ -202,6 +203,7 @@
                 var self = this;
                 var mio = ++turno;
                 this.preparar();
+                this.vigilarPestana();
                 // El video tiene que estar a la vista al crear el lector: oculto, Safari lo pausa y la biblioteca lo esconde.
                 // El foco va a la ventana y no a un botón: así el Enter de un lector USB no aprieta nada
                 this.$nextTick(function () {
@@ -217,6 +219,7 @@
 
                 turno++;
                 this.apagar();
+                this.dejarDeVigilarPestana();
                 this.devolverLoDeAtras();
                 this.abierto = false;
                 this.estado = 'cerrado';
@@ -235,7 +238,16 @@
                 } catch (e) { /* sin foco */ }
             },
 
-            // Desde cero, con la cámara elegida: "Volver a intentar" y "Cambiar cámara"
+            // "Volver a intentar": si no cargó la biblioteca, solo recargando la página
+            volverAIntentar() {
+                if (this.error && this.error.recargar) {
+                    window.location.reload();
+                    return;
+                }
+                this.reintentar();
+            },
+
+            // Desde cero, con la cámara elegida: "Volver a intentar", "Cambiar cámara" y al volver a la pestaña
             reintentar() {
                 if (!this.abierto) return;
 
@@ -289,8 +301,11 @@
                             maxScansPerSecond: LECTURAS_POR_SEGUNDO,
                             highlightScanRegion: true,
                             highlightCodeOutline: true,
+                            // Con el lector de QR del navegador (Chrome en Android) un cuadro sin QR no llega como
+                            // NO_QR_CODE_FOUND sino envuelto: "Scanner error: No QR code found"
                             onDecodeError: function (e) {
-                                self.fallaDeLectura(e === QrScanner.NO_QR_CODE_FOUND, mio);
+                                var texto = String((e && e.message) || e);
+                                self.fallaDeLectura(texto.indexOf(QrScanner.NO_QR_CODE_FOUND) !== -1, mio);
                             },
                         });
                         lector = este;
@@ -299,7 +314,6 @@
                             if (mio !== turno) return; // se cerró mientras se abría la cámara
                             self.estado = 'mirando';
                             self.extras(este, QrScanner, mio);
-                            self.vigilarVuelta(mio);
                         });
                     })
                     .catch(function (err) {
@@ -342,21 +356,35 @@
                 }
             },
 
-            // Al volver a la pestaña la biblioteca reabre la cámara, y si no puede no lo dice: se mira si hay imagen
-            vigilarVuelta(mio) {
+            // Al salir de la pestaña (o de la app) se suelta la cámara, y al volver se abre de nuevo. Lo hace la página y
+            // no la biblioteca: la de ella, si se salía y se volvía mientras la cámara se abría, dejaba una encendida, y
+            // si al volver la cámara no se podía abrir, no lo decía. Así, si no se puede, lo dice diagnosticar()
+            vigilarPestana() {
                 var self = this;
+                pausada = false;
+                alOcultarse = function () {
+                    if (!self.abierto) return;
 
-                alVolver = function () {
-                    clearTimeout(relojVuelta);
-                    if (document.hidden) return;
-
-                    relojVuelta = setTimeout(function () {
-                        if (mio !== turno || self.estado === 'error') return;
-                        var viva = pistas(video).some(function (p) { return p.readyState === 'live'; });
-                        if (!viva) self.mostrarError('no_abre');
-                    }, VUELTA_MS);
+                    if (document.hidden) {
+                        if (self.estado === 'error') return;
+                        turno++;
+                        self.apagar();
+                        self.estado = 'cargando';
+                        pausada = true;
+                    } else if (pausada) {
+                        pausada = false;
+                        self.reintentar();
+                    }
                 };
-                document.addEventListener('visibilitychange', alVolver);
+                document.addEventListener('visibilitychange', alOcultarse);
+            },
+
+            dejarDeVigilarPestana() {
+                if (alOcultarse) {
+                    document.removeEventListener('visibilitychange', alOcultarse);
+                    alOcultarse = null;
+                }
+                pausada = false;
             },
 
             leido(texto, mio) {
@@ -447,7 +475,12 @@
                 este.toggleFlash()
                     .then(function () { if (lector === este) self.linterna = este.isFlashOn(); })
                     .catch(function () { if (lector === este) self.linterna = null; })
-                    .then(function () { if (lector === este) self.ocupado = false; });
+                    .then(function () {
+                        if (lector !== este) return;
+                        self.ocupado = false;
+                        // Si la cámara no volvió (un celular que todavía no la soltó), se avisa en vez de quedarse sin imagen
+                        if (!pistas(video).some(function (p) { return p.readyState === 'live'; })) self.mostrarError('no_abre');
+                    });
             },
 
             // Pasa a la cámara que sigue (en el celular, la de adelante y la de atrás; en la computadora, las conectadas).
@@ -560,11 +593,6 @@
             apagar() {
                 clearTimeout(relojAviso);
                 clearTimeout(relojEspera);
-                clearTimeout(relojVuelta);
-                if (alVolver) {
-                    document.removeEventListener('visibilitychange', alVolver);
-                    alVolver = null;
-                }
 
                 // Primero a mano: si la biblioteca quedó a medio reiniciar, cree que ya no tiene cámara y no la suelta
                 pistas(video).forEach(function (p) {
@@ -592,6 +620,7 @@
             destroy() {
                 turno++;
                 this.apagar();
+                this.dejarDeVigilarPestana();
                 this.devolverLoDeAtras();
             },
         };

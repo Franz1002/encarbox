@@ -551,7 +551,7 @@
                     <x-filament::button color="gray" icon="heroicon-o-arrow-path" x-show="camaras.length > 1 && ! error" x-bind:disabled="ocupado" x-on:click="cambiarCamara()">
                         Cambiar cámara
                     </x-filament::button>
-                    <x-filament::button color="gray" x-show="error" x-on:click="reintentar()">
+                    <x-filament::button color="gray" x-show="error" x-on:click="volverAIntentar()">
                         Volver a intentar
                     </x-filament::button>
                     <x-filament::button color="gray" x-on:click="cerrar()">
