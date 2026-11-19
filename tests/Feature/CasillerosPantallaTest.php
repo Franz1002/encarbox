@@ -72,7 +72,8 @@ class CasillerosPantallaTest extends TestCase
         Livewire::test(PantallaCasilleros::class)
             ->mountAction('armar')
             ->setActionData(['filas' => 'A B', 'columnas' => 3, 'otros' => 'PISO', 'lugares' => 4])
-            ->assertSee('El mueble queda con 6 casilleros, de A1 a B3, y PISO.')
+            ->assertSee('El mueble queda con 6 casilleros, de A1 a B3, más PISO.')
+            ->assertSee('Lo que no entra en ningún casillero va a PISO.')
             ->assertSee('1 paquete que espera tiene el casillero escrito de otra forma y pasa a su forma (b-2 → B2).')
             ->assertSee('1 paquete queda fuera de los casilleros (Local 25)')
             ->callMountedAction()
@@ -261,8 +262,16 @@ class CasillerosPantallaTest extends TestCase
 
         $this->assertTrue((bool) Casillero::query()->where('codigo', 'PISO')->value('activo'));
 
-        // Con otro más, sí
-        Casilleros::armar(['filas' => 'A B', 'columnas' => 3, 'otros' => 'PISO, MESA']);
+        // Con otro más, sí. Y la pantalla dice cuál se propone
+        Livewire::test(PantallaCasilleros::class)
+            ->mountAction('armar')
+            ->setActionData(['filas' => 'A B', 'columnas' => 3, 'otros' => 'PISO, MESA'])
+            ->assertSee('El mueble queda con 6 casilleros, de A1 a B3, más PISO y MESA.')
+            ->assertSee('Lo que no entra en ningún casillero va a PISO, el primero; MESA se elige en la lista al registrar.')
+            ->callMountedAction()
+            ->assertNotified('Mueble guardado');
+        Livewire::test(PantallaCasilleros::class)
+            ->assertSee('Lo que no entra en ninguno va a PISO; los otros lugares se eligen en la lista al registrar.');
 
         Livewire::test(PantallaCasilleros::class)
             ->mountAction('verCasillero', ['codigo' => 'PISO'])

@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\Schema;
 
 /**
  * Los casilleros del mueble de la oficina (19 de noviembre, a pedido de Franz): filas con letras (A a G) y columnas
- * con números (1 a 13), y los "otros lugares" (PISO) para lo que no entra. Al registrar, el sistema elige uno con
+ * con números (1 a 13), y los "otros lugares" (PISO, MESA) para lo que no entra. Al registrar, el sistema elige uno con
  * lugar (App\Services\Casilleros). La tabla nace vacía: los casilleros los crea "Armar los casilleros", en la
  * pantalla Casilleros, el día que el mueble tenga sus etiquetas. Hasta entonces el registro sigue como siempre.
  *
@@ -24,6 +24,9 @@ return new class extends Migration
             $table->string('tipo', 10)->default('casillero');
             $table->string('fila', 2)->nullable();
             $table->unsignedSmallInteger('columna')->nullable();
+            // En un otro lugar, su puesto en la lista que se escribió al armar: el sistema propone el primero y los
+            // demás se eligen en la lista (Franz, 19 de noviembre: lo grande va "al piso o a la mesa")
+            $table->unsignedSmallInteger('orden')->nullable();
             // Cuántos paquetes chicos entran; null: los de todos (el ajuste "casilleros")
             $table->unsignedSmallInteger('lugares')->nullable();
             // false: "No usar" (roto, apartado): el registro no lo elige

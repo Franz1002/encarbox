@@ -251,8 +251,9 @@ final class Casilleros
         $filas = $config['orden_filas'];
         $casilleros = Casillero::query()->with('marcadoPor:id,name')->get()
             ->sortBy(function (Casillero $c) use ($filas, $config): array {
+                // Los otros lugares al final, en el orden en que se escribieron: el primero es el que se propone
                 if ($c->esOtroLugar()) {
-                    return [1, 0, $c->codigo];
+                    return [1, $c->orden ?? 1000, $c->codigo];
                 }
 
                 $fila = array_search($c->fila, $filas, true);
@@ -311,6 +312,15 @@ final class Casilleros
             ->all();
 
         return ['casilleros' => $resultado, 'fuera' => $fuera];
+    }
+
+    /** "PISO", "PISO y MESA", "B1, PISO y MESA" */
+    public static function enLista(array $partes): string
+    {
+        $partes = array_values($partes);
+        $ultimo = array_pop($partes);
+
+        return $partes === [] ? (string) $ultimo : implode(', ', $partes) . ' y ' . $ultimo;
     }
 
     /** El paquete salió con el repartidor: no está en su casillero, pero su lugar lo espera. */
@@ -848,6 +858,11 @@ final class Casilleros
                     Casillero::query()->whereIn('codigo', $previa['quitar'])->delete();
                 }
 
+                // El orden de los otros lugares, como se escribieron ("PISO, MESA"): el sistema propone el primero
+                foreach ($otros as $puesto => $codigo) {
+                    Casillero::query()->where('codigo', $codigo)->where('tipo', Casillero::OTRO)->update(['orden' => $puesto + 1]);
+                }
+
                 // Lo que espera, escrito a mano, pasa a su forma ("b-12" → B12) sin tocar updated_at
                 foreach (Package::query()->where('estado', 'pendiente')->whereNotNull('ubicacion')->get(['id', 'ubicacion']) as $p) {
                     $codigo = self::normalizar($p->ubicacion);
@@ -881,7 +896,7 @@ final class Casilleros
     /** La forma del mueble de ahora: sus filas, cuántas columnas y sus otros lugares (para el formulario). */
     public static function forma(): array
     {
-        $casilleros = Casillero::query()->get(['codigo', 'tipo', 'fila', 'columna']);
+        $casilleros = Casillero::query()->get(['codigo', 'tipo', 'fila', 'columna', 'orden']);
         $base = (array) config('encarbox.casilleros');
 
         if ($casilleros->where('tipo', Casillero::CASILLERO)->isEmpty()) {
@@ -891,7 +906,7 @@ final class Casilleros
         return [
             'filas' => $casilleros->where('tipo', Casillero::CASILLERO)->pluck('fila')->unique()->sort()->values()->all(),
             'columnas' => (int) $casilleros->where('tipo', Casillero::CASILLERO)->max('columna'),
-            'otros' => $casilleros->where('tipo', Casillero::OTRO)->pluck('codigo')->sort()->values()->all(),
+            'otros' => $casilleros->where('tipo', Casillero::OTRO)->sortBy(fn (Casillero $c): array => [$c->orden ?? 1000, $c->codigo])->pluck('codigo')->values()->all(),
         ];
     }
 }

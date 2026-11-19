@@ -280,10 +280,10 @@ class Casilleros extends Page
                 Notification::make()
                     ->title($primeraVez ? 'Casilleros armados' : 'Mueble guardado')
                     ->body(collect([
-                        $hecho['crear'] !== [] ? 'Se sumaron ' . collect([
+                        $hecho['crear'] !== [] ? 'Se sumaron ' . Mueble::enLista(array_filter([
                             $nuevos !== [] ? self::cuantos(count($nuevos), 'casillero', 'casilleros') : null,
-                            $otrosNuevos !== [] ? implode(', ', $otrosNuevos) : null,
-                        ])->filter()->implode(' y ') . '.' : null,
+                            ...$otrosNuevos,
+                        ])) . '.' : null,
                         $hecho['quitar'] !== [] ? 'Se quitaron: ' . implode(', ', $hecho['quitar']) . '.' : null,
                         $hecho['reconocidos'] !== [] ? self::cuantos(count($hecho['reconocidos']), 'paquete tenía el casillero escrito de otra forma y ya quedó bien', 'paquetes tenían el casillero escrito de otra forma y ya quedaron bien') . '.' : null,
                         $hecho['fuera'] !== [] ? (count($hecho['fuera']) === 1
@@ -427,6 +427,7 @@ class Casilleros extends Page
             'encontrados' => $encontrados,
             'resaltados' => array_values(array_unique(array_column($encontrados, 'casillero'))),
             'tarifas' => Mueble::tarifasEnPalabras($config['tarifas']),
+            'primerOtro' => $casilleros->where('tipo', Casillero::OTRO)->firstWhere('activo', true)['codigo'] ?? null,
         ];
     }
 
@@ -570,7 +571,10 @@ class Casilleros extends Page
         $lineas = [
             'El mueble queda con ' . self::cuantos(count($casilleros), 'casillero', 'casilleros')
                 . ($casilleros !== [] ? ', de ' . $casilleros[0] . ' a ' . end($casilleros) : '')
-                . ', y ' . implode(', ', $otros) . '.',
+                . ', más ' . Mueble::enLista($otros) . '.',
+            // El primero que se escribió es el que propone el sistema (lo eligió Franz el 19 de noviembre)
+            'Lo que no entra en ningún casillero va a ' . $otros[0]
+                . (count($otros) > 1 ? ', el primero; ' . Mueble::enLista(array_slice($otros, 1)) . (count($otros) > 2 ? ' se eligen' : ' se elige') . ' en la lista al registrar.' : '.'),
         ];
 
         if ($previa['crear'] !== [] && Mueble::armados()) {

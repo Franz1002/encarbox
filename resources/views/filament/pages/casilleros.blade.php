@@ -164,6 +164,9 @@
                     Primero, junto a otro paquete del mismo destinatario; si no, con el resto del recibo; si no, el
                     primero con lugar: filas {{ implode(', ', $config['orden_filas']) }}, desde la columna
                     {{ $config['columnas_desde'] === 'fin' ? 'la última' : '1' }}.
+                    @if ($primerOtro)
+                        Lo que no entra en ninguno va a {{ $primerOtro }}{{ count($otros) > 1 ? '; los otros lugares se eligen en la lista al registrar' : '' }}.
+                    @endif
                 </p>
                 <p>
                     Casillero automático al registrar: <strong>{{ $config['encendido'] ? 'encendido' : 'apagado' }}</strong>.

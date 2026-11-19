@@ -22,6 +22,7 @@ class EtiquetasCasillerosController extends Controller
             ->orderByRaw("CASE WHEN tipo = 'casillero' THEN 0 ELSE 1 END")
             ->orderBy('fila')
             ->orderBy('columna')
+            ->orderBy('orden')
             ->orderBy('codigo')
             ->pluck('codigo')
             ->all();

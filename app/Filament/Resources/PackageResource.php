@@ -702,7 +702,7 @@ class PackageResource extends Resource
                     ->label('Casillero')
                     ->options(fn (): array => \App\Models\Casillero::query()
                         ->orderByRaw("CASE WHEN tipo = 'casillero' THEN 0 ELSE 1 END")
-                        ->orderBy('fila')->orderBy('columna')->orderBy('codigo')
+                        ->orderBy('fila')->orderBy('columna')->orderBy('orden')->orderBy('codigo')
                         ->pluck('codigo', 'codigo')
                         ->all())
                     ->searchable()

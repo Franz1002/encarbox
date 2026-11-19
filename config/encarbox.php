@@ -152,7 +152,8 @@ return [
             ['hasta' => 3, 'lugares' => 1],
             ['hasta' => 5, 'lugares' => 2],
         ],
-        // Adonde va lo que no entra en ningún casillero
-        'otros' => ['PISO'],
+        // Adonde va lo que no entra en ningún casillero, en orden: el sistema propone el primero y los demás se eligen
+        // en la lista del registro (Franz, 19 de noviembre: "piso o mesa")
+        'otros' => ['PISO', 'MESA'],
     ],
 ];

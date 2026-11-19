@@ -345,16 +345,33 @@ class CasillerosTest extends TestCase
         $this->assertSame('No entra en ningún casillero: va a PISO.', Casilleros::porQue($reparto[0], 2));
     }
 
+    public function test_lo_que_no_entra_va_al_primero_que_se_escribio(): void
+    {
+        // "Piso o mesa" (Franz, 19 de noviembre): el sistema propone el primero que se escribió al armar
+        $this->armar(['filas' => 'A', 'columnas' => 1, 'otros' => 'MESA, PISO']);
+        $this->guardado('A1', 3, 5);
+        $uno = [['telefono' => null, 'lugares' => 1, 'elegido' => null]];
+
+        $this->assertSame(['MESA', 'otro'], [$this->repartir($uno)[0]['codigo'], $this->repartir($uno)[0]['motivo']]);
+        $this->assertSame(['MESA', 'PISO'], Casilleros::forma()['otros']);
+
+        // Reordenados en "Cambiar el mueble": ahora PISO
+        Casilleros::armar(['filas' => 'A', 'columnas' => 1, 'otros' => 'PISO, MESA']);
+        $this->assertSame('PISO', $this->repartir($uno)[0]['codigo']);
+        $this->assertSame(['PISO', 'MESA'], Casilleros::forma()['otros']);
+        $this->assertSame(['PISO', 'MESA'], array_keys(array_filter(Casilleros::opciones($this->casilleros(), [], null), fn (string $c): bool => in_array($c, ['PISO', 'MESA'], true), ARRAY_FILTER_USE_KEY)));
+    }
+
     public function test_lo_que_no_entra_va_al_otro_lugar_que_se_usa(): void
     {
-        // MESA va antes que PISO (en orden alfabético), pero está apartada: va a PISO
+        // PISO es el primero, pero está apartado: va a MESA
         $this->armar(['filas' => 'A', 'columnas' => 1, 'otros' => 'PISO, MESA']);
         $this->guardado('A1', 3, 5);
-        Casilleros::ajustarCasillero('MESA', null, false);
+        Casilleros::ajustarCasillero('PISO', null, false);
 
         $reparto = $this->repartir([['telefono' => null, 'lugares' => 1, 'elegido' => null]]);
 
-        $this->assertSame(['PISO', 'otro'], [$reparto[0]['codigo'], $reparto[0]['motivo']]);
+        $this->assertSame(['MESA', 'otro'], [$reparto[0]['codigo'], $reparto[0]['motivo']]);
     }
 
     public function test_lo_elegido_a_mano_se_respeta_y_los_siguientes_van_ahi(): void
@@ -553,6 +570,13 @@ class CasillerosTest extends TestCase
         $this->assertTrue($candado->get());
         $this->assertSame('igual', Casilleros::enFila(fn (): string => 'igual'));
         $candado->release();
+    }
+
+    public function test_en_lista(): void
+    {
+        $this->assertSame('PISO', Casilleros::enLista(['PISO']));
+        $this->assertSame('PISO y MESA', Casilleros::enLista(['PISO', 'MESA']));
+        $this->assertSame('6 casilleros, PISO y MESA', Casilleros::enLista(['6 casilleros', 'PISO', 'MESA']));
     }
 
     public function test_el_ajuste_vacio_usa_lo_de_config(): void
