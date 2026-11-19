@@ -417,6 +417,20 @@ class CasillerosPantallaTest extends TestCase
             ->assertDontSee($entregado->codigo);
     }
 
+    public function test_el_buscador_abre_la_fila_de_lo_encontrado(): void
+    {
+        // En el celular se ve una fila a la vez: buscar lo que está en B muestra la fila B y la marca con un punto
+        $this->armado();
+        $this->paquete(['ubicacion' => 'B2', 'destinatario_nombre' => 'Luis Rojas']);
+
+        Livewire::test(PantallaCasilleros::class)
+            ->assertSeeHtml("x-data=\"{ fila: 'A' }\"")
+            ->assertDontSeeHtml('cs-filas__punto')
+            ->set('buscar', 'luis')
+            ->assertSeeHtml("x-data=\"{ fila: 'B' }\"")
+            ->assertSeeHtml('cs-filas__punto');
+    }
+
     public function test_el_buscador_no_abre_un_casillero_que_no_es_del_mueble(): void
     {
         // Antes decía "→ ESTANTE 2" y, al tocarlo, "Ese casillero ya no está": ahora dice dónde espera y deja pasarlo

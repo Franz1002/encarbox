@@ -440,6 +440,32 @@ class CasillerosTest extends TestCase
         $this->assertSame('Lo elegiste tú. Fíjate que entre: con este, A1 se pasa. Con este, 7 de 5.', Casilleros::porQue($grande[1], 5));
     }
 
+    public function test_lo_elegido_a_mano_se_reserva_antes_que_lo_automatico(): void
+    {
+        // El segundo paquete se eligió a mano en A1: el primero, automático y voluminoso, no se lo lleva
+        $this->armar();
+
+        $reparto = $this->repartir([
+            ['telefono' => null, 'lugares' => Casilleros::TODO, 'elegido' => null],
+            ['telefono' => null, 'lugares' => 1, 'elegido' => 'A1'],
+        ]);
+
+        $this->assertSame(['A2', 'A1'], array_column($reparto, 'codigo'));
+        $this->assertFalse($reparto[1]['lleno']);
+    }
+
+    public function test_esta_lleno_desde_un_paquete_no_saca_a_los_de_antes(): void
+    {
+        $this->armar();
+
+        $reparto = $this->repartir([
+            ['telefono' => null, 'lugares' => 1, 'elegido' => null],
+            ['telefono' => null, 'lugares' => 1, 'elegido' => null, 'evitar' => ['A1']],
+        ]);
+
+        $this->assertSame(['A1', 'A2'], array_column($reparto, 'codigo'));
+    }
+
     public function test_no_elige_uno_marcado_lleno_ni_uno_que_no_se_usa(): void
     {
         $this->armar();
@@ -584,7 +610,8 @@ class CasillerosTest extends TestCase
         $estado = $this->casilleros();
         $opciones = Casilleros::opciones($estado, array_map(fn (array $c): int => $c['usados'], $estado), 'A1');
 
-        $this->assertSame(['auto' => 'Automático: A1', 'A1' => 'A1 · queda 1', 'PISO' => 'PISO', 'A2' => 'A2 · lleno'], $opciones);
+        // Siempre en el orden del mueble, aunque se llenen: la lista nativa se queda con el puesto elegido
+        $this->assertSame(['auto' => 'Automático: A1', 'A1' => 'A1 · queda 1', 'A2' => 'A2 · lleno', 'PISO' => 'PISO'], $opciones);
     }
 
     public function test_el_aviso_de_donde_guardarlos(): void

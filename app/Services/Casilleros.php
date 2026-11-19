@@ -112,7 +112,8 @@ final class Casilleros
     /** ¿El registro elige el casillero solo? Con el mueble armado y el interruptor encendido. */
     public static function activos(): bool
     {
-        return self::config()['encendido'] && self::armados();
+        // Primero el mueble: sin él no se lee el ajuste (que, sin guardar, se volvería a escribir en la caché cada vez)
+        return self::armados() && self::config()['encendido'];
     }
 
     /**
@@ -372,8 +373,10 @@ final class Casilleros
      * Qué casillero le toca a cada paquete de un recibo, en el orden del formulario. No toca la base: recibe cómo
      * está el mueble (estado()['casilleros']) y dónde espera algo de cada destinatario (delDestinatario()).
      *
-     * Cada paquete trae su celular, lo que ocupa (lugares()) y lo elegido: AUTOMATICO (o null), o un casillero.
-     * Lo elegido a mano se respeta, aunque esté lleno, y los que siguen del recibo van ahí mientras entren.
+     * Cada paquete trae su celular, lo que ocupa (lugares()) y lo elegido: AUTOMATICO (o null), o un casillero. Puede
+     * traer también "evitar": los casilleros que ya no usa (en el registro, "Está lleno" vale desde el paquete donde se
+     * tocó: los de antes del recibo se quedan donde iban). Lo elegido a mano se respeta, aunque esté lleno, y los que
+     * siguen del recibo van ahí mientras entren.
      *
      * Motivos: elegido (a mano, del mueble), escrito (a mano, algo que no es del mueble), destinatario, recibo,
      * libre (el primero con lugar), otro (no entra en ninguno: PISO) y sin_lugar (no hay ni otro lugar).
@@ -409,10 +412,26 @@ final class Casilleros
             }
         };
 
+        // Lo elegido a mano va primero: lo automático se acomoda alrededor. Si no, un paquete de antes en el recibo
+        // podía llenar el casillero que se eligió a mano para uno de después
+        $fijos = [];
+
+        foreach ($paquetes as $clave => $paquete) {
+            $elegido = $paquete['elegido'] ?? null;
+            $codigo = $elegido !== null && $elegido !== self::AUTOMATICO ? self::normalizar($elegido) : null;
+
+            if ($codigo !== null && isset($casilleros[$codigo])) {
+                $ocupar($codigo, $paquete['lugares']);
+                $fijos[$clave] = $codigo;
+            }
+        }
+
         foreach ($paquetes as $clave => $paquete) {
             $lugares = $paquete['lugares'];
             $celular = Telefono::normalizar($paquete['telefono'] ?? null);
             $elegido = $paquete['elegido'] ?? null;
+            $evitar = (array) ($paquete['evitar'] ?? []);
+            $sirve = fn (?string $codigo): bool => ! in_array($codigo, $evitar, true) && $cabe($codigo, $lugares);
             $codigo = null;
 
             if ($elegido !== null && $elegido !== self::AUTOMATICO && ($codigo = self::normalizar($elegido)) !== null) {
@@ -423,19 +442,19 @@ final class Casilleros
                 $suyos = array_values(array_unique([...($delDestinatario[$celular] ?? []), ...($enEsteRecibo[$celular] ?? [])]));
 
                 foreach ($suyos as $suyo) {
-                    if ($cabe($suyo, $lugares)) {
+                    if ($sirve($suyo)) {
                         [$codigo, $motivo] = [$suyo, 'destinatario'];
                         break;
                     }
                 }
 
-                if ($codigo === null && $cabe($delRecibo, $lugares)) {
+                if ($codigo === null && $sirve($delRecibo)) {
                     [$codigo, $motivo] = [$delRecibo, 'recibo'];
                 }
 
                 if ($codigo === null) {
                     foreach (array_keys($casilleros) as $libre) {
-                        if ($cabe($libre, $lugares)) {
+                        if ($sirve($libre)) {
                             [$codigo, $motivo] = [$libre, 'libre'];
                             break;
                         }
@@ -448,7 +467,10 @@ final class Casilleros
             }
 
             if ($codigo !== null && in_array($motivo, ['elegido', 'destinatario', 'recibo', 'libre', 'otro'], true)) {
-                $ocupar($codigo, $lugares);
+                // Lo elegido ya ocupó su lugar arriba
+                if (! isset($fijos[$clave])) {
+                    $ocupar($codigo, $lugares);
+                }
 
                 if ($casilleros[$codigo]['tipo'] === Casillero::CASILLERO) {
                     $delRecibo = $codigo;
@@ -468,8 +490,8 @@ final class Casilleros
                 'usados' => $esCasillero ? $usados[$codigo] : null,
                 'capacidad' => $esCasillero ? (int) $c['capacidad'] : null,
                 // Elegido a mano en uno que ya estaba lleno (o que con este se pasa): se avisa, no se impide
-                'lleno' => $esCasillero && ($c['marcado'] || ! $c['activo'] || $usados[$codigo] > (int) $c['capacidad']),
-                'ya_lleno' => $esCasillero && ($c['marcado'] || ! $c['activo'] || $usados[$codigo] - ($lugares === self::TODO ? (int) $c['capacidad'] : $lugares) >= (int) $c['capacidad']),
+                'lleno' => $esCasillero && ($c['marcado'] || ! $c['activo'] || in_array($codigo, $evitar, true) || $usados[$codigo] > (int) $c['capacidad']),
+                'ya_lleno' => $esCasillero && ($c['marcado'] || ! $c['activo'] || in_array($codigo, $evitar, true) || $usados[$codigo] - ($lugares === self::TODO ? (int) $c['capacidad'] : $lugares) >= (int) $c['capacidad']),
             ];
         }
 
@@ -511,9 +533,13 @@ final class Casilleros
     }
 
     /**
-     * Las opciones de la lista de un paquete: arriba, "Automático: B4"; después los casilleros donde queda lugar,
-     * los otros lugares y, al final, los llenos (se pueden elegir igual: manda lo que de verdad se hizo). Los
-     * apartados con "No usar" no se ofrecen. $usados: cómo quedó cada casillero sin contar este paquete.
+     * Las opciones de la lista de un paquete: arriba, "Automático: B4"; después cada casillero en el orden de llenado,
+     * con cuánto le queda ("B4 · quedan 2", "A1 · lleno": los llenos se pueden elegir igual, manda lo que de verdad
+     * se hizo), y al final los otros lugares. Los apartados con "No usar" no se ofrecen. $usados: cómo quedó cada
+     * casillero sin contar este paquete.
+     *
+     * Siempre en el mismo orden, aunque se llenen: la lista nativa del navegador se queda con el puesto elegido, y si
+     * las opciones se movieran mostraría un casillero y se guardaría otro.
      *
      * @param  array<string, array<string, mixed>>  $casilleros
      * @param  array<string, int>  $usados
@@ -521,7 +547,7 @@ final class Casilleros
      */
     public static function opciones(array $casilleros, array $usados, ?string $automatico): array
     {
-        $conLugar = $otros = $llenos = [];
+        $delMueble = $otros = [];
 
         foreach ($casilleros as $codigo => $c) {
             if (! $c['activo']) {
@@ -535,15 +561,15 @@ final class Casilleros
             }
 
             $libres = (int) $c['capacidad'] - ($usados[$codigo] ?? $c['usados']);
-
-            if ($c['marcado'] || $libres <= 0) {
-                $llenos[$codigo] = $codigo . ' · lleno';
-            } else {
-                $conLugar[$codigo] = $codigo . ' · ' . ($libres >= (int) $c['capacidad'] ? 'vacío' : ($libres === 1 ? 'queda 1' : "quedan {$libres}"));
-            }
+            $delMueble[$codigo] = $codigo . ' · ' . match (true) {
+                $c['marcado'] || $libres <= 0 => 'lleno',
+                $libres >= (int) $c['capacidad'] => 'vacío',
+                $libres === 1 => 'queda 1',
+                default => "quedan {$libres}",
+            };
         }
 
-        return [self::AUTOMATICO => $automatico !== null ? "Automático: {$automatico}" : 'Automático'] + $conLugar + $otros + $llenos;
+        return [self::AUTOMATICO => $automatico !== null ? "Automático: {$automatico}" : 'Automático'] + $delMueble + $otros;
     }
 
     /**
@@ -602,8 +628,11 @@ final class Casilleros
         return (bool) self::enFila(fn (): bool => self::marcar($codigo, $quien));
     }
 
-    /** Lo de marcarLleno, sin hacer fila: para usarlo dentro de otra operación que ya la hizo. */
-    private static function marcar(string $codigo, ?User $quien): bool
+    /**
+     * Lo de marcarLleno, sin hacer fila: para usarlo dentro de otra operación que ya la hizo (cambiar(), y el registro
+     * al guardar un "Está lleno", con los paquetes del recibo ya adentro).
+     */
+    public static function marcar(string $codigo, ?User $quien = null): bool
     {
         $casillero = Casillero::query()->where('codigo', $codigo)->where('tipo', Casillero::CASILLERO)->first();
 

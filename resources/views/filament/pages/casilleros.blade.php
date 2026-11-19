@@ -86,7 +86,8 @@
                 @endif
             </div>
 
-            <div class="cs-mueble" x-data="{ fila: @js(array_key_first($filas)) }">
+            {{-- Con otra búsqueda el bloque se arma de nuevo (wire:key) y abre en la fila de lo encontrado --}}
+            <div class="cs-mueble" wire:key="mueble-{{ md5($buscar) }}" x-data="{ fila: @js($filaInicial) }">
                 {{-- En el celular el mueble entero no entra: una fila a la vez --}}
                 <div class="cs-filas" role="tablist" aria-label="Fila del mueble">
                     @foreach (array_keys($filas) as $letra)
@@ -95,6 +96,10 @@
                             x-bind:aria-selected="fila === @js($letra) ? 'true' : 'false'"
                             x-bind:class="{ 'cs-filas__boton--elegida': fila === @js($letra) }">
                             {{ $letra }}
+                            @if (in_array($letra, $filasEncontradas, true))
+                                <span class="cs-filas__punto" aria-hidden="true"></span>
+                                <span class="sr-only">(aquí está lo que buscaste)</span>
+                            @endif
                         </button>
                     @endforeach
                 </div>

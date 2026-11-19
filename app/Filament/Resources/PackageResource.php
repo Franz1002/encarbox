@@ -68,9 +68,9 @@ class PackageResource extends Resource
      * después de la tarifa (lo que ocupa sale de ella y de los bultos) y el celular, los bultos y la tarifa avisan al
      * salir del campo: con eso se vuelve a repartir el recibo.
      */
-    protected static function camposPaquete(bool $registro = false): array
+    protected static function camposPaquete(bool $registro = false, bool $automatico = false): array
     {
-        $automatico = $registro && Casilleros::activos();
+        $automatico = $registro && $automatico;
         $casillero = static::campoCasillero($registro, $automatico);
 
         return array_values(array_filter([
@@ -211,39 +211,35 @@ class PackageResource extends Resource
                     }
                 })
                 ->validationMessages(['required' => 'Elige un casillero de la lista.'])
-                ->suffixAction(
-                    // Con su texto y no solo el ícono: en el celular no hay "pasar el mouse" para ver qué hace
-                    Forms\Components\Actions\Action::make('estaLleno')
-                        ->label('Está lleno')
-                        ->link()
-                        ->icon('heroicon-m-no-symbol')
-                        ->color('gray')
-                        ->tooltip(fn (Forms\Components\Select $component, $livewire): ?string => ($codigo = CasillerosDelRegistro::mostrado($component, $livewire)) !== null
-                            ? "Está lleno: {$codigo} ya no aguanta más, pásalo al siguiente"
-                            : null)
-                        ->visible(fn (Forms\Components\Select $component, $livewire): bool => CasillerosDelRegistro::mostrado($component, $livewire) !== null)
-                        ->action(function (Forms\Components\Select $component, $livewire): void {
-                            if (! Permisos::puede(Permisos::CASILLEROS)) {
-                                Notification::make()->title('Tu rol no puede hacer eso')->warning()->send();
+                // "A1 está lleno", arriba, en la etiqueta: la lista queda con todo el ancho (en el celular de 360 px se
+                // cortaba) y el botón dice qué casillero marca. Lleva ese casillero: un segundo toque rápido, con la
+                // pantalla todavía sin cambiar, no marca el siguiente (CasillerosDelRegistro::marcarDesde)
+                ->hintAction(fn (Forms\Components\Select $component, $livewire): Forms\Components\Actions\Action => Forms\Components\Actions\Action::make('estaLleno')
+                    ->label(fn (): string => (($codigo = CasillerosDelRegistro::mostrado($component, $livewire)) !== null) ? "{$codigo} está lleno" : 'Está lleno')
+                    ->icon('heroicon-m-no-symbol')
+                    ->color('gray')
+                    ->arguments(['codigo' => CasillerosDelRegistro::mostrado($component, $livewire)])
+                    ->visible(fn (): bool => CasillerosDelRegistro::mostrado($component, $livewire) !== null)
+                    ->action(function (array $arguments, Forms\Components\Select $component, $livewire): void {
+                        if (! Permisos::puede(Permisos::CASILLEROS)) {
+                            Notification::make()->title('Tu rol no puede hacer eso')->warning()->send();
 
-                                return;
-                            }
+                            return;
+                        }
 
-                            $codigo = CasillerosDelRegistro::mostrado($component, $livewire);
+                        $codigo = is_string($arguments['codigo'] ?? null) ? Casilleros::normalizar($arguments['codigo']) : null;
 
-                            if ($codigo === null || ! Casilleros::marcarLleno($codigo)) {
-                                return;
-                            }
+                        if (! CasillerosDelRegistro::marcarDesde($component, $livewire, $codigo)) {
+                            return;
+                        }
 
-                            // Si lo habían elegido a mano, vuelve a automático: que el sistema le busque otro
-                            if (Casilleros::normalizar((string) $component->getState()) === $codigo) {
-                                $component->state(Casilleros::AUTOMATICO);
-                            }
+                        // Si lo habían elegido a mano, vuelve a automático: que el sistema le busque otro
+                        if (Casilleros::normalizar((string) $component->getState()) === $codigo) {
+                            $component->state(Casilleros::AUTOMATICO);
+                        }
 
-                            CasillerosDelRegistro::olvidar($livewire);
-                            static::avisarLleno($codigo);
-                        }),
-                );
+                        static::avisarLleno($codigo);
+                    }));
         }
 
         $armados = ! $registro && Casilleros::armados();
@@ -256,12 +252,15 @@ class PackageResource extends Resource
             ->helperText($armados ? 'Para cambiarlo, usa «Cambiar casillero» en la lista de Paquetes: reimprime el talón y queda anotado.' : null);
     }
 
-    /** "C7 quedó lleno", con "Deshacer" por si fue sin querer (lo atiende la página: mira el evento casillero-deshacer). */
+    /**
+     * "C7 está lleno", con "Deshacer" por si fue sin querer (lo atiende la página: mira el evento casillero-deshacer).
+     * En el mueble se marca al guardar el recibo, con los paquetes que quedaron adentro.
+     */
     public static function avisarLleno(string $codigo): void
     {
         Notification::make()
-            ->title("{$codigo} quedó lleno")
-            ->body('Vuelve a tener lugar cuando salga un paquete de ahí.')
+            ->title("{$codigo} está lleno")
+            ->body('Desde este paquete van a otro casillero. Al guardar el recibo, queda marcado lleno hasta que salga uno de sus paquetes.')
             ->success()
             ->actions([
                 AccionDelAviso::make('deshacer')
@@ -276,6 +275,11 @@ class PackageResource extends Resource
 
     public static function form(Form $form): Form
     {
+        // El casillero del registro (automático o escrito) queda como estaba al abrir la página: si alguien lo cambia en
+        // Ajustes, vale desde el próximo registro (CreatePackage::$casilleroAutomatico)
+        $pagina = $form->getLivewire();
+        $automatico = $pagina instanceof Pages\CreatePackage && $pagina->casilleroAutomatico;
+
         return $form
             ->schema([
                 Forms\Components\Section::make('Remitente')
@@ -305,13 +309,13 @@ class PackageResource extends Resource
                     ->schema([
                         Forms\Components\Repeater::make('paquetes')
                             ->hiddenLabel()
-                            ->schema(self::camposPaquete(registro: true))
+                            ->schema(self::camposPaquete(registro: true, automatico: $automatico))
                             ->columns(2)
                             ->defaultItems(1)
                             ->minItems(1)
                             ->addActionLabel('+ Agregar otro paquete')
                             // Con el casillero automático, también dónde va: "María Fernández · B4"
-                            ->itemLabel(fn (array $state, string $uuid, $livewire): ?string => Casilleros::activos()
+                            ->itemLabel(fn (array $state, string $uuid, $livewire): ?string => $automatico
                                 ? CasillerosDelRegistro::titulo($uuid, $state, $livewire)
                                 : ($state['destinatario_nombre'] ?? null))
                             ->collapsible(),

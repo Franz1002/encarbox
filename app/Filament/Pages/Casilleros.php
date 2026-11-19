@@ -441,7 +441,13 @@ class Casilleros extends Page
                 'sinUsar' => $delMueble->where('activo', false)->count(),
             ],
             'encontrados' => $encontrados,
-            'resaltados' => array_values(array_unique(array_column($encontrados, 'casillero'))),
+            'resaltados' => $resaltados = array_values(array_unique(array_filter(array_column($encontrados, 'casillero')))),
+            // En el celular se ve una fila a la vez: la de lo primero que se encontró, y las demás con un punto
+            'filasEncontradas' => $filasEncontradas = array_values(array_unique(array_filter(array_map(
+                fn (string $codigo): ?string => $estado['casilleros'][$codigo]['fila'] ?? null,
+                $resaltados,
+            )))),
+            'filaInicial' => $filasEncontradas[0] ?? $delMueble->groupBy('fila')->keys()->sort()->first(),
             'tarifas' => Mueble::tarifasEnPalabras($config['tarifas']),
             'primerOtro' => $casilleros->where('tipo', Casillero::OTRO)->firstWhere('activo', true)['codigo'] ?? null,
         ];

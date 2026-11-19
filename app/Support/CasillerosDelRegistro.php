@@ -31,12 +31,8 @@ final class CasillerosDelRegistro
     public static function reparto(Component $pagina): array
     {
         $paquetes = (array) data_get($pagina, 'data.paquetes', []);
-        $clave = md5(serialize(array_map(fn ($p): array => [
-            $p['destinatario_telefono'] ?? null,
-            $p['costo_almacenaje'] ?? null,
-            $p['bultos'] ?? null,
-            $p['ubicacion'] ?? null,
-        ], $paquetes)));
+        $llenos = self::llenos($pagina);
+        $clave = self::clave($pagina);
 
         self::$guardado ??= new WeakMap();
 
@@ -47,12 +43,17 @@ final class CasillerosDelRegistro
         $config = Casilleros::config();
         $estado = Casilleros::estado($config)['casilleros'];
         $items = [];
+        // "Está lleno" vale desde el paquete donde se tocó: cada uno evita los que se marcaron en él o antes. Si ese
+        // paquete se borró del formulario, vale para todos
+        $puesto = array_flip(array_map('strval', array_keys($paquetes)));
 
-        foreach ($paquetes as $uuid => $paquete) {
+        foreach (array_keys($paquetes) as $i => $uuid) {
+            $paquete = $paquetes[$uuid];
             $items[(string) $uuid] = [
                 'telefono' => is_string($paquete['destinatario_telefono'] ?? null) ? $paquete['destinatario_telefono'] : null,
                 'lugares' => Casilleros::lugares($paquete['costo_almacenaje'] ?? 0, $paquete['bultos'] ?? 1, $config),
                 'elegido' => is_string($paquete['ubicacion'] ?? null) ? $paquete['ubicacion'] : null,
+                'evitar' => array_keys(array_filter($llenos, fn (string $desde): bool => ($puesto[$desde] ?? -1) <= $i)),
             ];
         }
 
@@ -68,6 +69,20 @@ final class CasillerosDelRegistro
         }
 
         return self::$guardado[$pagina] = compact('clave', 'estado', 'items', 'reparto', 'usados');
+    }
+
+    /**
+     * Lo que decide el reparto, resumido: el celular, la tarifa, los bultos y lo elegido de cada paquete, y lo marcado
+     * lleno en este registro. Si no cambió, el reparto de la base tampoco (salvo lo que otros guardaron).
+     */
+    public static function clave(Component $pagina): string
+    {
+        return md5(serialize([array_map(fn ($p): array => [
+            $p['destinatario_telefono'] ?? null,
+            $p['costo_almacenaje'] ?? null,
+            $p['bultos'] ?? null,
+            $p['ubicacion'] ?? null,
+        ], (array) data_get($pagina, 'data.paquetes', [])), self::llenos($pagina)]));
     }
 
     /** Para que el próximo cálculo mire la base de nuevo (después de "Está lleno", al guardar). */
@@ -98,8 +113,52 @@ final class CasillerosDelRegistro
         }
 
         $automatico = ($item['elegido'] ?? Casilleros::AUTOMATICO) === Casilleros::AUTOMATICO ? ($reparto['codigo'] ?? null) : null;
+        $estado = $r['estado'];
 
-        return Casilleros::opciones($r['estado'], $usados, $automatico);
+        foreach ($item['evitar'] ?? [] as $codigo) {
+            if (isset($estado[$codigo])) {
+                $estado[$codigo]['marcado'] = true;
+            }
+        }
+
+        return Casilleros::opciones($estado, $usados, $automatico);
+    }
+
+    /**
+     * "Está lleno" desde el registro, en el paquete de $campo: desde ese paquete el reparto evita $codigo (los de
+     * antes del recibo se quedan donde iban). Se marca en el mueble recién al guardar, con lo que quedó adentro
+     * (CreatePackage::handleRecordCreation). False si no hace nada: un segundo toque sobre el mismo, o un botón viejo
+     * que decía otro casillero que el que se muestra ahora.
+     */
+    public static function marcarDesde(Field $campo, Component $pagina, ?string $codigo): bool
+    {
+        $uuid = self::claveDe($campo);
+        $paquetes = array_map('strval', array_keys((array) data_get($pagina, 'data.paquetes', [])));
+        $puesto = array_search($uuid, $paquetes, true);
+        $llenos = self::llenos($pagina);
+        $antes = isset($llenos[$codigo]) ? array_search($llenos[$codigo], $paquetes, true) : false;
+
+        if ($codigo === null || $puesto === false || ($antes !== false && $antes <= $puesto) || self::mostrado($campo, $pagina) !== $codigo) {
+            return false;
+        }
+
+        $pagina->llenosDesde[$codigo] = $uuid;
+        self::olvidar($pagina);
+
+        return true;
+    }
+
+    /**
+     * Los casilleros marcados llenos en este registro y desde qué paquete: [codigo => uuid]. Viene del navegador
+     * (CreatePackage::$llenosDesde): solo se toma lo que tiene forma de casillero.
+     *
+     * @return array<string, string>
+     */
+    public static function llenos(Component $pagina): array
+    {
+        return collect((array) data_get($pagina, 'llenosDesde', []))
+            ->filter(fn ($uuid, $codigo): bool => is_string($codigo) && is_string($uuid) && Casilleros::esCodigoDeCasillero($codigo))
+            ->all();
     }
 
     /** Debajo del campo: por qué va ahí ("Va a B4, junto a su otro paquete. Con este, 4 de 5."). */

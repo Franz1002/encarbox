@@ -198,10 +198,11 @@ button.cs-buscar__fila:focus-visible {
   color: var(--eb-text-muted);
 }
 
-/* Lo que se buscó: resaltado con el color del panel */
-.cs-c--encontrado {
-  outline: 3px solid var(--eb-accent);
-  outline-offset: 1px;
+/* Lo que se buscó: resaltado con el color del panel, por dentro del borde (por fuera, el mueble, que se desliza de
+   costado, lo cortaba en la primera fila y en la última columna) */
+.cs-c--encontrado,
+.cs-c--encontrado:hover {
+  box-shadow: inset 0 0 0 3px var(--eb-accent);
 }
 
 /* ── Otros lugares, fuera de los casilleros, cómo se llena ─────────────────────────────────── */
@@ -247,6 +248,11 @@ button.cs-buscar__fila:focus-visible {
 .cs-otro:focus-visible {
   outline: none;
   box-shadow: inset 0 0 0 2px var(--eb-accent);
+}
+
+/* PISO o MESA, cuando ahí está lo que se buscó (su borde propio, que va después, le ganaría) */
+.cs-otro.cs-c--encontrado {
+  box-shadow: inset 0 0 0 3px var(--eb-accent);
 }
 
 .cs-otro--sin-usar {
@@ -342,6 +348,21 @@ button.cs-buscar__fila:focus-visible {
   .cs-filas__boton--elegida {
     background: var(--eb-accent-soft);
     box-shadow: inset 0 0 0 2px var(--eb-accent);
+  }
+
+  .cs-filas__boton {
+    position: relative;
+  }
+
+  /* La fila tiene algo de lo que se buscó */
+  .cs-filas__punto {
+    position: absolute;
+    top: 0.3rem;
+    right: 0.3rem;
+    width: 0.45rem;
+    height: 0.45rem;
+    border-radius: 999px;
+    background: var(--eb-accent);
   }
 
   .cs-fila {

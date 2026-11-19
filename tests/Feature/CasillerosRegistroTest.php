@@ -146,19 +146,58 @@ class CasillerosRegistroTest extends TestCase
         [$pagina, $claves] = $this->formulario([$this->paqueteDelFormulario('María Fernández', '70000001')]);
 
         $pagina
-            ->callFormComponentAction("paquetes.{$claves[0]}.ubicacion", 'estaLleno')
-            ->assertNotified('A1 quedó lleno')
+            ->assertSee('A1 está lleno')
+            ->callFormComponentAction("paquetes.{$claves[0]}.ubicacion", 'estaLleno', arguments: ['codigo' => 'A1'])
+            ->assertNotified('A1 está lleno')
             ->assertSee('Automático: A2');
 
-        $a1 = Casillero::query()->where('codigo', 'A1')->sole();
-        $this->assertNotNull($a1->llena_at);
-        $this->assertSame('Ana', $a1->marcadoPor->name);
+        // En el mueble se marca recién al guardar (si no se registra, no queda marcado)
+        $this->assertNull(Casillero::query()->where('codigo', 'A1')->value('llena_at'));
 
         // "Deshacer", del aviso
         $pagina->dispatch('casillero-deshacer', codigo: 'A1')
             ->assertNotified('A1 vuelve a tener lugar')
             ->assertSee('Automático: A1');
-        $this->assertNull(Casillero::query()->where('codigo', 'A1')->value('llena_at'));
+
+        // Otra vez, y ahora se guarda: A1 queda marcado, por Ana
+        $pagina->callFormComponentAction("paquetes.{$claves[0]}.ubicacion", 'estaLleno', arguments: ['codigo' => 'A1'])
+            ->call('create')
+            ->assertHasNoFormErrors();
+        $a1 = Casillero::query()->where('codigo', 'A1')->sole();
+        $this->assertNotNull($a1->llena_at);
+        $this->assertSame('Ana', $a1->marcadoPor->name);
+        $this->assertSame('A2', Package::sole()->ubicacion);
+    }
+
+    public function test_esta_lleno_vale_desde_ese_paquete_y_se_marca_con_lo_que_quedo_adentro(): void
+    {
+        // Tres paquetes chicos van a A1; en el segundo, la cajera ve que A1 ya no aguanta más
+        $this->armar();
+        $this->actingAs($this->usuario('cajero'));
+        [$pagina, $claves] = $this->formulario([
+            $this->paqueteDelFormulario('María Fernández', '70000001'),
+            $this->paqueteDelFormulario('Juan Rojas', '70000002'),
+            $this->paqueteDelFormulario('Pedro Vargas', '70000003'),
+        ]);
+        $pagina->assertSee(['María Fernández · A1', 'Juan Rojas · A1', 'Pedro Vargas · A1']);
+
+        $pagina->callFormComponentAction("paquetes.{$claves[1]}.ubicacion", 'estaLleno', arguments: ['codigo' => 'A1'])
+            // El primero se queda en A1; desde el segundo, a A2
+            ->assertSee(['María Fernández · A1', 'Juan Rojas · A2', 'Pedro Vargas · A2']);
+
+        // Un segundo toque rápido, con el botón viejo (que decía A1), no marca A2
+        $pagina->callFormComponentAction("paquetes.{$claves[1]}.ubicacion", 'estaLleno', arguments: ['codigo' => 'A1'])
+            ->assertSee(['Juan Rojas · A2', 'Pedro Vargas · A2']);
+
+        $pagina->call('create')->assertHasNoFormErrors();
+        $this->assertSame(['A1', 'A2', 'A2'], Package::query()->orderBy('id')->pluck('ubicacion')->all());
+
+        // A1 queda marcado con María adentro: cuando ella retira el suyo, vuelve a ofrecerse solo
+        $estado = Casilleros::estado()['casilleros'];
+        $this->assertTrue($estado['A1']['marcado']);
+        $this->assertFalse($estado['A2']['marcado']);
+        Package::query()->where('destinatario_nombre', 'María Fernández')->update(['estado' => 'entregado']);
+        $this->assertFalse(Casilleros::estado()['casilleros']['A1']['marcado']);
     }
 
     public function test_esta_lleno_sobre_uno_elegido_a_mano_vuelve_a_automatico(): void
@@ -168,12 +207,12 @@ class CasillerosRegistroTest extends TestCase
 
         [$pagina, $claves] = $this->formulario([$this->paqueteDelFormulario('María Fernández', '70000001', ['ubicacion' => 'B3'])]);
 
-        $pagina->callFormComponentAction("paquetes.{$claves[0]}.ubicacion", 'estaLleno');
+        $pagina->callFormComponentAction("paquetes.{$claves[0]}.ubicacion", 'estaLleno', arguments: ['codigo' => 'B3']);
 
         $this->assertSame(Casilleros::AUTOMATICO, $pagina->get("data.paquetes.{$claves[0]}.ubicacion"));
-        $this->assertNotNull(Casillero::query()->where('codigo', 'B3')->value('llena_at'));
         $pagina->call('create')->assertHasNoFormErrors();
         $this->assertSame('A1', Package::sole()->ubicacion);
+        $this->assertNotNull(Casillero::query()->where('codigo', 'B3')->value('llena_at'));
     }
 
     public function test_lo_elegido_a_mano_se_guarda_aunque_este_lleno(): void
@@ -274,9 +313,43 @@ class CasillerosRegistroTest extends TestCase
 
         $this->assertSame('A2', Package::query()->where('destinatario_nombre', 'María Fernández')->value('ubicacion'));
         $this->assertSame(
-            'Guárdalo: A2 → María. Ojo: A1 se llenó mientras registrabas, por eso va a A2.',
+            'Guárdalo: A2 → María. Ojo: María va a A2, no a A1 como decía la pantalla.',
             collect(session('filament.notifications'))->last()['body'],
         );
+    }
+
+    public function test_sin_ojo_si_el_cambio_vino_con_el_mismo_pedido(): void
+    {
+        // La tarifa cambia junto con "Crear" (sin salir del campo): el casillero cambia sin que la pantalla lo haya
+        // mostrado, y eso no es que "otro se adelantó"
+        $this->armar();
+        $this->paquete(['ubicacion' => 'A1', 'destinatario_telefono' => '+59170000009']);
+        $this->actingAs($this->usuario('cajero'));
+        [$pagina, $claves] = $this->formulario([$this->paqueteDelFormulario('María Fernández', '70000001')]);
+        $pagina->assertSee('Automático: A1');
+
+        $pagina->set("data.paquetes.{$claves[0]}.costo_almacenaje", 7)->call('create')->assertHasNoFormErrors();
+
+        $this->assertSame('A2', Package::query()->where('destinatario_nombre', 'María Fernández')->value('ubicacion'));
+        $this->assertSame('Guárdalo: A2 → María.', collect(session('filament.notifications'))->last()['body']);
+    }
+
+    public function test_el_modo_queda_como_estaba_al_abrir_el_registro(): void
+    {
+        // Con el registro abierto, un administrador apaga el automático: la lista sigue y se guarda bien
+        $this->armar();
+        $this->actingAs($this->usuario('cajero'));
+        [$pagina] = $this->formulario([$this->paqueteDelFormulario('María Fernández', '70000001')]);
+
+        Casilleros::guardarConfig(['encendido' => false]);
+
+        $pagina->assertSee('Automático: A1')->call('create')->assertHasNoFormErrors();
+        $this->assertSame('A1', Package::sole()->ubicacion);
+
+        // Y el próximo registro ya abre con el casillero escrito
+        [$otra] = $this->formulario([$this->paqueteDelFormulario('Juan Rojas', '70000002', ['ubicacion' => 'b-2'])]);
+        $otra->assertDontSee('Automático')->call('create')->assertHasNoFormErrors();
+        $this->assertSame('B2', Package::query()->where('destinatario_nombre', 'Juan Rojas')->value('ubicacion'));
     }
 
     public function test_con_el_automatico_apagado_lo_escrito_se_guarda_bien_escrito(): void
