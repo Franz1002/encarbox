@@ -30,6 +30,15 @@ final class EstadoRespaldo
     }
 
     /**
+     * Cuándo fue el último respaldo bueno, o null si no hay ninguno. Si el último falló, es el de antes: ese
+     * sigue en el Drive. Lo usa `datos:vaciar-pruebas`, que no borra nada sin un respaldo recién hecho.
+     */
+    public static function ultimoBueno(): ?Carbon
+    {
+        return self::fecha(self::ultimo()['ultimo_bueno'] ?? null);
+    }
+
+    /**
      * Qué avisar, o null si está todo bien.
      *
      * @return array{titulo: string, lineas: array<int, string>}|null
@@ -77,7 +86,7 @@ final class EstadoRespaldo
     }
 
     /** "17 de noviembre a las 03:17" */
-    private static function cuando(Carbon $fecha): string
+    public static function cuando(Carbon $fecha): string
     {
         $local = $fecha->copy()->setTimezone(config('app.timezone'));
 

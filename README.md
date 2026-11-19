@@ -94,11 +94,13 @@ DB_USERNAME=root
 DB_PASSWORD=
 ```
 
-### Crear la base de datos e importar los datos (si hay un backup .sql)
+### Crear la base de datos e importar los datos (si hay un respaldo .sql)
+
+El respaldo no va en el repositorio: tiene datos de clientes. Los de cada noche están en el Drive de Encarbox (mira "Respaldos" en CLAUDE.md).
 
 ```cmd
 mysql -u root -e "CREATE DATABASE encarbox"
-mysql -u root encarbox < encarbox.sql
+mysql -u root encarbox < respaldo.sql
 ```
 
 O si se quiere empezar limpio, sin datos de prueba:
