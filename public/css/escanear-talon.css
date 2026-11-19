@@ -8,10 +8,6 @@
   .ebe-fila > .ebe-boton { flex-basis: 100%; }
 }
 
-/* Mientras está abierta, la página de atrás no se mueve */
-html.ebe-abierta,
-html.ebe-abierta body { overflow: hidden; }
-
 .ebe {
   position: fixed; inset: 0; z-index: 40;
   display: flex; align-items: center; justify-content: center;
@@ -27,6 +23,8 @@ html.ebe-abierta body { overflow: hidden; }
   background: var(--eb-surface); color: var(--eb-text);
   box-shadow: 0 20px 40px rgba(var(--gray-950), 0.35);
 }
+/* El foco va a la ventana al abrirla (para que el Enter de un lector USB no apriete un botón): sin marco alrededor */
+.ebe-caja:focus { outline: none; }
 
 .ebe-cabecera { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
 .ebe-titulo { margin: 0; font-size: 1rem; font-weight: 600; }

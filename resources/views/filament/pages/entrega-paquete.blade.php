@@ -27,8 +27,10 @@
                          de la última tecla, para las sugerencias. Con wire:model.live.debounce, un lector USB (que escribe
                          todo y da Enter en un instante) buscaba con el buscador todavía en "ENB-", y lo escrito llegaba
                          después y cerraba el paquete. Con Enter, lo escrito va junto con "buscar" y la espera se cancela --}}
+                    {{-- data-eb-buscador: al cerrar "Escanear" en la computadora, el foco vuelve aquí (escanear-talon.js) --}}
                     <input
                         type="text"
+                        data-eb-buscador
                         wire:model="busqueda"
                         x-data="{ espera: null }"
                         x-on:input="clearTimeout(espera); espera = setTimeout(() => $wire.$commit(), 200)"
@@ -506,12 +508,23 @@
         x-data="escanearTalon(@js(['biblioteca' => $v('vendor/qr-scanner/qr-scanner.min.js')]))"
         x-on:eb-escanear.window="abrir()"
         x-on:keydown.escape.window="abierto && cerrar()"
+        x-on:keydown.window="abierto && tecla($event)"
     >
         <div class="ebe" x-show="abierto" x-cloak x-on:click.self="cerrar()">
-            <div class="ebe-caja" role="dialog" aria-modal="true" aria-labelledby="ebe-titulo">
+            {{-- Como las ventanas de Filament, el foco no sale de la ventana, lo de atrás queda oculto para el lector de
+                 pantalla y la página no se mueve. Lo hace escanear-talon.js y no x-trap: x-trap se activa 15 ms después
+                 de abrir, y si la ventana se cerraba antes quedaba atrapando el foco en una ventana oculta --}}
+            <div
+                class="ebe-caja"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="ebe-titulo"
+                tabindex="-1"
+                x-ref="caja"
+            >
                 <div class="ebe-cabecera">
                     <p id="ebe-titulo" class="ebe-titulo">Escanear el talón</p>
-                    <button type="button" class="ebe-cerrar" x-ref="cerrar" x-on:click="cerrar()" aria-label="Cerrar">
+                    <button type="button" class="ebe-cerrar" x-on:click="cerrar()" aria-label="Cerrar">
                         <x-filament::icon icon="heroicon-m-x-mark" class="ebe-cerrar-icono" />
                     </button>
                 </div>
@@ -532,10 +545,10 @@
                 </div>
 
                 <div class="ebe-botones">
-                    <x-filament::button color="gray" icon="heroicon-o-bolt" x-show="linterna !== null && ! error" x-on:click="alternarLinterna()">
+                    <x-filament::button color="gray" icon="heroicon-o-bolt" x-show="linterna !== null && ! error" x-bind:disabled="ocupado" x-on:click="alternarLinterna()">
                         <span x-text="linterna ? 'Apagar linterna' : 'Linterna'"></span>
                     </x-filament::button>
-                    <x-filament::button color="gray" icon="heroicon-o-arrow-path" x-show="camaras.length > 1 && ! error" x-on:click="cambiarCamara()">
+                    <x-filament::button color="gray" icon="heroicon-o-arrow-path" x-show="camaras.length > 1 && ! error" x-bind:disabled="ocupado" x-on:click="cambiarCamara()">
                         Cambiar cámara
                     </x-filament::button>
                     <x-filament::button color="gray" x-show="error" x-on:click="reintentar()">

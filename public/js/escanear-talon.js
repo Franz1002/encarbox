@@ -2,28 +2,37 @@
  * "Escanear" en Entregar paquete (App\Filament\Pages\EntregaPaquete): la cámara lee el QR del talón (el adhesivo
  * del paquete, "REF-0457") o el del ticket del destinatario ("ENB-K3A7UV") y abre ese paquete, como al escribirlo.
  *
- * Lo leído se le pasa al servidor (escaneado()), que dice si es de Encarbox (App\Support\CodigoEscaneado). Si lo es,
- * la ventana se cierra y la página muestra el paquete; si es otro QR (el enlace de un vendedor, cualquier otro), lo
- * avisa y la cámara sigue mirando. El celular del destinatario se sigue pidiendo para entregar.
+ * Lo leído se le pasa al servidor (escaneado()), que dice si es de Encarbox (App\Support\CodigoEscaneado::leerQr). Si
+ * lo es, la ventana se cierra y la página muestra el paquete; si es otro QR (el enlace de un vendedor, cualquier otro),
+ * lo avisa y la cámara sigue mirando. El celular del destinatario se sigue pidiendo para entregar.
  *
- * La lectura la hace qr-scanner (public/vendor/qr-scanner/, licencia MIT), que se carga recién al tocar "Escanear":
- * usa el lector de QR del navegador si lo trae (Chrome en Android) y, si no (iPhone, Chrome en Windows), uno propio
- * que corre aparte (un worker). Todo está en el sistema: no le pide nada a otro sitio.
+ * La lectura la hace qr-scanner 1.4.2 (public/vendor/qr-scanner/, licencia MIT), que se carga recién al tocar
+ * "Escanear": usa el lector de QR del navegador si lo trae (Chrome en Android) y, si no (iPhone, Chrome en la
+ * computadora), uno propio que corre aparte (un worker). Todo está en el sistema: no le pide nada a otro sitio.
  *
- * Un lector USB no pasa por aquí: escribe en el buscador como un teclado.
+ * Un lector USB escribe en el buscador, como un teclado. Si escribe con esta ventana abierta, lo que escribió se busca
+ * igual (tecla()); y al cerrarla, en la computadora, el foco vuelve al buscador y no al botón "Escanear": si no, el
+ * Enter del lector apretaría ese botón y volvería a abrir la cámara.
  */
 (function () {
     'use strict';
 
-    // Un QR que no es de Encarbox no se vuelve a mandar al servidor mientras siga a la vista: la cámara lo lee
-    // varias veces por segundo
+    // Un QR que no es de Encarbox no se vuelve a mandar al servidor mientras siga a la vista (la cámara lo lee varias
+    // veces por segundo), ni hasta este rato después de dejar de verse
     var REPETIDO_MS = 3000;
-    // El aviso de "ese QR no es de Encarbox" vuelve a ser la indicación de siempre pasado este rato
+    // El aviso de "ese QR no es de Encarbox" vuelve a ser la indicación de siempre este rato después de dejar de verlo
     var AVISO_MS = 4000;
     // Si el servidor no contesta en este rato, la cámara vuelve a mirar. Hace falta: si el pedido falla (sin red, un
     // error del servidor), Livewire nunca resuelve la promesa de $wire.escaneado()
     var ESPERA_MS = 10000;
     var LECTURAS_POR_SEGUNDO = 10;
+    // Cuadros seguidos en los que el lector falla por otra cosa que no ver un QR (su worker no cargó): se avisa
+    var FALLAS_DEL_LECTOR = 5;
+    // Al volver a la pestaña, la biblioteca reabre la cámara sola. Si en este rato no hay imagen, se avisa
+    var VUELTA_MS = 4000;
+    // Un lector USB escribe cada letra a pocos milisegundos de la anterior; una persona, mucho más despacio
+    var ENTRE_TECLAS_MS = 80;
+    var LARGO_LECTOR = 6;
 
     var APUNTA = 'Apunta al QR del talón (el adhesivo del paquete) o al del ticket del destinatario.';
     var BUSCANDO = 'Leído. Buscando el paquete…';
@@ -57,14 +66,22 @@
         },
     };
 
-    // La biblioteca, una sola vez por página. Se pide con su dirección completa: así el lector propio (el worker) se
-    // busca al lado de ella, en public/vendor/qr-scanner/, y no al lado de la página
+    // La biblioteca, una sola vez por página. Se pide con su dirección completa: así el worker se busca al lado de
+    // ella, en public/vendor/qr-scanner/, y no al lado de la página
     var modulo = null;
 
     function cargar(url) {
         if (!modulo) {
-            modulo = import(url)
-                .then(function (m) { return m.default; })
+            var pedidos = [import(url)];
+
+            // Sin el lector de QR del navegador, la biblioteca pide su worker recién al leer el primer cuadro, y si no
+            // llega se queda mirando sin leer. Se pide ya (es la misma dirección: el navegador no lo baja dos veces)
+            if (!('BarcodeDetector' in window)) {
+                pedidos.push(import(new URL('qr-scanner-worker.min.js', url).href));
+            }
+
+            modulo = Promise.all(pedidos)
+                .then(function (m) { return m[0].default; })
                 .catch(function (e) {
                     modulo = null; // "Volver a intentar" la vuelve a pedir
                     throw { ebTipo: 'sin_biblioteca', causa: e };
@@ -97,21 +114,72 @@
         }
     }
 
+    // Las pistas de la cámara que tiene un video, si las tiene
+    function pistas(v) {
+        try {
+            return v && v.srcObject && v.srcObject.getTracks ? v.srcObject.getTracks() : [];
+        } catch (e) {
+            return [];
+        }
+    }
+
     function vibrar() {
         try {
             if (navigator.vibrate) navigator.vibrate(60);
         } catch (e) { /* sin vibración */ }
     }
 
+    // Mientras la ventana está abierta, como las ventanas de Filament: la página de atrás no se mueve (sin que salte
+    // por la barra de desplazamiento que desaparece) y queda oculta para el lector de pantalla. Devuelve cómo deshacerlo
+    function apartarLoDeAtras(caja) {
+        var html = document.documentElement;
+        var barra = window.innerWidth - html.clientWidth;
+        var antes = { overflow: html.style.overflow, padding: html.style.paddingRight };
+        html.style.overflow = 'hidden';
+        if (barra > 0) html.style.paddingRight = barra + 'px';
+
+        var ocultos = [];
+        for (var nodo = caja; nodo && nodo.parentElement && nodo !== document.body; nodo = nodo.parentElement) {
+            Array.prototype.forEach.call(nodo.parentElement.children, function (hermano) {
+                if (hermano !== nodo && !hermano.hasAttribute('aria-hidden')) {
+                    hermano.setAttribute('aria-hidden', 'true');
+                    ocultos.push(hermano);
+                }
+            });
+        }
+
+        return function () {
+            html.style.overflow = antes.overflow;
+            html.style.paddingRight = antes.padding;
+            ocultos.forEach(function (h) { h.removeAttribute('aria-hidden'); });
+        };
+    }
+
+    // En la computadora (con mouse) el foco va al buscador al cerrar, donde escribe el lector USB. En el celular no:
+    // ahí abriría el teclado
+    function conMouse() {
+        try {
+            return window.matchMedia('(pointer: fine)').matches;
+        } catch (e) {
+            return false;
+        }
+    }
+
     window.escanearTalon = function (cfg) {
         // Lo de la biblioteca va fuera de los datos de Alpine: así no lo envuelve en los suyos
-        var lector = null;     // el QrScanner abierto
-        var video = null;      // su <video>: uno nuevo cada vez que se abre
-        var turno = 0;         // cambia al abrir y al cerrar: lo que llega tarde de una vez anterior se descarta
-        var ultimo = { texto: null, t: 0 };
-        var foco = null;       // dónde estaba el foco al abrir (el botón "Escanear"), para devolverlo al cerrar
+        var lector = null;          // el QrScanner abierto
+        var video = null;           // su <video>: uno nuevo con cada lector
+        var turno = 0;              // cambia al abrir, al cerrar y al reiniciar: lo que llega tarde de antes se descarta
+        var preferida = 'environment'; // la cámara de atrás; con "Cambiar cámara", la que se eligió
+        var ultimo = { texto: null, t: 0, ajeno: false };
+        var foco = null;            // dónde estaba el foco al abrir (el botón "Escanear")
+        var fallas = 0;             // cuadros seguidos en los que el lector falló (FALLAS_DEL_LECTOR)
+        var teclado = { texto: '', t: 0 }; // lo que va escribiendo un lector USB con la ventana abierta
+        var alVolver = null;        // el aviso de la pestaña que vuelve a verse
+        var deshacerAtras = null;   // devuelve la página de atrás como estaba (apartarLoDeAtras)
         var relojAviso = null;
         var relojEspera = null;
+        var relojVuelta = null;
 
         return {
             abierto: false,
@@ -122,21 +190,24 @@
             error: null,       // { titulo, detalle }: por qué no se puede usar la cámara
             linterna: null,    // null si la cámara no tiene; si tiene, si está encendida
             camaras: [],
+            ocupado: false,    // prendiendo o apagando la linterna: los botones esperan
 
             abrir() {
                 if (this.abierto) return;
 
                 foco = document.activeElement;
+                preferida = 'environment';
                 this.abierto = true;
-                document.documentElement.classList.add('ebe-abierta');
 
                 var self = this;
                 var mio = ++turno;
                 this.preparar();
-                // El video tiene que estar a la vista al crear el lector: oculto, Safari lo pausa y la biblioteca lo esconde
+                // El video tiene que estar a la vista al crear el lector: oculto, Safari lo pausa y la biblioteca lo esconde.
+                // El foco va a la ventana y no a un botón: así el Enter de un lector USB no aprieta nada
                 this.$nextTick(function () {
                     if (mio !== turno) return;
-                    try { self.$refs.cerrar.focus({ preventScroll: true }); } catch (e) { /* sin foco */ }
+                    deshacerAtras = apartarLoDeAtras(self.$refs.caja);
+                    try { self.$refs.caja.focus({ preventScroll: true }); } catch (e) { /* sin foco */ }
                     self.encender(mio);
                 });
             },
@@ -146,19 +217,25 @@
 
                 turno++;
                 this.apagar();
+                this.devolverLoDeAtras();
                 this.abierto = false;
                 this.estado = 'cerrado';
                 this.error = null;
-                document.documentElement.classList.remove('ebe-abierta');
 
-                // El foco vuelve al botón "Escanear", si sigue en la página
                 var antes = foco;
                 foco = null;
                 try {
-                    if (antes && document.contains(antes) && antes.focus) antes.focus({ preventScroll: true });
+                    var buscador = document.querySelector('[data-eb-buscador]');
+                    if (conMouse() && buscador) {
+                        buscador.focus({ preventScroll: true });
+                        buscador.setSelectionRange(buscador.value.length, buscador.value.length);
+                    } else if (antes && document.contains(antes) && antes.focus) {
+                        antes.focus({ preventScroll: true });
+                    }
                 } catch (e) { /* sin foco */ }
             },
 
+            // Desde cero, con la cámara elegida: "Volver a intentar" y "Cambiar cámara"
             reintentar() {
                 if (!this.abierto) return;
 
@@ -179,7 +256,9 @@
                 this.ajeno = false;
                 this.linterna = null;
                 this.camaras = [];
-                ultimo = { texto: null, t: 0 };
+                this.ocupado = false;
+                ultimo = { texto: null, t: 0, ajeno: false };
+                fallas = 0;
             },
 
             encender(mio) {
@@ -194,7 +273,7 @@
                     .then(function (QrScanner) {
                         if (mio !== turno) return; // se cerró mientras cargaba
 
-                        // Un video nuevo cada vez: el anterior puede tener todavía una pausa de la biblioteca en camino
+                        // Un video nuevo con cada lector: el anterior puede tener todavía una pausa de la biblioteca en camino
                         video = document.createElement('video');
                         video.className = 'ebe-video';
                         video.setAttribute('playsinline', '');
@@ -206,12 +285,13 @@
                             self.leido(resultado && resultado.data, mio);
                         }, {
                             returnDetailedScanResult: true,
-                            preferredCamera: 'environment',
+                            preferredCamera: preferida,
                             maxScansPerSecond: LECTURAS_POR_SEGUNDO,
                             highlightScanRegion: true,
                             highlightCodeOutline: true,
-                            // Cada cuadro sin QR es un "error" para la biblioteca: no hay nada que avisar
-                            onDecodeError: function () {},
+                            onDecodeError: function (e) {
+                                self.fallaDeLectura(e === QrScanner.NO_QR_CODE_FOUND, mio);
+                            },
                         });
                         lector = este;
 
@@ -219,6 +299,7 @@
                             if (mio !== turno) return; // se cerró mientras se abría la cámara
                             self.estado = 'mirando';
                             self.extras(este, QrScanner, mio);
+                            self.vigilarVuelta(mio);
                         });
                     })
                     .catch(function (err) {
@@ -249,12 +330,50 @@
                     .catch(function () {});
             },
 
+            // Cada cuadro sin QR es un "error" para la biblioteca: eso no se avisa. Otras fallas seguidas son del lector
+            // (su worker no cargó): con la cámara funcionando, nunca leería nada
+            fallaDeLectura(sinQr, mio) {
+                if (mio !== turno || this.estado === 'error') return;
+
+                if (sinQr) {
+                    fallas = 0;
+                } else if (++fallas >= FALLAS_DEL_LECTOR) {
+                    this.mostrarError('sin_biblioteca');
+                }
+            },
+
+            // Al volver a la pestaña la biblioteca reabre la cámara, y si no puede no lo dice: se mira si hay imagen
+            vigilarVuelta(mio) {
+                var self = this;
+
+                alVolver = function () {
+                    clearTimeout(relojVuelta);
+                    if (document.hidden) return;
+
+                    relojVuelta = setTimeout(function () {
+                        if (mio !== turno || self.estado === 'error') return;
+                        var viva = pistas(video).some(function (p) { return p.readyState === 'live'; });
+                        if (!viva) self.mostrarError('no_abre');
+                    }, VUELTA_MS);
+                };
+                document.addEventListener('visibilitychange', alVolver);
+            },
+
             leido(texto, mio) {
                 if (mio !== turno || this.estado !== 'mirando' || typeof texto !== 'string' || texto === '') return;
 
+                fallas = 0;
                 var ahora = Date.now();
-                if (texto === ultimo.texto && ahora - ultimo.t < REPETIDO_MS) return;
-                ultimo = { texto: texto, t: ahora };
+
+                // El mismo QR otra vez. Si no era de Encarbox, sigue a la vista: se sigue avisando y no se manda
+                if (texto === ultimo.texto && ahora - ultimo.t < REPETIDO_MS) {
+                    if (ultimo.ajeno) {
+                        ultimo.t = ahora;
+                        this.avisarAjeno(mio);
+                    }
+                    return;
+                }
+                ultimo = { texto: texto, t: ahora, ajeno: false };
 
                 var self = this;
                 this.estado = 'buscando';
@@ -286,58 +405,129 @@
                     }
 
                     self.estado = 'mirando';
-                    self.ajeno = true;
-                    self.aviso = AJENO;
-                    relojAviso = setTimeout(function () {
-                        if (mio === turno && self.ajeno) {
-                            self.ajeno = false;
-                            self.aviso = APUNTA;
-                        }
-                    }, AVISO_MS);
+                    ultimo.ajeno = true;
+                    ultimo.t = Date.now();
+                    self.avisarAjeno(mio);
                 }, function () {
                     clearTimeout(relojEspera);
                     if (mio === turno) self.sinRespuesta();
                 });
             },
 
+            // En rojo mientras ese QR siga a la vista; AVISO_MS después de dejar de verlo, la indicación de siempre
+            avisarAjeno(mio) {
+                var self = this;
+                this.ajeno = true;
+                this.aviso = AJENO;
+                clearTimeout(relojAviso);
+                relojAviso = setTimeout(function () {
+                    if (mio === turno && self.ajeno && self.aviso === AJENO) {
+                        self.ajeno = false;
+                        self.aviso = APUNTA;
+                    }
+                }, AVISO_MS);
+            },
+
             // Si el QR sigue a la vista se vuelve a mandar, pero no antes de REPETIDO_MS: así el aviso se alcanza a leer
             sinRespuesta() {
                 ultimo.t = Date.now();
+                ultimo.ajeno = false;
                 this.estado = 'mirando';
                 this.ajeno = true;
                 this.aviso = SIN_RESPUESTA;
             },
 
             alternarLinterna() {
-                if (!lector || this.linterna === null) return;
+                if (!lector || this.linterna === null || this.ocupado || this.estado === 'error') return;
 
+                // Apagarla reinicia la cámara dentro de la biblioteca: mientras tanto, los botones esperan
                 var self = this;
                 var este = lector;
+                this.ocupado = true;
                 este.toggleFlash()
                     .then(function () { if (lector === este) self.linterna = este.isFlashOn(); })
-                    .catch(function () { if (lector === este) self.linterna = null; });
+                    .catch(function () { if (lector === este) self.linterna = null; })
+                    .then(function () { if (lector === este) self.ocupado = false; });
             },
 
-            // Pasa a la cámara que sigue (en el celular, la de adelante y la de atrás; en la computadora, las conectadas)
+            // Pasa a la cámara que sigue (en el celular, la de adelante y la de atrás; en la computadora, las conectadas).
+            // Con un lector nuevo: el cambio de cámara de la biblioteca, repetido rápido, podía dejar una encendida
             cambiarCamara() {
-                if (!lector || this.camaras.length < 2) return;
+                if (!lector || this.camaras.length < 2 || this.ocupado || this.estado === 'error') return;
 
-                var actual = null;
+                var actual = preferida;
+                var enUso = pistas(video).filter(function (p) { return p.kind === 'video'; })[0];
                 try {
-                    actual = video.srcObject.getVideoTracks()[0].getSettings().deviceId;
+                    if (enUso) actual = enUso.getSettings().deviceId || actual;
                 } catch (e) { /* no se sabe cuál es: va la primera */ }
 
                 var i = -1;
                 this.camaras.forEach(function (c, j) { if (c.id === actual) i = j; });
-                var siguiente = this.camaras[(i + 1) % this.camaras.length];
+                preferida = this.camaras[(i + 1) % this.camaras.length].id;
+                this.reintentar();
+            },
 
-                var self = this;
-                var este = lector;
-                this.linterna = null;
-                este.setCamera(siguiente.id)
-                    .then(function () { return este.hasFlash(); })
-                    .then(function (si) { if (lector === este) self.linterna = si ? false : null; })
-                    .catch(function () {});
+            devolverLoDeAtras() {
+                if (deshacerAtras) {
+                    deshacerAtras();
+                    deshacerAtras = null;
+                }
+            },
+
+            // Con Tab y Shift+Tab el foco da la vuelta dentro de la ventana, sin pasar a lo de atrás
+            retenerFoco(e) {
+                var caja = this.$refs.caja;
+                var botones = Array.prototype.filter.call(
+                    caja.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'),
+                    function (el) { return !el.disabled && el.getClientRects().length > 0; }
+                );
+                var activo = document.activeElement;
+                var adentro = activo !== caja && caja.contains(activo);
+
+                if (!botones.length) {
+                    e.preventDefault();
+                    caja.focus();
+                } else if (e.shiftKey && (!adentro || activo === botones[0])) {
+                    e.preventDefault();
+                    botones[botones.length - 1].focus();
+                } else if (!e.shiftKey && (!adentro || activo === botones[botones.length - 1])) {
+                    e.preventDefault();
+                    botones[0].focus();
+                }
+            },
+
+            // Las teclas con la ventana abierta. Tab no sale de ella. Y un lector USB escribe rápido y termina con Enter:
+            // se busca como si lo hubiera escrito en el buscador (que entiende lo que escribe un lector con otro
+            // teclado) y la ventana se cierra
+            tecla(e) {
+                if (e.key === 'Tab') return this.retenerFoco(e);
+                if (e.ctrlKey || e.altKey || e.metaKey) return;
+
+                var ahora = Date.now();
+
+                if (e.key === 'Enter') {
+                    var texto = teclado.texto;
+                    var deLector = texto.length >= LARGO_LECTOR && ahora - teclado.t <= ENTRE_TECLAS_MS * 2;
+                    teclado = { texto: '', t: 0 };
+                    if (deLector) {
+                        e.preventDefault();
+                        this.buscarEscrito(texto);
+                    }
+                    return;
+                }
+
+                if (e.key && e.key.length === 1) {
+                    if (ahora - teclado.t > ENTRE_TECLAS_MS) teclado.texto = '';
+                    teclado.texto += e.key;
+                    teclado.t = ahora;
+                }
+            },
+
+            buscarEscrito(texto) {
+                this.cerrar();
+                // false: sin un pedido aparte, va junto con "buscar"
+                this.$wire.$set('busqueda', texto, false);
+                this.$wire.buscar();
             },
 
             // La biblioteca dice "Camera not found." también cuando falta el permiso: se averigua cuál de las dos es
@@ -366,10 +556,20 @@
                 this.error = ERRORES[tipo] || ERRORES.no_abre;
             },
 
-            // Suelta la cámara en el momento (la luz de la cámara se apaga) y saca el video de la ventana
+            // Suelta la cámara en el momento (su luz se apaga) y saca el video de la ventana
             apagar() {
                 clearTimeout(relojAviso);
                 clearTimeout(relojEspera);
+                clearTimeout(relojVuelta);
+                if (alVolver) {
+                    document.removeEventListener('visibilitychange', alVolver);
+                    alVolver = null;
+                }
+
+                // Primero a mano: si la biblioteca quedó a medio reiniciar, cree que ya no tiene cámara y no la suelta
+                pistas(video).forEach(function (p) {
+                    try { p.stop(); } catch (e) { /* ya estaba parada */ }
+                });
 
                 if (lector) {
                     var este = lector;
@@ -383,6 +583,7 @@
                 }
 
                 video = null;
+                this.ocupado = false;
                 var camara = this.$refs.camara;
                 while (camara && camara.firstChild) camara.removeChild(camara.firstChild);
             },
@@ -391,7 +592,7 @@
             destroy() {
                 turno++;
                 this.apagar();
-                document.documentElement.classList.remove('ebe-abierta');
+                this.devolverLoDeAtras();
             },
         };
     };
