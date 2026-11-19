@@ -25,6 +25,9 @@ use Illuminate\Database\Eloquent\Builder;
  *   Anotar una incidencia (desde el 18 de nov.)     sí      sí                            en sus paquetes
  *   Incidencias: la lista y las fotos               sí      sí                            no
  *   Resolver una incidencia                         sí      no                            no
+ *   Casilleros: verlos, «Está lleno» y cambiar      sí      sí                            no
+ *   un paquete de casillero (desde el 19 de nov.)
+ *   Armar los casilleros y sus ajustes              sí      ver, sin cambiar              no
  *
  * El superusuario es un administrador que, además, nadie más puede cambiar (mira User::protegidaPara).
  * Una pantalla nueva pregunta aquí (Permisos::puede) en vez de preguntar por el nombre del rol: así la
@@ -88,6 +91,15 @@ final class Permisos
     /** Escribir cómo se resolvió una incidencia (cerrarla) y volver a abrirla: solo los administradores. */
     public const RESOLVER_INCIDENCIAS = 'resolver_incidencias';
 
+    /**
+     * La pantalla Casilleros, "Está lleno", "Tiene lugar" y "Cambiar casillero" (App\Services\Casilleros): lo hace quien
+     * está en el mostrador, varias veces al día.
+     */
+    public const CASILLEROS = 'casilleros';
+
+    /** Armar el mueble y sus ajustes (filas, columnas, lugares, orden, "No usar"): cambia casi nunca. */
+    public const ARMAR_CASILLEROS = 'armar_casilleros';
+
     private const TABLA = [
         self::REGISTRAR => [self::ADMIN, self::CAJA],
         self::COBRAR => [self::ADMIN, self::CAJA],
@@ -103,6 +115,8 @@ final class Permisos
         self::ANOTAR_INCIDENCIAS => [self::ADMIN, self::CAJA, self::REPARTIDOR],
         self::VER_INCIDENCIAS => [self::ADMIN, self::CAJA],
         self::RESOLVER_INCIDENCIAS => [self::ADMIN],
+        self::CASILLEROS => [self::ADMIN, self::CAJA],
+        self::ARMAR_CASILLEROS => [self::ADMIN],
     ];
 
     /** ¿Esta persona (sin decir quién, la de la sesión) puede hacer esto? Una cuenta desactivada, nada. */

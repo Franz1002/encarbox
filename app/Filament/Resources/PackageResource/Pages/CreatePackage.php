@@ -6,13 +6,17 @@ use App\Filament\Resources\PackageResource;
 use App\Models\Package;
 use App\Models\Vendedor;
 use App\Services\AvisoDestinatario;
+use App\Services\Casilleros;
 use App\Services\ComprobanteRemitente;
 use App\Services\TicketTermico;
+use App\Support\CasillerosDelRegistro;
 use App\Support\OpcionesRegistro;
+use App\Support\Permisos;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use Livewire\Attributes\On;
 use App\Jobs\EnviarAvisoWhatsapp;
 use App\Jobs\EnviarComprobanteRemitente;
 
@@ -27,6 +31,28 @@ class CreatePackage extends CreateRecord
     private bool $imprimirComprobante = true;
 
     private bool $comprobantePorWhatsapp = false;
+
+    /**
+     * ¿El casillero de este registro es automático (la lista "Automático: B4") o escrito a mano? Se decide al abrir la
+     * página y queda así hasta guardar: si alguien lo cambia en Ajustes con un registro abierto, el campo no se
+     * transforma a medio llenar (vale desde el próximo).
+     */
+    public bool $casilleroAutomatico = false;
+
+    /**
+     * "Está lleno", tocado en este registro: [casillero => clave del paquete desde el que vale]. Los paquetes de antes
+     * del recibo se quedan donde iban; en el mueble se marca al guardar, con lo que quedó adentro.
+     *
+     * @var array<string, string>
+     */
+    public array $llenosDesde = [];
+
+    public function mount(): void
+    {
+        $this->casilleroAutomatico = Casilleros::activos();
+
+        parent::mount();
+    }
 
     /**
      * Crea un registro por cada paquete de la lista. Todos comparten el mismo
@@ -44,7 +70,67 @@ class CreatePackage extends CreateRecord
             'whatsapp' => $data['comprobante_whatsapp'] ?? null,
         ], fn ($valor): bool => $valor !== null));
 
-        return DB::transaction(function () use ($data) {
+        // Con el casillero automático (App\Services\Casilleros), el reparto final se hace en fila, con cómo está el mueble
+        // en ese momento: si dos personas registran a la vez, nadie se lleva el mismo último lugar. Un paquete en
+        // "Automático" nunca se guarda como "AUTO", aunque la página haya llegado armada a mano
+        $hayAutomatico = collect($data['paquetes'])->contains(fn (array $p): bool => ($p['ubicacion'] ?? null) === Casilleros::AUTOMATICO);
+
+        if (Casilleros::armados() && ($this->casilleroAutomatico || $hayAutomatico)) {
+            $this->repartido = true;
+            // Lo que mostraba la pantalla vale para el aviso solo si en este pedido no cambió ningún dato del reparto
+            // (un campo que se envía junto con "Crear" cambia el casillero sin que la pantalla lo haya mostrado)
+            $mismaPantalla = $this->claveVista !== null && $this->claveVista === CasillerosDelRegistro::clave($this);
+            $paquetes = (array) ($this->data['paquetes'] ?? []);
+
+            return Casilleros::enFila(function () use ($data, $mismaPantalla, $paquetes): Model {
+                $casilleros = CasillerosDelRegistro::asignar($this);
+
+                if ($mismaPantalla) {
+                    foreach (array_values(array_keys($paquetes)) as $i => $uuid) {
+                        $antes = $this->casillerosVistos[$uuid] ?? null;
+
+                        if ($antes !== null && $antes !== ($casilleros[$i] ?? null)) {
+                            $this->cambiosDeCasillero[] = [(string) strtok((string) ($paquetes[$uuid]['destinatario_nombre'] ?? ''), ' '), $antes, $casilleros[$i]];
+                        }
+                    }
+                }
+
+                $recibo = $this->crearRecibo($data, $casilleros);
+
+                // "Está lleno" de este registro: ahora sí en el mueble, con lo que quedó adentro (también lo de este
+                // recibo), así se quita sola cuando sale uno. Si falla, el registro ya está guardado y sigue
+                if (Permisos::puede(Permisos::CASILLEROS)) {
+                    foreach (array_keys(CasillerosDelRegistro::llenos($this)) as $codigo) {
+                        try {
+                            Casilleros::marcar($codigo);
+                        } catch (\Throwable $e) {
+                            report($e);
+                        }
+                    }
+                }
+
+                return $recibo;
+            });
+        }
+
+        // Con el mueble armado pero el automático apagado, lo escrito se guarda bien escrito ("b-12" → B12): si no,
+        // no contaría en su casillero
+        $casilleros = Casilleros::armados()
+            ? array_map(fn (array $p): ?string => Casilleros::normalizar($p['ubicacion'] ?? null), $data['paquetes'])
+            : [];
+
+        return $this->crearRecibo($data, $casilleros);
+    }
+
+    /**
+     * Crea los paquetes del recibo, en una transacción: todos con el mismo número de recibo (el del primero) y cada uno
+     * con su casillero, si viene en $casilleros (en el orden del formulario).
+     *
+     * @param  array<int, ?string>  $casilleros
+     */
+    private function crearRecibo(array $data, array $casilleros): Model
+    {
+        return DB::transaction(function () use ($data, $casilleros) {
             $comunes = [
                 'remitente_nombre' => $data['remitente_nombre'],
                 'remitente_telefono' => $data['remitente_telefono'],
@@ -54,7 +140,11 @@ class CreatePackage extends CreateRecord
 
             $primero = null;
 
-            foreach ($data['paquetes'] as $datosPaquete) {
+            foreach (array_values($data['paquetes']) as $orden => $datosPaquete) {
+                if (($casilleros[$orden] ?? null) !== null) {
+                    $datosPaquete['ubicacion'] = $casilleros[$orden];
+                }
+
                 $paquete = Package::create(array_merge(
                     $comunes,
                     $datosPaquete,
@@ -73,6 +163,63 @@ class CreatePackage extends CreateRecord
         });
     }
 
+    /**
+     * Lo que cambió entre lo que se vio en la pantalla y el reparto final (otro registro se adelantó, o se entregó un
+     * paquete mientras tanto): [nombre, antes, ahora], por paquete, para avisarlo.
+     *
+     * @var array<int, array{0: string, 1: string, 2: string}>
+     */
+    private array $cambiosDeCasillero = [];
+
+    /** ¿Este registro repartió los casilleros? Entonces el aviso dice dónde guardar cada paquete. */
+    private bool $repartido = false;
+
+    /**
+     * El casillero que la pantalla le mostró a cada paquete (por su clave del Repeater) en el último pedido, y con qué
+     * datos ($claveVista): al guardar se compara con el reparto final, para avisar si cambió. Solo sirve para ese aviso.
+     *
+     * @var array<string, ?string>
+     */
+    public array $casillerosVistos = [];
+
+    public ?string $claveVista = null;
+
+    /** Al terminar cada pedido, lo que se le muestra a cada paquete (mira $casillerosVistos). */
+    public function dehydrate(): void
+    {
+        if (! $this->casilleroAutomatico || ! is_array($this->data['paquetes'] ?? null)) {
+            $this->casillerosVistos = [];
+            $this->claveVista = null;
+
+            return;
+        }
+
+        $reparto = CasillerosDelRegistro::reparto($this);
+        $this->claveVista = $reparto['clave'];
+        $this->casillerosVistos = array_map(fn (array $r): ?string => $r['codigo'], $reparto['reparto']);
+    }
+
+    /**
+     * "Deshacer" del aviso de "Está lleno" (PackageResource::avisarLleno): en este registro, el casillero vuelve a
+     * ofrecerse. En el mueble todavía no estaba marcado (se marca al guardar), así que no toca nada más.
+     */
+    #[On('casillero-deshacer')]
+    public function deshacerCasilleroLleno(string $codigo): void
+    {
+        if (! Permisos::puede(Permisos::CASILLEROS)) {
+            return;
+        }
+
+        $codigo = (string) Casilleros::normalizar($codigo);
+
+        if (isset($this->llenosDesde[$codigo])) {
+            unset($this->llenosDesde[$codigo]);
+            CasillerosDelRegistro::olvidar($this);
+
+            Notification::make()->title("{$codigo} vuelve a tener lugar")->success()->send();
+        }
+    }
+
     protected function getCreatedNotificationTitle(): ?string
     {
         $total = Package::where('lote', $this->record->lote)->count();
@@ -80,6 +227,34 @@ class CreatePackage extends CreateRecord
         return $total > 1
             ? "Recibo {$this->record->lote} registrado: {$total} paquetes"
             : "Paquete registrado. Código: {$this->record->codigo}";
+    }
+
+    /**
+     * Con el casillero automático, el aviso dice además dónde guardar cada paquete ("Guárdalos: B4 → María · C8 → Juan
+     * y Pedro") y se queda más tiempo. Si el reparto final cambió lo que se veía (otro registro se adelantó), lo dice.
+     */
+    protected function getCreatedNotification(): ?Notification
+    {
+        $aviso = parent::getCreatedNotification();
+
+        if ($aviso === null || ! $this->repartido) {
+            return $aviso;
+        }
+
+        $paquetes = Package::query()->where('lote', $this->record->lote)->orderBy('id')->get(['destinatario_nombre', 'ubicacion']);
+        $texto = Casilleros::dondeGuardarlos($paquetes->map(fn (Package $p): array => [
+            'codigo' => $p->ubicacion,
+            'nombre' => (string) $p->destinatario_nombre,
+        ])->all());
+
+        $texto .= '.';
+
+        // Sin adivinar por qué (otro registro, un paquete que salió): lo cierto es que cambió
+        foreach ($this->cambiosDeCasillero as [$nombre, $antes, $ahora]) {
+            $texto .= ' Ojo: ' . ($nombre !== '' ? "{$nombre} va" : 'va') . " a {$ahora}, no a {$antes} como decía la pantalla.";
+        }
+
+        return $aviso->body($texto)->duration(20000);
     }
 
     protected function getRedirectUrl(): string

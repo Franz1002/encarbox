@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Pages\Casilleros as PaginaCasilleros;
 use App\Filament\Pages\CostosWhatsapp;
 use App\Filament\Pages\EntregaPaquete;
 use App\Filament\Pages\MapaDomicilios;
@@ -13,6 +14,7 @@ use App\Filament\Resources\UserResource;
 use App\Filament\Resources\UserResource\Pages\CreateUser;
 use App\Models\Package;
 use App\Models\User;
+use App\Services\Casilleros;
 use App\Services\TarifaDomicilio;
 use App\Services\UsoMapas;
 use App\Services\WhatsApp\CostosWhatsapp as Costos;
@@ -276,6 +278,35 @@ class PermisosPorRolTest extends TestCase
         $this->assertSame(['Mi ruta', 'Mapa', 'Entregar', 'Paquetes', 'Más'], $etiquetas($this->admin));
         $this->assertSame(['Mapa', 'Entregar', 'Paquetes', 'Más'], $etiquetas($this->caja));
         $this->assertSame(['Mi ruta', 'Mi cuenta'], $etiquetas($this->repartidor));
+    }
+
+    public function test_caja_usa_los_casilleros_pero_no_arma_el_mueble(): void
+    {
+        $this->actingAs($this->caja);
+
+        // Armar a mano, desde la consola del navegador: la acción está escondida y no se abre
+        Livewire::test(PaginaCasilleros::class)
+            ->call('mountAction', 'armar')
+            ->call('callMountedAction', ['filas' => 'A', 'columnas' => 2, 'otros' => 'PISO', 'lugares' => 5]);
+        $this->assertFalse(Casilleros::armados());
+
+        $this->actingAs($this->admin);
+        Casilleros::armar(['filas' => 'A', 'columnas' => 2, 'otros' => 'PISO']);
+        $antes = Casilleros::config();
+
+        // Lo de todos los días, sí: "Está lleno" y "Tiene lugar"
+        $this->actingAs($this->caja);
+        Livewire::test(PaginaCasilleros::class)->call('marcarLleno', 'A1')->assertNotified('A1 quedó lleno');
+        Livewire::test(PaginaCasilleros::class)->call('tieneLugar', 'A1')->assertNotified('A1 vuelve a tener lugar');
+
+        // Los ajustes y cambiar el mueble, no
+        Livewire::test(PaginaCasilleros::class)
+            ->call('mountAction', 'ajustes')
+            ->call('callMountedAction')
+            ->call('mountAction', 'armar')
+            ->call('callMountedAction');
+        $this->assertSame($antes, Casilleros::config());
+        $this->assertSame(3, \App\Models\Casillero::query()->count());
     }
 
     public function test_un_administrador_crea_una_cuenta_de_repartidor(): void

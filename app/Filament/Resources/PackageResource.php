@@ -7,12 +7,15 @@ use App\Filament\Resources\PackageResource\Pages;
 use App\Models\Package;
 use App\Models\Movimiento;
 use App\Models\WhatsappBaja;
+use App\Services\Casilleros;
 use App\Services\CobroDomicilio;
 use App\Services\ComprobanteRemitente;
 use App\Services\DevolucionDomicilio;
 use App\Services\PaquetesSinRecoger;
 use App\Services\TicketTermico;
 use App\Services\WhatsApp\AvisosWhatsapp;
+use App\Support\CambiarCasillero;
+use App\Support\CasillerosDelRegistro;
 use App\Support\Domicilio;
 use App\Support\LugarDeEntrega;
 use App\Support\OpcionesRegistro;
@@ -24,6 +27,7 @@ use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Forms\Get;
 use Filament\Navigation\NavigationItem;
+use Filament\Notifications\Actions\Action as AccionDelAviso;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Support\Enums\FontFamily;
@@ -58,11 +62,18 @@ class PackageResource extends Resource
     ];
 
     /**
-     * Campos de UN paquete. Se usan en la lista de "crear" y en el formulario de "editar".
+     * Campos de UN paquete. Se usan en la lista de "crear" ($registro) y en el formulario de "editar".
+     *
+     * Con el mueble armado y el casillero automático encendido (App\Services\Casilleros), al registrar el casillero va
+     * después de la tarifa (lo que ocupa sale de ella y de los bultos) y el celular, los bultos y la tarifa avisan al
+     * salir del campo: con eso se vuelve a repartir el recibo.
      */
-    protected static function camposPaquete(): array
+    protected static function camposPaquete(bool $registro = false, bool $automatico = false): array
     {
-        return [
+        $automatico = $registro && $automatico;
+        $casillero = static::campoCasillero($registro, $automatico);
+
+        return array_values(array_filter([
             Forms\Components\TextInput::make('destinatario_nombre')
                 ->label('Destinatario')
                 ->required()
@@ -73,6 +84,7 @@ class PackageResource extends Resource
                 ->tel()
                 ->required()
                 ->rule(Telefono::regla())
+                ->live(onBlur: true, condition: $automatico)
                 ->helperText('Bolivia: 8 dígitos (71234567). Otro país: +código y número'),
 
             Forms\Components\TextInput::make('descripcion')
@@ -87,12 +99,10 @@ class PackageResource extends Resource
                 ->numeric()
                 ->minValue(1)
                 ->default(1)
+                ->live(onBlur: true, condition: $automatico)
                 ->required(),
 
-            Forms\Components\TextInput::make('ubicacion')
-                ->label('Casillero')
-                ->placeholder('Ej: B-12')
-                ->required(),
+            $automatico ? null : $casillero,
 
             Forms\Components\TextInput::make('costo_almacenaje')
                 ->label('Tarifa de almacenaje')
@@ -101,8 +111,11 @@ class PackageResource extends Resource
                 ->prefix('Bs.')
                 ->default(fn() => config('encarbox.costo_por_defecto'))
                 ->disabled(fn(string $operation, ?\Illuminate\Database\Eloquent\Model $record) => $operation === 'edit' && $record?->estado === 'entregado')
+                ->live(onBlur: true, condition: $automatico)
                 ->helperText('Por cada ' . config('encarbox.periodo_dias') . ' días. Normalmente Bs 3; cámbiala según el tamaño. La paga el destinatario al retirar.')
                 ->required(),
+
+            $automatico ? $casillero : null,
 
             Forms\Components\ToggleButtons::make('estado_recepcion')
                 ->label('Estado al recibir')
@@ -166,11 +179,107 @@ class PackageResource extends Resource
                 ])
                 ->columns(2)
                 ->columnSpanFull(),
-        ];
+        ]));
+    }
+
+    /**
+     * El casillero de un paquete (App\Services\Casilleros).
+     *
+     * - Al registrar, con el automático encendido: una lista nativa que viene en "Automático: B4" y dice debajo por
+     *   qué va ahí. Arriba, los casilleros con lugar; después los otros lugares (PISO) y, al final, los llenos, que se
+     *   pueden elegir igual. "Está lleno", al lado, marca el que se muestra y el paquete pasa al siguiente. Es nativa a
+     *   propósito: la buscable de Filament se dibuja aparte (wire:ignore) y no cambiaría "Automático: B4" cuando cambia
+     *   el reparto.
+     * - En Editar, con el mueble armado, se ve pero no se cambia: para eso está "Cambiar casillero", que lo hace en
+     *   fila, reimprime el talón y lo anota.
+     * - Si no, el campo escrito de siempre.
+     */
+    protected static function campoCasillero(bool $registro, bool $automatico): Forms\Components\Field
+    {
+        if ($automatico) {
+            return Forms\Components\Select::make('ubicacion')
+                ->label('Casillero')
+                ->options(fn (Forms\Components\Select $component, $livewire): array => CasillerosDelRegistro::opciones($component, $livewire))
+                ->default(Casilleros::AUTOMATICO)
+                ->selectablePlaceholder(false)
+                ->required()
+                ->live()
+                ->helperText(fn (Forms\Components\Select $component, $livewire): ?string => CasillerosDelRegistro::ayuda($component, $livewire))
+                ->rule(fn (): \Closure => function (string $attribute, mixed $value, \Closure $fail): void {
+                    if (! CasillerosDelRegistro::valido($value)) {
+                        $fail('Elige un casillero de la lista.');
+                    }
+                })
+                ->validationMessages(['required' => 'Elige un casillero de la lista.'])
+                // "A1 está lleno", arriba, en la etiqueta: la lista queda con todo el ancho (en el celular de 360 px se
+                // cortaba) y el botón dice qué casillero marca. Lleva ese casillero: un segundo toque rápido, con la
+                // pantalla todavía sin cambiar, no marca el siguiente (CasillerosDelRegistro::marcarDesde)
+                ->hintAction(fn (Forms\Components\Select $component, $livewire): Forms\Components\Actions\Action => Forms\Components\Actions\Action::make('estaLleno')
+                    ->label(fn (): string => (($codigo = CasillerosDelRegistro::mostrado($component, $livewire)) !== null) ? "{$codigo} está lleno" : 'Está lleno')
+                    ->icon('heroicon-m-no-symbol')
+                    ->color('gray')
+                    ->arguments(['codigo' => CasillerosDelRegistro::mostrado($component, $livewire)])
+                    ->visible(fn (): bool => CasillerosDelRegistro::mostrado($component, $livewire) !== null)
+                    ->action(function (array $arguments, Forms\Components\Select $component, $livewire): void {
+                        if (! Permisos::puede(Permisos::CASILLEROS)) {
+                            Notification::make()->title('Tu rol no puede hacer eso')->warning()->send();
+
+                            return;
+                        }
+
+                        $codigo = is_string($arguments['codigo'] ?? null) ? Casilleros::normalizar($arguments['codigo']) : null;
+
+                        if (! CasillerosDelRegistro::marcarDesde($component, $livewire, $codigo)) {
+                            return;
+                        }
+
+                        // Si lo habían elegido a mano, vuelve a automático: que el sistema le busque otro
+                        if (Casilleros::normalizar((string) $component->getState()) === $codigo) {
+                            $component->state(Casilleros::AUTOMATICO);
+                        }
+
+                        static::avisarLleno($codigo);
+                    }));
+        }
+
+        $armados = ! $registro && Casilleros::armados();
+
+        return Forms\Components\TextInput::make('ubicacion')
+            ->label('Casillero')
+            ->placeholder('Ej: B-12')
+            ->required()
+            ->disabled($armados)
+            ->helperText($armados ? 'Para cambiarlo, usa «Cambiar casillero» en la lista de Paquetes: reimprime el talón y queda anotado.' : null);
+    }
+
+    /**
+     * "C7 está lleno", con "Deshacer" por si fue sin querer (lo atiende la página: mira el evento casillero-deshacer).
+     * En el mueble se marca al guardar el recibo, con los paquetes que quedaron adentro.
+     */
+    public static function avisarLleno(string $codigo): void
+    {
+        Notification::make()
+            ->title("{$codigo} está lleno")
+            ->body('Desde este paquete van a otro casillero. Al guardar el recibo, queda marcado lleno hasta que salga uno de sus paquetes.')
+            ->success()
+            ->actions([
+                AccionDelAviso::make('deshacer')
+                    ->label('Deshacer')
+                    ->button()
+                    ->color('gray')
+                    ->dispatch('casillero-deshacer', ['codigo' => $codigo])
+                    ->close(),
+            ])
+            ->send();
     }
 
     public static function form(Form $form): Form
     {
+        // El casillero del registro (automático o escrito) queda como estaba al abrir la página: si alguien lo cambia en
+        // Ajustes, vale desde el próximo registro (CreatePackage::$casilleroAutomatico)
+        $pagina = $form->getLivewire();
+        $automatico = $pagina instanceof Pages\CreatePackage && $pagina->casilleroAutomatico;
+
         return $form
             ->schema([
                 Forms\Components\Section::make('Remitente')
@@ -200,12 +309,15 @@ class PackageResource extends Resource
                     ->schema([
                         Forms\Components\Repeater::make('paquetes')
                             ->hiddenLabel()
-                            ->schema(self::camposPaquete())
+                            ->schema(self::camposPaquete(registro: true, automatico: $automatico))
                             ->columns(2)
                             ->defaultItems(1)
                             ->minItems(1)
                             ->addActionLabel('+ Agregar otro paquete')
-                            ->itemLabel(fn(array $state): ?string => $state['destinatario_nombre'] ?? null)
+                            // Con el casillero automático, también dónde va: "María Fernández · B4"
+                            ->itemLabel(fn (array $state, string $uuid, $livewire): ?string => $automatico
+                                ? CasillerosDelRegistro::titulo($uuid, $state, $livewire)
+                                : ($state['destinatario_nombre'] ?? null))
                             ->collapsible(),
                     ]),
 
@@ -409,6 +521,9 @@ class PackageResource extends Resource
         $en = fn (string ...$vistas): bool => in_array($vista, $vistas, true);
         $plazo = (int) config('encarbox.sitio.plazo_custodia_dias', 30);
         [$vacioTitulo, $vacioTexto] = VistaPaquetes::dato($vista, 'vacio');
+        // Con el mueble armado (App\Services\Casilleros): "Cambiar casillero" y el filtro exacto. Se pregunta una vez, no
+        // en cada fila
+        $armados = Casilleros::armados();
 
         $tabla = $table
             ->modifyQueryUsing(fn (Builder $query) => VistaPaquetes::filtrar($query, $vista)
@@ -586,6 +701,20 @@ class PackageResource extends Resource
                     ->falseLabel('Solo en oficina')
                     ->visible($en(VistaPaquetes::TODOS, VistaPaquetes::ENTREGADOS)),
 
+                // Lo que hay en un casillero, exacto: la búsqueda de arriba con "B1" trae también B10 a B13
+                Tables\Filters\SelectFilter::make('casillero')
+                    ->label('Casillero')
+                    ->options(fn (): array => \App\Models\Casillero::query()
+                        ->orderByRaw("CASE WHEN tipo = 'casillero' THEN 0 ELSE 1 END")
+                        ->orderBy('fila')->orderBy('columna')->orderBy('orden')->orderBy('codigo')
+                        ->pluck('codigo', 'codigo')
+                        ->all())
+                    ->searchable()
+                    ->query(fn (Builder $query, array $data): Builder => filled($data['value'] ?? null)
+                        ? $query->where('ubicacion', $data['value'])
+                        : $query)
+                    ->visible($armados && $en(VistaPaquetes::TODOS, VistaPaquetes::OFICINA, VistaPaquetes::DOMICILIO)),
+
                 // En "Entregados" las fechas son las de la entrega; en las demás, las del registro
                 Tables\Filters\Filter::make('rango_fechas')
                     ->label('Rango de fechas')
@@ -747,6 +876,26 @@ class PackageResource extends Resource
                                     ->body('Revisa que la impresora esté encendida y con papel.')
                                     ->danger()
                                     ->send();
+                            }
+                        }),
+
+                    // Pasarlo a otro casillero (App\Support\CambiarCasillero): propone uno, marca de paso el de antes
+                    // como lleno y reimprime el talón, que dice el casillero. También en la pantalla Casilleros
+                    Tables\Actions\Action::make('cambiar_casillero')
+                        ->label('Cambiar casillero')
+                        ->icon('heroicon-o-arrows-right-left')
+                        ->color('gray')
+                        ->visible(fn (Package $record): bool => CambiarCasillero::puede($record, $armados))
+                        // Con $armados de este mismo pedido: si no, eran 2 consultas por fila. Guardar lo vuelve a revisar
+                        ->authorize(fn (Package $record): bool => CambiarCasillero::puede($record, $armados))
+                        ->modalHeading('Cambiar casillero')
+                        ->modalDescription(fn (Package $record): string => $record->codigo . ' · ' . $record->destinatario_nombre)
+                        ->modalWidth(MaxWidth::Medium)
+                        ->form(fn (Package $record): array => CambiarCasillero::campos($record))
+                        ->modalSubmitActionLabel('Guardar')
+                        ->action(function (Package $record, array $data, Tables\Actions\Action $action): void {
+                            if (! CambiarCasillero::guardar($record, $data)) {
+                                $action->halt();
                             }
                         }),
 
@@ -1051,8 +1200,8 @@ class PackageResource extends Resource
             'insignia' => $insignia,
             'nombre' => (string) $paquete->destinatario_nombre,
             'celular' => Telefono::corto($paquete->destinatario_telefono),
-            // El casillero sirve mientras el paquete está guardado; en ruta o entregado ya no está ahí
-            'casillero' => $paquete->estado !== 'entregado' && ! $enRuta && filled($paquete->ubicacion)
+            // El casillero sirve mientras el paquete está guardado; en ruta, entregado o abandonado ya no está ahí
+            'casillero' => $paquete->estado === 'pendiente' && ! $enRuta && filled($paquete->ubicacion)
                 ? (string) $paquete->ubicacion
                 : null,
             'datos' => array_values(array_filter($datos)),

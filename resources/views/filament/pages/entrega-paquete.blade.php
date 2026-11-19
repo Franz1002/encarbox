@@ -124,10 +124,36 @@
                         <span class="text-gray-500">Destinatario</span>
                         <span class="font-medium text-right">{{ $paquete->destinatario_nombre }}</span>
                     </div>
+                    {{-- Mientras espera: dónde está y el número de su talón, para sacar el correcto entre varios. En ruta,
+                         entregado o abandonado ya no está en su casillero --}}
                     <div class="eb-row">
                         <span class="text-gray-500">Casillero</span>
-                        <span class="eb-mono font-semibold text-right" style="font-size:1.25rem;">{{ $paquete->ubicacion ?? '—' }}</span>
+                        <span class="text-right">
+                            <span class="eb-mono font-semibold" style="font-size:1.25rem;">{{ $pendiente && filled($paquete->ubicacion) && ! \App\Services\Casilleros::vaEnRuta($paquete) ? $paquete->ubicacion : '—' }}</span>
+                            <span class="text-gray-500 text-sm"> · Paquete {{ \App\Services\ListaEntregas::numero($paquete) }}</span>
+                        </span>
                     </div>
+                    @if ($this->otrosDelDestinatario !== [])
+                        <div class="eb-row">
+                            <span class="text-gray-500">También tiene</span>
+                            <span class="font-medium text-right">
+                                @foreach ($this->otrosDelDestinatario as $otro)
+                                    @if ($otro['enRuta'])
+                                        <span class="block">
+                                            <span class="eb-mono">{{ $otro['talon'] }}</span> en camino
+                                        </span>
+                                    @else
+                                        {{-- Se abre tocándolo: el buscador no entiende "#1025" --}}
+                                        <x-filament::link tag="button" class="block" wire:click="seleccionar({{ (int) $otro['id'] }})">
+                                            <span class="eb-mono">{{ $otro['talon'] }}</span>
+                                            {{ $otro['casillero'] ? 'en ' . $otro['casillero'] : 'sin casillero' }}
+                                        </x-filament::link>
+                                    @endif
+                                @endforeach
+                                <span class="block text-xs text-gray-500">Toca uno para entregarlo.</span>
+                            </span>
+                        </div>
+                    @endif
                     <div class="eb-row">
                         <span class="text-gray-500">Descripción</span>
                         <span class="font-medium text-right">{{ $paquete->descripcion }}</span>

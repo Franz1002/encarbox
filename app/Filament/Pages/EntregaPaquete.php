@@ -4,8 +4,10 @@ namespace App\Filament\Pages;
 
 use App\Models\Movimiento;
 use App\Models\Package;
+use App\Services\Casilleros;
 use App\Services\CobroDomicilio;
 use App\Services\DevolucionDomicilio;
+use App\Services\ListaEntregas;
 use App\Services\TicketTermico;
 use App\Services\UbicacionEnVivo;
 use App\Support\CodigoEscaneado;
@@ -149,6 +151,38 @@ class EntregaPaquete extends Page
     public function getSinPermisoEntregaProperty(): ?string
     {
         return $this->paquete ? $this->sinPermisoParaEntregar($this->paquete) : null;
+    }
+
+    /**
+     * Los otros paquetes que esperan para el mismo destinatario (el mismo celular), para entregárselos juntos: el
+     * número de su talón y su casillero, o que va en camino. Cada uno se abre tocándolo (seleccionar(), con el mismo
+     * alcance que el buscador): el buscador no entiende "#1025". Solo en la oficina (quien registra): el repartidor
+     * ve lo suyo en Mi ruta.
+     *
+     * @return array<int, array{id: int, talon: string, casillero: ?string, enRuta: bool}>
+     */
+    public function getOtrosDelDestinatarioProperty(): array
+    {
+        $paquete = $this->paquete;
+
+        if ($paquete === null || $paquete->estado !== 'pendiente' || blank($paquete->destinatario_telefono) || ! Permisos::puede(Permisos::REGISTRAR)) {
+            return [];
+        }
+
+        return Package::query()
+            ->where('estado', 'pendiente')
+            ->where('destinatario_telefono', $paquete->destinatario_telefono)
+            ->whereKeyNot($paquete->getKey())
+            ->orderBy('id')
+            ->limit(10)
+            ->get(['id', 'ubicacion', 'domicilio', 'domicilio_estado'])
+            ->map(fn (Package $otro): array => [
+                'id' => (int) $otro->id,
+                'talon' => ListaEntregas::numero($otro),
+                'casillero' => filled($otro->ubicacion) ? (string) $otro->ubicacion : null,
+                'enRuta' => Casilleros::vaEnRuta($otro),
+            ])
+            ->all();
     }
 
     /**
