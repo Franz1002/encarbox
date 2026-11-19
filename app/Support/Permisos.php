@@ -202,9 +202,14 @@ final class Permisos
     /** Quienes pueden llevar un domicilio: los administradores y los repartidores con la cuenta activa. */
     public static function repartidores(): Builder
     {
+        return self::quienesPueden(self::REPARTIR)->orderBy('name');
+    }
+
+    /** Las cuentas activas que pueden hacer esto. Por ejemplo, quienes cobran: les llegan los avisos al celular. */
+    public static function quienesPueden(string $accion): Builder
+    {
         return User::query()
             ->where('activo', true)
-            ->whereHas('roles', fn (Builder $q) => $q->whereIn('name', self::TABLA[self::REPARTIR]))
-            ->orderBy('name');
+            ->whereHas('roles', fn (Builder $q) => $q->whereIn('name', self::TABLA[$accion] ?? []));
     }
 }

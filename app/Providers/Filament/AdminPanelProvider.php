@@ -4,6 +4,7 @@ namespace App\Providers\Filament;
 
 use App\Filament\Pages\Auth\IniciarSesion;
 use App\Filament\Pages\Auth\MiCuenta;
+use App\Http\Controllers\AvisosController;
 use App\Http\Controllers\ComprobanteController;
 use App\Http\Controllers\ComprobanteRemitenteController;
 use App\Http\Controllers\EtiquetasCasillerosController;
@@ -124,6 +125,14 @@ class AdminPanelProvider extends PanelProvider
                 // El uso del sistema (tocar, escribir) y el cierre de la sesión a los 30 minutos sin uso
                 Route::post('sesion/uso', [SesionController::class, 'uso'])->name('sesion.uso');
                 Route::post('sesion/inactiva', [SesionController::class, 'inactiva'])->name('sesion.inactiva');
+                // Los avisos al celular de quienes cobran (App\Services\Avisos\AvisosCelular): activarlos en este equipo,
+                // quitarlos y mandar uno de prueba. Se piden solos, como la ubicación: no cuentan como uso de la sesión
+                Route::middleware('throttle:30,1')->group(function (): void {
+                    Route::post('avisos/guardar', [AvisosController::class, 'guardar'])->name('avisos.guardar');
+                    Route::post('avisos/quitar', [AvisosController::class, 'quitar'])->name('avisos.quitar');
+                });
+                // Cada prueba sale por internet hasta el servicio de avisos: pocas por minuto
+                Route::post('avisos/probar', [AvisosController::class, 'probar'])->middleware('throttle:10,1')->name('avisos.probar');
             });
     }
 

@@ -3,17 +3,21 @@
 namespace App\Filament\Pages\Auth;
 
 use App\Filament\Resources\UserResource;
+use App\Models\SuscripcionAvisos;
+use App\Services\Avisos\AvisosCelular;
+use App\Support\Pantalla;
 use App\Support\Telefono;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Section;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\View;
 use Filament\Forms\Form;
 use Filament\Notifications\Notification;
 use Filament\Pages\Auth\EditProfile;
 use Illuminate\Support\Facades\Hash;
 
 /**
- * "Mi cuenta": cada persona ve sus datos y cambia su propia contraseña.
+ * "Mi cuenta": cada persona ve sus datos, cambia su propia contraseña y, quienes cobran, activan los avisos al celular.
  *
  * El nombre y el correo no se cambian aquí. El nombre sale en los tickets ("Atendido por") y en
  * los registros de entrega, así que lo pone un administrador en Usuarios. Para cambiar la
@@ -61,6 +65,22 @@ class MiCuenta extends EditProfile
                             ->columnSpan(['default' => 2, 'sm' => 1]),
                     ])
                     ->columns(['default' => 2, 'sm' => 3]),
+
+                // Los avisos al celular (App\Services\Avisos\AvisosCelular): cada persona los activa en cada equipo
+                // donde los quiera. Solo quienes cobran: al repartidor no le llegan
+                Section::make(fn (): string => 'Avisos en ' . self::esteEquipo())
+                    ->compact()
+                    ->visible(fn (): bool => AvisosCelular::puedeRecibir($this->getUser()))
+                    ->schema([
+                        View::make('filament.cuenta.avisos')
+                            ->viewData(fn (): array => [
+                                'equipo' => self::esteEquipo(),
+                                'equipos' => SuscripcionAvisos::query()
+                                    ->where('user_id', $this->getUser()->getKey())
+                                    ->orderByDesc('updated_at')
+                                    ->get(),
+                            ]),
+                    ]),
 
                 Section::make('Cambiar contraseña')
                     ->compact()
@@ -110,6 +130,25 @@ class MiCuenta extends EditProfile
                     ])
                     ->columns(['sm' => 3]),
             ]);
+    }
+
+    /** "Quitar" en la lista de equipos con avisos: uno que ya no se usa (o que se perdió). Solo los propios. */
+    public function quitarEquipo(int $id): void
+    {
+        $quitado = SuscripcionAvisos::query()
+            ->whereKey($id)
+            ->where('user_id', $this->getUser()->getKey())
+            ->delete();
+
+        if ($quitado > 0) {
+            Notification::make()->success()->title('Listo: ese equipo ya no recibe avisos.')->send();
+        }
+    }
+
+    /** "este celular" o "esta computadora", según la pantalla (App\Support\Pantalla): es para el texto, nada más. */
+    private static function esteEquipo(): string
+    {
+        return Pantalla::esCelular() ? 'este celular' : 'esta computadora';
     }
 
     public function save(): void
