@@ -7,7 +7,9 @@ use App\Models\Package;
 use App\Models\Vendedor;
 use App\Services\AvisoDestinatario;
 use App\Services\Casilleros;
+use App\Services\CobroDomicilio;
 use App\Services\ComprobanteRemitente;
+use App\Services\PagoRemitente;
 use App\Services\TicketTermico;
 use App\Support\CasillerosDelRegistro;
 use App\Support\OpcionesRegistro;
@@ -16,6 +18,7 @@ use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\On;
 use App\Jobs\EnviarAvisoWhatsapp;
 use App\Jobs\EnviarComprobanteRemitente;
@@ -57,7 +60,8 @@ class CreatePackage extends CreateRecord
     /**
      * Crea un registro por cada paquete de la lista. Todos comparten el mismo
      * número de recibo (lote) y cada uno tiene su propio código.
-     * Al registrar no se cobra nada: el almacenaje lo paga el destinatario al retirar.
+     * Al registrar no se cobra nada: el almacenaje lo paga el destinatario al retirar. Salvo que el remitente pague el
+     * de algún paquete al dejarlo (App\Services\PagoRemitente): ese entra a la caja junto con el registro.
      */
     protected function handleRecordCreation(array $data): Model
     {
@@ -139,10 +143,19 @@ class CreatePackage extends CreateRecord
             ];
 
             $primero = null;
+            $metodoPago = $data['pago_remitente_metodo'] ?? null;
 
             foreach (array_values($data['paquetes']) as $orden => $datosPaquete) {
                 if (($casilleros[$orden] ?? null) !== null) {
                     $datosPaquete['ubicacion'] = $casilleros[$orden];
+                }
+
+                // No es una columna: dice si el remitente paga el almacenaje de este paquete ahora
+                $pagaRemitente = (bool) ($datosPaquete['pago_remitente'] ?? false);
+                unset($datosPaquete['pago_remitente']);
+
+                if ($pagaRemitente && ! is_string($metodoPago)) {
+                    throw ValidationException::withMessages(['data.pago_remitente_metodo' => 'Elige cómo pagó el remitente.']);
                 }
 
                 $paquete = Package::create(array_merge(
@@ -156,6 +169,12 @@ class CreatePackage extends CreateRecord
                         'lote' => 'R-' . str_pad((string) $paquete->id, 5, '0', STR_PAD_LEFT),
                     ]);
                     $primero = $paquete;
+                }
+
+                // Con el número de recibo ya puesto, que también va en la caja. En la misma transacción: si el pago no se
+                // guarda, el registro tampoco
+                if ($pagaRemitente) {
+                    PagoRemitente::cobrar($paquete, $metodoPago);
                 }
             }
 
@@ -237,24 +256,39 @@ class CreatePackage extends CreateRecord
     {
         $aviso = parent::getCreatedNotification();
 
-        if ($aviso === null || ! $this->repartido) {
-            return $aviso;
+        if ($aviso === null) {
+            return null;
         }
 
-        $paquetes = Package::query()->where('lote', $this->record->lote)->orderBy('id')->get(['destinatario_nombre', 'ubicacion']);
-        $texto = Casilleros::dondeGuardarlos($paquetes->map(fn (Package $p): array => [
-            'codigo' => $p->ubicacion,
-            'nombre' => (string) $p->destinatario_nombre,
-        ])->all());
+        $paquetes = Package::query()->where('lote', $this->record->lote)->orderBy('id')
+            ->get(['destinatario_nombre', 'ubicacion', 'remitente_pago', 'remitente_pago_metodo']);
+        $partes = [];
 
-        $texto .= '.';
+        if ($this->repartido) {
+            $texto = Casilleros::dondeGuardarlos($paquetes->map(fn (Package $p): array => [
+                'codigo' => $p->ubicacion,
+                'nombre' => (string) $p->destinatario_nombre,
+            ])->all());
 
-        // Sin adivinar por qué (otro registro, un paquete que salió): lo cierto es que cambió
-        foreach ($this->cambiosDeCasillero as [$nombre, $antes, $ahora]) {
-            $texto .= ' Ojo: ' . ($nombre !== '' ? "{$nombre} va" : 'va') . " a {$ahora}, no a {$antes} como decía la pantalla.";
+            $texto .= '.';
+
+            // Sin adivinar por qué (otro registro, un paquete que salió): lo cierto es que cambió
+            foreach ($this->cambiosDeCasillero as [$nombre, $antes, $ahora]) {
+                $texto .= ' Ojo: ' . ($nombre !== '' ? "{$nombre} va" : 'va') . " a {$ahora}, no a {$antes} como decía la pantalla.";
+            }
+
+            $partes[] = $texto;
         }
 
-        return $aviso->body($texto)->duration(20000);
+        // Lo que pagó el remitente, que ya está en la caja
+        $pagados = $paquetes->filter(fn (Package $p): bool => PagoRemitente::pagado($p));
+
+        if ($pagados->isNotEmpty()) {
+            $partes[] = 'Cobrado al remitente: ' . CobroDomicilio::bs((float) $pagados->sum('remitente_pago'))
+                . ($pagados->first()->remitente_pago_metodo === 'qr' ? ' por QR.' : ' en efectivo.');
+        }
+
+        return $partes === [] ? $aviso : $aviso->body(implode(' ', $partes))->duration(20000);
     }
 
     protected function getRedirectUrl(): string
@@ -274,7 +308,7 @@ class CreatePackage extends CreateRecord
 
     /**
      * El remitente queda en Vendedores, con su enlace privado (App\Services\EnlaceVendedor). Nunca frena el
-     * registro: si falla, se anota igual al imprimir su comprobante.
+     * registro: si falla, se anota igual al armar su comprobante en PDF.
      */
     private function anotarVendedor(): void
     {

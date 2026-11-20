@@ -204,7 +204,17 @@ class TicketTermico
             $this->parrafo('Obs: ' . $paquete->observaciones);
         }
 
-        $this->parrafo('Almacenaje ' . config('encarbox.periodo_dias') . ' días: ' . $this->bs((float) $paquete->costo_almacenaje) . ', lo paga al retirar');
+        $dias = config('encarbox.periodo_dias');
+
+        // Lo pagó el remitente al dejarlo (App\Services\PagoRemitente): el recibo es su comprobante de pago
+        if (PagoRemitente::pagado($paquete)) {
+            $this->p->setEmphasis(true);
+            $this->parrafo("Almacenaje {$dias} días: " . $this->bs((float) $paquete->remitente_pago) . ' PAGADO' . $this->comoPago($paquete));
+            $this->p->setEmphasis(false);
+            $this->parrafo("Pasados {$dias} días, lo que siga se paga al retirar.");
+        } else {
+            $this->parrafo("Almacenaje {$dias} días: " . $this->bs((float) $paquete->costo_almacenaje) . ', lo paga al retirar');
+        }
 
         if ($paquete->domicilio) {
             // Un domicilio pedido después, al reimprimir: en la puerta no se cobra, se paga antes por QR
@@ -232,16 +242,39 @@ class TicketTermico
         $this->linea();
 
         foreach ($paquetes->values() as $i => $paquete) {
-            $this->izqDer(($i + 1) . ') ' . $paquete->destinatario_nombre, $this->bs((float) $paquete->costo_almacenaje));
+            $this->izqDer(
+                ($i + 1) . ') ' . $paquete->destinatario_nombre,
+                (PagoRemitente::pagado($paquete) ? 'PAGADO ' : '') . $this->bs((float) $paquete->costo_almacenaje),
+            );
             $this->conCodigo('   ' . $this->queEs($paquete), $paquete->codigo);
         }
 
         $this->linea();
-        $this->parrafo('Almacenaje por ' . config('encarbox.periodo_dias') . ' días: lo paga cada uno al retirar, con su código y su celular.');
+        $dias = config('encarbox.periodo_dias');
+        $pagados = $paquetes->filter(fn (Package $paquete): bool => PagoRemitente::pagado($paquete));
+
+        // Lo que pagó el remitente al dejarlos (App\Services\PagoRemitente): el recibo es su comprobante de pago
+        if ($pagados->isNotEmpty()) {
+            $this->p->setEmphasis(true);
+            $this->izqDer('PAGADO ahora' . $this->comoPago($pagados->first()), $this->bs((float) $pagados->sum('remitente_pago')));
+            $this->p->setEmphasis(false);
+        }
+
+        $this->parrafo(match (true) {
+            $pagados->isEmpty() => "Almacenaje por {$dias} días: lo paga cada uno al retirar, con su código y su celular.",
+            $pagados->count() === $paquetes->count() => "Almacenaje por {$dias} días ya pagado; lo que siga se paga al retirar, con su código y su celular.",
+            default => "Almacenaje por {$dias} días: el que no dice PAGADO lo paga cada uno al retirar, con su código y su celular.",
+        });
 
         if ($paquetes->contains(fn (Package $paquete): bool => (bool) $paquete->domicilio)) {
             $this->parrafo('Los domicilios se pagan antes con QR.');
         }
+    }
+
+    /** « (efectivo)» o « (QR)»: cómo pagó el remitente. */
+    private function comoPago(Package $paquete): string
+    {
+        return $paquete->remitente_pago_metodo === 'qr' ? ' (QR)' : ' (efectivo)';
     }
 
     /** «Caja de zapatos (1 bulto)», con lo que tenga de especial: «Celular - FRAGIL», «Documentos - Caja golpeada». */
@@ -334,6 +367,14 @@ class TicketTermico
 
         if (abs($almacenaje - ($periodos * $costo)) > 0.001) {
             $this->parrafo('(monto ajustado)');
+        }
+
+        // Lo que pagó el remitente al dejarlo no lo pagó quien retiró: se descuenta del total
+        $delRemitente = (float) $paquete->remitente_pago;
+
+        if ($delRemitente > 0) {
+            $this->izqDer('Lo pagó el remitente', '-' . $this->bs($delRemitente));
+            $total = max(0.0, $total - $delRemitente);
         }
 
         if ($domicilio > 0) {

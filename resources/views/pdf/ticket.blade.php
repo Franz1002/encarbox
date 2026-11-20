@@ -197,7 +197,12 @@
             </tr>
             <tr>
                 <td class="label">Costo de almacenaje</td>
-                <td class="valor">Bs. {{ number_format($package->costo_almacenaje, 2) }}</td>
+                @if (\App\Services\PagoRemitente::pagado($package))
+                    {{-- Lo pagó el remitente al dejarlo (App\Services\PagoRemitente): los primeros días ya están pagados --}}
+                    <td class="valor">Pagado por el remitente ({{ config('encarbox.periodo_dias') }} días)</td>
+                @else
+                    <td class="valor">Bs. {{ number_format($package->costo_almacenaje, 2) }}</td>
+                @endif
             </tr>
         </table>
 
