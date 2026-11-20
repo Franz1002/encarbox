@@ -226,6 +226,9 @@ Franz aprobó guardar los dos un año y qué anota la bitácora (mira "Lo que ya
   - Recibos impresos cortos, con el texto de cada uno a la vista de Franz: el del remitente, de unos 22 a 8 cm; el de entrega, de 10 a 4, y solo si el cliente lo pide (en el aviso de entregado o buscando el paquete). Sin QR: el del vendedor va solo en el PDF de WhatsApp.
   - El pago del remitente (`App\Services\PagoRemitente`): por paquete, la tarifa de los primeros 7 días, a la caja al registrar, en los recibos y descontado al retirar; el administrador lo quita si se marcó por error, con un ajuste.
   - 573 pruebas (`RegistroPaqueteTest`, `MayusculasTest`, `RecibosTermicosTest` y `PagoRemitenteTest`). Falta subirlo y probarlo en el hosting.
+- **Resumen del mes de los vendedores** (rama `feature/v3-resumen-vendedores`, armada sobre la del registro, con la migración `create_resumenes_enviados_table`, que crea la tabla vacía). `App\Services\ResumenDelMes` (mira "Resumen del mes de los vendedores" en `CLAUDE.md`).
+  - Franz pidió seguir con la lista: lo tercero era el resumen del mes para los vendedores (en la parte 5 habían quedado para después el resumen a mano por WhatsApp y el del mes: aquí son uno solo). Lo que eligió: en su página y por WhatsApp desde la oficina (recomendado); las cantidades y lo que pagó él al dejarlos (por eso va sobre la rama del registro, que trae ese pago); y el mes que elija el personal, cuando quiera, sin recordatorios.
+  - 9 pruebas (`ResumenVendedorTest`) y revisión en el navegador (Chromium): la página del vendedor en la computadora y en el celular, y la ventana de Vendedores con caja, en los dos tamaños: cambiar el mes cambia el mensaje, «Enviar por WhatsApp» abre en otra pestaña y «Ya se lo envié» lo anota.
 
 ## Preguntas abiertas
 

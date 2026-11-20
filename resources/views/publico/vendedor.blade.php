@@ -1,11 +1,15 @@
 {{--
     La página privada de un vendedor (VendedorController, App\Services\EnlaceVendedor): sus paquetes de los últimos
-    30 días con el número, el destinatario, el estado y la fecha. Sin montos ni celulares. Con un enlace que no
-    existe ($vendedor null), se explica cómo pedir el suyo. Estilos en public/css/vendedor.css.
+    30 días con el número, el destinatario, el estado y la fecha, sin montos ni celulares. Abajo, su resumen por mes
+    (App\Services\ResumenDelMes): este mes y el anterior, con el único monto de la página, lo que pagó él al
+    dejarlos. Con un enlace que no existe ($vendedor null), se explica cómo pedir el suyo. Estilos en
+    public/css/vendedor.css.
 --}}
 @extends('publico.layout')
 
+@use('App\Services\CobroDomicilio')
 @use('App\Services\EnlaceVendedor')
+@use('App\Services\ResumenDelMes')
 
 @php
     $s = config('encarbox.sitio');
@@ -109,6 +113,76 @@
             @endif
         </div>
     </section>
+
+    @if ($meses !== [])
+        <section class="seccion ven-meses">
+            <div class="contenedor">
+                <h2 class="ven-subtitulo">Resumen por mes</h2>
+                <p class="ven-meses__nota">Los paquetes que nos dejó cada mes y cómo van ahora.</p>
+
+                <div class="ven-meses__fila">
+                    @foreach ($meses as $mes)
+                        <article class="ven-mes">
+                            <h3 class="ven-mes__titulo">{{ ResumenDelMes::etiqueta($mes['mes']) }}</h3>
+
+                            @if ($mes['dejados'] === 0)
+                                <p class="ven-mes__vacio">Todavía no nos dejó paquetes este mes.</p>
+                            @else
+                                <dl class="ven-mes__datos">
+                                    <div class="ven-mes__dato">
+                                        <dt>Paquetes que nos dejó</dt>
+                                        <dd>{{ $mes['dejados'] }}</dd>
+                                    </div>
+
+                                    @if ($mes['entregados'] > 0)
+                                        <div class="ven-mes__dato">
+                                            <dt>Entregados</dt>
+                                            <dd>
+                                                {{ $mes['entregados'] }}
+                                                <small>
+                                                    @if ($mes['en_oficina'] > 0 && $mes['a_domicilio'] > 0)
+                                                        {{ $mes['en_oficina'] }} en la oficina y {{ $mes['a_domicilio'] }} a domicilio
+                                                    @elseif ($mes['a_domicilio'] > 0)
+                                                        a domicilio
+                                                    @else
+                                                        en la oficina
+                                                    @endif
+                                                </small>
+                                            </dd>
+                                        </div>
+                                    @endif
+
+                                    @if ($mes['por_entregar'] > 0)
+                                        <div class="ven-mes__dato">
+                                            <dt>Por entregar</dt>
+                                            <dd>{{ $mes['por_entregar'] }}</dd>
+                                        </div>
+                                    @endif
+
+                                    @if ($mes['vencidos'] > 0)
+                                        <div class="ven-mes__dato">
+                                            <dt>Pasaron el plazo de custodia</dt>
+                                            <dd>{{ $mes['vencidos'] }}</dd>
+                                        </div>
+                                    @endif
+
+                                    @if ($mes['pagado'] > 0)
+                                        <div class="ven-mes__dato">
+                                            <dt>Almacenaje que pagó al dejarlos</dt>
+                                            <dd>
+                                                {{ CobroDomicilio::bs($mes['pagado']) }}
+                                                <small>{{ $mes['pagados'] === 1 ? '1 paquete' : $mes['pagados'] . ' paquetes' }}</small>
+                                            </dd>
+                                        </div>
+                                    @endif
+                                </dl>
+                            @endif
+                        </article>
+                    @endforeach
+                </div>
+            </div>
+        </section>
+    @endif
 
     <section class="seccion seccion--papel ven-dudas">
         <div class="contenedor ven-dudas__fila">

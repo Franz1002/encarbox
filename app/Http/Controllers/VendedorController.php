@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Acceso;
 use App\Models\Vendedor;
 use App\Services\EnlaceVendedor;
+use App\Services\ResumenDelMes;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
@@ -44,6 +45,8 @@ class VendedorController extends Controller
             'vendedor' => $vendedor,
             'paquetes' => $paquetes,
             'resumen' => EnlaceVendedor::resumen($paquetes),
+            // Abajo, este mes y el anterior: lo que nos dejó cada mes y cómo va (App\Services\ResumenDelMes)
+            'meses' => ResumenDelMes::paraSuPagina($vendedor),
         ]));
     }
 

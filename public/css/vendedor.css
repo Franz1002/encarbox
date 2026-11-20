@@ -189,6 +189,71 @@
     font-size: 0.95rem;
 }
 
+/* ---------- Resumen por mes (App\Services\ResumenDelMes): este mes y el anterior, uno al lado del otro ---------- */
+
+.ven-meses {
+    padding-block: 0 clamp(36px, 6vw, 72px);
+}
+
+.ven-meses__nota {
+    margin: -8px 0 18px;
+    color: var(--tinta-2);
+}
+
+.ven-meses__fila {
+    display: grid;
+    gap: 18px;
+}
+
+.ven-mes {
+    padding: 18px 20px 4px;
+    border: 1px solid var(--linea);
+    border-radius: 16px;
+}
+
+.ven-mes__titulo {
+    margin: 0 0 10px;
+    font-size: 1.1rem;
+    font-weight: 800;
+    line-height: 1.2;
+}
+
+.ven-mes__datos {
+    margin: 0;
+}
+
+/* Un dato: qué es a la izquierda y el número a la derecha; debajo del número, el detalle más chico */
+.ven-mes__dato {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 10px 0;
+    border-top: 1px solid var(--linea);
+}
+
+.ven-mes__dato dt {
+    color: var(--tinta-2);
+}
+
+.ven-mes__dato dd {
+    margin: 0;
+    font-weight: 800;
+    text-align: right;
+}
+
+.ven-mes__dato small {
+    display: block;
+    color: var(--tinta-2);
+    font-size: 0.85rem;
+    font-weight: 500;
+}
+
+.ven-mes__vacio {
+    margin: 0 0 14px;
+    color: var(--tinta-2);
+}
+
 /* ---------- Abajo: dudas ---------- */
 
 .ven-dudas {
@@ -222,6 +287,10 @@
 
 /* En pantallas anchas, cada paquete en una fila: quién, cómo va y cuándo llegó */
 @media (min-width: 760px) {
+    .ven-meses__fila {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
     .ven-paquete {
         grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(170px, auto);
         align-items: start;
