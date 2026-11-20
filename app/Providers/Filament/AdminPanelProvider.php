@@ -5,6 +5,7 @@ namespace App\Providers\Filament;
 use App\Filament\Pages\Auth\IniciarSesion;
 use App\Filament\Pages\Auth\MiCuenta;
 use App\Http\Controllers\AvisosController;
+use App\Http\Controllers\CampanaController;
 use App\Http\Controllers\ComprobanteController;
 use App\Http\Controllers\ComprobanteRemitenteController;
 use App\Http\Controllers\EtiquetasCasillerosController;
@@ -15,6 +16,7 @@ use App\Http\Controllers\SesionController;
 use App\Http\Controllers\CargaMapaController;
 use App\Http\Controllers\UbicacionController;
 use App\Http\Middleware\CerrarSesionInactiva;
+use App\Services\Avisos\AvisosPanel;
 use App\Services\EstadoRespaldo;
 use App\Support\Permisos;
 use Filament\Enums\ThemeMode;
@@ -59,6 +61,10 @@ class AdminPanelProvider extends PanelProvider
             ->darkMode(true)
             ->defaultThemeMode(ThemeMode::Dark)
             ->sidebarCollapsibleOnDesktop()
+            // La campana de arriba, con los avisos de quienes cobran (App\Services\Avisos\AvisosPanel). La pone al día
+            // public/js/campana.js, cada 20 segundos; Filament la pregunta además cada minuto, por si el guion fallara
+            ->databaseNotifications(fn (): bool => AvisosPanel::puedeVer())
+            ->databaseNotificationsPolling('60s')
             ->colors([
                 'primary' => self::escala('#e8a33d', ['162, 94, 7', '131, 73, 7', '102, 56, 10', '80, 44, 12', '44, 23, 7']),
                 'danger' => self::escala('#c9736f', ['171, 60, 54', '142, 46, 41', '112, 39, 35', '91, 35, 32', '50, 18, 17']),
@@ -126,13 +132,18 @@ class AdminPanelProvider extends PanelProvider
                 Route::post('sesion/uso', [SesionController::class, 'uso'])->name('sesion.uso');
                 Route::post('sesion/inactiva', [SesionController::class, 'inactiva'])->name('sesion.inactiva');
                 // Los avisos al celular de quienes cobran (App\Services\Avisos\AvisosCelular): activarlos en este equipo,
-                // quitarlos y mandar uno de prueba. Se piden solos, como la ubicación: no cuentan como uso de la sesión
-                Route::middleware('throttle:30,1')->group(function (): void {
+                // quitarlos y mandar uno de prueba. Se piden solos, como la ubicación: no cuentan como uso de la sesión.
+                // Cada límite lleva su nombre (el tercer número): sin él, todos los de una persona cuentan juntos, y la
+                // campana, que pregunta sola, gastaría los de "Enviar un aviso de prueba"
+                Route::middleware('throttle:30,1,avisos')->group(function (): void {
                     Route::post('avisos/guardar', [AvisosController::class, 'guardar'])->name('avisos.guardar');
                     Route::post('avisos/quitar', [AvisosController::class, 'quitar'])->name('avisos.quitar');
                 });
                 // Cada prueba sale por internet hasta el servicio de avisos: pocas por minuto
-                Route::post('avisos/probar', [AvisosController::class, 'probar'])->middleware('throttle:10,1')->name('avisos.probar');
+                Route::post('avisos/probar', [AvisosController::class, 'probar'])->middleware('throttle:10,1,avisos-probar')->name('avisos.probar');
+                // La campana (App\Services\Avisos\AvisosPanel): lo nuevo, para mostrarlo flotando, y el número al día. La pide
+                // cada página abierta, sola: como la ubicación, no cuenta como uso de la sesión
+                Route::get('avisos/campana', CampanaController::class)->middleware('throttle:60,1,campana')->name('avisos.campana');
             });
     }
 

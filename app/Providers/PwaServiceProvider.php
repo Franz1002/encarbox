@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Filament\Pages\MiRuta;
 use App\Services\Avisos\AvisosCelular;
+use App\Services\Avisos\AvisosPanel;
 use App\Services\SesionInactiva;
 use App\Services\UbicacionEnVivo;
 use App\Services\UsoMapas;
@@ -25,7 +26,8 @@ use Throwable;
  *   paquetes en ruta (public/js/ubicacion-en-vivo.js y App\Services\UbicacionEnVivo);
  * - pone arriba de todas las pantallas el aviso de los mensajes de WhatsApp que no llegaron:
  *   avisos a destinatarios y comprobantes de remitentes (App\Livewire\AvisoComprobantes);
- * - y, a quienes cobran, les mantiene al día los avisos al celular (public/js/avisos-celular.js).
+ * - a quienes cobran, les mantiene al día los avisos al celular (public/js/avisos-celular.js);
+ * - y les arranca la campana en vivo (public/js/campana.js): lo nuevo flotando, con sonido.
  */
 class PwaServiceProvider extends ServiceProvider
 {
@@ -56,7 +58,7 @@ class PwaServiceProvider extends ServiceProvider
 
         FilamentView::registerRenderHook(
             PanelsRenderHook::BODY_END,
-            fn (): string => self::barra() . self::ubicacion() . self::sesion() . self::avisos(),
+            fn (): string => self::barra() . self::ubicacion() . self::sesion() . self::avisos() . self::campana(),
         );
     }
 
@@ -126,6 +128,32 @@ class PwaServiceProvider extends ServiceProvider
             return '<script>window.EncarboxAvisos && window.EncarboxAvisos.iniciar(' . Js::from(AvisosCelular::paraLaPagina()) . ');</script>';
         } catch (Throwable $e) {
             // Sin esto los avisos siguen llegando a los equipos que ya los tienen; solo no se ponen al día
+            report($e);
+
+            return '';
+        }
+    }
+
+    /**
+     * La campana en vivo (public/js/campana.js): pregunta cada 20 segundos qué hay de nuevo, lo muestra flotando, con
+     * sonido, y pone al día el número. Antes, al armar la página, se apaga lo que alguien ya atendió: así la campana
+     * (que Filament dibuja después) abre con el número justo. Solo para quienes cobran (App\Services\Avisos\AvisosPanel).
+     */
+    private static function campana(): string
+    {
+        if (! filament()->auth()->check() || ! AvisosPanel::puedeVer()) {
+            return '';
+        }
+
+        try {
+            AvisosPanel::apagarResueltos();
+
+            return '<script>window.EncarboxCampana && window.EncarboxCampana.iniciar(' . Js::from([
+                'url' => route('filament.admin.avisos.campana'),
+                'cada' => 20,
+            ]) . ');</script>';
+        } catch (Throwable $e) {
+            // Sin esto la campana sigue: Filament la pregunta sola cada minuto
             report($e);
 
             return '';

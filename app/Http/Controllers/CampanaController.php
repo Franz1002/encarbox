@@ -1,0 +1,31 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Services\Avisos\AvisosPanel;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+/**
+ * La campana del panel, desde la página (public/js/campana.js): cada página abierta de quien cobra pregunta, cada 20
+ * segundos, qué tiene sin ver de los últimos minutos. Antes de contestar se apaga lo que alguien ya atendió, así el
+ * número queda al día (App\Services\Avisos\AvisosPanel). Solo lee lo de quien pregunta.
+ */
+class CampanaController extends Controller
+{
+    /** De vez en cuando, al contestar, se borran los avisos viejos: no hace falta una tarea programada. */
+    private const UNA_DE_CADA = 50;
+
+    public function __invoke(Request $request): JsonResponse
+    {
+        abort_unless(AvisosPanel::puedeVer($request->user()), 403);
+
+        if (random_int(1, self::UNA_DE_CADA) === 1) {
+            AvisosPanel::olvidarViejos();
+        }
+
+        return response()
+            ->json(AvisosPanel::paraLaPagina($request->user()))
+            ->header('Cache-Control', 'no-store');
+    }
+}

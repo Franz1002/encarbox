@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\Package;
 use App\Services\Avisos\AvisosCelular;
+use App\Services\Avisos\AvisosPanel;
 use App\Services\CobroDomicilio;
 use App\Support\Horario;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -57,6 +58,12 @@ class AvisarAlCelular implements ShouldQueue
 
         if (! AvisosCelular::sigueValiendo($this->tipo, $paquete, $this->referencia)) {
             return;
+        }
+
+        // La campana del panel, a su hora, también de noche (no suena si nadie tiene el sistema abierto): los del cobro
+        // salen de aquí; los demás, en el momento, de AvisosCelular::avisar. Al volver a la cola para la apertura, ya está
+        if (! $this->alAbrir && in_array($this->tipo, ['por_vencer', 'vencido'], true)) {
+            AvisosPanel::avisar($this->tipo, $paquete, $this->referencia);
         }
 
         $equipos = AvisosCelular::equiposDeQuienesCobran();

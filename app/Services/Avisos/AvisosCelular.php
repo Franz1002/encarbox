@@ -83,6 +83,8 @@ final class AvisosCelular
             ? (string) Carbon::parse($paquete->domicilio_comprobante_at)->getTimestamp()
             : null;
 
+        // En la campana del panel, ya (AvisosPanel); al celular, por la cola
+        AvisosPanel::avisar($tipo, $paquete, $comprobante);
         self::programar($tipo, $paquete, $comprobante, null);
     }
 
@@ -116,11 +118,25 @@ final class AvisosCelular
             'pedido', 'otra_vez' => EstadoDomicilio::de($paquete) === 'solicitado',
             'comprobante' => CobroDomicilio::puedeConfirmar($paquete)
                 && $paquete->domicilio_comprobante_at !== null
-                && ($referencia === null || (string) Carbon::parse($paquete->domicilio_comprobante_at)->getTimestamp() === $referencia),
+                && ($referencia === null || self::mismoComprobante($paquete, (int) $referencia)),
             'por_vencer', 'vencido' => CobroDomicilio::alerta($paquete) === $tipo
                 && (string) Carbon::parse($paquete->domicilio_vence_at)->getTimestamp() === $referencia,
             default => false,
         };
+    }
+
+    /**
+     * ¿El comprobante que espera es el del aviso? El aviso lleva cuándo llegó ($llego). Si el cliente mandó otra foto
+     * después (dos fotos seguidas, o una mejor), es el mismo comprobante: el paquete guarda la hora de la última, que
+     * es más nueva. Un cobro nuevo después del aviso ya es otra cosa: borra el comprobante, y el que llegue es de ese
+     * cobro, con su propio aviso.
+     */
+    private static function mismoComprobante(Package $paquete, int $llego): bool
+    {
+        $cobro = $paquete->domicilio_cobrado_at !== null ? Carbon::parse($paquete->domicilio_cobrado_at)->getTimestamp() : null;
+
+        return Carbon::parse($paquete->domicilio_comprobante_at)->getTimestamp() >= $llego
+            && ($cobro === null || $cobro <= $llego);
     }
 
     /** Los equipos con avisos de quienes cobran hoy (una cuenta desactivada, o que pasó a repartidor, no recibe). */
@@ -287,8 +303,8 @@ final class AvisosCelular
         }
     }
 
-    /** "a las 14:52" si es hoy; si no, "mañana a las 8:30" o "el 21 de noviembre a las 9:10". */
-    private static function hora(CarbonInterface $momento): string
+    /** "a las 14:52" si es hoy; si no, "mañana a las 8:30" o "el 21 de noviembre a las 9:10". También para la campana. */
+    public static function hora(CarbonInterface $momento): string
     {
         return match (true) {
             $momento->isToday() => 'a las ' . $momento->format('H:i'),

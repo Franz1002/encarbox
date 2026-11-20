@@ -9,6 +9,7 @@ use App\Models\WhatsappVisto;
 use App\Services\AvisoDestinatario;
 use App\Support\MotivoWhatsapp;
 use App\Support\Telefono;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -201,14 +202,12 @@ class Conversaciones
 
     /**
      * Cuántas conversaciones tienen algo escrito por el cliente que nadie leyó (el número del menú).
-     * Cuentan los textos, fotos y audios. Los botones y las ubicaciones no: esos los atiende el sistema solo.
+     * Cuentan los textos, fotos y audios. Los botones y las ubicaciones para un domicilio no: esos los atiende el
+     * sistema solo (paraLeer).
      */
     public static function conNovedades(): int
     {
-        return WhatsappMensaje::query()
-            ->where('direccion', 'entrante')
-            ->whereNotIn('tipo', self::TIPOS_AUTOMATICOS)
-            ->where('whatsapp_mensajes.created_at', '>=', now()->subDays(7))
+        return self::paraLeer(WhatsappMensaje::query())
             ->leftJoin('whatsapp_vistos', 'whatsapp_vistos.telefono', '=', 'whatsapp_mensajes.telefono')
             ->where(fn ($q) => $q->whereNull('whatsapp_vistos.visto_at')
                 ->orWhereColumn('whatsapp_mensajes.created_at', '>', 'whatsapp_vistos.visto_at'))
@@ -216,15 +215,35 @@ class Conversaciones
             ->count('whatsapp_mensajes.telefono');
     }
 
+    /**
+     * ¿Ese cliente escribió algo que nadie leyó todavía? Abrir la conversación lo da por leído, para todos: con eso se
+     * apaga su aviso en la campana del panel (App\Services\Avisos\AvisosPanel).
+     */
+    public static function tieneSinLeer(string $telefono): bool
+    {
+        return self::sinLeerDe($telefono, WhatsappVisto::where('telefono', $telefono)->value('visto_at')) > 0;
+    }
+
     /** Lo que el cliente manda al tocar algo que el sistema ya responde solo. */
-    private const TIPOS_AUTOMATICOS = ['button', 'interactive', 'location'];
+    private const TIPOS_AUTOMATICOS = ['button', 'interactive'];
+
+    /**
+     * Lo que el cliente mandó en los últimos 7 días y alguien tiene que leer: todo, menos los botones y la ubicación
+     * que el sistema usó para un domicilio (queda con su paquete). Una ubicación que llegó sin que se la pidiera, sí:
+     * nadie la atendió (también va a la campana del panel).
+     */
+    private static function paraLeer(Builder $consulta): Builder
+    {
+        return $consulta
+            ->where('whatsapp_mensajes.direccion', 'entrante')
+            ->whereNotIn('whatsapp_mensajes.tipo', self::TIPOS_AUTOMATICOS)
+            ->where(fn ($q) => $q->where('whatsapp_mensajes.tipo', '!=', 'location')->orWhereNull('whatsapp_mensajes.package_id'))
+            ->where('whatsapp_mensajes.created_at', '>=', now()->subDays(7));
+    }
 
     private static function sinLeerDe(string $telefono, mixed $visto): int
     {
-        return WhatsappMensaje::where('telefono', $telefono)
-            ->where('direccion', 'entrante')
-            ->whereNotIn('tipo', self::TIPOS_AUTOMATICOS)
-            ->where('created_at', '>=', now()->subDays(7))
+        return self::paraLeer(WhatsappMensaje::query()->where('telefono', $telefono))
             ->when($visto, fn ($q) => $q->where('created_at', '>', $visto))
             ->count();
     }

@@ -6,8 +6,12 @@ use App\Jobs\AvisarAlCelular;
 use App\Models\Package;
 use App\Models\WhatsappBaja;
 use App\Models\WhatsappMensaje;
+use App\Notifications\AvisoPanel;
+use App\Services\Avisos\AvisosCelular;
+use App\Services\Avisos\AvisosPanel;
 use App\Services\CobroDomicilio;
 use App\Services\SeguimientoPaquete;
+use App\Services\WhatsApp\Conversaciones;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
@@ -29,6 +33,9 @@ class WebhookWhatsappTest extends TestCase
 
     private int $mensajes = 0;
 
+    /** Meta rechaza lo que el sistema le manda (por ejemplo, la respuesta al cliente). */
+    private bool $metaRechaza = false;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -43,6 +50,10 @@ class WebhookWhatsappTest extends TestCase
         // Cada mensaje que sale recibe su propio número de Meta (wamid), como en la realidad
         $enviados = 0;
         Http::fake(['graph.facebook.com/*' => function () use (&$enviados) {
+            if ($this->metaRechaza) {
+                return Http::response(['error' => ['message' => 'Message failed to send because more than 24 hours have passed', 'code' => 131047]], 400);
+            }
+
             return Http::response(['messages' => [['id' => 'wamid.salida.' . (++$enviados)]]]);
         }]);
     }
@@ -144,14 +155,117 @@ class WebhookWhatsappTest extends TestCase
         CobroDomicilio::cobrar($paquete->fresh(), 15);
 
         // El comprobante en dos fotos seguidas: un solo aviso, como la respuesta al cliente
+        Carbon::setTestNow(now()->addMinutes(5));
         $this->llega(['type' => 'image', 'image' => ['id' => 'media-1', 'mime_type' => 'image/jpeg']])->assertOk();
+        $primera = now()->getTimestamp();
+        Carbon::setTestNow(now()->addSeconds(40));
         $this->llega(['type' => 'image', 'image' => ['id' => 'media-2', 'mime_type' => 'image/jpeg']])->assertOk();
         $this->assertNotNull($paquete->fresh()->domicilio_comprobante_at);
         $this->assertCount(1, $avisos('comprobante'));
-        $this->assertSame(
-            (string) Carbon::parse($paquete->fresh()->domicilio_comprobante_at)->getTimestamp(),
-            $avisos('comprobante')->first()->referencia,
-        );
+        $referencia = $avisos('comprobante')->first()->referencia;
+        $this->assertSame((string) $primera, $referencia);
+
+        // La segunda foto no le quita el aviso: el trabajo de la cola, que corre después, lo manda igual
+        $this->assertTrue(AvisosCelular::sigueValiendo('comprobante', $paquete->fresh(), $referencia));
+
+        // Un cobro nuevo, y su comprobante: ese aviso ya es de otro cobro
+        Carbon::setTestNow(now()->addHour());
+        CobroDomicilio::cobrar($paquete->fresh(), 15);
+        $this->assertFalse(AvisosCelular::sigueValiendo('comprobante', $paquete->fresh(), $referencia));
+        Carbon::setTestNow(now()->addMinute());
+        $this->llega(['type' => 'image', 'image' => ['id' => 'media-3', 'mime_type' => 'image/jpeg']])->assertOk();
+        $this->assertFalse(AvisosCelular::sigueValiendo('comprobante', $paquete->fresh(), $referencia));
+        $this->assertCount(2, $avisos('comprobante'));
+        Carbon::setTestNow();
+    }
+
+    public function test_el_comprobante_en_dos_fotos_sigue_en_la_campana(): void
+    {
+        $caja = $this->usuario('cajero');
+        $paquete = $this->paquete([], [
+            'domicilio' => true,
+            'domicilio_estado' => 'solicitado',
+            'domicilio_lat' => -17.38,
+            'domicilio_lng' => -66.15,
+        ]);
+        CobroDomicilio::cobrar($paquete, 15);
+        $campana = fn () => $caja->unreadNotifications()->where('type', AvisoPanel::class)->get()->pluck('data.title')->all();
+
+        Carbon::setTestNow(now()->addMinutes(3));
+        $this->llega(['type' => 'image', 'image' => ['id' => 'media-1', 'mime_type' => 'image/jpeg']])->assertOk();
+        Carbon::setTestNow(now()->addSeconds(30));
+        $this->llega(['type' => 'image', 'image' => ['id' => 'media-2', 'mime_type' => 'image/jpeg']])->assertOk();
+
+        // Lo que apaga lo resuelto no lo toca: el pago sigue por confirmar
+        $this->assertSame(0, AvisosPanel::apagarResueltos());
+        $this->assertSame(['Llegó un comprobante'], $campana());
+        Carbon::setTestNow();
+    }
+
+    public function test_si_meta_rechaza_la_respuesta_el_aviso_sale_igual(): void
+    {
+        $caja = $this->usuario('cajero');
+        Queue::fake([AvisarAlCelular::class]);
+        $paquete = $this->paquete();
+        $campana = fn () => $caja->unreadNotifications()->where('type', AvisoPanel::class)->get()->pluck('data.title')->all();
+
+        $this->boton('DOMICILIO', $paquete)->assertOk();
+        $this->llega(['type' => 'location', 'location' => ['latitude' => -17.38, 'longitude' => -66.15]])->assertOk();
+
+        // La referencia: el pedido queda igual, y el aviso sale aunque Meta no deje responderle
+        $this->metaRechaza = true;
+        $this->llega(['type' => 'text', 'text' => ['body' => 'Casa azul de dos pisos']])->assertOk();
+        $this->assertSame('solicitado', $paquete->fresh()->domicilio_estado);
+        $this->assertSame(['Domicilio por cobrar'], $campana());
+        Queue::assertPushed(AvisarAlCelular::class, fn (AvisarAlCelular $t) => $t->tipo === 'pedido');
+
+        // El comprobante, igual
+        $this->metaRechaza = false;
+        CobroDomicilio::cobrar($paquete->fresh(), 15);
+        $this->metaRechaza = true;
+        $this->llega(['type' => 'image', 'image' => ['id' => 'media-1', 'mime_type' => 'image/jpeg']])->assertOk();
+        $this->assertNotNull($paquete->fresh()->domicilio_comprobante_at);
+        $this->assertSame(['Llegó un comprobante'], $campana());
+        Queue::assertPushed(AvisarAlCelular::class, fn (AvisarAlCelular $t) => $t->tipo === 'comprobante');
+
+        // Las respuestas que no salieron quedan anotadas como fallidas, como siempre
+        $this->assertSame(2, WhatsappMensaje::where('direccion', 'saliente')->where('estado', 'failed')->count());
+    }
+
+    public function test_una_ubicacion_que_nadie_pidio_o_un_contacto_van_a_la_campana(): void
+    {
+        $caja = $this->usuario('cajero');
+        $campana = fn () => $caja->unreadNotifications()->where('type', AvisoPanel::class)->get()->pluck('data.body')->all();
+
+        // Una reacción (un 👍) no pide nada
+        $this->llega(['type' => 'reaction', 'reaction' => ['message_id' => 'wamid.salida.1', 'emoji' => '👍']])->assertOk();
+        $this->assertSame([], $campana());
+
+        // Una ubicación sin un domicilio que la espere: nadie la atendió, alguien tiene que leerla
+        $this->llega(['type' => 'location', 'location' => ['latitude' => -17.38, 'longitude' => -66.15]])->assertOk();
+        $this->assertSame(['Mandó una ubicación.'], $campana());
+        $this->assertTrue(Conversaciones::tieneSinLeer(self::CLIENTE));
+        $this->assertSame(0, AvisosPanel::apagarResueltos());
+
+        // Un contacto: en el mismo aviso de esa conversación
+        $this->llega(['type' => 'contacts', 'contacts' => [['name' => ['formatted_name' => 'Ana'], 'phones' => [['phone' => '+59170000002']]]]])->assertOk();
+        $this->assertSame(['2 mensajes. El último: Mandó un contacto.'], $campana());
+
+        // La respuesta automática sigue siendo solo para textos, fotos y audios
+        $this->assertSame(0, WhatsappMensaje::where('direccion', 'saliente')->count());
+    }
+
+    public function test_la_ubicacion_de_un_domicilio_no_queda_sin_leer(): void
+    {
+        $paquete = $this->paquete();
+
+        $this->boton('DOMICILIO', $paquete)->assertOk();
+        $this->llega(['type' => 'location', 'location' => ['latitude' => -17.38, 'longitude' => -66.15]])->assertOk();
+
+        // La atendió el sistema: ni la campana ni el número de Conversaciones
+        $this->assertSame('esperando_referencia', $paquete->fresh()->domicilio_estado);
+        $this->assertFalse(Conversaciones::tieneSinLeer(self::CLIENTE));
+        $this->assertSame(0, Conversaciones::conNovedades());
     }
 
     public function test_volver_a_pedirlo_despues_de_un_cobro_vencido_avisa_al_celular(): void
@@ -170,6 +284,25 @@ class WebhookWhatsappTest extends TestCase
 
         $this->assertSame('solicitado', $paquete->fresh()->domicilio_estado);
         Queue::assertPushed(AvisarAlCelular::class, fn (AvisarAlCelular $t) => $t->tipo === 'otra_vez' && $t->paquete === $paquete->id);
+    }
+
+    public function test_la_campana_del_panel_avisa_el_pedido_y_los_mensajes_sin_respuesta(): void
+    {
+        $caja = $this->usuario('cajero');
+        $paquete = $this->paquete();
+        $campana = fn () => $caja->unreadNotifications()->where('type', AvisoPanel::class)->get();
+
+        // Un mensaje que el sistema no contesta solo: a la campana, para que alguien lo lea
+        $this->llega(['type' => 'text', 'text' => ['body' => '¿Hasta qué hora atienden?']])->assertOk();
+        $this->assertSame(['«¿Hasta qué hora atienden?»'], $campana()->pluck('data.body')->all());
+
+        // El pedido de domicilio lo atiende el sistema: la referencia avisa como pedido, no como mensaje
+        $this->boton('DOMICILIO', $paquete)->assertOk();
+        $this->llega(['type' => 'location', 'location' => ['latitude' => -17.38, 'longitude' => -66.15]])->assertOk();
+        $this->llega(['type' => 'text', 'text' => ['body' => 'Casa azul de dos pisos']])->assertOk();
+
+        // (llegan en el mismo segundo: sin un orden fijo)
+        $this->assertSame(['Domicilio por cobrar', 'Mensaje de Cliente D.'], $campana()->pluck('data.title')->sort()->values()->all());
     }
 
     public function test_un_paquete_ya_entregado_no_vuelve_a_empezar(): void
