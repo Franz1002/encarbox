@@ -311,6 +311,27 @@ final class AvisosPanel
         return self::sinVer()->filter(fn (DatabaseNotification $n): bool => (self::aviso($n)['tipo'] ?? null) === $tipo)->values();
     }
 
+    /** Los avisos de ese tipo de hoy, vistos o no, de todas las personas. */
+    public static function deHoy(string $tipo): Collection
+    {
+        return DatabaseNotification::query()
+            ->where('type', AvisoPanel::class)
+            ->where('created_at', '>=', now()->startOfDay())
+            ->get(['id', 'data', 'notifiable_id', 'notifiable_type', 'read_at'])
+            ->filter(fn (DatabaseNotification $n): bool => (self::aviso($n)['tipo'] ?? null) === $tipo)
+            ->values();
+    }
+
+    /**
+     * Cambia lo que dice un aviso que ya está en la campana de alguien, sin crear otro: la página lo reconoce por su id y
+     * no vuelve a sonar ni a salir flotando, pero el texto y el número quedan al día. Con $deNuevo, uno que esa persona
+     * ya había visto vuelve a figurar sin ver.
+     */
+    public static function actualizar(DatabaseNotification $aviso, string $titulo, string $cuerpo, string $icono, string $color, string $url, array $deQue, bool $deNuevo = false): void
+    {
+        $aviso->forceFill(['data' => self::datos($titulo, $cuerpo, $icono, $color, $url, $deQue)] + ($deNuevo ? ['read_at' => null] : []))->save();
+    }
+
     /** Borra esos avisos (el nuevo que los reemplaza lleva todo lo de ellos). */
     public static function borrar(\Illuminate\Support\Collection $avisos): void
     {
@@ -325,7 +346,7 @@ final class AvisosPanel
         return DatabaseNotification::query()
             ->where('type', AvisoPanel::class)
             ->whereNull('read_at')
-            ->get(['id', 'data']);
+            ->get(['id', 'data', 'notifiable_id', 'notifiable_type']);
     }
 
     /** @param  \Illuminate\Support\Collection<int, DatabaseNotification>  $avisos */

@@ -113,8 +113,8 @@ class ImpresoraTest extends TestCase
         $this->assertSame('Desde las 08:02.', $estado['detalle']);
         $this->assertSame([], ColaImpresion::cortesDeHoy());
 
-        // 40 segundos callada: desconectada, y el corte sigue abierto
-        Carbon::setTestNow('2026-11-17 08:03:00');
+        // 50 segundos callada (más de 45): desconectada, y el corte sigue abierto
+        Carbon::setTestNow('2026-11-17 08:03:10');
         $estado = ColaImpresion::estado();
         $this->assertSame('desconectada', $estado['estado']);
         $this->assertSame('Dejó de responder a las 08:02.', $estado['detalle']);
@@ -131,10 +131,12 @@ class ImpresoraTest extends TestCase
         $this->assertSame('Desde las 08:05.', ColaImpresion::estado()['detalle']);
 
         // Apagada de noche: al otro día no es un corte, y ayer quedó atrás
-        Carbon::setTestNow('2026-11-17 19:10:00');
+        Carbon::setTestNow('2026-11-17 18:50:00');
         $this->pregunta();
         Carbon::setTestNow('2026-11-18 07:55:00');
-        $this->assertSame('La última vez que respondió fue ayer a las 19:10.', ColaImpresion::estado()['detalle']);
+        $estado = ColaImpresion::estado();
+        $this->assertSame(['sin_conectar', 'Apagada'], [$estado['estado'], $estado['texto']]);
+        $this->assertSame('La última vez que respondió fue ayer a las 18:50.', $estado['detalle']);
         $this->assertSame([], ColaImpresion::cortesDeHoy());
         $this->pregunta();
         $this->assertSame([], ColaImpresion::cortesDeHoy());
@@ -147,13 +149,29 @@ class ImpresoraTest extends TestCase
         $this->assertSame('verde', AvisosImpresora::paraElIcono()['color']);
         $this->assertStringStartsWith('Impresora de la oficina: conectada.', AvisosImpresora::paraElIcono()['texto']);
 
-        // Desconectada con la oficina abierta: rojo
-        Carbon::setTestNow(now()->addMinute());
+        // Un corte de un minuto: todavía nada que hacer, sigue verde (la campana avisa a los 2)
+        Carbon::setTestNow('2026-11-17 10:01:00');
+        $this->assertSame('verde', AvisosImpresora::paraElIcono()['color']);
+
+        // Más de 2 minutos con la oficina abierta: rojo, como el aviso
+        Carbon::setTestNow('2026-11-17 10:03:00');
         $this->assertSame('rojo', AvisosImpresora::paraElIcono()['color']);
+        $this->assertSame('Impresora de la oficina: desconectada. Dejó de responder a las 10:00.', AvisosImpresora::paraElIcono()['texto']);
 
         // Con la oficina cerrada es lo normal: gris
         Carbon::setTestNow('2026-11-17 21:00:00');
         $this->assertSame('gris', AvisosImpresora::paraElIcono()['color']);
+
+        // Al otro día, antes de que alguien encienda la PC: gris, no rojo
+        Carbon::setTestNow('2026-11-18 08:30:00');
+        $this->assertSame('gris', AvisosImpresora::paraElIcono()['color']);
+        $this->assertStringStartsWith('Impresora de la oficina: todavía no se conectó hoy.', AvisosImpresora::paraElIcono()['texto']);
+
+        // Conectada, pero con un ticket que no salió: rojo
+        $this->pregunta();
+        $this->ticket()->forceFill(['estado' => Impresion::FALLIDA])->save();
+        $this->assertSame('rojo', AvisosImpresora::paraElIcono()['color']);
+        $this->assertSame('Impresora de la oficina: conectada, pero 1 ticket no salió.', AvisosImpresora::paraElIcono()['texto']);
     }
 
     public function test_la_campana_trae_el_estado_para_el_icono(): void
@@ -186,7 +204,7 @@ class ImpresoraTest extends TestCase
         AvisosImpresora::revisar();
         AvisosImpresora::revisar();
         foreach ([$admin, $caja] as $usuario) {
-            $this->assertSame(['La impresora se desconectó | La PC de la oficina dejó de responder a las 10:00. Revisa que la ventana «Impresora de Encarbox» siga abierta y que haya internet.'], $this->campana($usuario));
+            $this->assertSame(['La impresora se desconectó | La PC de la oficina dejó de responder a las 10:00. Lo que pidas imprimir espera y sale solo cuando vuelva. En la oficina: revisa que la PC esté encendida y con internet, y que la ventana «Impresora de Encarbox» esté abierta (puede estar minimizada, abajo en la barra de tareas).'], $this->campana($usuario));
         }
         $this->assertSame([], $this->campana($repartidor));
         $this->assertSame(0, AvisosPanel::apagarResueltos());
@@ -197,14 +215,47 @@ class ImpresoraTest extends TestCase
         $this->assertSame(2, AvisosPanel::apagarResueltos());
         $this->assertSame([], $this->campana($admin));
 
-        // Otro corte, otro aviso; y al cerrar la oficina también se apaga
-        Carbon::setTestNow('2026-11-17 18:57:00');
+        // Otro corte el mismo día: el mismo aviso vuelve a figurar sin ver ("otra vez"), sin crear otro (no vuelve a sonar)
+        $id = $caja->notifications()->value('id');
+        Carbon::setTestNow('2026-11-17 15:20:00');
         $this->pregunta();
-        Carbon::setTestNow('2026-11-17 18:59:30');
+        Carbon::setTestNow('2026-11-17 15:23:00');
         AvisosImpresora::revisar();
-        $this->assertCount(1, $this->campana($caja));
+        $this->assertSame(['La impresora se desconectó otra vez | La PC de la oficina dejó de responder a las 15:20 (es la 2.ª vez hoy). Lo que pidas imprimir espera y sale solo cuando vuelva. En la oficina: revisa que la PC esté encendida y con internet, y que la ventana «Impresora de Encarbox» esté abierta (puede estar minimizada, abajo en la barra de tareas).'], $this->campana($caja));
+        $this->assertSame([$id], $caja->notifications()->pluck('id')->all());
+
+        // Al cerrar la oficina se apaga
         Carbon::setTestNow('2026-11-17 19:00:00');
         $this->assertSame(2, AvisosPanel::apagarResueltos());
+    }
+
+    public function test_apagarla_para_cerrar_no_avisa(): void
+    {
+        $caja = $this->usuario('cajero');
+
+        // La apagan a las 18:45 (la oficina cierra a las 19:00): es la última media hora, no se avisa
+        Carbon::setTestNow('2026-11-17 18:45:00');
+        $this->pregunta();
+        Carbon::setTestNow('2026-11-17 18:50:00');
+        AvisosImpresora::revisar();
+        $this->assertSame([], $this->campana($caja));
+
+        // A las 18:20 sí: falta para cerrar
+        Carbon::setTestNow('2026-11-17 18:20:00');
+        $this->pregunta();
+        Carbon::setTestNow('2026-11-17 18:23:00');
+        AvisosImpresora::revisar();
+        $this->assertCount(1, $this->campana($caja));
+
+        // Apagada en la última media hora: el ícono va en gris, no en verde ni en rojo
+        Carbon::setTestNow('2026-11-17 18:45:00');
+        $this->pregunta();
+        Carbon::setTestNow('2026-11-17 18:50:00');
+        $this->assertSame('gris', AvisosImpresora::paraElIcono()['color']);
+
+        // Y a la noche no queda un corte abierto en la página
+        Carbon::setTestNow('2026-11-17 20:00:00');
+        $this->assertNull(collect(ColaImpresion::cortesDeHoy())->firstWhere('hasta', null));
     }
 
     public function test_sin_aviso_de_noche_ni_si_no_se_conecto_hoy(): void
@@ -231,20 +282,24 @@ class ImpresoraTest extends TestCase
         $uno = $this->ticket('Recibo R-01005 con 2 talones');
         $dos = $this->ticket('Comprobante de entrega ENB-K3A7UV');
 
+        // El error que manda la PC es el de Windows, en inglés: se guarda en palabras del personal
         for ($i = 0; $i < ColaImpresion::INTENTOS; $i++) {
-            $this->resultado($uno, false, 'No se pudo abrir la impresora compartida "TICKET"');
+            $this->resultado($uno, false, 'Failed to copy file to printer');
         }
 
         $this->assertSame(Impresion::FALLIDA, $uno->fresh()->estado);
-        $this->assertSame(['Un ticket no salió | Recibo R-01005 con 2 talones: la impresora falló 5 veces (No se pudo abrir la impresora compartida "TICKET"). Revisa la impresora y vuelve a imprimirlo en «Impresora».'], $this->campana($caja));
+        $this->assertStringStartsWith('Windows no pudo mandarle el ticket', $uno->fresh()->error);
+        $this->assertSame(['Un ticket no salió | Recibo R-01005 con 2 talones: Windows no lo aceptó 5 veces. Windows no pudo mandarle el ticket a la impresora de la PC de la oficina. Reinicia esa PC; si sigue, revisa que la impresora esté encendida, instalada y compartida. Si todavía hace falta, vuelve a imprimirlo en «Impresora»; si no, quítalo.'], $this->campana($caja));
+        $primero = $caja->notifications()->value('id');
 
-        // Otro que falla: un solo aviso, con la cuenta
+        // Otro que falla: el mismo aviso cambia, con la cuenta (no vuelve a sonar: es el mismo)
         for ($i = 0; $i < ColaImpresion::INTENTOS; $i++) {
-            $this->resultado($dos, false, 'Sin papel');
+            $this->resultado($dos, false, 'La impresora no responde');
         }
         foreach ([$admin, $caja] as $usuario) {
-            $this->assertSame(['No salieron 2 tickets | El último: Comprobante de entrega ENB-K3A7UV (Sin papel). Revisa la impresora y vuelve a imprimirlos en «Impresora».'], $this->campana($usuario));
+            $this->assertSame(['No salieron 2 tickets | El último: Comprobante de entrega ENB-K3A7UV. La impresora no responde. Si todavía hacen falta, vuelve a imprimirlos en «Impresora»; si no, quítalos.'], $this->campana($usuario));
         }
+        $this->assertSame([$primero], $caja->notifications()->pluck('id')->all());
 
         // Uno se vuelve a imprimir: el aviso sigue (falta el otro); el otro se quita: se apaga
         $this->actingAs($caja);
@@ -265,7 +320,7 @@ class ImpresoraTest extends TestCase
         AvisosImpresora::revisar();
         $this->assertSame(Impresion::VENCIDA, $recibo->fresh()->estado);
         $this->assertSame(Impresion::PENDIENTE, $talon->fresh()->estado);
-        $this->assertSame(['Un ticket venció | Recibo R-01006 esperó más de 3 horas sin salir y ya no va a salir solo. Si todavía hace falta, vuelve a imprimirlo en «Impresora».'], $this->campana($caja));
+        $this->assertSame(['Un ticket venció | Recibo R-01006 esperó más de 3 horas sin salir y ya no va a salir solo. Si todavía hace falta, vuelve a imprimirlo en «Impresora»; si no, quítalo.'], $this->campana($caja));
 
         // Ya vencido no se repite
         Carbon::setTestNow(now()->addMinutes(2));
@@ -275,12 +330,15 @@ class ImpresoraTest extends TestCase
 
         // Volver a imprimirlo: pendiente como recién pedido (no vence enseguida), y el aviso se apaga
         $this->actingAs($caja);
+        $armado = $recibo->created_at;
         $this->assertTrue(ColaImpresion::otraVez($recibo->id));
         $recibo->refresh();
         $this->assertSame(Impresion::PENDIENTE, $recibo->estado);
         $this->assertSame(0, $recibo->intentos);
-        $this->assertTrue($recibo->created_at->equalTo(now()));
-        $this->assertSame($caja->id, $recibo->user_id);
+        // Cuándo se armó no cambia; la espera cuenta desde que se volvió a pedir
+        $this->assertTrue($recibo->created_at->equalTo($armado));
+        $this->assertTrue($recibo->otra_vez_at->equalTo(now()));
+        $this->assertSame($caja->id, $recibo->otra_vez_por);
         $this->assertSame([], ColaImpresion::vencer()->all());
         $this->assertSame(1, AvisosPanel::apagarResueltos());
     }
@@ -297,10 +355,75 @@ class ImpresoraTest extends TestCase
         $this->assertFalse(ColaImpresion::quitar($impreso->id));
         $this->assertFalse(ColaImpresion::otraVez($espera->id));
 
-        // Lo que espera se puede quitar: ya no sale
+        // Lo que espera se puede quitar: ya no sale, y queda quién lo quitó
+        $caja = $this->usuario('cajero');
+        $this->actingAs($caja);
         $this->assertTrue(ColaImpresion::quitar($espera->id));
         $this->assertFalse(ColaImpresion::quitar($espera->id));
+        $this->assertSame([Impresion::QUITADA, $caja->id], [$espera->fresh()->estado, $espera->fresh()->quitada_por]);
         $this->assertSame([], $this->pregunta());
+    }
+
+    public function test_reimprimir_desde_paquetes_reemplaza_al_que_no_salio(): void
+    {
+        $caja = $this->usuario('cajero');
+        $viejo = $this->ticket('Recibo R-01009 con 1 talón', ['sin_vencer' => true]);
+        $viejo->forceFill(['estado' => Impresion::FALLIDA, 'intentos' => 5])->save();
+        AvisosImpresora::tickets(AvisosImpresora::FALLIDO, collect([$viejo]));
+        $this->assertCount(1, $this->campana($caja));
+
+        // "Reimprimir" en Paquetes arma el mismo ticket: el que no salió deja de figurar, y su aviso se apaga
+        $nuevo = $this->ticket('Recibo R-01009 con 1 talón', ['sin_vencer' => true]);
+        $this->assertNull(Impresion::find($viejo->id));
+        $this->assertSame(1, AvisosPanel::apagarResueltos());
+
+        // Pedido dos veces mientras espera: sale una sola
+        $this->ticket('Recibo R-01009 con 1 talón', ['sin_vencer' => true]);
+        $this->assertNull(Impresion::find($nuevo->id));
+        $this->assertCount(1, $this->pregunta());
+    }
+
+    public function test_si_la_pc_avisa_tarde_que_salio_queda_enviado(): void
+    {
+        $ticket = $this->ticket('Comprobante de entrega ENB-K3A7UV');
+
+        // Salió justo antes de un corte; mientras tanto se dio por vencido
+        Carbon::setTestNow(now()->addHours(ColaImpresion::HORAS_DE_ESPERA)->addMinute());
+        ColaImpresion::vencer();
+        $this->assertSame(Impresion::VENCIDA, $ticket->fresh()->estado);
+
+        // La PC vuelve y avisa que salió: salió
+        $this->resultado($ticket, true);
+        $this->assertSame(Impresion::IMPRESA, $ticket->fresh()->estado);
+
+        // Un fallo que llega tarde no lo cambia
+        $this->resultado($ticket, false, 'Failed to copy file to printer');
+        $this->assertSame(Impresion::IMPRESA, $ticket->fresh()->estado);
+    }
+
+    public function test_los_cortes_quedan_aunque_se_borre_la_cache(): void
+    {
+        $this->pregunta();
+        Carbon::setTestNow('2026-11-17 10:05:00');
+        $this->pregunta();
+        $this->assertCount(1, ColaImpresion::cortesDeHoy());
+
+        // optimize:clear vacía la caché: los cortes y "conectada desde" están en la base
+        \Illuminate\Support\Facades\Cache::flush();
+        $this->assertCount(1, ColaImpresion::cortesDeHoy());
+
+        // Dos consultas juntas no anotan el mismo corte dos veces
+        Carbon::setTestNow('2026-11-17 10:07:00');
+        ColaImpresion::anotarConsulta();
+        ColaImpresion::anotarConsulta();
+        $this->assertCount(1, ColaImpresion::cortesDeHoy());
+
+        // Al otro día, los de ayer van en el resumen de días anteriores
+        Carbon::setTestNow('2026-11-18 09:00:00');
+        $this->assertSame([], ColaImpresion::cortesDeHoy());
+        $dias = ColaImpresion::cortesDeDiasAnteriores();
+        $this->assertSame(1, $dias[0]['cuantos']);
+        $this->assertSame(300, $dias[0]['segundos']);
     }
 
     public function test_la_pagina_vuelve_a_imprimir_y_quita(): void
@@ -323,10 +446,11 @@ class ImpresoraTest extends TestCase
             ->assertNotified('Ticket quitado');
 
         $this->assertSame(Impresion::PENDIENTE, $fallido->fresh()->estado);
-        $this->assertNull(Impresion::find($espera->id));
+        $this->assertSame([Impresion::QUITADA, $caja->id], [$espera->fresh()->estado, $espera->fresh()->quitada_por]);
 
-        // Otra vez el mismo: ya cambió, no hace nada
+        // Otra vez el mismo: ya cambió, no hace nada. Y figura en "Quitados hoy"
         Livewire::test(Impresora::class)
+            ->assertSee('Quitados hoy')
             ->callAction('quitar', arguments: ['impresion' => $espera->id])
             ->assertNotified('Ese ticket ya cambió');
     }

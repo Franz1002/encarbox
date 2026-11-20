@@ -5,9 +5,9 @@
     @php
         // ?v= cambia cada vez que se modifica el archivo, así el navegador no usa una copia vieja
         $v = fn (string $archivo) => asset($archivo) . '?v=' . filemtime(public_path($archivo));
-        $color = $estado['estado'] === 'conectada' ? 'verde' : ($estado['abierta'] ? 'rojo' : 'gris');
-        $hora = fn ($momento) => $momento ? \App\Services\ColaImpresion::cuando($momento) : '';
-        $quien = fn ($t) => $t->usuario?->name ? \App\Filament\Pages\Casilleros::nombreCorto((string) $t->usuario->name) : null;
+        $cuando = fn ($momento) => $momento ? \App\Services\ColaImpresion::cuando($momento) : '';
+        $nombre = fn ($usuario) => $usuario?->name ? \App\Filament\Pages\Casilleros::nombreCorto((string) $usuario->name) : null;
+        $duracion = fn (int $segundos) => \App\Services\ColaImpresion::duracion($segundos);
     @endphp
 
     @assets
@@ -24,16 +24,18 @@
                 </p>
                 <p class="im-estado__detalle">{{ $estado['detalle'] }}</p>
 
-                @if ($estado['estado'] !== 'conectada')
-                    @if ($estado['abierta'])
-                        <p class="im-estado__ayuda">
-                            En la PC de la oficina, revisa que la ventana «Impresora de Encarbox» esté abierta (puede estar
-                            minimizada, abajo en la barra de tareas) y que haya internet. Si no está, ábrela con doble clic en
-                            «impresora-encarbox.bat». Los tickets esperan y salen solos cuando vuelve.
-                        </p>
-                    @else
-                        <p class="im-estado__ayuda">La oficina está cerrada: que no esté conectada es lo normal. Los tickets esperan y salen al abrir.</p>
-                    @endif
+                @if ($estado['estado'] === 'desconectada' && $estado['abierta'] && ! $caida)
+                    <p class="im-estado__ayuda">
+                        Puede ser un corte corto: si pasa de {{ \App\Services\Avisos\AvisosImpresora::MINUTOS_PARA_AVISAR }} minutos, la campana avisa.
+                    </p>
+                @elseif ($estado['estado'] !== 'conectada' && $estado['abierta'])
+                    <p class="im-estado__ayuda">
+                        Lo que pidas imprimir espera y sale solo cuando vuelva. En la oficina, revisa que la PC esté encendida y
+                        con internet, y que la ventana «Impresora de Encarbox» esté abierta (puede estar minimizada, abajo en la
+                        barra de tareas; su última línea dice qué pasa). Si no está, ábrela con doble clic en «impresora-encarbox.bat».
+                    </p>
+                @elseif (! $estado['abierta'] && $estado['estado'] !== 'conectada')
+                    <p class="im-estado__ayuda">La oficina está cerrada: que esté apagada es lo normal. Lo que se pida imprimir espera y sale al abrir.</p>
                 @endif
             </div>
         </section>
@@ -51,13 +53,23 @@
                             @else
                                 Desde las {{ $corte['desde']->format('H:i') }}, <strong>sigue sin responder</strong>
                             @endif
-                            {{-- Uno corto se dice en segundos: "De 12:04 a 12:04 · 1 min" confunde --}}
-                            <span class="im-gris">· {{ $corte['segundos'] < 60 ? $corte['segundos'] . ' s' : $corte['minutos'] . ' min' }}</span>
+                            <span class="im-gris">· {{ $duracion($corte['segundos']) }}</span>
                         </li>
                     @endforeach
                 </ul>
             @endif
-            <p class="im-nota">Es un corte cuando la PC de la oficina pasa más de {{ \App\Services\ColaImpresion::SEGUNDOS_SIN_NOTICIAS }} segundos sin responder.</p>
+            <p class="im-nota">
+                @if ($diasAnteriores === [])
+                    Ninguno en los {{ \App\Services\ColaImpresion::DIAS_DE_CORTES - 1 }} días anteriores.
+                @else
+                    Días anteriores:
+                    @foreach ($diasAnteriores as $dia)
+                        {{ $dia['dia']->isYesterday() ? 'ayer' : $dia['dia']->locale('es')->isoFormat('dddd D') }}, {{ $dia['cuantos'] }} {{ $dia['cuantos'] === 1 ? 'corte' : 'cortes' }}
+                        (el más largo, {{ $duracion($dia['segundos']) }}){{ $loop->last ? '.' : ' ·' }}
+                    @endforeach
+                @endif
+                Es un corte cuando la PC de la oficina pasa más de {{ \App\Services\ColaImpresion::SEGUNDOS_SIN_NOTICIAS }} segundos sin responder, con la oficina abierta.
+            </p>
         </section>
 
         @if ($noSalieron->isNotEmpty())
@@ -69,13 +81,16 @@
                             <div class="im-ticket__datos">
                                 <p class="im-ticket__que">{{ $t->descripcion }}</p>
                                 <p class="im-ticket__meta">
-                                    Pedido {{ $hora($t->created_at) }}@if ($quien($t)) por {{ $quien($t) }}@endif
+                                    Pedido {{ $cuando($t->created_at) }}@if ($nombre($t->usuario)) por {{ $nombre($t->usuario) }}@endif
+                                    @if ($t->otra_vez_at)
+                                        · otra vez {{ $cuando($t->otra_vez_at) }}@if ($nombre($t->otraVezPor)) por {{ $nombre($t->otraVezPor) }}@endif
+                                    @endif
                                 </p>
                                 <p class="im-ticket__estado im-ticket__estado--{{ $t->estado === \App\Models\Impresion::FALLIDA ? 'rojo' : 'ambar' }}">
                                     @if ($t->estado === \App\Models\Impresion::FALLIDA)
-                                        La impresora falló {{ $t->intentos }} {{ $t->intentos === 1 ? 'vez' : 'veces' }}@if ($t->error): {{ $t->error }}@endif
+                                        Windows no lo aceptó {{ $t->intentos }} {{ $t->intentos === 1 ? 'vez' : 'veces' }}.@if ($t->error) {{ rtrim($t->error, '.') }}.@endif
                                     @else
-                                        Venció: esperó más de {{ $t->sin_vencer ? $diasTalones . ' días' : $horasDeEspera . ' horas' }} sin salir
+                                        Venció: esperó más de {{ $t->sin_vencer ? $diasTalones . ' días' : $horasDeEspera . ' horas' }} sin salir.
                                     @endif
                                 </p>
                             </div>
@@ -96,7 +111,7 @@
         <section class="im-bloque">
             <h2 class="im-bloque__titulo">En espera @if ($enEspera->isNotEmpty())<span class="im-cuenta im-cuenta--gris">{{ $enEspera->count() }}</span>@endif</h2>
             @if ($enEspera->isEmpty())
-                <p class="im-vacio">Nada: todo lo pedido ya salió.</p>
+                <p class="im-vacio">Nada: todo lo pedido ya se envió a la impresora.</p>
             @else
                 <ul class="im-tickets">
                     @foreach ($enEspera as $t)
@@ -104,12 +119,15 @@
                             <div class="im-ticket__datos">
                                 <p class="im-ticket__que">{{ $t->descripcion }}</p>
                                 <p class="im-ticket__meta">
-                                    Pedido {{ $hora($t->created_at) }}@if ($quien($t)) por {{ $quien($t) }}@endif
-                                    · {{ $t->sin_vencer ? 'espera hasta ' . $diasTalones . ' días' : 'espera hasta ' . $horasDeEspera . ' horas' }}
+                                    Pedido {{ $cuando($t->created_at) }}@if ($nombre($t->usuario)) por {{ $nombre($t->usuario) }}@endif
+                                    @if ($t->otra_vez_at)
+                                        · otra vez {{ $cuando($t->otra_vez_at) }}@if ($nombre($t->otraVezPor)) por {{ $nombre($t->otraVezPor) }}@endif
+                                    @endif
+                                    · espera hasta {{ $t->sin_vencer ? $diasTalones . ' días' : $horasDeEspera . ' horas' }}
                                 </p>
                                 @if ($t->intentos > 0)
                                     <p class="im-ticket__estado im-ticket__estado--ambar">
-                                        La impresora falló {{ $t->intentos }} {{ $t->intentos === 1 ? 'vez' : 'veces' }}@if ($t->error): {{ $t->error }}@endif. Lo vuelve a intentar.
+                                        Windows no lo aceptó {{ $t->intentos }} {{ $t->intentos === 1 ? 'vez' : 'veces' }}: lo vuelve a intentar.@if ($t->error) {{ rtrim($t->error, '.') }}.@endif
                                     </p>
                                 @endif
                             </div>
@@ -125,24 +143,51 @@
         </section>
 
         <section class="im-bloque">
-            <h2 class="im-bloque__titulo">Impresos hoy @if ($impresos->isNotEmpty())<span class="im-cuenta im-cuenta--gris">{{ $impresos->count() }}</span>@endif</h2>
-            @if ($impresos->isEmpty())
+            <h2 class="im-bloque__titulo">Enviados a la impresora hoy @if ($enviados->isNotEmpty())<span class="im-cuenta im-cuenta--gris">{{ $enviados->count() }}</span>@endif</h2>
+            @if ($enviados->isEmpty())
                 <p class="im-vacio">Todavía ninguno.</p>
             @else
                 <ul class="im-tickets im-tickets--compacta">
-                    @foreach ($impresos as $t)
-                        <li class="im-ticket" wire:key="im-impreso-{{ $t->id }}">
+                    @foreach ($enviados as $t)
+                        <li class="im-ticket" wire:key="im-enviado-{{ $t->id }}">
                             <div class="im-ticket__datos">
                                 <p class="im-ticket__que">{{ $t->descripcion }}</p>
                                 <p class="im-ticket__meta">
-                                    Salió a las {{ $t->impresa_at?->format('H:i') }}@if ($quien($t)) · lo pidió {{ $quien($t) }}@endif
+                                    Se envió a las {{ $t->impresa_at?->format('H:i') }}@if ($nombre($t->usuario)) · lo pidió {{ $nombre($t->usuario) }}@endif
                                 </p>
                             </div>
                         </li>
                     @endforeach
                 </ul>
             @endif
-            <p class="im-nota">Los tickets se borran a los 2 días: llevan datos de clientes. Para imprimir otra vez un recibo o un talón, usa «Reimprimir» en Paquetes.</p>
+            {{-- La PC copia el ticket a la impresora de Windows: sin papel o con la tapa abierta, Windows lo acepta igual y lo
+                 guarda hasta que se arregla. Pedirlo otra vez lo sacaría dos veces --}}
+            <p class="im-nota">
+                «Enviado» quiere decir que Windows lo recibió. ¿No salió? Revisa el papel, la tapa y que la impresora esté
+                encendida: Windows lo guarda y sale solo cuando la arreglas. No lo pidas otra vez ni canceles los documentos en
+                Windows hasta ver que no sale.
+            </p>
         </section>
+
+        @if ($quitados->isNotEmpty())
+            <section class="im-bloque">
+                <h2 class="im-bloque__titulo">Quitados hoy <span class="im-cuenta im-cuenta--gris">{{ $quitados->count() }}</span></h2>
+                <ul class="im-tickets im-tickets--compacta">
+                    @foreach ($quitados as $t)
+                        <li class="im-ticket" wire:key="im-quitado-{{ $t->id }}">
+                            <div class="im-ticket__datos">
+                                <p class="im-ticket__que">{{ $t->descripcion }}</p>
+                                <p class="im-ticket__meta">
+                                    @if ($nombre($t->quitadaPor)) Lo quitó {{ $nombre($t->quitadaPor) }} @else Se quitó @endif
+                                    a las {{ $t->updated_at?->format('H:i') }}
+                                </p>
+                            </div>
+                        </li>
+                    @endforeach
+                </ul>
+            </section>
+        @endif
+
+        <p class="im-nota">Los tickets se borran a los 2 días: llevan datos de clientes. Para imprimir otra vez un recibo o un talón que ya salió, usa «Reimprimir» en Paquetes.</p>
     </div>
 </x-filament-panels::page>

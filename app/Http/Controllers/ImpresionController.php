@@ -20,13 +20,14 @@ class ImpresionController extends Controller
     {
         $this->autorizar($request);
 
-        ColaImpresion::anotarConsulta();
-
         $trabajos = ColaImpresion::pendientes()->map(fn (Impresion $impresion) => [
             'id' => $impresion->id,
             'descripcion' => $impresion->descripcion,
             'datos' => $impresion->datos,
         ]);
+
+        // Recién con la respuesta armada: si el sistema falla (la PC recibe un error), no figura conectada en el panel
+        ColaImpresion::anotarConsulta();
 
         return response()->json(['trabajos' => $trabajos->values()])
             ->header('Cache-Control', 'no-store');

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Ajuste;
 use App\Models\Impresion;
 use App\Services\Avisos\AvisosImpresora;
 use App\Support\Domicilio;
@@ -31,7 +32,7 @@ use Mike42\Escpos\PrintConnectors\WindowsPrintConnector;
  */
 class ColaImpresion
 {
-    /** Un ticket que esperó más que esto ya no sale solo: hay que pedirlo de nuevo con "Reimprimir". */
+    /** Un ticket que esperó más que esto ya no sale solo: hay que pedirlo de nuevo. */
     public const HORAS_DE_ESPERA = 3;
 
     /**
@@ -50,19 +51,26 @@ class ColaImpresion
     /** Los tickets llevan datos de clientes: pasado este tiempo se borran de la tabla. */
     private const DIAS_QUE_SE_GUARDAN = 2;
 
-    /** Si la PC de la oficina no preguntó en este tiempo, se la da por desconectada. */
-    public const SEGUNDOS_SIN_NOTICIAS = 30;
+    /**
+     * Si la PC de la oficina no preguntó en este tiempo, se la da por desconectada (y es un corte). Pregunta cada 3
+     * segundos, pero una consulta sin respuesta la hace esperar hasta 25 y repetir: con 45 segundos, una consulta
+     * suelta perdida no cuenta como corte (la ventana de la oficina tampoco la cuenta).
+     */
+    public const SEGUNDOS_SIN_NOTICIAS = 45;
 
-    /** Cuántos cortes de un día se guardan, como mucho (los últimos). */
-    private const MAX_CORTES = 50;
+    /** Los cortes se guardan estos días: la página muestra los de hoy y un resumen de los anteriores. */
+    public const DIAS_DE_CORTES = 8;
 
+    /** La última consulta, en la caché: se escribe cada 3 segundos. */
     private const ULTIMA_CONSULTA = 'impresion.ultima_consulta';
 
-    /** Desde cuándo pregunta sin cortes. */
+    /**
+     * Desde cuándo pregunta sin cortes y los cortes, en la base (Ajuste): se escriben pocas veces, y así no se pierden si
+     * se borra la caché (`optimize:clear`).
+     */
     private const CONECTADA_DESDE = 'impresion.conectada_desde';
 
-    /** Los cortes de un día: impresion.cortes.2026-11-20 = [[desde, hasta], …] en segundos. */
-    private const CORTES = 'impresion.cortes.';
+    private const CORTES = 'impresion.cortes';
 
     /** ¿Este sistema deja los tickets en espera en vez de imprimirlos él mismo? */
     public static function activa(): bool
@@ -73,16 +81,26 @@ class ColaImpresion
     /**
      * Deja en espera un ticket ya armado (los bytes que irían a la impresora).
      * Con $sinVencer espera hasta que la oficina lo pida: es para lo que lleva talones.
+     *
+     * Si el mismo ticket ya esperaba, o no había salido (falló o venció), el nuevo lo reemplaza: así "Reimprimir" en
+     * Paquetes no lo saca dos veces, y lo que no salió deja de figurar (con su aviso en la campana). El nuevo lleva los
+     * datos de ahora (si cambió el casillero, el talón dice el nuevo).
      */
     public static function encolar(string $descripcion, string $bytes, bool $sinVencer = false): Impresion
     {
+        $descripcion = Str::limit($descripcion, 150);
+
         // Lo que todavía espera con talones no se borra por antiguo: se borra después de salir o de vencer
         Impresion::where('created_at', '<', now()->subDays(self::DIAS_QUE_SE_GUARDAN))
             ->where(fn ($q) => $q->where('estado', '!=', Impresion::PENDIENTE)->orWhere('sin_vencer', false))
             ->delete();
 
+        Impresion::where('descripcion', $descripcion)
+            ->whereIn('estado', [Impresion::PENDIENTE, ...Impresion::NO_SALIERON])
+            ->delete();
+
         $impresion = Impresion::create([
-            'descripcion' => Str::limit($descripcion, 150),
+            'descripcion' => $descripcion,
             'datos' => base64_encode($bytes),
             'estado' => Impresion::PENDIENTE,
             'sin_vencer' => $sinVencer,
@@ -110,17 +128,20 @@ class ColaImpresion
     }
 
     /**
-     * Da por vencido lo que esperó demasiado (3 horas; lo que lleva talones, 7 días) y lo avisa en la campana. Corre
-     * cuando la PC de la oficina pregunta, al abrir la página "Impresora" y, una vez por minuto, cuando la campana
-     * pregunta: así también vence con la PC desconectada. Devuelve los que vencieron ahora.
+     * Da por vencido lo que esperó demasiado (3 horas; lo que lleva talones, 7 días; uno que se volvió a imprimir, desde
+     * entonces) y lo avisa en la campana. Corre cuando la PC de la oficina pregunta, al abrir la página "Impresora" y,
+     * una vez por minuto, cuando la campana pregunta: así también vence con la PC desconectada. Devuelve los que
+     * vencieron ahora.
      */
     public static function vencer(): Collection
     {
+        $desde = 'COALESCE(otra_vez_at, created_at) < ?';
+
         $candidatos = Impresion::query()
             ->where('estado', Impresion::PENDIENTE)
             ->where(fn ($q) => $q
-                ->where(fn ($q) => $q->where('sin_vencer', false)->where('created_at', '<', now()->subHours(self::HORAS_DE_ESPERA)))
-                ->orWhere(fn ($q) => $q->where('sin_vencer', true)->where('created_at', '<', now()->subDays(self::DIAS_DE_ESPERA_TALONES))))
+                ->where(fn ($q) => $q->where('sin_vencer', false)->whereRaw($desde, [now()->subHours(self::HORAS_DE_ESPERA)]))
+                ->orWhere(fn ($q) => $q->where('sin_vencer', true)->whereRaw($desde, [now()->subDays(self::DIAS_DE_ESPERA_TALONES)])))
             ->get(['id', 'descripcion', 'sin_vencer', 'created_at']);
 
         // Uno por uno, y solo si sigue pendiente: si dos lo vencen a la vez, el aviso sale una sola vez
@@ -136,17 +157,22 @@ class ColaImpresion
         return $vencidas;
     }
 
-    /** La PC de la oficina avisa si el ticket salió. Si falló, queda para otro intento. */
+    /**
+     * La PC de la oficina avisa si el ticket salió. Si falló, queda para otro intento. "Salió" quiere decir que Windows lo
+     * recibió: sin papel o con la tapa abierta, Windows lo guarda y sale cuando la arreglan (la página lo explica).
+     */
     public static function anotarResultado(Impresion $impresion, bool $impresa, ?string $error = null): void
     {
-        // Un aviso repetido no cambia lo que ya quedó resuelto
-        if ($impresion->estado !== Impresion::PENDIENTE) {
+        // Si la PC dice que salió, salió: también uno que se dio por vencido o fallido mientras no podía avisar (un
+        // corte justo después de imprimirlo). Así no queda en "No salieron" para que lo impriman otra vez
+        if ($impresa && in_array($impresion->estado, [Impresion::PENDIENTE, ...Impresion::NO_SALIERON], true)) {
+            $impresion->update(['estado' => Impresion::IMPRESA, 'impresa_at' => now(), 'error' => null]);
+
             return;
         }
 
-        if ($impresa) {
-            $impresion->update(['estado' => Impresion::IMPRESA, 'impresa_at' => now(), 'error' => null]);
-
+        // Un aviso repetido, o un fallo que llega tarde, no cambia lo que ya quedó resuelto
+        if ($impresa || $impresion->estado !== Impresion::PENDIENTE) {
             return;
         }
 
@@ -154,7 +180,7 @@ class ColaImpresion
 
         $impresion->update([
             'intentos' => $intentos,
-            'error' => filled($error) ? Str::limit($error, 250) : null,
+            'error' => filled($error) ? Str::limit(self::errorEnPalabras((string) $error), 250) : null,
             'estado' => $intentos >= self::INTENTOS ? Impresion::FALLIDA : Impresion::PENDIENTE,
         ]);
 
@@ -165,59 +191,89 @@ class ColaImpresion
     }
 
     /**
-     * "Volver a imprimir" un ticket que no salió (falló o venció): vuelve a la fila como recién pedido (si no, uno
-     * vencido vencería otra vez enseguida), a nombre de quien lo pide. Revisa y cambia en una sola consulta: si ya
-     * no está así (otra persona lo volvió a imprimir o lo quitó), no hace nada y devuelve false.
+     * El error de la impresora en palabras del personal. Los que llegan los da Windows a través de la biblioteca de la
+     * impresora (mike42/escpos-php), en inglés: casi siempre que Windows no encuentra la impresora o su cola no responde.
+     * Lo que no se conoce queda tal cual.
+     */
+    public static function errorEnPalabras(string $error): string
+    {
+        return match (true) {
+            str_contains($error, 'Failed to copy file to printer') => 'Windows no pudo mandarle el ticket a la impresora de la PC de la oficina. Reinicia esa PC; si sigue, revisa que la impresora esté encendida, instalada y compartida.',
+            str_contains($error, 'is not a valid printer name') => 'El nombre de la impresora no está bien escrito en la PC de la oficina (IMPRESORA_TICKETS en su .env).',
+            str_contains($error, 'Failed to write file to printer') => 'Windows no pudo escribir en el puerto de la impresora de la PC de la oficina.',
+            str_contains($error, 'Failed to create temp file') => 'La PC de la oficina no pudo preparar el ticket (puede estar sin espacio en el disco).',
+            default => $error,
+        };
+    }
+
+    /**
+     * "Volver a imprimir" un ticket que no salió (falló o venció): vuelve a la fila, con la espera contada desde ahora
+     * (si no, uno vencido vencería otra vez enseguida). Queda quién y cuándo, sin pisar cuándo se armó. Revisa y
+     * cambia en una sola consulta: si ya no está así (otra persona lo volvió a imprimir o lo quitó), no hace nada y
+     * devuelve false.
      */
     public static function otraVez(int $id): bool
     {
         return Impresion::query()
             ->whereKey($id)
-            ->whereIn('estado', [Impresion::FALLIDA, Impresion::VENCIDA])
+            ->whereIn('estado', Impresion::NO_SALIERON)
             ->update([
                 'estado' => Impresion::PENDIENTE,
                 'intentos' => 0,
                 'error' => null,
-                'created_at' => now(),
-                'user_id' => auth()->id(),
+                'otra_vez_at' => now(),
+                'otra_vez_por' => auth()->id(),
             ]) === 1;
     }
 
     /**
-     * "Quitar" un ticket que ya no hace falta, en espera o que no salió: se borra (lleva datos de clientes, no hace
-     * falta guardarlo). Si la PC de la oficina ya lo estaba imprimiendo, sale igual. False si ya no estaba.
+     * "Quitar" un ticket que ya no hace falta, en espera o que no salió: ya no va a salir. Queda "quitado", con quién
+     * (la hora es updated_at), y se borra a los 2 días como los demás. Si la PC de la oficina ya lo estaba imprimiendo,
+     * sale igual. False si ya no estaba así.
      */
     public static function quitar(int $id): bool
     {
         return Impresion::query()
             ->whereKey($id)
-            ->whereIn('estado', [Impresion::PENDIENTE, Impresion::FALLIDA, Impresion::VENCIDA])
-            ->delete() === 1;
+            ->whereIn('estado', [Impresion::PENDIENTE, ...Impresion::NO_SALIERON])
+            ->update(['estado' => Impresion::QUITADA, 'quitada_por' => auth()->id()]) === 1;
+    }
+
+    /** Cuántos tickets no salieron y siguen sin resolver (para el ícono de arriba). */
+    public static function problemas(): int
+    {
+        return Impresion::query()->whereIn('estado', Impresion::NO_SALIERON)->count();
     }
 
     /**
      * Se anota cada vez que la PC de la oficina pregunta: así se sabe si está conectada. Si antes estuvo callada más de
-     * SEGUNDOS_SIN_NOTICIAS (o es la primera vez), está conectada desde ahora; y si eso pasó el mismo día, fue un corte:
-     * se anota para la página "Impresora". De un día para otro no es un corte: es la PC apagada de noche.
+     * SEGUNDOS_SIN_NOTICIAS (o es la primera vez), está conectada desde ahora. Y si eso pasó el mismo día, con la
+     * oficina abierta, fue un corte: se anota para la página "Impresora". La PC apagada de noche, o antes de abrir, no
+     * es un corte.
      */
     public static function anotarConsulta(): void
     {
         $ahora = now();
         $antes = self::ultimaConsulta();
 
-        if ($antes === null || $antes->lt($ahora->copy()->subSeconds(self::SEGUNDOS_SIN_NOTICIAS))) {
-            Cache::put(self::CONECTADA_DESDE, $ahora->getTimestamp(), $ahora->copy()->addDays(7));
+        // Primero la nueva: si llega otra consulta a la vez, ya ve esta y no anota el mismo corte
+        Cache::put(self::ULTIMA_CONSULTA, $ahora->getTimestamp(), $ahora->copy()->addDays(7));
 
-            if ($antes !== null && $antes->isSameDay($ahora)) {
-                $clave = self::CORTES . $ahora->toDateString();
-                $cortes = (array) Cache::get($clave, []);
-                $cortes[] = [$antes->getTimestamp(), $ahora->getTimestamp()];
-                Cache::put($clave, array_slice($cortes, -self::MAX_CORTES), $ahora->copy()->addDays(2));
-            }
+        if ($antes !== null && $antes->gte($ahora->copy()->subSeconds(self::SEGUNDOS_SIN_NOTICIAS))) {
+            return;
         }
 
-        // Se guarda una semana: así la página puede decir "la última vez fue ayer a las 19:02"
-        Cache::put(self::ULTIMA_CONSULTA, $ahora->getTimestamp(), $ahora->copy()->addDays(7));
+        Ajuste::guardar(self::CONECTADA_DESDE, ['desde' => $ahora->getTimestamp()]);
+
+        // Una sola vez por corte, aunque lleguen dos consultas juntas
+        if ($antes !== null && $antes->isSameDay($ahora) && Horario::abierto($antes)
+            && Cache::add('impresion.corte.' . $antes->getTimestamp(), true, $ahora->copy()->addDays(2))) {
+            $desde = $ahora->copy()->subDays(self::DIAS_DE_CORTES)->getTimestamp();
+            $cortes = array_values(array_filter(self::cortesGuardados(), fn (array $corte): bool => $corte[1] >= $desde));
+            $cortes[] = [$antes->getTimestamp(), $ahora->getTimestamp()];
+
+            Ajuste::guardar(self::CORTES, array_slice($cortes, -300));
+        }
     }
 
     /** La última vez que la PC de la oficina preguntó (en la última semana), o null. */
@@ -229,31 +285,33 @@ class ColaImpresion
     /** Desde cuándo pregunta sin cortes, o null. Vale solo mientras está conectada. */
     public static function conectadaDesde(): ?Carbon
     {
-        return self::momento(Cache::get(self::CONECTADA_DESDE));
+        return self::momento(Ajuste::obtener(self::CONECTADA_DESDE)['desde'] ?? null);
+    }
+
+    public static function oficinaConectada(): bool
+    {
+        $ultima = self::ultimaConsulta();
+
+        return $ultima !== null && $ultima->gte(now()->subSeconds(self::SEGUNDOS_SIN_NOTICIAS));
     }
 
     /**
-     * Los cortes de hoy, del más viejo al más nuevo, con el que sigue abierto al final (sin "hasta"): lo que estuvo sin
-     * preguntar más de SEGUNDOS_SIN_NOTICIAS, mientras la PC estaba encendida ese día.
+     * Los cortes de hoy, del más viejo al más nuevo, con el que sigue abierto al final (sin "hasta"): lo que la PC estuvo
+     * sin preguntar más de SEGUNDOS_SIN_NOTICIAS, con la oficina abierta. El abierto se muestra solo con la oficina
+     * abierta: de noche la PC apagada no es un corte.
      *
      * @return list<array{desde: Carbon, hasta: ?Carbon, segundos: int, minutos: int}>
      */
     public static function cortesDeHoy(): array
     {
-        $cortes = [];
-
-        foreach ((array) Cache::get(self::CORTES . now()->toDateString(), []) as $corte) {
-            $desde = self::momento($corte[0] ?? null);
-            $hasta = self::momento($corte[1] ?? null);
-
-            if ($desde !== null && $hasta !== null) {
-                $cortes[] = self::corte($desde, $hasta);
-            }
-        }
+        $cortes = array_map(
+            fn (array $corte): array => self::corte(self::momento($corte[0]), self::momento($corte[1])),
+            array_values(array_filter(self::cortesGuardados(), fn (array $corte): bool => self::momento($corte[0])->isToday())),
+        );
 
         $ultima = self::ultimaConsulta();
 
-        if ($ultima !== null && $ultima->isToday() && ! self::oficinaConectada()) {
+        if ($ultima !== null && $ultima->isToday() && ! self::oficinaConectada() && Horario::abierto(now()) && Horario::abierto($ultima)) {
             $cortes[] = self::corte($ultima, null);
         }
 
@@ -261,25 +319,62 @@ class ColaImpresion
     }
 
     /**
+     * Los días anteriores con cortes (hasta DIAS_DE_CORTES - 1 atrás), del más nuevo al más viejo: cuántos y el más
+     * largo. Para ver si los cortes siguen, antes de cambiar algo en la ventana de la oficina.
+     *
+     * @return list<array{dia: Carbon, cuantos: int, segundos: int}>
+     */
+    public static function cortesDeDiasAnteriores(): array
+    {
+        $dias = [];
+
+        foreach (self::cortesGuardados() as [$desde, $hasta]) {
+            $dia = self::momento($desde)->startOfDay();
+
+            if ($dia->isToday()) {
+                continue;
+            }
+
+            $clave = $dia->toDateString();
+            $dias[$clave] ??= ['dia' => $dia, 'cuantos' => 0, 'segundos' => 0];
+            $dias[$clave]['cuantos']++;
+            $dias[$clave]['segundos'] = max($dias[$clave]['segundos'], $hasta - $desde);
+        }
+
+        krsort($dias);
+
+        return array_values($dias);
+    }
+
+    /**
      * Cómo está la impresora, para la página, el ícono de arriba y la campana:
      * - "conectada": la PC de la oficina preguntó en los últimos SEGUNDOS_SIN_NOTICIAS;
-     * - "desconectada": preguntó en la última semana, pero ya no;
-     * - "sin_noticias": no preguntó en la última semana.
-     * "abierta": si la oficina está abierta ahora (con la oficina cerrada, que no esté conectada es lo normal).
+     * - "desconectada": se conectó hoy, pero dejó de preguntar ("segundos": hace cuánto);
+     * - "sin_conectar": no se conectó hoy (la última vez fue otro día);
+     * - "sin_noticias": no hay noticias de ella (no preguntó en la última semana, o se borró la caché).
+     * "abierta": si la oficina está abierta ahora. Con la oficina cerrada, que no esté conectada es lo normal: dice
+     * "Apagada".
      *
-     * @return array{estado: string, abierta: bool, texto: string, detalle: string}
+     * @return array{estado: string, abierta: bool, segundos: int, texto: string, detalle: string}
      */
     public static function estado(): array
     {
         $abierta = Horario::abierto(now());
         $ultima = self::ultimaConsulta();
+        $segundos = $ultima ? (int) abs($ultima->diffInSeconds(now())) : 0;
 
         if (self::oficinaConectada()) {
             $desde = self::conectadaDesde() ?? $ultima;
 
+            // Si "conectada desde" quedó de antes (se borró la caché), vale la última consulta
+            if ($desde->gt($ultima)) {
+                $desde = $ultima;
+            }
+
             return [
                 'estado' => 'conectada',
                 'abierta' => $abierta,
+                'segundos' => $segundos,
                 'texto' => 'Conectada',
                 'detalle' => 'Desde ' . preg_replace('/^a /', '', self::cuando($desde)) . '.',
             ];
@@ -289,16 +384,28 @@ class ColaImpresion
             return [
                 'estado' => 'sin_noticias',
                 'abierta' => $abierta,
-                'texto' => 'Desconectada',
-                'detalle' => 'La PC de la oficina no se conectó en la última semana.',
+                'segundos' => 0,
+                'texto' => $abierta ? 'Sin noticias' : 'Apagada',
+                'detalle' => 'No hay noticias de la PC de la oficina.',
+            ];
+        }
+
+        if (! $ultima->isToday()) {
+            return [
+                'estado' => 'sin_conectar',
+                'abierta' => $abierta,
+                'segundos' => $segundos,
+                'texto' => $abierta ? 'Todavía no se conectó hoy' : 'Apagada',
+                'detalle' => 'La última vez que respondió fue ' . self::cuando($ultima) . '.',
             ];
         }
 
         return [
             'estado' => 'desconectada',
             'abierta' => $abierta,
-            'texto' => 'Desconectada',
-            'detalle' => ($ultima->isToday() ? 'Dejó de responder ' : 'La última vez que respondió fue ') . self::cuando($ultima) . '.',
+            'segundos' => $segundos,
+            'texto' => $abierta ? 'Desconectada' : 'Apagada',
+            'detalle' => 'Dejó de responder ' . self::cuando($ultima) . '.',
         ];
     }
 
@@ -310,6 +417,27 @@ class ColaImpresion
             $momento->isYesterday() => 'ayer a las ' . $momento->format('H:i'),
             default => 'el ' . Domicilio::fechaLegible($momento) . ' a las ' . $momento->format('H:i'),
         };
+    }
+
+    /** "38 s", "3 min" o "1 h 20 min": lo que duró un corte. */
+    public static function duracion(int $segundos): string
+    {
+        if ($segundos < 60) {
+            return $segundos . ' s';
+        }
+
+        $minutos = (int) ceil($segundos / 60);
+
+        return $minutos < 60 ? $minutos . ' min' : intdiv($minutos, 60) . ' h' . ($minutos % 60 ? ' ' . ($minutos % 60) . ' min' : '');
+    }
+
+    /** @return list<array{0: int, 1: int}> los cortes guardados, [desde, hasta] en segundos, del más viejo al más nuevo */
+    private static function cortesGuardados(): array
+    {
+        return array_values(array_filter(
+            array_map(fn ($corte): array => is_array($corte) ? [(int) ($corte[0] ?? 0), (int) ($corte[1] ?? 0)] : [0, 0], (array) Ajuste::obtener(self::CORTES, [])),
+            fn (array $corte): bool => $corte[0] > 0 && $corte[1] >= $corte[0],
+        ));
     }
 
     private static function momento(mixed $segundos): ?Carbon
@@ -330,13 +458,6 @@ class ColaImpresion
             'segundos' => $segundos,
             'minutos' => max(1, (int) ceil($segundos / 60)),
         ];
-    }
-
-    public static function oficinaConectada(): bool
-    {
-        $ultima = self::ultimaConsulta();
-
-        return $ultima !== null && $ultima->gte(now()->subSeconds(self::SEGUNDOS_SIN_NOTICIAS));
     }
 
     /**
@@ -365,7 +486,7 @@ class ColaImpresion
             ->title('La impresora de la oficina no está conectada')
             ->body($sinVencer
                 ? 'Queda en espera y sale solo cuando abran "Impresora de Encarbox" en la PC de la oficina, aunque sea mañana.'
-                : 'El ticket queda en espera. Sale solo cuando abran "Impresora de Encarbox" en la PC de la oficina. Si pasan más de ' . self::HORAS_DE_ESPERA . ' horas, pídelo otra vez con "Reimprimir".')
+                : 'El ticket queda en espera. Sale solo cuando abran "Impresora de Encarbox" en la PC de la oficina. Si pasan más de ' . self::HORAS_DE_ESPERA . ' horas, vuelve a imprimirlo en «Impresora».')
             ->warning()
             ->persistent()
             ->send();

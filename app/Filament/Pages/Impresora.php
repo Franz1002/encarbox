@@ -48,22 +48,30 @@ class Impresora extends Page
 
     protected function getViewData(): array
     {
+        $hoy = now()->startOfDay();
         $tickets = Impresion::query()
-            ->with('usuario:id,name')
+            ->with(['usuario:id,name', 'otraVezPor:id,name', 'quitadaPor:id,name'])
             ->where(fn ($q) => $q
-                ->whereIn('estado', [Impresion::PENDIENTE, Impresion::FALLIDA, Impresion::VENCIDA])
-                ->orWhere(fn ($q) => $q->where('estado', Impresion::IMPRESA)->where('impresa_at', '>=', now()->startOfDay())))
+                ->whereIn('estado', [Impresion::PENDIENTE, ...Impresion::NO_SALIERON])
+                ->orWhere(fn ($q) => $q->where('estado', Impresion::IMPRESA)->where('impresa_at', '>=', $hoy))
+                ->orWhere(fn ($q) => $q->where('estado', Impresion::QUITADA)->where('updated_at', '>=', $hoy)))
             ->orderByDesc('id')
             ->limit(200)
-            ->get(['id', 'descripcion', 'estado', 'sin_vencer', 'intentos', 'error', 'user_id', 'impresa_at', 'created_at']);
+            ->get(['id', 'descripcion', 'estado', 'sin_vencer', 'intentos', 'error', 'user_id', 'impresa_at', 'otra_vez_at', 'otra_vez_por', 'quitada_por', 'created_at', 'updated_at']);
 
         return [
             'estado' => ColaImpresion::estado(),
+            // El color de la conexión, sin los tickets (esos tienen su lista)
+            'color' => AvisosImpresora::colorDeConexion(),
+            'caida' => AvisosImpresora::caida(),
+            'conectada' => ColaImpresion::oficinaConectada(),
             'cortes' => ColaImpresion::cortesDeHoy(),
-            'noSalieron' => $tickets->whereIn('estado', [Impresion::FALLIDA, Impresion::VENCIDA])->values(),
+            'diasAnteriores' => ColaImpresion::cortesDeDiasAnteriores(),
+            'noSalieron' => $tickets->whereIn('estado', Impresion::NO_SALIERON)->values(),
             // Lo que espera, en el orden en que va a salir
             'enEspera' => $tickets->where('estado', Impresion::PENDIENTE)->sortBy('id')->values(),
-            'impresos' => $tickets->where('estado', Impresion::IMPRESA)->values(),
+            'enviados' => $tickets->where('estado', Impresion::IMPRESA)->sortByDesc('impresa_at')->values(),
+            'quitados' => $tickets->where('estado', Impresion::QUITADA)->sortByDesc('updated_at')->values(),
             'horasDeEspera' => ColaImpresion::HORAS_DE_ESPERA,
             'diasTalones' => ColaImpresion::DIAS_DE_ESPERA_TALONES,
         ];
@@ -76,8 +84,17 @@ class Impresora extends Page
             ->requiresConfirmation()
             ->modalIcon('heroicon-o-printer')
             ->modalHeading('¿Volver a imprimir este ticket?')
-            ->modalDescription(fn (array $arguments): string => self::descripcion($arguments)
-                . ' Sale por la impresora de la oficina apenas la PC lo pida.')
+            ->modalDescription(function (array $arguments): string {
+                $impresion = self::ticket($arguments);
+
+                if ($impresion === null) {
+                    return '';
+                }
+
+                // Salen los mismos bytes de entonces: un talón dice el casillero de ese momento
+                return self::descripcion($impresion) . ' Sale tal como se armó ' . ColaImpresion::cuando($impresion->created_at)
+                    . ($impresion->sin_vencer ? ': si algún paquete cambió de casillero desde entonces, mejor usa «Reimprimir» en Paquetes, que lo arma de nuevo.' : '.');
+            })
             ->modalSubmitActionLabel('Volver a imprimir')
             ->action(function (array $arguments): void {
                 abort_unless(AvisosImpresora::puedeVer(), 403);
@@ -108,8 +125,18 @@ class Impresora extends Page
             ->requiresConfirmation()
             ->color('danger')
             ->modalHeading('¿Quitar este ticket?')
-            ->modalDescription(fn (array $arguments): string => self::descripcion($arguments)
-                . ' Ya no va a salir. Si era un talón, el paquete se queda sin él: lo puedes imprimir otra vez desde Paquetes.')
+            ->modalDescription(function (array $arguments): string {
+                $impresion = self::ticket($arguments);
+
+                if ($impresion === null) {
+                    return '';
+                }
+
+                return self::descripcion($impresion) . ' Ya no va a salir.'
+                    // Lo que lleva talones: los paquetes se quedan sin el número para encontrarlos en el casillero
+                    . ($impresion->sin_vencer ? ' Sus talones tampoco: esos paquetes se quedan sin talón. Quítalo solo si ya los imprimiste de otra forma.' : '')
+                    . ($impresion->estado === Impresion::PENDIENTE && ColaImpresion::oficinaConectada() ? ' La impresora está conectada: puede que ya esté saliendo.' : '');
+            })
             ->modalSubmitActionLabel('Quitar')
             ->action(function (array $arguments): void {
                 abort_unless(AvisosImpresora::puedeVer(), 403);
@@ -126,12 +153,15 @@ class Impresora extends Page
             });
     }
 
-    /** Qué es el ticket, para la ventana de confirmar ("Recibo R-01005 con 2 talones."). */
-    private static function descripcion(array $arguments): string
+    private static function ticket(array $arguments): ?Impresion
     {
-        $descripcion = Impresion::query()->whereKey((int) ($arguments['impresion'] ?? 0))->value('descripcion');
+        return Impresion::query()->find((int) ($arguments['impresion'] ?? 0), ['id', 'descripcion', 'estado', 'sin_vencer', 'created_at']);
+    }
 
-        return $descripcion ? rtrim((string) $descripcion, '.') . '.' : '';
+    /** Qué es el ticket, para la ventana de confirmar ("Recibo R-01005 con 2 talones."). */
+    private static function descripcion(Impresion $impresion): string
+    {
+        return rtrim((string) $impresion->descripcion, '.') . '.';
     }
 
     private static function yaCambio(): void
