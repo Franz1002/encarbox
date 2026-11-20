@@ -41,6 +41,11 @@
   overflow-wrap: anywhere;
 }
 
+/* Un mensaje en renglones (el resumen del mes de un vendedor): se ven como le llegan */
+.eb-escribirle__mensaje--renglones {
+  white-space: pre-line;
+}
+
 /* "Devolverle Bs 15", debajo de "A cobrar hoy" en Retiro en oficina: pagó la entrega a domicilio y lo recoge
    aquí (App\Services\DevolucionDomicilio). Resalta: al entregarlo hay que devolverle esa plata */
 .eb-devolver {

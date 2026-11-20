@@ -7,6 +7,7 @@ use App\Models\Bitacora;
 use App\Models\Vendedor;
 use App\Services\EnlaceVendedor;
 use App\Services\Recojos;
+use App\Services\ResumenDelMes;
 use App\Support\Permisos;
 use App\Support\Telefono;
 use Filament\Actions\StaticAction;
@@ -20,6 +21,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\HtmlString;
 
 /**
  * Vendedores (parte 5 del plan; lo aprobó Franz el 18 de noviembre): cada remitente, reconocido por su celular,
@@ -142,6 +144,8 @@ class VendedorResource extends Resource
                 Tables\Actions\ActionGroup::make([
                     static::accionEnviarEnlace('enviar_otra_vez')
                         ->visible(fn (Vendedor $record): bool => $record->enlace_enviado_at !== null),
+
+                    static::accionResumen(),
 
                     // Lo mismo que ve el vendedor. Con la sesión del panel abierta no va al registro de accesos
                     Tables\Actions\Action::make('ver_pagina')
@@ -369,6 +373,78 @@ class VendedorResource extends Resource
                     ->success()
                     ->send();
             });
+    }
+
+    /**
+     * «Resumen del mes» (lo eligió Franz el 20 de noviembre: cuando quiera el personal, sin recordatorios): se elige
+     * el mes, se ve el mensaje tal cual le llega (App\Services\ResumenDelMes), «Enviar por WhatsApp» lo abre en el
+     * WhatsApp de la oficina con el mensaje ya escrito (gratis) y «Ya se lo envié» anota quién y cuándo, por mes.
+     * El botón de WhatsApp va dentro de la ventana y no abajo: así cambia con el mes elegido.
+     */
+    protected static function accionResumen(): Tables\Actions\Action
+    {
+        return Tables\Actions\Action::make('resumen')
+            ->label('Resumen del mes')
+            ->icon('heroicon-m-chart-bar')
+            ->authorize(fn (): bool => Permisos::puede(Permisos::REGISTRAR))
+            ->modalHeading(fn (Vendedor $record): string => 'Resumen del mes de ' . $record->nombre)
+            ->modalDescription(fn (Vendedor $record): string => 'Para enviarle al ' . Telefono::corto($record->telefono)
+                . ': los paquetes que nos dejó ese mes y cómo van ahora.')
+            ->fillForm(fn (Vendedor $record): array => ['mes' => ResumenDelMes::sugerido(ResumenDelMes::meses($record))])
+            ->form([
+                Forms\Components\Select::make('mes')
+                    ->label('Mes')
+                    ->options(fn (Vendedor $record): array => ResumenDelMes::meses($record))
+                    ->selectablePlaceholder(false)
+                    ->live()
+                    ->required()
+                    ->in(fn (Vendedor $record): array => array_keys(ResumenDelMes::meses($record)))
+                    ->validationMessages([
+                        'required' => 'Elige el mes.',
+                        'in' => 'Elige uno de los meses de la lista.',
+                    ])
+                    ->visible(fn (Vendedor $record): bool => ResumenDelMes::meses($record) !== []),
+
+                Forms\Components\Placeholder::make('vista')
+                    ->hiddenLabel()
+                    ->content(fn (Forms\Get $get, Vendedor $record): HtmlString => static::vistaResumen($record, $get('mes'))),
+            ])
+            ->modalWidth(MaxWidth::ExtraLarge)
+            // Sin meses con paquetes no hay nada que anotar
+            ->modalSubmitAction(fn (StaticAction $action, Vendedor $record): StaticAction|false => ResumenDelMes::meses($record) === []
+                ? false
+                : $action->label('Ya se lo envié')->color('primary'))
+            ->action(function (Vendedor $record, array $data): void {
+                $mes = ResumenDelMes::desde($data['mes'] ?? null);
+
+                if ($mes === null || ResumenDelMes::de($record, $mes)['dejados'] === 0) {
+                    Notification::make()->title('Ese mes no nos dejó paquetes: no hay resumen que anotar')->warning()->send();
+
+                    return;
+                }
+
+                ResumenDelMes::anotarEnvio($record, $mes, auth()->user());
+
+                Notification::make()
+                    ->title('Anotado: le enviaste a ' . $record->nombre . ' su resumen de ' . ResumenDelMes::nombreMes($mes))
+                    ->success()
+                    ->send();
+            });
+    }
+
+    /** Lo de adentro de «Resumen del mes», para el mes elegido: si ya se envió, el mensaje y el botón de WhatsApp. */
+    protected static function vistaResumen(Vendedor $vendedor, ?string $mes): HtmlString
+    {
+        $inicio = ResumenDelMes::desde($mes);
+        $mensaje = $inicio !== null ? ResumenDelMes::mensaje($vendedor, ResumenDelMes::de($vendedor, $inicio)) : null;
+
+        return new HtmlString(view('filament.vendedores.resumen', [
+            'mensaje' => $mensaje,
+            'mes' => $inicio !== null ? ResumenDelMes::nombreMes($inicio) : null,
+            'enviado' => $inicio !== null ? ResumenDelMes::enviado($vendedor, $inicio) : null,
+            'whatsapp' => ResumenDelMes::enlaceWhatsapp($vendedor, $mensaje),
+            'sinWhatsapp' => Telefono::paraWhatsapp($vendedor->telefono) === null,
+        ])->render());
     }
 
     public static function getPages(): array

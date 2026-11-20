@@ -13,6 +13,6 @@ class ListVendedores extends ListRecords
     public function getSubheading(): ?string
     {
         return 'Cada remitente, por su celular, con su enlace privado: ahí ve cómo van sus paquetes de los últimos '
-            . EnlaceVendedor::DIAS . ' días, sin montos ni celulares. Se anotan solos al registrar sus paquetes.';
+            . EnlaceVendedor::DIAS . ' días, sin montos ni celulares, y su resumen por mes. Se anotan solos al registrar sus paquetes.';
     }
 }
