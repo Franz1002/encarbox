@@ -28,6 +28,8 @@ use Illuminate\Database\Eloquent\Builder;
  *   Casilleros: verlos, «Está lleno» y cambiar      sí      sí                            no
  *   un paquete de casillero (desde el 19 de nov.)
  *   Armar los casilleros y sus ajustes              sí      ver, sin cambiar              no
+ *   Impresora: si está conectada, sus tickets y     sí      sí                            no
+ *   sus avisos (desde el 20 de nov.)
  *
  * El superusuario es un administrador que, además, nadie más puede cambiar (mira User::protegidaPara).
  * Una pantalla nueva pregunta aquí (Permisos::puede) en vez de preguntar por el nombre del rol: así la
@@ -100,6 +102,13 @@ final class Permisos
     /** Armar el mueble y sus ajustes (filas, columnas, lugares, orden, "No usar"): cambia casi nunca. */
     public const ARMAR_CASILLEROS = 'armar_casilleros';
 
+    /**
+     * La página "Impresora", su ícono arriba y sus avisos en la campana (App\Services\ColaImpresion): si la PC de la
+     * oficina está conectada, los tickets que no salieron, "Volver a imprimir" y "Quitar". Lo eligió Franz el 20 de
+     * noviembre: los que registran e imprimen.
+     */
+    public const IMPRESORA = 'impresora';
+
     private const TABLA = [
         self::REGISTRAR => [self::ADMIN, self::CAJA],
         self::COBRAR => [self::ADMIN, self::CAJA],
@@ -117,6 +126,7 @@ final class Permisos
         self::RESOLVER_INCIDENCIAS => [self::ADMIN],
         self::CASILLEROS => [self::ADMIN, self::CAJA],
         self::ARMAR_CASILLEROS => [self::ADMIN],
+        self::IMPRESORA => [self::ADMIN, self::CAJA],
     ];
 
     /** ¿Esta persona (sin decir quién, la de la sesión) puede hacer esto? Una cuenta desactivada, nada. */

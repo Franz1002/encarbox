@@ -20,13 +20,18 @@ class ImpresionController extends Controller
     {
         $this->autorizar($request);
 
-        ColaImpresion::anotarConsulta();
-
         $trabajos = ColaImpresion::pendientes()->map(fn (Impresion $impresion) => [
             'id' => $impresion->id,
             'descripcion' => $impresion->descripcion,
             'datos' => $impresion->datos,
         ]);
+
+        // Recién con la respuesta armada: si el sistema falla (la PC recibe un error), no figura conectada en el panel. Con
+        // lo que cuenta la PC (ImpresionAtender::paraElSistema): su nombre, su impresora y por qué hubo un corte
+        ColaImpresion::anotarConsulta(array_filter(
+            $request->only(['pc', 'impresora', 'primera', 'silencio', 'fallos', 'motivo']),
+            fn ($valor): bool => is_scalar($valor),
+        ));
 
         return response()->json(['trabajos' => $trabajos->values()])
             ->header('Cache-Control', 'no-store');
@@ -59,6 +64,12 @@ class ImpresionController extends Controller
         // Los dos rechazos se distinguen para que en la ventana de la oficina se sepa qué corregir
         abort_if($recibida === '', 403, 'La consulta llegó al sistema sin la clave.');
 
-        abort_unless(hash_equals($clave, $recibida), 403, 'La clave IMPRESION_TOKEN de esta PC no es la misma que la del sistema.');
+        if (! hash_equals($clave, $recibida)) {
+            // Para que la página "Impresora" lo diga, en vez de mandar a revisar internet. Nunca la clave
+            $pc = $request->input('pc');
+            ColaImpresion::anotarClaveMala(is_string($pc) ? $pc : null, $request->userAgent());
+
+            abort(403, 'La clave IMPRESION_TOKEN de esta PC no es la misma que la del sistema.');
+        }
     }
 }

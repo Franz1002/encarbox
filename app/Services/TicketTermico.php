@@ -97,10 +97,12 @@ class TicketTermico
             $recibo = $ticket->numeroRecibo($paquetes->first());
             $cuantos = $talones === 1 ? '1 talón' : "{$talones} talones";
 
+            // El nombre dice qué es: ColaImpresion junta dos pedidos del mismo ticket (lo reemplaza el nuevo), así que los
+            // talones sueltos llevan sus paquetes. Dos talones de paquetes distintos del mismo recibo son dos tickets
             $ticket->terminar(match (true) {
                 $conRecibo && $talones > 0 => "Recibo {$recibo} con {$cuantos}",
                 $conRecibo => "Recibo {$recibo}",
-                default => ucfirst($cuantos) . " del recibo {$recibo}",
+                default => ucfirst($cuantos) . ' de ' . $paquetes->pluck('codigo')->implode(', ') . " (recibo {$recibo})",
             // Con talones no vence: si se registró con la oficina cerrada, salen cuando abra
             }, sinVencer: $talones > 0);
         } finally {

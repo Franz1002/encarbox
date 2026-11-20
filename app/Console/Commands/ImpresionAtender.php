@@ -8,6 +8,7 @@ use Illuminate\Console\Command;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\RequestException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 
@@ -30,6 +31,13 @@ class ImpresionAtender extends Command
     /** Cuánto espera para volver a intentar si no hay internet o la impresora falló. */
     private const SEGUNDOS_SI_FALLA = 10;
 
+    /**
+     * Cómo termina si ya hay otra ventana atendiendo la impresora en esta PC. impresora-encarbox.bat lo mira: con este
+     * código no vuelve a empezar (repetiría el aviso cada 15 segundos para siempre). Pasa, por ejemplo, si la ventana ya
+     * se abrió sola al encender la PC y alguien le da doble clic al .bat.
+     */
+    public const YA_HAY_OTRA = 3;
+
     private string $url = '';
 
     /**
@@ -47,6 +55,26 @@ class ImpresionAtender extends Command
      */
     private ?CurlHandler $conexion = null;
 
+    /**
+     * Lo que se le cuenta al sistema en cada consulta, para que la página "Impresora" sepa qué PC e impresora atienden y
+     * por qué hubo un corte (App\Services\ColaImpresion::anotarConsulta): si es la primera consulta de esta ventana
+     * (se cerró o se reinició la PC), cuántos segundos pasaron desde la última que salió bien (con la hora de esta PC:
+     * solo la diferencia), cuántas fallaron mientras tanto y por qué. Nada de eso es secreto.
+     */
+    private bool $primera = true;
+
+    private ?int $ultimaBien = null;
+
+    private int $fallosDesdeLaUltima = 0;
+
+    private ?string $motivo = null;
+
+    /** Cada tanto, la ventana anota que sigue andando: si se traba, otra ventana lo puede decir (leerLatido). */
+    private int $ultimoLatido = 0;
+
+    /** Con el latido más viejo que esto, la otra ventana está trabada (en pausa, o colgada mandando un ticket). */
+    private const SEGUNDOS_SIN_LATIDO = 120;
+
     public function handle(): int
     {
         $this->url = rtrim((string) config('encarbox.impresion_url'), '/');
@@ -59,9 +87,16 @@ class ImpresionAtender extends Command
 
         // Dos ventanas abiertas a la vez pedirían el mismo ticket y saldría repetido
         if (! $this->tomarCandado()) {
-            $this->error('Ya hay otra ventana atendiendo la impresora en esta PC. Esta no hace falta: ciérrala.');
+            $latido = $this->leerLatido();
 
-            return self::FAILURE;
+            // La otra puede estar trabada: en pausa por un clic adentro (el título dice "Seleccionar"), o colgada
+            $this->error($latido !== null && time() - $latido > self::SEGUNDOS_SIN_LATIDO
+                ? 'Ya hay otra ventana de la impresora en esta PC, pero no anda desde las '
+                    . Carbon::createFromTimestamp($latido, config('app.timezone'))->format('H:i')
+                    . '. Si su título empieza con «Seleccionar», aprieta Esc en ella. Si no, ciérrala con la X y abre esta de nuevo.'
+                : 'Ya hay otra ventana atendiendo la impresora en esta PC (puede estar minimizada, abajo en la barra de tareas). Esta no hace falta.');
+
+            return self::YA_HAY_OTRA;
         }
 
         $this->porAvisar = $this->leerPorAvisar();
@@ -71,7 +106,9 @@ class ImpresionAtender extends Command
         $this->info('Impresora de Encarbox: "' . config('encarbox.impresora_tickets') . '" imprime lo que pide ' . $this->url);
 
         if (! $unaVez) {
-            $this->line('Deja esta ventana abierta. Para terminar: Ctrl + C.');
+            $this->line('Deja esta ventana abierta (puede quedar minimizada). Para terminar: Ctrl + C.');
+            // En la consola de Windows, un clic adentro empieza a seleccionar texto y deja en pausa lo que escribe en ella
+            $this->line('No hagas clic adentro: Windows la pone en pausa (el título dice «Seleccionar») y deja de imprimir. Si pasó, aprieta Esc.');
         }
 
         // null: todavía no se sabe. Sirve para avisar una sola vez cuando la conexión cambia.
@@ -85,10 +122,12 @@ class ImpresionAtender extends Command
                 gc_collect_cycles();
             }
 
+            $this->anotarLatido();
+
             try {
                 $this->avisarLoImpreso();
 
-                $respuesta = $this->sistema()->post('/api/impresion/pendientes');
+                $respuesta = $this->sistema()->post('/api/impresion/pendientes', $this->paraElSistema());
 
                 if ($respuesta->status() === 403) {
                     // El sistema responde en JSON y dice por qué. Si el rechazo no viene así, lo puso el hosting antes de llegar al sistema
@@ -120,6 +159,10 @@ class ImpresionAtender extends Command
                 }
 
                 $fallosSeguidos = 0;
+                $this->primera = false;
+                $this->ultimaBien = time();
+                $this->fallosDesdeLaUltima = 0;
+                $this->motivo = null;
 
                 $imprimio = false;
                 $fallo = false;
@@ -132,6 +175,8 @@ class ImpresionAtender extends Command
                 }
             } catch (ConnectionException | RequestException $e) {
                 $fallosSeguidos++;
+                $this->fallosDesdeLaUltima++;
+                $this->motivo = $this->motivoDelCorte($e);
 
                 // Una consulta suelta que no llegó, estando conectado, no es un corte: se repite enseguida y sin alarma
                 if ($conectado === true && $fallosSeguidos === 1 && ! $unaVez) {
@@ -217,6 +262,60 @@ class ImpresionAtender extends Command
         $this->anotar("Impreso: {$descripcion}");
 
         return true;
+    }
+
+    /**
+     * Lo que va en cada consulta (mira las propiedades de arriba): el nombre de esta PC y de su impresora ("archivo" en el
+     * modo de prueba, sin la ruta; sin usuario ni contraseña), y cómo le fue desde la última consulta que salió bien.
+     *
+     * @return array<string, mixed>
+     */
+    private function paraElSistema(): array
+    {
+        $impresora = (string) config('encarbox.impresora_tickets');
+
+        return [
+            'pc' => Str::limit((string) (gethostname() ?: ''), 60, ''),
+            // Sin usuario ni contraseña ("smb://usuario:clave@PC2/TICKET"): eso no sale de esta PC
+            'impresora' => str_starts_with($impresora, 'archivo:') ? 'archivo' : Str::limit(ColaImpresion::sinCredenciales($impresora), 60, ''),
+            'primera' => $this->primera,
+            'silencio' => $this->ultimaBien !== null ? max(0, time() - $this->ultimaBien) : null,
+            'fallos' => $this->fallosDesdeLaUltima,
+            'motivo' => $this->motivo,
+        ];
+    }
+
+    /** Por qué no llegó una consulta, en corto y en palabras del personal (va con la próxima que salga bien). */
+    private function motivoDelCorte(\Throwable $e): string
+    {
+        $mensaje = (string) $e->getMessage();
+
+        return match (true) {
+            $e instanceof RequestException => 'el sistema respondió con el error ' . $e->response->status(),
+            str_contains($mensaje, 'la respuesta no es la del sistema') => 'respondió una página que no es la del sistema',
+            str_contains($mensaje, 'Could not resolve host') => 'sin internet (no se encontró el sistema)',
+            str_contains($mensaje, 'timed out'), str_contains($mensaje, 'Timeout') => 'el sistema tardó demasiado en responder',
+            default => 'sin conexión con el sistema',
+        };
+    }
+
+    /** Anota, como mucho cada 30 segundos, que esta ventana sigue andando (storage/app/impresion.latido). */
+    private function anotarLatido(): void
+    {
+        if (time() - $this->ultimoLatido < 30) {
+            return;
+        }
+
+        $this->ultimoLatido = time();
+        @file_put_contents(storage_path('app/impresion.latido'), (string) $this->ultimoLatido);
+    }
+
+    /** Cuándo anotó la otra ventana que seguía andando (el candado no se puede leer mientras está tomado), o null. */
+    private function leerLatido(): ?int
+    {
+        $latido = @file_get_contents(storage_path('app/impresion.latido'));
+
+        return is_string($latido) && ctype_digit(trim($latido)) ? (int) trim($latido) : null;
     }
 
     /** Manda a la impresora de esta PC los bytes tal como los armó el sistema. */
