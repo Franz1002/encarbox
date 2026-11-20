@@ -2,6 +2,23 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\Pages\Auth\IniciarSesion;
+use App\Filament\Pages\Auth\MiCuenta;
+use App\Http\Controllers\AvisosController;
+use App\Http\Controllers\CampanaController;
+use App\Http\Controllers\ComprobanteController;
+use App\Http\Controllers\ComprobanteRemitenteController;
+use App\Http\Controllers\EtiquetasCasillerosController;
+use App\Http\Controllers\IncidenciaFotoController;
+use App\Http\Controllers\ListaEntregasController;
+use App\Http\Controllers\QrCobroController;
+use App\Http\Controllers\SesionController;
+use App\Http\Controllers\CargaMapaController;
+use App\Http\Controllers\UbicacionController;
+use App\Http\Middleware\CerrarSesionInactiva;
+use App\Services\Avisos\AvisosPanel;
+use App\Services\EstadoRespaldo;
+use App\Support\Permisos;
 use Filament\Enums\ThemeMode;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
@@ -11,12 +28,14 @@ use Filament\Pages;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
+use Filament\View\PanelsRenderHook;
 use Filament\Widgets;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
+use Illuminate\Support\Facades\Route;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 use Filament\FontProviders\LocalFontProvider;
 
@@ -28,23 +47,33 @@ class AdminPanelProvider extends PanelProvider
             ->default()
             ->id('admin')
             ->path('admin')
-            ->login()
-            ->profile()
+            // Con el bloqueo por contraseñas equivocadas: 5 intentos, 5 minutos (App\Services\BloqueoCuentas)
+            ->login(IniciarSesion::class)
+            // "Mi cuenta": cada persona cambia su contraseña. Va dentro del panel (con su menú), no en una página suelta
+            ->profile(MiCuenta::class, isSimple: false)
             ->brandName('EncarBox')
             ->brandLogo(fn() => view('filament.admin.logo'))
-            ->brandLogoHeight('1.5rem')
+            ->brandLogoHeight('2rem')
+            // El ícono de la pestaña: el de la app, como en el sitio. ?v= cambia si cambia el archivo
+            ->favicon(asset('img/pwa/icono-192.png') . '?v=' . (@filemtime(public_path('img/pwa/icono-192.png')) ?: 1))
             ->font('Inter', provider: LocalFontProvider::class, url: asset('css/fonts.css'))
             ->theme(asset('css/filament/admin/theme.css'))
             ->darkMode(true)
             ->defaultThemeMode(ThemeMode::Dark)
             ->sidebarCollapsibleOnDesktop()
+            // La campana de arriba, con los avisos de quienes cobran (App\Services\Avisos\AvisosPanel). La pone al día
+            // public/js/campana.js, cada 20 segundos; Filament la pregunta además cada minuto, por si el guion fallara
+            ->databaseNotifications(fn (): bool => AvisosPanel::puedeVer())
+            ->databaseNotificationsPolling('60s')
             ->colors([
-                'primary' => Color::hex('#e8a33d'),
-                'danger' => Color::hex('#c9736f'),
-                'success' => Color::hex('#7fae87'),
-                'warning' => Color::hex('#e8a33d'),
+                'primary' => self::escala('#e8a33d', ['162, 94, 7', '131, 73, 7', '102, 56, 10', '80, 44, 12', '44, 23, 7']),
+                'danger' => self::escala('#c9736f', ['171, 60, 54', '142, 46, 41', '112, 39, 35', '91, 35, 32', '50, 18, 17']),
+                'success' => self::escala('#7fae87', ['52, 111, 66', '41, 91, 55', '34, 73, 45', '29, 58, 37', '14, 32, 20']),
+                'warning' => self::escala('#e8a33d', ['162, 94, 7', '131, 73, 7', '102, 56, 10', '80, 44, 12', '44, 23, 7']),
                 'info' => Color::Slate,
-                'gray' => Color::Slate,
+                // Gris neutro, el mismo de los fondos propios del panel. Con el azulado de antes,
+                // las tablas y los campos quedaban de otro color que el resto.
+                'gray' => Color::Zinc,
             ])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\\Filament\\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\\Filament\\Pages')
@@ -64,6 +93,70 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->authMiddleware([
                 Authenticate::class,
-            ]);
+            ])
+            // La sesión se cierra a los 32 minutos sin uso si la página no lo hizo a los 30 (App\Services\SesionInactiva).
+            // Persistente: también en los pedidos de Livewire, que de otro modo la mantendrían viva
+            ->authMiddleware([CerrarSesionInactiva::class], isPersistent: true)
+            // Si el respaldo de cada noche falla o deja de correr, el superusuario lo ve arriba de todas las pantallas
+            ->renderHook(
+                PanelsRenderHook::CONTENT_START,
+                fn (): string => Permisos::esSuperusuario() && ($aviso = EstadoRespaldo::aviso())
+                    ? view('filament.aviso-respaldo', ['aviso' => $aviso])->render()
+                    : '',
+            )
+            ->authenticatedRoutes(function (): void {
+                // El QR de cobro no está en la carpeta pública: solo lo ve quien inició sesión
+                Route::get('qr-cobro/imagen', QrCobroController::class)->name('qr-cobro.imagen');
+                // El comprobante de pago que envió el cliente por WhatsApp
+                Route::get('domicilios/{paquete}/comprobante', ComprobanteController::class)
+                    ->whereNumber('paquete')
+                    ->name('domicilio.comprobante');
+                // El comprobante del remitente: el PDF de un recibo, con los datos de sus destinatarios
+                Route::get('paquetes/{paquete}/comprobante-remitente', ComprobanteRemitenteController::class)
+                    ->whereNumber('paquete')
+                    ->name('paquete.comprobante-remitente');
+                // La lista de entregas de un día, para imprimir y hacer firmar a quien recibe
+                Route::get('domicilios/lista-entregas', ListaEntregasController::class)
+                    ->name('domicilios.lista-entregas');
+                // Las fotos de una incidencia (un paquete dañado, abierto…): fuera de la carpeta pública
+                Route::get('incidencias/{incidencia}/fotos/{foto}', IncidenciaFotoController::class)
+                    ->whereNumber(['incidencia', 'foto'])
+                    ->name('incidencia.foto');
+                // Las etiquetas de los casilleros, para pegarlas en el mueble (App\Filament\Pages\Casilleros)
+                Route::get('casilleros/etiquetas', EtiquetasCasillerosController::class)->name('casilleros.etiquetas');
+                // La ubicación del celular de quien está en ruta, desde cualquier pantalla de la app
+                Route::post('ubicacion', UbicacionController::class)->name('ubicacion');
+                // Cada vez que el mapa de Mapbox se abre en una pantalla, para contar las cargas del mes
+                Route::post('mapa/carga', CargaMapaController::class)->name('mapa.carga');
+                // El uso del sistema (tocar, escribir) y el cierre de la sesión a los 30 minutos sin uso
+                Route::post('sesion/uso', [SesionController::class, 'uso'])->name('sesion.uso');
+                Route::post('sesion/inactiva', [SesionController::class, 'inactiva'])->name('sesion.inactiva');
+                // Los avisos al celular de quienes cobran (App\Services\Avisos\AvisosCelular): activarlos en este equipo,
+                // quitarlos y mandar uno de prueba. Se piden solos, como la ubicación: no cuentan como uso de la sesión.
+                // Cada límite lleva su nombre (el tercer número): sin él, todos los de una persona cuentan juntos, y la
+                // campana, que pregunta sola, gastaría los de "Enviar un aviso de prueba"
+                Route::middleware('throttle:30,1,avisos')->group(function (): void {
+                    Route::post('avisos/guardar', [AvisosController::class, 'guardar'])->name('avisos.guardar');
+                    Route::post('avisos/quitar', [AvisosController::class, 'quitar'])->name('avisos.quitar');
+                });
+                // Cada prueba sale por internet hasta el servicio de avisos: pocas por minuto
+                Route::post('avisos/probar', [AvisosController::class, 'probar'])->middleware('throttle:10,1,avisos-probar')->name('avisos.probar');
+                // La campana (App\Services\Avisos\AvisosPanel): lo nuevo, para mostrarlo flotando, y el número al día. La pide
+                // cada página abierta, sola: como la ubicación, no cuenta como uso de la sesión
+                Route::get('avisos/campana', CampanaController::class)->middleware('throttle:60,1,campana')->name('avisos.campana');
+            });
+    }
+
+    /**
+     * La escala de un color del panel. Los tonos claros (50 a 500) salen solos del color base.
+     * Los oscuros (600, 700, 800, 900 y 950) van a mano: el tema claro los usa para textos,
+     * etiquetas y enlaces, y los automáticos quedaban tan pálidos que no se leían sobre blanco.
+     *
+     * @param  array<int, string>  $oscuros  cinco colores "r, g, b", del 600 al 950
+     * @return array<int, string>
+     */
+    private static function escala(string $base, array $oscuros): array
+    {
+        return array_replace(Color::hex($base), array_combine([600, 700, 800, 900, 950], $oscuros));
     }
 }

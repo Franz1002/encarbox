@@ -1,4 +1,6 @@
 * text=auto eol=lf
+# Windows necesita sus archivos .bat con fin de línea CRLF
+*.bat text eol=crlf
 
 *.blade.php diff=html
 *.css diff=css

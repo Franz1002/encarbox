@@ -4,12 +4,22 @@ namespace App\Filament\Pages;
 
 use App\Models\Movimiento;
 use App\Models\Package;
-use App\Models\User;
+use App\Services\Casilleros;
+use App\Services\CobroDomicilio;
+use App\Services\DevolucionDomicilio;
+use App\Services\ListaEntregas;
 use App\Services\TicketTermico;
+use App\Services\UbicacionEnVivo;
+use App\Support\CodigoEscaneado;
+use App\Support\EstadoDomicilio;
+use App\Support\Permisos;
 use App\Support\Telefono;
+use Filament\Notifications\Actions\Action as NotificationAction;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
+use Livewire\Attributes\On;
 
 class EntregaPaquete extends Page
 {
@@ -38,17 +48,60 @@ class EntregaPaquete extends Page
     public string $domicilioRepartidorId = '';
     public string $domicilioMonto = '';
 
+    // La devolución del domicilio (App\Services\DevolucionDomicilio): pagó la entrega a domicilio y lo recoge
+    // aquí. Se le devuelve al entregarlo, en efectivo o por transferencia ("qr": sale de la cuenta del banco)
+    public string $metodoDevolucion = 'efectivo';
+    public bool $devolucionConfirmada = false;
+
+    // Si se abrió desde el mapa de domicilios o desde Mi ruta, al entregar se vuelve ahí
+    public bool $volverAlMapa = false;
+    public bool $volverARuta = false;
+
+    // Dónde está el celular, en una entrega a domicilio. Los va poniendo la página mientras está abierta
+    // (lugarDeEntrega, en public/js/ubicacion-en-vivo.js) y llegan con "Confirmar entrega"
+    public ?float $entregaLat = null;
+    public ?float $entregaLng = null;
+    public ?int $entregaExactitud = null;
+
+    /**
+     * La abre quien entrega en la oficina (administrador y caja) y quien reparte (administrador y repartidor).
+     * Qué puede entregar cada uno lo dicen alcance() y sinPermisoParaEntregar() (App\Support\Permisos).
+     */
+    public static function canAccess(): bool
+    {
+        return Permisos::puede(Permisos::REGISTRAR) || Permisos::puede(Permisos::REPARTIR);
+    }
+
+    /**
+     * En el menú, para quien atiende la oficina. El repartidor llega desde cada parada de Mi ruta; sin
+     * esto, además, al iniciar sesión caería aquí (Filament abre el primer acceso del menú) y no en Mi ruta.
+     */
+    public static function shouldRegisterNavigation(): bool
+    {
+        return Permisos::puede(Permisos::REGISTRAR);
+    }
+
     public function mount(): void
     {
         $this->busqueda = 'ENB-';
+
+        // Desde el mapa de domicilios llega con ?paquete=ID y el paquete se abre directo
+        $id = (int) request()->query('paquete');
+
+        if ($id > 0) {
+            $this->volverAlMapa = request()->query('desde') === 'mapa';
+            $this->volverARuta = request()->query('desde') === 'ruta';
+            $this->seleccionar($id);
+        }
     }
 
     public function updatedBusqueda(): void
     {
         $valor = strtoupper(trim($this->busqueda));
 
-        // Si se escanea el adhesivo (REF-0457) se deja tal cual; si no, se asegura el prefijo ENB-
-        if ($valor !== '' && ! str_contains($valor, 'REF') && ! str_starts_with($valor, 'ENB-')) {
+        // Si se escanea el adhesivo (REF-0457) se deja tal cual; si no, se asegura el prefijo ENB-. Lo que escribe un
+        // lector USB con otro teclado ("REF'0457", "ENB'K3A7UV") lo entiende buscar() (App\Support\CodigoEscaneado)
+        if ($valor !== '' && ! str_starts_with($valor, 'REF') && ! str_starts_with($valor, 'ENB-')) {
             $valor = 'ENB-' . $valor;
         }
 
@@ -70,46 +123,142 @@ class EntregaPaquete extends Page
 
     public function getSugerenciasProperty()
     {
-        if ($this->ocultarSugerencias || strlen($this->busqueda) <= 4 || str_contains($this->busqueda, 'REF')) {
+        // Con el talón (REF-0457) no se esconden: ningún número de paquete empieza así, y uno que lleva "REF" adentro
+        // ("ENB-REF2AB") se tiene que poder sugerir
+        if ($this->ocultarSugerencias || strlen($this->busqueda) <= 4) {
             return collect();
         }
 
-        return Package::where('estado', 'pendiente')
+        return $this->alcance()
+            ->where('estado', 'pendiente')
             ->where('codigo', 'like', strtoupper($this->busqueda) . '%')
             ->limit(5)
             ->get();
     }
 
-    /** Usuarios activos que pueden llevar un paquete a domicilio. */
+    /**
+     * Quién puede llevar el paquete a domicilio: el administrador elige entre los que reparten
+     * (administradores y repartidores); el repartidor lo lleva él mismo.
+     */
     public function getRepartidoresProperty()
     {
-        return User::where('activo', true)->orderBy('name')->pluck('name', 'id');
+        if (! Permisos::esAdmin()) {
+            return collect([auth()->id() => auth()->user()?->name]);
+        }
+
+        return Permisos::repartidores()->pluck('name', 'id');
+    }
+
+    /** Para la pantalla: null si esta persona puede confirmar la entrega del paquete abierto; si no, por qué. */
+    public function getSinPermisoEntregaProperty(): ?string
+    {
+        return $this->paquete ? $this->sinPermisoParaEntregar($this->paquete) : null;
+    }
+
+    /**
+     * Los otros paquetes que esperan para el mismo destinatario (el mismo celular), para entregárselos juntos: el
+     * número de su talón y su casillero, o que va en camino. Cada uno se abre tocándolo (seleccionar(), con el mismo
+     * alcance que el buscador): el buscador no entiende "#1025". Solo en la oficina (quien registra): el repartidor
+     * ve lo suyo en Mi ruta.
+     *
+     * @return array<int, array{id: int, talon: string, casillero: ?string, enRuta: bool}>
+     */
+    public function getOtrosDelDestinatarioProperty(): array
+    {
+        $paquete = $this->paquete;
+
+        if ($paquete === null || $paquete->estado !== 'pendiente' || blank($paquete->destinatario_telefono) || ! Permisos::puede(Permisos::REGISTRAR)) {
+            return [];
+        }
+
+        return Package::query()
+            ->where('estado', 'pendiente')
+            ->where('destinatario_telefono', $paquete->destinatario_telefono)
+            ->whereKeyNot($paquete->getKey())
+            ->orderBy('id')
+            ->limit(10)
+            ->get(['id', 'ubicacion', 'domicilio', 'domicilio_estado'])
+            ->map(fn (Package $otro): array => [
+                'id' => (int) $otro->id,
+                'talon' => ListaEntregas::numero($otro),
+                'casillero' => filled($otro->ubicacion) ? (string) $otro->ubicacion : null,
+                'enRuta' => Casilleros::vaEnRuta($otro),
+            ])
+            ->all();
+    }
+
+    /**
+     * Los paquetes que esta persona puede abrir aquí. Quien entrega en la oficina, todos. El repartidor,
+     * solo sus domicilios ya pagados que están por salir o en camino: no ve los datos de otros clientes.
+     */
+    private function alcance(): Builder
+    {
+        $consulta = Package::query();
+
+        if (Permisos::puede(Permisos::REGISTRAR)) {
+            return $consulta;
+        }
+
+        return $consulta
+            ->where('domicilio', true)
+            ->where('domicilio_repartidor_id', auth()->id())
+            ->whereIn('domicilio_estado', EstadoDomicilio::EN_RUTA);
+    }
+
+    /**
+     * null si esta persona puede confirmar la entrega de este paquete; si no, lo que se le explica.
+     * En la oficina entregan caja y el administrador. Un domicilio lo entrega quien reparte: el
+     * repartidor, solo los suyos (Permisos::puedeRepartir).
+     */
+    private function sinPermisoParaEntregar(Package $paquete): ?string
+    {
+        if (! $paquete->domicilio) {
+            return Permisos::puede(Permisos::REGISTRAR) ? null : 'Las entregas en la oficina las hacen caja y los administradores.';
+        }
+
+        if (Permisos::puedeRepartir($paquete)) {
+            return null;
+        }
+
+        // Ya pagado y sin salir: si el cliente lo recoge aquí, se pasa a la oficina y se le devuelve el domicilio
+        if (Permisos::puede(Permisos::COBRAR) && DevolucionDomicilio::puedePasarAOficina($paquete)) {
+            return 'Este domicilio ya está pagado. Si el cliente lo recoge aquí, toca "Lo recoge en la oficina": al entregarlo le devuelves el domicilio.';
+        }
+
+        return Permisos::puede(Permisos::COBRAR) && CobroDomicilio::puedeQuitar($paquete)
+            ? 'Este paquete es a domicilio. Si el cliente vino a la oficina, primero quítale el domicilio.'
+            : 'Esta entrega a domicilio la confirma quien la lleva, desde Mi ruta, o un administrador.';
     }
 
     /**
      * Montos del cobro al destinatario: almacenaje (calculado o editado) y domicilio.
+     * Lo que ya pagó por adelantado (QR) no se vuelve a cobrar. Aparte, lo que hay que devolverle del domicilio.
      */
     public function getCobroProperty(): array
     {
         if (! $this->paquete) {
-            return ['calculado' => 0.0, 'almacenaje' => 0.0, 'domicilio' => 0.0, 'total' => 0.0];
+            return ['calculado' => 0.0, 'almacenaje' => 0.0, 'domicilio' => 0.0, 'total' => 0.0, 'adelantado' => 0.0, 'prepago' => false, 'devolucion' => 0.0];
         }
 
-        $calculado = $this->paquete->almacenajeTotal();
+        $prepago = CobroDomicilio::pagado($this->paquete);
+        $calculado = $this->almacenajePendiente($this->paquete);
         $almacenaje = $this->editarAlmacenaje ? $this->numero($this->almacenajeMonto) : $calculado;
-        $domicilio = $this->paquete->domicilio ? $this->numero($this->domicilioMonto) : 0.0;
+        $domicilio = ($this->paquete->domicilio && ! $prepago) ? $this->numero($this->domicilioMonto) : 0.0;
 
         return [
             'calculado' => $calculado,
             'almacenaje' => $almacenaje,
             'domicilio' => $domicilio,
             'total' => round($almacenaje + $domicilio, 2),
+            'adelantado' => round((float) $this->paquete->almacenaje_pagado, 2),
+            'prepago' => $prepago,
+            'devolucion' => DevolucionDomicilio::pendiente($this->paquete) ?? 0.0,
         ];
     }
 
     public function seleccionar(int $packageId): void
     {
-        $this->paquete = Package::find($packageId);
+        $this->paquete = $this->alcance()->find($packageId);
 
         if ($this->paquete) {
             $this->busqueda = $this->paquete->codigo;
@@ -119,15 +268,31 @@ class EntregaPaquete extends Page
         $this->ocultarSugerencias = true;
     }
 
-    public function buscar(): void
+    /**
+     * $texto: lo que escribió un lector USB con la ventana de "Escanear" abierta (escanear-talon.js). Llega como dato
+     * y no solo en el buscador: si la cámara tenía una lectura en camino, su respuesta lo pisaría en la página antes de
+     * que saliera este pedido. Con "Buscar" y con Enter no llega nada y se busca lo que dice el buscador.
+     */
+    public function buscar(mixed $texto = null): void
     {
-        $valor = strtoupper(trim($this->busqueda));
+        if (is_string($texto)) {
+            $this->busqueda = mb_substr($texto, 0, 500);
+            $this->updatedBusqueda();
+        }
 
-        if (preg_match('/REF-(\d+)/', $valor, $coincidencia)) {
+        // Escrito, escaneado con la cámara o con un lector USB: el talón (REF-0457) o el número del ticket
+        $leido = CodigoEscaneado::leer($this->busqueda);
+
+        if (isset($leido['referencia'])) {
             // Adhesivo del paquete
-            $this->paquete = Package::find((int) $coincidencia[1]);
+            $this->paquete = $this->alcance()->find($leido['referencia']);
         } else {
-            $this->paquete = Package::where('codigo', $valor)->first();
+            $this->paquete = $this->alcance()->where('codigo', $leido['codigo'] ?? strtoupper(trim($this->busqueda)))->first();
+        }
+
+        // En el buscador queda bien escrito: "REF-0457" y no "ENB-REF'0457"
+        if ($leido !== null) {
+            $this->busqueda = $leido['texto'];
         }
 
         if (! $this->paquete) {
@@ -141,14 +306,40 @@ class EntregaPaquete extends Page
         $this->ocultarSugerencias = true;
     }
 
+    /**
+     * Lo que leyó la cámara con "Escanear" (public/js/escanear-talon.js). Si es el QR del talón o del ticket, entero
+     * (CodigoEscaneado::leerQr), se busca el paquete como al escribirlo, con lo que esta persona puede abrir
+     * (alcance()), y la cámara se cierra: ok true, también si no se encontró (lo dice el aviso de siempre). El celular
+     * del destinatario se sigue pidiendo para entregar: el talón va pegado al paquete y no prueba quién lo retira.
+     *
+     * Si es otro QR (el enlace de un vendedor, el de otro negocio aunque diga "REF-…" en el medio) no se busca ni se
+     * vuelve a dibujar la página: ok false y la cámara sigue mirando.
+     */
+    public function escaneado(mixed $texto = null): array
+    {
+        $leido = CodigoEscaneado::leerQr(is_string($texto) ? $texto : null);
+
+        if ($leido === null) {
+            $this->skipRender();
+
+            return ['ok' => false];
+        }
+
+        $this->busqueda = $leido['texto'];
+        $this->buscar();
+
+        return ['ok' => true];
+    }
+
     public function activarEdicionAlmacenaje(): void
     {
-        if (! $this->paquete) {
+        // Cambiar lo que se cobra es de quien atiende la caja, no del repartidor
+        if (! $this->paquete || ! Permisos::puede(Permisos::REGISTRAR)) {
             return;
         }
 
         $this->editarAlmacenaje = true;
-        $this->almacenajeMonto = number_format($this->paquete->almacenajeTotal(), 2, '.', '');
+        $this->almacenajeMonto = number_format($this->almacenajePendiente($this->paquete), 2, '.', '');
         $this->almacenajeMotivo = '';
         $this->cobroConfirmado = false;
     }
@@ -179,6 +370,18 @@ class EntregaPaquete extends Page
             return;
         }
 
+        // 0. Si esta persona puede entregarlo (la pantalla ya no le muestra el botón, pero se revisa igual)
+        if (($motivo = $this->sinPermisoParaEntregar($paquete)) !== null) {
+            $this->error($motivo);
+
+            return;
+        }
+
+        // Cambiar el almacenaje es de quien atiende la caja: lo de otro rol no cuenta
+        if ($this->editarAlmacenaje && ! Permisos::puede(Permisos::REGISTRAR)) {
+            $this->cancelarEdicionAlmacenaje();
+        }
+
         // 1. Celular del destinatario
         $ingresado = Telefono::normalizar($this->telefonoVerificacion);
         $guardado = Telefono::normalizar($paquete->destinatario_telefono);
@@ -198,8 +401,10 @@ class EntregaPaquete extends Page
             return;
         }
 
-        // 3. Almacenaje (calculado, o editado con motivo)
-        $calculado = $paquete->almacenajeTotal();
+        // 3. Almacenaje (calculado, o editado con motivo). Lo pagado por adelantado ya no se cobra.
+        $prepago = CobroDomicilio::pagado($paquete);
+        $adelantado = round((float) $paquete->almacenaje_pagado, 2);
+        $calculado = $this->almacenajePendiente($paquete);
         $almacenaje = $calculado;
 
         if ($this->editarAlmacenaje) {
@@ -220,12 +425,14 @@ class EntregaPaquete extends Page
             return;
         }
 
-        // 4. Domicilio: el repartidor es un usuario activo del sistema
+        // 4. Domicilio: lo lleva alguien que reparte (el administrador elige quién; el repartidor, él mismo)
         $domicilio = 0.0;
         $repartidor = null;
 
         if ($paquete->domicilio) {
-            $repartidor = User::where('activo', true)->find((int) $this->domicilioRepartidorId);
+            $repartidor = Permisos::esAdmin()
+                ? Permisos::repartidores()->find((int) $this->domicilioRepartidorId)
+                : auth()->user();
 
             if (! $repartidor) {
                 $this->error('Elige quién lleva el paquete a domicilio');
@@ -233,15 +440,18 @@ class EntregaPaquete extends Page
                 return;
             }
 
-            $monto = str_replace(',', '.', trim($this->domicilioMonto));
+            // Si el domicilio ya se pagó por adelantado, aquí no se cobra
+            if (! $prepago) {
+                $monto = str_replace(',', '.', trim($this->domicilioMonto));
 
-            if ($monto !== '' && ! is_numeric($monto)) {
-                $this->error('Escribe un monto válido para el domicilio');
+                if ($monto !== '' && ! is_numeric($monto)) {
+                    $this->error('Escribe un monto válido para el domicilio');
 
-                return;
+                    return;
+                }
+
+                $domicilio = $this->numero($this->domicilioMonto);
             }
-
-            $domicilio = $this->numero($this->domicilioMonto);
         }
 
         // 5. Cobro confirmado
@@ -253,14 +463,39 @@ class EntregaPaquete extends Page
             return;
         }
 
+        // 6. La devolución del domicilio: pagó la entrega a domicilio y prefirió recogerlo aquí
+        $devolucion = DevolucionDomicilio::pendiente($paquete);
+
+        if ($devolucion !== null) {
+            if (! in_array($this->metodoDevolucion, ['efectivo', 'qr'], true)) {
+                $this->error('Elige cómo le devuelves el domicilio: efectivo o transferencia');
+
+                return;
+            }
+
+            if (! $this->devolucionConfirmada) {
+                $this->error('Devuélvele Bs ' . number_format($devolucion, 2) . ' del domicilio y márcalo antes de entregar');
+
+                return;
+            }
+        }
+
         $dias = $paquete->diasAlmacenaje();
         $periodos = $paquete->periodosAlmacenaje();
+        // Solo en los domicilios: en la oficina, el lugar es siempre el mismo
+        $lugar = $paquete->domicilio ? $this->lugarDeEntrega() : null;
 
-        $entregado = DB::transaction(function () use ($paquete, $retiraOtro, $calculado, $almacenaje, $montoModificado, $domicilio, $repartidor, $total, $dias, $periodos) {
+        $resultado = DB::transaction(function () use ($paquete, $retiraOtro, $calculado, $almacenaje, $montoModificado, $domicilio, $repartidor, $total, $dias, $periodos, $prepago, $adelantado, $lugar, $devolucion): string {
             $fresco = Package::lockForUpdate()->find($paquete->id);
 
             if ($fresco->estado === 'entregado') {
-                return false;
+                return 'ya_entregado';
+            }
+
+            // Con el paquete bloqueado: la devolución que se marcó tiene que ser la que sigue pendiente (mientras
+            // tanto, otra persona pudo volverlo a domicilio o el cliente pasarlo a la oficina)
+            if (DevolucionDomicilio::pendiente($fresco) !== $devolucion) {
+                return 'cambio';
             }
 
             $nota = $montoModificado ? trim($this->almacenajeMotivo) : null;
@@ -272,26 +507,37 @@ class EntregaPaquete extends Page
                 'retirado_por' => $retiraOtro ? trim($this->retiraNombre) : $fresco->destinatario_nombre,
                 'retirado_por_ci' => $retiraOtro ? trim($this->retiraCi) : $fresco->destinatario_ci,
                 'dias_almacenaje' => $dias,
-                // Desde esta versión: almacenaje total cobrado al retirar (primer período + adicionales)
-                'recargo_calculado' => $calculado,
-                'recargo_cobrado' => $almacenaje,
+                // Almacenaje total del paquete (primer período + adicionales), contando lo pagado por adelantado
+                'recargo_calculado' => round($calculado + $adelantado, 2),
+                'recargo_cobrado' => round($almacenaje + $adelantado, 2),
                 'recargo_motivo' => $nota,
-                'metodo_pago_entrega' => $total > 0 ? $this->metodoCobro : null,
+                'metodo_pago_entrega' => $total > 0 ? $this->metodoCobro : ($prepago ? 'qr' : null),
             ];
 
             if ($fresco->domicilio && $repartidor) {
-                $datos['domicilio_monto'] = $domicilio;
+                // El monto de un domicilio pagado por adelantado no se toca
+                if (! $prepago) {
+                    $datos['domicilio_monto'] = $domicilio;
+                }
+
                 $datos['domicilio_repartidor_id'] = $repartidor->id;
                 $datos['domicilio_repartidor'] = $repartidor->name;
+                $datos['domicilio_estado'] = 'entregado';
             }
 
             $fresco->update($datos);
 
+            // Dónde estaba el celular al confirmar: queda como el lugar de la entrega (sus columnas no están en $fillable)
+            if ($lugar !== null) {
+                $fresco->forceFill($lugar)->save();
+            }
+
             // Libro de caja. El almacenaje se divide en el primer período ("registro", que se
             // muestra como "Almacenaje") y los períodos adicionales ("recargo"). Un monto
             // reducido o perdonado se descuenta primero del recargo y luego del primer período.
+            // Lo que ya entró a caja por adelantado no se vuelve a anotar.
             $periodo = max(1, (int) config('encarbox.periodo_dias'));
-            $base = round((float) $fresco->costo_almacenaje, 2);
+            $base = max(0.0, round((float) $fresco->costo_almacenaje - $adelantado, 2));
             $lineaBase = round(min($almacenaje, $base), 2);
             $lineaExtra = round($almacenaje - $lineaBase, 2);
             $extraCalculado = round($calculado - $base, 2);
@@ -340,10 +586,29 @@ class EntregaPaquete extends Page
                 ]));
             }
 
-            return true;
+            // Lo que pagó por la entrega a domicilio sale de la caja con la entrega: si la entrega no se guarda,
+            // la devolución tampoco
+            if ($devolucion !== null) {
+                DevolucionDomicilio::devolver($fresco, $devolucion, $this->metodoDevolucion);
+            }
+
+            return 'entregado';
         });
 
-        if (! $entregado) {
+        if ($resultado === 'cambio') {
+            $this->paquete = $this->alcance()->find($paquete->id);
+            $this->limpiarFormulario();
+
+            Notification::make()
+                ->title('El paquete cambió mientras lo tenías abierto')
+                ->body('Revisa lo que hay que cobrar o devolver y vuelve a confirmar.')
+                ->warning()
+                ->send();
+
+            return;
+        }
+
+        if ($resultado !== 'entregado') {
             Notification::make()
                 ->title('Este paquete ya fue entregado anteriormente')
                 ->warning()
@@ -352,16 +617,42 @@ class EntregaPaquete extends Page
             return;
         }
 
-        // El comprobante impreso es para quien retira en la oficina
-        if (! $paquete->domicilio && $total > 0) {
-            $this->imprimirComprobante($paquete->id);
+        $montos = array_filter([
+            $total > 0 ? 'Cobrado al destinatario: Bs ' . number_format($total, 2) : null,
+            $devolucion !== null ? 'Devuelto del domicilio: Bs ' . number_format($devolucion, 2) : null,
+        ]);
+
+        $aviso = Notification::make()
+            ->title('Paquete entregado correctamente')
+            ->body($montos !== [] ? implode('. ', $montos) : null)
+            ->success();
+
+        // El comprobante de entrega ya no sale solo (20 de noviembre, a pedido de Franz, para ahorrar papel): si quien
+        // retiró y pagó lo pide, está aquí, en el aviso, y buscando el paquete otra vez (la pantalla ya se limpió)
+        if (! $paquete->domicilio && $total > 0 && Permisos::puede(Permisos::REGISTRAR)) {
+            $aviso->duration(20000)->actions([
+                NotificationAction::make('imprimirComprobante')
+                    ->label('Imprimir comprobante')
+                    ->icon('heroicon-o-printer')
+                    ->button()
+                    ->dispatch('imprimir-comprobante', ['paquete' => $paquete->id])
+                    ->close(),
+            ]);
         }
 
-        Notification::make()
-            ->title('Paquete entregado correctamente')
-            ->body($total > 0 ? 'Cobrado al destinatario: Bs ' . number_format($total, 2) : null)
-            ->success()
-            ->send();
+        $aviso->send();
+
+        if ($this->volverAlMapa) {
+            $this->redirect(MapaDomicilios::getUrl());
+
+            return;
+        }
+
+        if ($this->volverARuta) {
+            $this->redirect(MiRuta::getUrl(['modo' => 'mapa']));
+
+            return;
+        }
 
         $this->paquete = null;
         $this->busqueda = 'ENB-';
@@ -369,20 +660,88 @@ class EntregaPaquete extends Page
     }
 
     /**
-     * Reimprime el comprobante de un paquete ya entregado con cobro.
+     * El cliente vino a la oficina: el paquete deja de ser a domicilio.
+     * Solo se puede si ese domicilio no está pagado y en camino.
+     */
+    public function quitarDomicilio(): void
+    {
+        // Es parte de cobrar: lo hacen caja y el administrador (App\Support\Permisos)
+        if (! $this->paquete || ! Permisos::puede(Permisos::COBRAR)) {
+            return;
+        }
+
+        $paquete = Package::find($this->paquete->id);
+
+        if (! $paquete || ! CobroDomicilio::quitar($paquete)) {
+            $this->error('A este paquete no se le puede quitar el domicilio');
+
+            return;
+        }
+
+        $this->paquete = $paquete->refresh();
+        $this->limpiarFormulario();
+
+        Notification::make()
+            ->title('Queda para retirar en oficina')
+            ->success()
+            ->send();
+    }
+
+    /**
+     * El domicilio ya está pagado y el cliente lo recoge aquí (App\Services\DevolucionDomicilio): deja de ser a
+     * domicilio (sale del mapa y de Mi ruta) y al entregarlo se le devuelve lo que pagó por la entrega.
+     */
+    public function recogeEnOficina(): void
+    {
+        // Como quitar el domicilio: es parte de cobrar (caja y el administrador)
+        if (! $this->paquete || ! Permisos::puede(Permisos::COBRAR)) {
+            return;
+        }
+
+        $paquete = Package::find($this->paquete->id);
+
+        if (! $paquete || ! DevolucionDomicilio::pasarAOficina($paquete, 'Entregar paquete')) {
+            $this->error('Este domicilio ya no se puede pasar a la oficina');
+
+            return;
+        }
+
+        $this->paquete = $paquete;
+        $this->limpiarFormulario();
+
+        Notification::make()
+            ->title('Queda para retirar en la oficina')
+            ->body('Al entregarlo, devuélvele Bs ' . number_format((float) $paquete->devolucion_monto, 2) . ' del domicilio.')
+            ->success()
+            ->send();
+    }
+
+    /**
+     * «Imprimir comprobante», en el resumen de un paquete ya entregado con cobro, si quien lo retiró lo pide.
      */
     public function reimprimirComprobante(): void
     {
-        if (! $this->paquete || $this->paquete->estado !== 'entregado') {
+        if ($this->paquete) {
+            $this->imprimirComprobante($this->paquete->id);
+        }
+    }
+
+    /** «Imprimir comprobante» en el aviso de «Paquete entregado» (la pantalla ya se limpió). */
+    #[On('imprimir-comprobante')]
+    public function imprimirComprobante(int $paquete): void
+    {
+        $paquete = Package::find($paquete);
+
+        if (! $paquete || $paquete->estado !== 'entregado' || ! Permisos::puede(Permisos::REGISTRAR)) {
             return;
         }
 
         try {
-            TicketTermico::imprimirEntrega(Package::find($this->paquete->id));
+            TicketTermico::imprimirEntrega($paquete);
 
-            logger()->info('Reimpresion de comprobante de entrega', [
+            logger()->info('Comprobante de entrega impreso a pedido', [
                 'usuario' => auth()->id(),
-                'paquete' => $this->paquete->id,
+                'paquete' => $paquete->id,
             ]);
 
             Notification::make()
@@ -401,26 +760,33 @@ class EntregaPaquete extends Page
     }
 
     /**
-     * La entrega ya quedó guardada: si la impresión falla, solo se avisa.
+     * Almacenaje que falta cobrar: lo calculado menos lo que ya pagó por adelantado.
+     * En una entrega a domicilio ya pagada no se cobra nada en la puerta.
      */
-    private function imprimirComprobante(int $packageId): void
+    private function almacenajePendiente(Package $paquete): float
     {
-        if (! config('encarbox.imprimir_al_registrar')) {
-            return;
+        if (CobroDomicilio::pagado($paquete) && in_array($paquete->domicilio_estado, ['programado', 'en_ruta'], true)) {
+            return 0.0;
         }
 
-        try {
-            TicketTermico::imprimirEntrega(Package::find($packageId));
-        } catch (\Throwable $e) {
-            report($e);
+        return max(0.0, round($paquete->almacenajeTotal() - (float) $paquete->almacenaje_pagado, 2));
+    }
 
-            Notification::make()
-                ->title('Se entregó el paquete, pero no se pudo imprimir el comprobante')
-                ->body('Búscalo de nuevo y usa "Reimprimir comprobante".')
-                ->danger()
-                ->persistent()
-                ->send();
+    /**
+     * El lugar de la entrega a domicilio, con lo que mandó la página. null si no llegó (se confirmó desde
+     * una computadora o el celular no dio la ubicación) o si no es creíble: la entrega se registra igual.
+     */
+    private function lugarDeEntrega(): ?array
+    {
+        if ($this->entregaLat === null || $this->entregaLng === null || ! UbicacionEnVivo::enBolivia($this->entregaLat, $this->entregaLng)) {
+            return null;
         }
+
+        return [
+            'entrega_lat' => round($this->entregaLat, 7),
+            'entrega_lng' => round($this->entregaLng, 7),
+            'entrega_exactitud' => $this->entregaExactitud !== null ? min(max($this->entregaExactitud, 0), 100000) : null,
+        ];
     }
 
     private function error(string $mensaje): void
@@ -447,10 +813,16 @@ class EntregaPaquete extends Page
         $this->editarAlmacenaje = false;
         $this->almacenajeMonto = '';
         $this->almacenajeMotivo = '';
+        $this->metodoDevolucion = 'efectivo';
+        $this->devolucionConfirmada = false;
         // Por defecto, quien lleva el paquete es quien tiene la sesión iniciada
         $this->domicilioRepartidorId = (string) ($this->paquete?->domicilio_repartidor_id ?? auth()->id());
         $this->domicilioMonto = ($this->paquete && $this->paquete->domicilio_monto !== null)
             ? number_format((float) $this->paquete->domicilio_monto, 2, '.', '')
             : '';
+        // La ubicación es la de ahora: con otro paquete, la página la vuelve a mandar
+        $this->entregaLat = null;
+        $this->entregaLng = null;
+        $this->entregaExactitud = null;
     }
 }

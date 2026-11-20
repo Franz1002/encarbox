@@ -4,23 +4,78 @@ return [
     // V1: apagado. En la V2 se enciende cuando la API oficial de WhatsApp esté lista.
     'whatsapp_enabled' => env('WHATSAPP_ENABLED', false),
 
+    // Respuesta automática del número de avisos (máximo una vez cada 24 h por cliente). Desde que el
+    // personal lee y responde en el panel (Conversaciones), ya no manda al cliente a otro número:
+    // le dice que lo leyeron, y deja los otros dos por si es urgente y nadie mira el panel ese día.
+    'whatsapp_respuesta_automatica' => "Hola, gracias por escribir a Encarbox. Recibimos su mensaje y le responderemos por aquí en horario de oficina.\n\n"
+        . "Si es urgente, escríbanos al WhatsApp 62208746 o al 67547583:\nhttps://wa.me/59162208746\nhttps://wa.me/59167547583",
+    // API oficial de WhatsApp (V2). Separado de whatsapp_enabled, que era el sistema antiguo.
+    'whatsapp_api_enabled' => env('WHATSAPP_API_ENABLED', false),
+
+    // Plantillas aprobadas por Meta
+    'whatsapp_plantillas' => [
+        'idioma' => 'es',
+        'aviso_con_pdf' => env('WA_PLANTILLA_AVISO_PDF', 'aviso_paquete_con_pdf'),
+        'aviso_solo_texto' => env('WA_PLANTILLA_AVISO_TEXTO', 'aviso_paquete_destinatario'),
+        // Comprobante para el remitente: encabezado con PDF y las variables
+        // nombre_remitente, cantidad_paquetes y numero_recibo
+        'comprobante_remitente' => env('WA_PLANTILLA_COMPROBANTE', 'comprobante_remitente'),
+    ],
+
+    // Lo que cobra Meta por cada plantilla entregada, en dólares, para Bolivia ("Resto de Latinoamérica"),
+    // vigente desde el 1 de octubre de 2026. Solo se usa para estimar el gasto cuando Meta no da su cifra
+    // (pantalla "Costos y límite"). Si Meta cambia la tarifa, se cambia aquí.
+    'whatsapp_tarifas' => [
+        'utility' => 0.013,
+        'authentication' => 0.013,
+        'marketing' => 0.0851,
+    ],
+
+    // Enviar solo, al registrar, el comprobante al remitente (un mensaje por recibo).
+    // Va aparte de whatsapp_api_enabled: se enciende recién cuando Meta aprueba su plantilla.
+    'whatsapp_comprobante_remitente' => env('WHATSAPP_COMPROBANTE_REMITENTE', false),
+
     // Imprimir solos el ticket y los talones al registrar (apágalo si no hay impresora)
     'imprimir_al_registrar' => env('IMPRIMIR_AL_REGISTRAR', true),
 
     // Nombre con el que compartiste la impresora en Windows
     'impresora_tickets' => env('IMPRESORA_TICKETS', 'TICKET'),
 
-    // Fuentes para dibujar el talón (Windows las trae instaladas)
-    'fuente_regular' => env('FUENTE_REGULAR', 'C:/Windows/Fonts/arial.ttf'),
-    'fuente_negrita' => env('FUENTE_NEGRITA', 'C:/Windows/Fonts/arialbd.ttf'),
+    // Cómo llega el ticket a la térmica:
+    //  "directa": el sistema corre en la misma PC que tiene la impresora (como en la oficina sin hosting).
+    //  "cola": el sistema está en el hosting y no llega a la impresora. Deja cada ticket en espera y
+    //          la PC de la oficina lo pide y lo imprime con `php artisan impresion:atender`.
+    'impresion' => env('IMPRESION', 'directa'),
+
+    // Para la cola: la dirección del sistema en el hosting (solo hace falta en la PC de la oficina)
+    // y la clave que comparten el hosting y esa PC. La clave es secreta: va en los dos .env.
+    'impresion_url' => env('IMPRESION_URL'),
+    'impresion_token' => env('IMPRESION_TOKEN'),
+
+    // Fuentes para dibujar el talón. En Windows, Arial. En el hosting (Linux), Liberation Sans,
+    // que viene con el proyecto y mide lo mismo que Arial: el talón sale igual.
+    'fuente_regular' => env('FUENTE_REGULAR', PHP_OS_FAMILY === 'Windows'
+        ? 'C:/Windows/Fonts/arial.ttf'
+        : resource_path('fuentes/LiberationSans-Regular.ttf')),
+    'fuente_negrita' => env('FUENTE_NEGRITA', PHP_OS_FAMILY === 'Windows'
+        ? 'C:/Windows/Fonts/arialbd.ttf'
+        : resource_path('fuentes/LiberationSans-Bold.ttf')),
 
     // Datos que salen en el encabezado de los tickets
     'negocio' => [
         'nombre' => 'ENCARBOX',
         'lema' => 'Custodia y entrega de encomiendas',
         'direccion' => 'Calle Colombia #235 (Baptista y España)',
-        'horario' => 'Lun a Dom 8:00 a 18:00',
+        // En el ticket térmico va en una línea con el celular: «Calle Colombia #235 · Cel 62208746»
+        'direccion_corta' => 'Calle Colombia #235',
+        // Va en el ticket térmico (línea de 48 letras) y en el comprobante en PDF: corto
+        'horario' => 'Lun a vie 8:00-19:00 | Sab 7:00-17:00',
         'celular' => '62208746',
+    ],
+    // Ubicación de la oficina (para medir la distancia de los domicilios)
+    'oficina' => [
+        'lat' => -17.391183,
+        'lng' => -66.157566,
     ],
 
     // Almacenaje: el costo del paquete cubre este número de días. Pasado ese plazo
@@ -30,34 +85,76 @@ return [
     // Costo sugerido al registrar (se puede cambiar en cada paquete según el tamaño)
     'costo_por_defecto' => (float) env('COSTO_POR_DEFECTO', 3),
 
-    // Líneas de términos al pie del ticket (se definen con los socios)
-        // Líneas de términos al pie del ticket (lo completo está en /terminos del sitio)
+    // Líneas de términos al pie del recibo del remitente (lo completo está en /terminos del sitio). Que se retira con el
+    // código y el celular ya lo dice el recibo, junto al código (20 de noviembre: recibos más cortos)
     'terminos' => [
-        'Retiro con codigo y celular del destinatario.',
         'No respondemos por contenido no declarado.',
     ],
 
-    // Datos del sitio público (página web)
     // Datos del sitio público (página web)
     'sitio' => [
         'nombre' => 'Encarbox',
         'lema' => 'Custodia y entrega de encomiendas',
         'eslogan' => 'Tú vendes, nosotros entregamos.',
         'direccion' => 'Calle Colombia #235, entre calles Baptista y España',
-        'horario' => 'Lunes a domingo, de 8:00 a 18:00',
+        // El horario en una frase (sin punto final: va dentro de oraciones y en el WhatsApp de "Retiro en oficina")
+        'horario' => 'Lunes a viernes de 8:00 a 19:00 y sábados de 7:00 a 17:00',
+        // El mismo horario por tramos: para mostrarlo en dos líneas y para los buscadores (Google lo usa
+        // para decir si la oficina está abierta). Si cambia el de arriba, cambiar también este.
+        'horarios' => [
+            ['dias' => 'Lunes a viernes', 'horas' => 'de 8:00 a 19:00', 'semana' => ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'], 'abre' => '08:00', 'cierra' => '19:00'],
+            ['dias' => 'Sábados', 'horas' => 'de 7:00 a 17:00', 'semana' => ['Saturday'], 'abre' => '07:00', 'cierra' => '17:00'],
+        ],
         'whatsapp' => '59162208746',
         'telefonos' => ['62208746', '67547583'],
         'mapa_url' => 'https://www.google.com/maps/search/?api=1&query=-17.391183,-66.157566',
-        'mapa_embed' => 'https://maps.google.com/maps?q=-17.391183,-66.157566&z=17&output=embed',
+        // Las direcciones de las redes se cargan en el .env. Una red sin dirección no aparece
+        // en el sitio; WhatsApp aparece siempre.
         'redes' => [
             'Instagram' => env('SITIO_INSTAGRAM', ''),
             'Facebook' => env('SITIO_FACEBOOK', ''),
             'TikTok' => env('SITIO_TIKTOK', ''),
         ],
+        // Lo que paga el destinatario por el almacenaje, según el tamaño (el tarifario de los afiches).
+        // Es por cada período de periodo_dias. Si cambian los precios, se cambian aquí.
+        'tarifas' => [
+            ['nombre' => 'Paquetes y cajas pequeñas a medianas', 'detalle' => 'Hasta 30 × 30 × 30 cm', 'bs' => 3],
+            ['nombre' => 'Contenedor Encarbox', 'detalle' => 'El volumen de una bolsa negra', 'bs' => 5],
+            ['nombre' => 'Pedidos voluminosos o de varios ítems', 'detalle' => 'Más que un contenedor', 'bs' => 7],
+        ],
+        // Entrega a domicilio: lo mínimo que paga el destinatario, con el almacenaje incluido
+        'domicilio_desde_bs' => 18,
+        // Recojo sin costo para el vendedor que junta al menos esta cantidad de pedidos
+        'recojo_gratis_desde' => 10,
         'plazo_custodia_dias' => 30,
         'plazo_abandono_dias' => 15,
         'tope_sin_valor_bs' => 100,
         'titular_legal' => env('SITIO_TITULAR_LEGAL', ''),
         'nit' => env('SITIO_NIT', ''),
+    ],
+
+    // El respaldo de cada noche (scripts/hosting/respaldo-encarbox.sh) deja aquí cómo le fue. Si falla, o si
+    // pasan estas horas sin uno bueno, el panel se lo avisa al superusuario (App\Services\EstadoRespaldo)
+    'respaldo' => [
+        'estado' => storage_path('app/respaldo.json'),
+        'horas_sin_respaldo' => 30,
+    ],
+
+    // Los casilleros del mueble (App\Services\Casilleros, desde el 19 de noviembre). Son solo los valores con los
+    // que empieza "Armar los casilleros": después se cambian en la pantalla Casilleros (ajuste "casilleros")
+    'casilleros' => [
+        'filas' => ['A', 'B', 'C', 'D', 'E', 'F', 'G'],
+        'columnas' => 13,
+        // Cuántos paquetes chicos entran en un casillero
+        'lugares' => 5,
+        // Cuánto ocupa un paquete según su tarifa, que ya dice el tamaño: hasta Bs 3, 1 lugar; hasta Bs 5 (un
+        // contenedor), 2. Lo que paga más (lo voluminoso) ocupa el casillero entero
+        'tarifas' => [
+            ['hasta' => 3, 'lugares' => 1],
+            ['hasta' => 5, 'lugares' => 2],
+        ],
+        // Adonde va lo que no entra en ningún casillero, en orden: el sistema propone el primero y los demás se eligen
+        // en la lista del registro (Franz, 19 de noviembre: "piso o mesa")
+        'otros' => ['PISO', 'MESA'],
     ],
 ];

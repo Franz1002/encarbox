@@ -1,0 +1,39 @@
+/* QR de cobro: el QR vigente y el formulario para subirlo o reemplazarlo. Sigue el modo oscuro de Filament. */
+.qr-cobro { display: grid; gap: 1.5rem; align-items: start; }
+
+/* En pantallas anchas, el QR a la izquierda y el formulario a la derecha */
+@media (min-width: 1024px) {
+  .qr-cobro { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+}
+
+/* El QR siempre va sobre blanco, también en modo oscuro, para que se pueda leer con el celular */
+.qr-cobro-marco {
+  display: block; width: fit-content; max-width: 100%; margin: 0 auto;
+  padding: 0.75rem; border-radius: 0.75rem;
+  background: #ffffff; box-shadow: 0 0 0 1px rgba(3, 7, 18, 0.1);
+}
+.qr-cobro-marco img { display: block; width: auto; height: auto; max-width: 100%; max-height: 24rem; border-radius: 0.25rem; }
+
+.qr-cobro-datos { display: grid; gap: 0.25rem; margin-top: 1rem; font-size: 0.875rem; color: rgb(var(--gray-600)); }
+.qr-cobro-estado { font-weight: 600; color: rgb(var(--gray-950)); }
+.qr-cobro-estado.falta,
+.qr-cobro-estado.vencido { color: rgb(var(--danger-600)); }
+.qr-cobro-estado.por_vencer { color: rgb(var(--warning-600)); }
+
+.qr-cobro-acciones { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; }
+
+.qr-cobro-vacio {
+  display: grid; gap: 0.25rem; padding: 2rem 1rem; text-align: center;
+  border: 1px dashed rgb(var(--gray-300)); border-radius: 0.75rem;
+  font-size: 0.875rem; color: rgb(var(--gray-500));
+}
+
+.dark .qr-cobro-datos { color: rgb(var(--gray-400)); }
+.dark .qr-cobro-estado { color: #ffffff; }
+.dark .qr-cobro-estado.falta,
+.dark .qr-cobro-estado.vencido { color: rgb(var(--danger-400)); }
+.dark .qr-cobro-estado.por_vencer { color: rgb(var(--warning-400)); }
+.dark .qr-cobro-vacio { border-color: rgba(255, 255, 255, 0.15); color: rgb(var(--gray-400)); }
+
+/* Caja mira el QR sin poder cambiarlo (App\Support\Permisos): en lugar del formulario, quién lo cambia */
+.qr-cobro-nota { font-size: 0.875rem; color: var(--eb-text-muted); }

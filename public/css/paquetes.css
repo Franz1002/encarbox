@@ -1,0 +1,54 @@
+/* La lista de Paquetes: lo que no trae la tabla de Filament.
+   La ventana "Escribirle por WhatsApp" de los paquetes que llevan 7 días sin recoger
+   (resources/views/filament/paquetes/escribirle.blade.php): el mensaje se ve como un globo de chat,
+   tal cual le va a llegar al cliente. Colores del panel (--eb-…), así sigue el tema claro y el oscuro. */
+
+.eb-escribirle {
+  display: grid;
+  gap: 0.75rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--eb-text);
+}
+
+.eb-escribirle__nota {
+  margin: 0;
+  color: var(--eb-text-muted);
+}
+
+/* Lo que hay que saber antes de escribirle: pidió no recibir avisos, su número no sirve */
+.eb-escribirle__aviso {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--eb-danger);
+  border-radius: 0.5rem;
+  color: var(--eb-danger);
+}
+
+/* Otra persona ya le escribió: no es un error, solo queda cerrar */
+.eb-escribirle__aviso--listo {
+  border-color: var(--eb-success);
+  color: var(--eb-success);
+}
+
+/* El globo: la esquina de abajo a la derecha, más cerrada, como los mensajes que uno envía */
+.eb-escribirle__mensaje {
+  margin: 0;
+  padding: 0.75rem 0.875rem;
+  border: 1px solid var(--eb-border);
+  border-radius: 0.875rem 0.875rem 0.25rem 0.875rem;
+  background: var(--eb-surface-2);
+  overflow-wrap: anywhere;
+}
+
+/* Un mensaje en renglones (el resumen del mes de un vendedor): se ven como le llegan */
+.eb-escribirle__mensaje--renglones {
+  white-space: pre-line;
+}
+
+/* "Devolverle Bs 15", debajo de "A cobrar hoy" en Retiro en oficina: pagó la entrega a domicilio y lo recoge
+   aquí (App\Services\DevolucionDomicilio). Resalta: al entregarlo hay que devolverle esa plata */
+.eb-devolver {
+  font-weight: 600;
+  color: var(--eb-accent);
+}

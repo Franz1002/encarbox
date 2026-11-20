@@ -2,17 +2,59 @@
 
 use App\Models\Package;
 use App\Models\WhatsappConversation;
+use App\Support\Permisos;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\SeguimientoController;
+use App\Http\Controllers\VendedorController;
+use App\Http\Controllers\WhatsappWebhookController;
 
 // Sitio público
 Route::view('/', 'publico.inicio')->name('inicio');
+// Las páginas del sitio público. Solo muestran información: no leen datos de clientes
+Route::view('/servicios', 'publico.servicios')->name('servicios');
+Route::view('/vendedores', 'publico.vendedores')->name('vendedores');
+Route::view('/como-funciona', 'publico.como-funciona')->name('como-funciona');
+Route::view('/tarifas', 'publico.tarifas')->name('tarifas');
+Route::view('/como-llegar', 'publico.como-llegar')->name('como-llegar');
 Route::view('/privacidad', 'publico.privacidad')->name('privacidad');
 Route::view('/terminos', 'publico.terminos')->name('terminos');
 
+// El seguimiento del paquete, sin cuenta (SeguimientoController): un paquete se ve solo con su número y los
+// últimos 4 dígitos del celular del destinatario. El freno de las consultas fallidas está en el controlador;
+// el de la ruta es aparte, para quien insiste a lo bruto
+Route::get('/seguimiento', [SeguimientoController::class, 'formulario'])->name('seguimiento');
+Route::post('/seguimiento', [SeguimientoController::class, 'consultar'])->middleware('throttle:30,1')->name('seguimiento.consultar');
+Route::get('/seguimiento/{codigo}', [SeguimientoController::class, 'paquete'])
+    ->where('codigo', '[A-Za-z0-9-]{6,12}')
+    ->name('seguimiento.paquete');
+Route::get('/seguimiento/{codigo}/en-vivo', [SeguimientoController::class, 'enVivo'])
+    ->where('codigo', '[A-Za-z0-9-]{6,12}')
+    ->middleware('throttle:60,1')
+    ->name('seguimiento.en-vivo');
+
+// La página privada de cada vendedor (VendedorController): sus paquetes de los últimos 30 días, con el enlace fijo
+// que se le envía por WhatsApp y va como QR en su comprobante. Corta, para que el QR del ticket sea chico
+Route::get('/v/{enlace}', [VendedorController::class, 'pagina'])
+    ->where('enlace', '[A-Za-z0-9]{20}')
+    ->middleware('throttle:30,1')
+    ->name('vendedor');
+
 Route::get('/ticket/{package}', function (Package $package) {
+    // El ticket lleva los datos del destinatario: lo abre quien registra (administradores y caja), con la cuenta activa
+    abort_unless(Permisos::puede(Permisos::REGISTRAR), 403);
+
     return $package->generarTicketPdf()->stream();
 })->middleware('auth')->name('ticket.show');
+
+// Webhook de la API oficial de WhatsApp (Meta)
+Route::get('/webhook/whatsapp', [WhatsappWebhookController::class, 'verificar'])->name('whatsapp.verificar');
+Route::post('/webhook/whatsapp', [WhatsappWebhookController::class, 'recibir'])
+    ->name('whatsapp.recibir')
+    ->withoutMiddleware([
+        \Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class,
+        \Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class,
+    ]);
 
 // Webhook de WhatsApp: solo existe cuando WHATSAPP_ENABLED=true (apagado en la V1)
 if (config('encarbox.whatsapp_enabled')) {

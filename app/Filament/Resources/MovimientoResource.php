@@ -5,6 +5,7 @@ namespace App\Filament\Resources;
 use App\Filament\Resources\MovimientoResource\Pages;
 use App\Models\Movimiento;
 use App\Models\User;
+use App\Support\Permisos;
 use Filament\Forms;
 use Filament\Resources\Resource;
 use Filament\Support\Enums\FontFamily;
@@ -24,10 +25,10 @@ class MovimientoResource extends Resource
     protected static ?string $navigationGroup = 'Reportes';
     protected static ?int $navigationSort = 1;
 
-    // Solo lectura y solo para administradores
+    // Solo lectura: lo ven los administradores y caja (App\Support\Permisos). Nadie lo edita ni lo borra
     public static function canViewAny(): bool
     {
-        return auth()->user()?->hasRole('admin') ?? false;
+        return Permisos::puede(Permisos::VER_CAJA);
     }
 
     public static function canCreate(): bool

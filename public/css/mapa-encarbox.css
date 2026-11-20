@@ -1,0 +1,177 @@
+/* Mapa Encarbox: colores para modo claro y oscuro (sigue la clase .dark de Filament) */
+.mapa-encarbox {
+  --me-land: #e9edf3;
+  --me-road-lo: #c6cedc;
+  --me-road-case: #c9d1df;
+  --me-road-case-major: #a8b3c8;
+  --me-road-minor: #ffffff;
+  --me-road-tertiary: #ffffff;
+  --me-road-secondary: #ffffff;
+  --me-road-primary: #fffdf7;
+  --me-road-trunk: #fff8e8;
+  --me-water: #a9cdea;
+  --me-waterway: #86b7e0;
+  --me-park: #d4e4d6;
+  --me-limite: #66739a;
+  --me-distrito: #8d98b6;
+  --me-halo: #e9edf3;
+  --me-mask: #eef1f6;
+  --me-mask-op: 0.62;
+  --me-fill-op: 0.14;
+  --me-hl: #0b1b4d;
+  --me-hl-case: #ffffff;
+  --me-ink: #0b1b4d;
+  --me-ink-2: #4b5a86;
+  --me-ink-3: #66739a;
+  --me-panel: #ffffff;
+  --me-line: #c3ccdc;
+  --me-band: #001248;
+  --me-green: #00e0a0;
+  --me-z1: #00ac7c;
+  --me-z2: #008f6e;
+  --me-z3: #007465;
+  --me-z4: #005c5d;
+  --me-z5: #004551;
+
+  position: relative;
+  isolation: isolate;
+  z-index: 0;
+  height: 70vh;
+  min-height: 420px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--me-line);
+  background: var(--me-land);
+}
+.dark .mapa-encarbox {
+  --me-land: #121a2c;
+  --me-road-lo: #2d3854;
+  --me-road-case: #0c1223;
+  --me-road-case-major: #0a0f1d;
+  --me-road-minor: #2a3550;
+  --me-road-tertiary: #34405f;
+  --me-road-secondary: #3c496b;
+  --me-road-primary: #465478;
+  --me-road-trunk: #536287;
+  --me-water: #173757;
+  --me-waterway: #275a8a;
+  --me-park: #16302a;
+  --me-limite: #8f9bbd;
+  --me-distrito: #5e6a8e;
+  --me-halo: #121a2c;
+  --me-mask: #070b16;
+  --me-mask-op: 0.58;
+  --me-fill-op: 0.17;
+  --me-hl: #ffffff;
+  --me-hl-case: #070b16;
+  --me-ink: #e8edfa;
+  --me-ink-2: #aab5d4;
+  --me-ink-3: #8f9bbd;
+  --me-panel: #10172a;
+  --me-line: #34405f;
+  --me-z1: #19966e;
+  --me-z2: #28b18c;
+  --me-z3: #48caae;
+  --me-z4: #78e0d1;
+  --me-z5: #a3efe9;
+}
+
+.mapa-encarbox .leaflet-container { position: absolute; inset: 0; background: var(--me-land); font: inherit; }
+.mapa-encarbox .leaflet-control-attribution { background: color-mix(in srgb, var(--me-panel) 85%, transparent); color: var(--me-ink-3); font-size: 10.5px; }
+.mapa-encarbox .leaflet-control-attribution a { color: var(--me-ink-2); }
+.mapa-encarbox .leaflet-bar { border: 1px solid var(--me-line); border-radius: 10px; overflow: hidden; box-shadow: 0 1px 3px rgba(0, 18, 72, 0.12); }
+.mapa-encarbox .leaflet-bar a,
+.mapa-encarbox .leaflet-bar button { background: var(--me-panel); color: var(--me-ink); border-bottom-color: var(--me-line); width: 34px; height: 34px; line-height: 34px; }
+.mapa-encarbox .leaflet-bar a.leaflet-disabled { color: var(--me-ink-3); opacity: 0.5; }
+.mapa-encarbox .me-oficina-btn { display: block; border: 0; cursor: pointer; position: relative; }
+.mapa-encarbox .me-oficina-btn::after { content: ""; position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--me-band); box-shadow: 0 0 0 3px var(--me-green); }
+
+.mapa-encarbox .me-icono { background: none; border: 0; }
+.mapa-encarbox .me-lbl {
+  position: absolute; left: 0; top: 0;
+  white-space: nowrap; pointer-events: none;
+  font: 500 11px/1.15 Inter, system-ui, sans-serif;
+  color: var(--me-ink-2);
+  text-shadow: 0 0 2px var(--me-halo), 0 0 2px var(--me-halo), 0 0 3px var(--me-halo), 0 0 6px var(--me-halo);
+}
+.mapa-encarbox .me-lbl-city { font: 700 15px/1 "Space Grotesk", Inter, sans-serif; color: var(--me-ink); }
+.mapa-encarbox .me-lbl-town { font: 600 13px/1 "Space Grotesk", Inter, sans-serif; color: var(--me-ink); }
+.mapa-encarbox .me-lbl-suburb { font-size: 10.5px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; }
+.mapa-encarbox .me-lbl-village { font-style: italic; color: var(--me-ink-3); }
+.mapa-encarbox .me-lbl-road { font-size: 10.5px; color: var(--me-ink-3); }
+.mapa-encarbox .me-lbl-landmark { font-weight: 600; color: var(--me-ink); }
+.mapa-encarbox .me-lbl-landmark::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 4px; vertical-align: 1px; border-radius: 50%; background: var(--me-ink-2); box-shadow: 0 0 0 2px var(--me-halo); }
+.mapa-encarbox .me-lbl-distrito { font: 600 11px/1 "IBM Plex Mono", monospace; color: var(--me-ink-2); background: var(--me-panel); border: 1px solid var(--me-line); border-radius: 5px; padding: 3px 6px; text-shadow: none; }
+
+.mapa-encarbox .me-anillo {
+  position: absolute; left: 0; top: 0; transform: translate(-50%, -50%);
+  display: inline-flex; align-items: center; gap: 6px;
+  white-space: nowrap; pointer-events: none;
+  background: var(--me-panel); color: var(--me-ink);
+  border: 2px solid var(--c); border-radius: 999px;
+  padding: 3px 9px 3px 7px;
+  font: 600 11.5px/1.2 Inter, system-ui, sans-serif;
+  box-shadow: 0 1px 3px rgba(0, 18, 72, 0.18);
+}
+.mapa-encarbox .me-anillo i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+.mapa-encarbox .me-anillo b { font-family: "IBM Plex Mono", monospace; font-variant-numeric: tabular-nums; }
+.mapa-encarbox .me-anillo.fuera { border-style: dashed; border-color: var(--me-ink-3); }
+.mapa-encarbox .me-anillo.fuera i { background: transparent; box-shadow: inset 0 0 0 2px var(--me-ink-3); }
+
+.mapa-encarbox .me-ofi { position: absolute; left: 0; top: 0; transform: translate(-9px, -9px); display: flex; align-items: center; gap: 6px; pointer-events: none; }
+.mapa-encarbox .me-ofi-punto { width: 18px; height: 18px; border-radius: 50%; background: var(--me-band); box-shadow: 0 0 0 3px var(--me-green), 0 2px 6px rgba(0, 18, 72, 0.35); flex: none; }
+.mapa-encarbox .me-ofi-txt { background: var(--me-band); color: #ffffff; font: 700 11px/1 "Space Grotesk", Inter, sans-serif; letter-spacing: 0.1em; padding: 5px 7px; border-radius: 6px; white-space: nowrap; }
+
+/* -50%: con el letrero al lado (más alto que el punto) el punto sigue centrado en el lugar tocado, que es donde termina la ruta */
+.mapa-encarbox .me-pto { position: absolute; left: 0; top: 0; transform: translate(-8px, -50%); display: flex; align-items: center; gap: 6px; pointer-events: none; }
+.mapa-encarbox .me-pto-dot { width: 16px; height: 16px; border-radius: 50%; background: var(--me-hl); box-shadow: 0 0 0 3px var(--me-hl-case), 0 2px 6px rgba(0, 18, 72, 0.35); flex: none; }
+.mapa-encarbox .me-pto-et { background: var(--me-panel); color: var(--me-ink); border: 1px solid var(--me-line); border-radius: 7px; padding: 4px 8px; font: 600 12px/1.2 "IBM Plex Mono", monospace; font-variant-numeric: tabular-nums; white-space: nowrap; box-shadow: 0 1px 4px rgba(0, 18, 72, 0.18); }
+/* Si el letrero no entra a la derecha del punto: a la izquierda (el punto sigue en su lugar), o en dos líneas */
+.mapa-encarbox .me-pto-izq { flex-direction: row-reverse; transform: translate(calc(-100% + 8px), -50%); }
+.mapa-encarbox .me-pto-dos .me-pto-sep { display: none; }
+.mapa-encarbox .me-pto-dos .me-pto-l { display: block; }
+
+.mapa-encarbox .me-cargando { position: absolute; inset: 0; display: grid; place-items: center; color: var(--me-ink-3); font-size: 13px; }
+
+/* ---------- Tipos de mapa (Mapbox): el botón de capas, su menú, el aviso y la marca ---------- */
+
+.mapa-encarbox .me-tipos { position: relative; }
+.mapa-encarbox .leaflet-bar .me-tipos-btn { display: grid; place-items: center; padding: 0; border: 0; cursor: pointer; }
+
+/* El menú se abre hacia la izquierda y en una sola fila: en Mi ruta a pantalla completa, arriba está la
+   barra para salir y abajo la hoja de la parada, y las dos taparían un menú que bajara */
+.mapa-encarbox .me-tipos-menu { position: absolute; top: 0; right: calc(100% + 8px); display: flex; overflow: hidden; border: 1px solid var(--me-line); border-radius: 10px; background: var(--me-panel); box-shadow: 0 1px 3px rgba(0, 18, 72, 0.12); }
+.mapa-encarbox .me-tipos-menu[hidden] { display: none; }
+.mapa-encarbox .me-tipo { height: 34px; padding: 0 11px; border: 0; border-right: 1px solid var(--me-line); background: var(--me-panel); color: var(--me-ink); font-family: inherit; font-size: 12px; font-weight: 600; line-height: 1; white-space: nowrap; cursor: pointer; }
+.mapa-encarbox .me-tipo:last-child { border-right: 0; }
+.mapa-encarbox .me-tipo:hover { background: color-mix(in srgb, var(--me-ink) 9%, var(--me-panel)); }
+/* El tipo que se está viendo: en verde, con el azul del logo encima */
+.mapa-encarbox .me-tipo.me-tipo-actual { background: var(--me-green); color: var(--me-band); }
+.mapa-encarbox .me-tipo:focus-visible,
+.mapa-encarbox .leaflet-bar .me-tipos-btn:focus-visible { outline: 2px solid var(--me-ink); outline-offset: -3px; }
+
+/* En un celular angosto la fila no entra a la izquierda del botón: van de a dos, y quedan más fáciles de tocar */
+@media (max-width: 380px) {
+  .mapa-encarbox .me-tipos-menu { display: grid; grid-template-columns: repeat(2, auto); }
+  .mapa-encarbox .me-tipo:nth-child(2n) { border-right: 0; }
+  .mapa-encarbox .me-tipo:nth-child(-n+2) { border-bottom: 1px solid var(--me-line); }
+}
+
+/* Un aviso corto en medio del mapa (por ejemplo, si Mapbox no responde). Se va solo */
+.mapa-encarbox .me-nota { position: absolute; z-index: 1100; left: 50%; top: 44%; transform: translate(-50%, -50%); width: max-content; max-width: min(22rem, calc(100% - 2rem)); padding: 10px 14px; border-radius: 10px; background: var(--me-band); color: #ffffff; font-size: 13px; font-weight: 600; line-height: 1.35; text-align: center; box-shadow: 0 6px 20px rgba(0, 18, 72, 0.35); pointer-events: none; }
+.mapa-encarbox .me-nota[hidden] { display: none; }
+
+/* La marca de Mapbox: la dibuja su biblioteca; aquí solo se acomoda encima de la atribución */
+.mapa-encarbox .me-mapbox-marca { margin: 0 6px 3px 0; line-height: 0; }
+.mapa-encarbox .me-mapbox-marca .mapboxgl-ctrl { float: none; margin: 0; }
+.mapa-encarbox .me-mapbox-marca a.mapboxgl-ctrl-logo { margin: 0; }
+
+/* ---------- Giro del mapa: la brújula ---------- */
+
+/* Solo está a la vista mientras el mapa está girado. La punta verde marca el norte; un toque lo endereza */
+.mapa-encarbox .me-norte[hidden] { display: none; }
+.mapa-encarbox .leaflet-bar .me-norte-btn { display: grid; place-items: center; padding: 0; border: 0; cursor: pointer; }
+.mapa-encarbox .leaflet-bar .me-norte-btn svg { display: block; }
+.mapa-encarbox .me-norte-n { fill: var(--me-green); stroke: var(--me-ink); stroke-width: 1; stroke-linejoin: round; }
+.mapa-encarbox .me-norte-s { fill: var(--me-panel); stroke: var(--me-ink); stroke-width: 1; stroke-linejoin: round; }
+.mapa-encarbox .leaflet-bar .me-norte-btn:focus-visible { outline: 2px solid var(--me-ink); outline-offset: -3px; }

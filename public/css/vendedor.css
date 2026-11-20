@@ -1,0 +1,323 @@
+/*
+ * La página privada de un vendedor (resources/views/publico/vendedor.blade.php), sobre sitio.css y
+ * sitio-paginas.css, con sus mismas variables. Lo propio: las tres cuentas sobre el azul (en la oficina, a
+ * domicilio, entregados) y la lista de paquetes, una fila por paquete, con el número en la letra del ticket y el
+ * estado en una pastilla de color. Sin montos ni celulares.
+ */
+
+/* ---------- Arriba, sobre el azul ---------- */
+
+.ven-cabeza h1 {
+    max-width: 22ch;
+    overflow-wrap: anywhere;
+}
+
+/* Las tres cuentas: el número grande y debajo qué es, separadas por una línea fina */
+.ven-cuentas {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    max-width: 560px;
+    margin-top: clamp(26px, 4vw, 38px);
+    border-top: 1px solid var(--azul-linea);
+}
+
+.ven-cuenta {
+    display: flex;
+    flex-direction: column-reverse;
+    gap: 4px;
+    padding: 16px 16px 0 0;
+}
+
+.ven-cuenta + .ven-cuenta {
+    padding-left: 16px;
+    border-left: 1px solid var(--azul-linea);
+}
+
+.ven-cuenta dd {
+    margin: 0;
+    color: #fff;
+    font-size: clamp(2rem, 5vw, 2.8rem);
+    font-weight: 900;
+    font-stretch: 112%;
+    line-height: 1;
+}
+
+.ven-cuenta dt {
+    color: var(--claro);
+    font-size: 0.95rem;
+}
+
+/* ---------- La lista ---------- */
+
+.ven-cuerpo {
+    padding-block: clamp(36px, 6vw, 72px);
+}
+
+.ven-subtitulo {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    margin-bottom: 18px;
+    font-size: clamp(1.3rem, 2.4vw, 1.6rem);
+    font-weight: 800;
+    font-stretch: 106%;
+    line-height: 1.15;
+}
+
+/* Cuántos hay, al lado del título, más chico */
+.ven-subtitulo span {
+    color: var(--tinta-2);
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+.ven-lista {
+    display: grid;
+    margin: 0 0 clamp(36px, 5vw, 52px);
+    padding: 0;
+    list-style: none;
+    border-top: 1px solid var(--linea);
+}
+
+.ven-lista:last-child {
+    margin-bottom: 0;
+}
+
+/* Un paquete: quién lo recibe, cómo va y cuándo nos lo dejó */
+.ven-paquete {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    padding: 18px 0;
+    border-bottom: 1px solid var(--linea);
+}
+
+.ven-paquete__quien {
+    display: grid;
+    gap: 4px;
+}
+
+.ven-paquete__nombre {
+    font-weight: 700;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+}
+
+/* El número, como en el ticket impreso */
+.ven-paquete__codigo {
+    color: var(--tinta-2);
+    font-family: var(--mono);
+    font-size: 0.92rem;
+    letter-spacing: 0.04em;
+}
+
+.ven-paquete__estado {
+    display: grid;
+    justify-items: start;
+    gap: 6px;
+}
+
+.ven-paquete__detalle {
+    color: var(--tinta-2);
+    font-size: 0.95rem;
+    line-height: 1.4;
+}
+
+.ven-paquete__fecha {
+    margin: 0;
+    color: var(--tinta-2);
+    font-size: 0.92rem;
+}
+
+/* El estado: una pastilla con su color. Lo que pide atención, en ámbar; entregado y en camino, en verde */
+.ven-estado {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 12px 5px 9px;
+    border-radius: 999px;
+    font-size: 0.92rem;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+.ven-estado .icono {
+    width: 17px;
+    height: 17px;
+    flex: none;
+}
+
+.ven-estado--oficina {
+    background: #e9eefa;
+    color: var(--tinta);
+}
+
+.ven-estado--camino {
+    background: #dff8ef;
+    color: var(--verde-tinta);
+}
+
+.ven-estado--entregado {
+    background: var(--verde-tinta);
+    color: #fff;
+}
+
+.ven-estado--aviso {
+    background: #fdf0d5;
+    color: #8a4b08;
+}
+
+.ven-estado__signo {
+    display: grid;
+    place-items: center;
+    width: 17px;
+    height: 17px;
+    border-radius: 50%;
+    background: #8a4b08;
+    color: #fdf0d5;
+    font-size: 0.75rem;
+    font-weight: 900;
+}
+
+.ven-vacio p,
+.ven-nota {
+    color: var(--tinta-2);
+}
+
+.ven-nota {
+    margin-top: 18px;
+    font-size: 0.95rem;
+}
+
+/* ---------- Resumen por mes (App\Services\ResumenDelMes): este mes y el anterior, uno al lado del otro ---------- */
+
+.ven-meses {
+    padding-block: 0 clamp(36px, 6vw, 72px);
+}
+
+.ven-meses__nota {
+    margin: -8px 0 18px;
+    color: var(--tinta-2);
+}
+
+.ven-meses__fila {
+    display: grid;
+    gap: 18px;
+}
+
+.ven-mes {
+    padding: 18px 20px 4px;
+    border: 1px solid var(--linea);
+    border-radius: 16px;
+}
+
+.ven-mes__titulo {
+    margin: 0 0 10px;
+    font-size: 1.1rem;
+    font-weight: 800;
+    line-height: 1.2;
+}
+
+.ven-mes__datos {
+    margin: 0;
+}
+
+/* Un dato: qué es a la izquierda y el número a la derecha; debajo del número, el detalle más chico */
+.ven-mes__dato {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 10px 0;
+    border-top: 1px solid var(--linea);
+}
+
+.ven-mes__dato dt {
+    color: var(--tinta-2);
+}
+
+.ven-mes__dato dd {
+    margin: 0;
+    font-weight: 800;
+    text-align: right;
+}
+
+.ven-mes__dato small {
+    display: block;
+    color: var(--tinta-2);
+    font-size: 0.85rem;
+    font-weight: 500;
+}
+
+.ven-mes__vacio {
+    margin: 0 0 14px;
+    color: var(--tinta-2);
+}
+
+/* ---------- Abajo: dudas ---------- */
+
+.ven-dudas {
+    padding-block: clamp(36px, 5vw, 56px);
+}
+
+.ven-dudas__fila {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px 40px;
+}
+
+.ven-dudas .ven-subtitulo {
+    margin-bottom: 6px;
+}
+
+.ven-dudas p {
+    max-width: 46rem;
+    color: var(--tinta-2);
+}
+
+.ven-dudas__acciones {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 18px;
+}
+
+/* ---------- Pantallas ---------- */
+
+/* En pantallas anchas, cada paquete en una fila: quién, cómo va y cuándo llegó */
+@media (min-width: 760px) {
+    .ven-meses__fila {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .ven-paquete {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(170px, auto);
+        align-items: start;
+        gap: 24px;
+    }
+
+    .ven-paquete__fecha {
+        text-align: right;
+    }
+}
+
+@media (max-width: 520px) {
+    .ven-cuenta {
+        padding-right: 10px;
+    }
+
+    .ven-cuenta + .ven-cuenta {
+        padding-left: 12px;
+    }
+
+    .ven-dudas__acciones .boton {
+        flex: 1 1 auto;
+    }
+}
+
+@media print {
+    .ven-dudas {
+        display: none;
+    }
+}

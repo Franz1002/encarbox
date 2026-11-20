@@ -13,7 +13,7 @@
                 </thead>
                 <tbody>
                     @foreach ($filas as $fila)
-                        <tr style="border-top:1px solid rgba(255,255,255,.08);">
+                        <tr style="border-top:1px solid var(--eb-border);">
                             <td style="padding:.4rem 0;">
                                 {{ $fila->nombre }}
                                 <span style="opacity:.5; font-size:.8rem; font-family:monospace;">{{ $fila->remitente_telefono }}</span>

@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Filament\Widgets\Resumen;
 use App\Support\Periodo;
+use App\Support\Permisos;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Section;
 use Filament\Forms\Components\Select;
@@ -18,6 +19,19 @@ class Dashboard extends BaseDashboard
     use HasFiltersForm;
 
     protected static ?string $navigationLabel = 'Inicio';
+
+    /** El repartidor empieza en Mi ruta: este inicio (el turno, los cobros) no es para él. */
+    public static function shouldRegisterNavigation(): bool
+    {
+        return Permisos::puede(Permisos::REGISTRAR);
+    }
+
+    public function mount(): void
+    {
+        if (! Permisos::puede(Permisos::REGISTRAR) && MiRuta::canAccess()) {
+            $this->redirect(MiRuta::getUrl());
+        }
+    }
 
     public function getTitle(): string|Htmlable
     {

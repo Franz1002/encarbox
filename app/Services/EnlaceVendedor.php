@@ -1,0 +1,155 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Package;
+use App\Models\User;
+use App\Models\Vendedor;
+use App\Support\Domicilio;
+use App\Support\Telefono;
+use Carbon\CarbonInterface;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+
+/**
+ * El enlace privado de cada vendedor (parte 5 del plan; lo aprobó Franz el 18 de noviembre): encarbox.org/v/…,
+ * fijo, sin cuenta. Ahí ve sus paquetes de los últimos 30 días con el número, el nombre del destinatario, el
+ * estado y la fecha. Sin montos ni celulares. Se lo envía el personal desde el WhatsApp de la oficina, a mano
+ * (gratis), y va como QR en su comprobante impreso y en el PDF.
+ */
+final class EnlaceVendedor
+{
+    /** Cuántos días hacia atrás muestra la página. */
+    public const DIAS = 30;
+
+    /** Como mucho, cuántos paquetes: un vendedor con más, ve los más nuevos. */
+    public const MAXIMO = 200;
+
+    /** Desde cuántos días en la oficina se le sugiere al vendedor que se lo recuerde a su cliente. */
+    public const DIAS_PARA_RECORDAR = 7;
+
+    /** Sus paquetes de los últimos 30 días, los más nuevos primero. */
+    public static function paquetes(Vendedor $vendedor): Collection
+    {
+        return $vendedor->paquetes()
+            ->where('created_at', '>=', now()->subDays(self::DIAS)->startOfDay())
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit(self::MAXIMO)
+            ->get();
+    }
+
+    /**
+     * Cómo va un paquete, en palabras para el vendedor (de "usted"): estado, detalle y tono (oficina, camino,
+     * entregado o aviso: el color en la página). No dice montos.
+     *
+     * @return array{0: string, 1: string, 2: string}
+     */
+    public static function estado(Package $p): array
+    {
+        if ($p->estado === 'entregado') {
+            $cuando = $p->fecha_entrega !== null ? ', el ' . self::cuando($p->fecha_entrega) : '';
+
+            return ['Entregado', ($p->domicilio ? 'A domicilio' : 'En la oficina') . $cuando . '.', 'entregado'];
+        }
+
+        if ($p->estado === 'abandonado') {
+            return ['Pasó el plazo de custodia', 'Escríbanos para ver qué hacer con él.', 'aviso'];
+        }
+
+        if ($p->domicilio) {
+            return match ($p->domicilio_estado) {
+                'en_ruta' => ['En camino', 'Lo está llevando nuestro repartidor.', 'camino'],
+                'programado' => ['Entrega a domicilio', $p->domicilio_fecha !== null
+                    ? 'Ya está pagada, para el ' . self::fecha(Carbon::parse($p->domicilio_fecha)) . '.'
+                    : 'Ya está pagada.', 'camino'],
+                'no_estaba' => ['No encontramos al destinatario', 'Volvió a nuestra oficina.', 'aviso'],
+                // Pidiendo la ubicación, por cobrar, esperando el pago: lo coordinamos con el destinatario
+                default => ['Coordinando la entrega a domicilio', 'Lo estamos coordinando con el destinatario.', 'oficina'],
+            };
+        }
+
+        $dias = $p->diasAlmacenaje();
+
+        return $dias >= self::DIAS_PARA_RECORDAR
+            ? ['En la oficina', "Lleva {$dias} días: puede recordarle a su cliente que lo recoja.", 'aviso']
+            : ['En la oficina', 'Esperando que lo recojan.', 'oficina'];
+    }
+
+    /**
+     * Lo de arriba de la página: cuántos esperan en la oficina, cuántos van a domicilio y cuántos se entregaron.
+     *
+     * @return array{oficina: int, domicilio: int, entregados: int}
+     */
+    public static function resumen(Collection $paquetes): array
+    {
+        $pendientes = $paquetes->where('estado', 'pendiente');
+
+        return [
+            'oficina' => $pendientes->filter(fn (Package $p): bool => ! $p->domicilio)->count(),
+            'domicilio' => $pendientes->filter(fn (Package $p): bool => (bool) $p->domicilio)->count(),
+            'entregados' => $paquetes->where('estado', 'entregado')->count(),
+        ];
+    }
+
+    /** Lo que se le escribe al enviarle el enlace, de "usted". */
+    public static function mensaje(Vendedor $vendedor): string
+    {
+        $nombre = trim((string) $vendedor->nombre);
+
+        return 'Hola' . ($nombre !== '' && $nombre !== 'Sin nombre' ? ", {$nombre}" : '') . '. Le escribimos de Encarbox. '
+            . 'En este enlace puede ver, cuando quiera, cómo van los paquetes que nos deja: ' . $vendedor->url()
+            . ' Es solo para usted: por favor, no lo comparta. ¡Gracias por confiar en nosotros!';
+    }
+
+    /** El WhatsApp de la oficina con el mensaje ya escrito (wa.me, gratis). Null si su celular no sirve. */
+    public static function enlaceWhatsapp(Vendedor $vendedor): ?string
+    {
+        $numero = Telefono::paraWhatsapp($vendedor->telefono);
+
+        return $numero !== null ? 'https://wa.me/' . $numero . '?text=' . rawurlencode(self::mensaje($vendedor)) : null;
+    }
+
+    /**
+     * "Ya se lo envié": quién y cuándo. Se puede enviar de nuevo (lo perdió, cambió de celular): queda la última
+     * vez. False si el vendedor ya no existe.
+     */
+    public static function anotarEnvio(Vendedor $vendedor, User $quien): bool
+    {
+        $anotados = Vendedor::query()
+            ->whereKey($vendedor->getKey())
+            ->update(['enlace_enviado_at' => now(), 'enlace_enviado_por' => $quien->getKey()]);
+
+        $vendedor->refresh();
+
+        return $anotados > 0;
+    }
+
+    /** "Se lo envió Ana el 18 de noviembre", o null si todavía no. */
+    public static function enviado(Vendedor $vendedor, bool $conHora = false): ?string
+    {
+        if ($vendedor->enlace_enviado_at === null) {
+            return null;
+        }
+
+        $cuando = Carbon::parse($vendedor->enlace_enviado_at);
+        $fecha = 'el ' . self::fecha($cuando) . ($conHora ? ' a las ' . $cuando->format('H:i') : '');
+        $quien = $vendedor->enviadoPor?->name;
+
+        return filled($quien) ? "Se lo envió {$quien} {$fecha}" : "Se le envió {$fecha}";
+    }
+
+    /** "18 de noviembre", y con el año cuando no es el de ahora. */
+    public static function fecha(CarbonInterface $fecha): string
+    {
+        return Domicilio::fechaLegible($fecha) . ($fecha->isCurrentYear() ? '' : ' de ' . $fecha->year);
+    }
+
+    /** "18 de noviembre a las 10:30". */
+    private static function cuando(mixed $fecha): string
+    {
+        $fecha = Carbon::parse($fecha);
+
+        return self::fecha($fecha) . ' a las ' . $fecha->format('H:i');
+    }
+}

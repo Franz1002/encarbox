@@ -2,19 +2,46 @@
 
 namespace App\Filament\Resources;
 
+use App\Filament\Pages\EntregaPaquete;
 use App\Filament\Resources\PackageResource\Pages;
 use App\Models\Package;
 use App\Models\Movimiento;
+use App\Models\WhatsappBaja;
+use App\Services\Casilleros;
+use App\Services\CobroDomicilio;
+use App\Services\ComprobanteRemitente;
+use App\Services\DevolucionDomicilio;
+use App\Services\PagoRemitente;
+use App\Services\PaquetesSinRecoger;
 use App\Services\TicketTermico;
+use App\Services\WhatsApp\AvisosWhatsapp;
+use App\Support\CambiarCasillero;
+use App\Support\CasillerosDelRegistro;
+use App\Support\Domicilio;
+use App\Support\LugarDeEntrega;
+use App\Support\Mayusculas;
+use App\Support\OpcionesRegistro;
+use App\Support\Permisos;
 use App\Support\Telefono;
+use App\Support\VistaPaquetes;
+use Filament\Actions\StaticAction;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Forms\Get;
+use Filament\Navigation\NavigationItem;
+use Filament\Notifications\Actions\Action as AccionDelAviso;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Support\Enums\FontFamily;
+use Filament\Support\Enums\FontWeight;
+use Filament\Support\Enums\MaxWidth;
 use Filament\Tables;
+use Filament\Tables\Columns\Layout\Stack;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\HtmlString;
+use Illuminate\Support\Str;
 
 class PackageResource extends Resource
 {
@@ -37,27 +64,45 @@ class PackageResource extends Resource
     ];
 
     /**
-     * Campos de UN paquete. Se usan en la lista de "crear" y en el formulario de "editar".
+     * Campos de UN paquete. Se usan en la lista de "crear" ($registro) y en el formulario de "editar".
+     *
+     * Con el mueble armado y el casillero automático encendido (App\Services\Casilleros), al registrar el casillero va
+     * después de la tarifa (lo que ocupa sale de ella y de los bultos) y el celular, los bultos y la tarifa avisan al
+     * salir del campo: con eso se vuelve a repartir el recibo.
      */
-    protected static function camposPaquete(): array
+    protected static function camposPaquete(bool $registro = false, bool $automatico = false): array
     {
-        return [
+        $automatico = $registro && $automatico;
+        $casillero = static::campoCasillero($registro, $automatico);
+
+        return array_values(array_filter([
+            // Con mayúscula al empezar cada nombre (App\Support\Mayusculas): se corrige al salir del campo y, al
+            // registrar, también al guardar. En Editar solo si se toca el campo: guardar otro dato no cambia el nombre
+            // de antes (la bitácora lo anotaría como si la persona lo hubiera cambiado)
             Forms\Components\TextInput::make('destinatario_nombre')
                 ->label('Destinatario')
                 ->required()
-                ->live(onBlur: true),
+                ->live(onBlur: true)
+                ->afterStateUpdated(fn (?string $state, Forms\Set $set) => $set('destinatario_nombre', Mayusculas::nombre($state)))
+                ->dehydrateStateUsing(fn (?string $state): ?string => $registro ? Mayusculas::nombre($state) : $state),
 
             Forms\Components\TextInput::make('destinatario_telefono')
                 ->label('Celular del destinatario')
                 ->tel()
                 ->required()
                 ->rule(Telefono::regla())
+                ->live(onBlur: true, condition: $automatico)
                 ->helperText('Bolivia: 8 dígitos (71234567). Otro país: +código y número'),
 
+            // Con mayúscula al empezar y al empezar cada parte después de «;», que es el talón de un bulto (igual que el
+            // nombre: en Editar, solo si se toca)
             Forms\Components\TextInput::make('descripcion')
                 ->label('Descripción')
                 ->required()
                 ->maxLength(120)
+                ->live(onBlur: true)
+                ->afterStateUpdated(fn (?string $state, Forms\Set $set) => $set('descripcion', Mayusculas::descripcion($state)))
+                ->dehydrateStateUsing(fn (?string $state): ?string => $registro ? Mayusculas::descripcion($state) : $state)
                 ->helperText('Varios bultos: sepáralos con ; (ej.: camisa; libro) y cada talón mostrará el suyo')
                 ->columnSpanFull(),
 
@@ -66,12 +111,10 @@ class PackageResource extends Resource
                 ->numeric()
                 ->minValue(1)
                 ->default(1)
+                ->live(onBlur: true, condition: $automatico)
                 ->required(),
 
-            Forms\Components\TextInput::make('ubicacion')
-                ->label('Casillero')
-                ->placeholder('Ej: B-12')
-                ->required(),
+            $automatico ? null : $casillero,
 
             Forms\Components\TextInput::make('costo_almacenaje')
                 ->label('Tarifa de almacenaje')
@@ -80,8 +123,19 @@ class PackageResource extends Resource
                 ->prefix('Bs.')
                 ->default(fn() => config('encarbox.costo_por_defecto'))
                 ->disabled(fn(string $operation, ?\Illuminate\Database\Eloquent\Model $record) => $operation === 'edit' && $record?->estado === 'entregado')
-                ->helperText('Por cada ' . config('encarbox.periodo_dias') . ' días. Normalmente Bs 3; cámbiala según el tamaño. La paga el destinatario al retirar.')
+                // Avisa al salir del campo: con ella se reparten los casilleros y se suma lo que paga el remitente
+                ->live(onBlur: true, condition: $automatico || $registro)
+                ->helperText('Por cada ' . config('encarbox.periodo_dias') . ' días. Normalmente Bs 3; cámbiala según el tamaño. La paga el destinatario al retirar, o el remitente al dejarlo.')
                 ->required(),
+
+            $automatico ? $casillero : null,
+
+            // El remitente paga el almacenaje ahora (App\Services\PagoRemitente), paquete por paquete: solo al registrar.
+            // Cómo pagó se elige una vez, abajo, en "Pago del remitente"
+            $registro ? Forms\Components\Checkbox::make('pago_remitente')
+                ->label('El remitente paga el almacenaje ahora')
+                ->helperText('Paga la tarifa: los primeros ' . config('encarbox.periodo_dias') . ' días. Si el destinatario lo retira después, paga solo lo que siga.')
+                ->live() : null,
 
             Forms\Components\ToggleButtons::make('estado_recepcion')
                 ->label('Estado al recibir')
@@ -114,24 +168,9 @@ class PackageResource extends Resource
                     ? 'Obligatorio cuando el paquete contiene valores.'
                     : 'Opcional. Sin valor declarado, la responsabilidad máxima es Bs 100.'),
 
-            Forms\Components\Toggle::make('domicilio')
-                ->label('Entrega a domicilio')
-                ->live(),
-
-            Forms\Components\Textarea::make('domicilio_direccion')
-                ->label('Dirección y referencia')
-                ->rows(2)
-                ->required(fn(Get $get) => (bool) $get('domicilio'))
-                ->visible(fn(Get $get) => (bool) $get('domicilio'))
-                ->columnSpanFull(),
-
-            Forms\Components\TextInput::make('domicilio_monto')
-                ->label('Monto del domicilio')
-                ->numeric()
-                ->minValue(0)
-                ->prefix('Bs.')
-                ->helperText('Monto acordado. Se cobra al entregar y se puede cambiar en ese momento.')
-                ->visible(fn(Get $get) => (bool) $get('domicilio')),
+            // Sin interruptor de domicilio, ni al registrar ni en Editar (20 de noviembre, a pedido de Franz: estaba en
+            // vano): el domicilio lo pide el destinatario por WhatsApp ("Quiero domicilio") y el sistema lo arma solo,
+            // con su ubicación y su cobro; se atiende desde el Mapa de domicilios. Editar no lo toca
 
             Forms\Components\Section::make('Más datos (opcional)')
                 ->collapsed()
@@ -145,11 +184,125 @@ class PackageResource extends Resource
                 ])
                 ->columns(2)
                 ->columnSpanFull(),
+        ]));
+    }
+
+    /**
+     * Lo que paga el remitente en el formulario de registro, para mostrarlo: cuántos paquetes, de cuántos, y el total de
+     * sus tarifas. Al guardar se cobra la tarifa guardada de cada uno (App\Services\PagoRemitente::cobrar).
+     *
+     * @return array{cuantos: int, de: int, total: float}
+     */
+    public static function pagoDelRemitente(mixed $paquetes): array
+    {
+        $paquetes = is_array($paquetes) ? $paquetes : [];
+        $pagan = array_filter($paquetes, fn ($p): bool => is_array($p) && (bool) ($p['pago_remitente'] ?? false));
+
+        return [
+            'cuantos' => count($pagan),
+            'de' => count($paquetes),
+            'total' => round(array_sum(array_map(fn (array $p): float => max(0.0, (float) str_replace(',', '.', (string) ($p['costo_almacenaje'] ?? 0))), $pagan)), 2),
         ];
+    }
+
+    /**
+     * El casillero de un paquete (App\Services\Casilleros).
+     *
+     * - Al registrar, con el automático encendido: una lista nativa que viene en "Automático: B4" y dice debajo por
+     *   qué va ahí. Arriba, los casilleros con lugar; después los otros lugares (PISO) y, al final, los llenos, que se
+     *   pueden elegir igual. "Está lleno", al lado, marca el que se muestra y el paquete pasa al siguiente. Es nativa a
+     *   propósito: la buscable de Filament se dibuja aparte (wire:ignore) y no cambiaría "Automático: B4" cuando cambia
+     *   el reparto.
+     * - En Editar, con el mueble armado, se ve pero no se cambia: para eso está "Cambiar casillero", que lo hace en
+     *   fila, reimprime el talón y lo anota.
+     * - Si no, el campo escrito de siempre.
+     */
+    protected static function campoCasillero(bool $registro, bool $automatico): Forms\Components\Field
+    {
+        if ($automatico) {
+            return Forms\Components\Select::make('ubicacion')
+                ->label('Casillero')
+                ->options(fn (Forms\Components\Select $component, $livewire): array => CasillerosDelRegistro::opciones($component, $livewire))
+                ->default(Casilleros::AUTOMATICO)
+                ->selectablePlaceholder(false)
+                ->required()
+                ->live()
+                ->helperText(fn (Forms\Components\Select $component, $livewire): ?string => CasillerosDelRegistro::ayuda($component, $livewire))
+                ->rule(fn (): \Closure => function (string $attribute, mixed $value, \Closure $fail): void {
+                    if (! CasillerosDelRegistro::valido($value)) {
+                        $fail('Elige un casillero de la lista.');
+                    }
+                })
+                ->validationMessages(['required' => 'Elige un casillero de la lista.'])
+                // "A1 está lleno", arriba, en la etiqueta: la lista queda con todo el ancho (en el celular de 360 px se
+                // cortaba) y el botón dice qué casillero marca. Lleva ese casillero: un segundo toque rápido, con la
+                // pantalla todavía sin cambiar, no marca el siguiente (CasillerosDelRegistro::marcarDesde)
+                ->hintAction(fn (Forms\Components\Select $component, $livewire): Forms\Components\Actions\Action => Forms\Components\Actions\Action::make('estaLleno')
+                    ->label(fn (): string => (($codigo = CasillerosDelRegistro::mostrado($component, $livewire)) !== null) ? "{$codigo} está lleno" : 'Está lleno')
+                    ->icon('heroicon-m-no-symbol')
+                    ->color('gray')
+                    ->arguments(['codigo' => CasillerosDelRegistro::mostrado($component, $livewire)])
+                    ->visible(fn (): bool => CasillerosDelRegistro::mostrado($component, $livewire) !== null)
+                    ->action(function (array $arguments, Forms\Components\Select $component, $livewire): void {
+                        if (! Permisos::puede(Permisos::CASILLEROS)) {
+                            Notification::make()->title('Tu rol no puede hacer eso')->warning()->send();
+
+                            return;
+                        }
+
+                        $codigo = is_string($arguments['codigo'] ?? null) ? Casilleros::normalizar($arguments['codigo']) : null;
+
+                        if (! CasillerosDelRegistro::marcarDesde($component, $livewire, $codigo)) {
+                            return;
+                        }
+
+                        // Si lo habían elegido a mano, vuelve a automático: que el sistema le busque otro
+                        if (Casilleros::normalizar((string) $component->getState()) === $codigo) {
+                            $component->state(Casilleros::AUTOMATICO);
+                        }
+
+                        static::avisarLleno($codigo);
+                    }));
+        }
+
+        $armados = ! $registro && Casilleros::armados();
+
+        return Forms\Components\TextInput::make('ubicacion')
+            ->label('Casillero')
+            ->placeholder('Ej: B-12')
+            ->required()
+            ->disabled($armados)
+            ->helperText($armados ? 'Para cambiarlo, usa «Cambiar casillero» en la lista de Paquetes: reimprime el talón y queda anotado.' : null);
+    }
+
+    /**
+     * "C7 está lleno", con "Deshacer" por si fue sin querer (lo atiende la página: mira el evento casillero-deshacer).
+     * En el mueble se marca al guardar el recibo, con los paquetes que quedaron adentro.
+     */
+    public static function avisarLleno(string $codigo): void
+    {
+        Notification::make()
+            ->title("{$codigo} está lleno")
+            ->body('Desde este paquete van a otro casillero. Al guardar el recibo, queda marcado lleno hasta que salga uno de sus paquetes.')
+            ->success()
+            ->actions([
+                AccionDelAviso::make('deshacer')
+                    ->label('Deshacer')
+                    ->button()
+                    ->color('gray')
+                    ->dispatch('casillero-deshacer', ['codigo' => $codigo])
+                    ->close(),
+            ])
+            ->send();
     }
 
     public static function form(Form $form): Form
     {
+        // El casillero del registro (automático o escrito) queda como estaba al abrir la página: si alguien lo cambia en
+        // Ajustes, vale desde el próximo registro (CreatePackage::$casilleroAutomatico)
+        $pagina = $form->getLivewire();
+        $automatico = $pagina instanceof Pages\CreatePackage && $pagina->casilleroAutomatico;
+
         return $form
             ->schema([
                 Forms\Components\Section::make('Remitente')
@@ -179,14 +332,64 @@ class PackageResource extends Resource
                     ->schema([
                         Forms\Components\Repeater::make('paquetes')
                             ->hiddenLabel()
-                            ->schema(self::camposPaquete())
+                            ->schema(self::camposPaquete(registro: true, automatico: $automatico))
                             ->columns(2)
                             ->defaultItems(1)
                             ->minItems(1)
                             ->addActionLabel('+ Agregar otro paquete')
-                            ->itemLabel(fn(array $state): ?string => $state['destinatario_nombre'] ?? null)
+                            // Con el casillero automático, también dónde va: "María Fernández · B4"
+                            ->itemLabel(fn (array $state, string $uuid, $livewire): ?string => $automatico
+                                ? CasillerosDelRegistro::titulo($uuid, $state, $livewire)
+                                : ($state['destinatario_nombre'] ?? null))
                             ->collapsible(),
                     ]),
+
+                // CREAR: si el remitente paga el almacenaje de algún paquete, cuánto es en total y cómo pagó (una vez por
+                // recibo). Entra a la caja al guardar (App\Services\PagoRemitente)
+                Forms\Components\Section::make('Pago del remitente')
+                    ->icon('heroicon-o-banknotes')
+                    ->visible(fn (string $operation, Get $get): bool => $operation === 'create' && self::pagoDelRemitente($get('paquetes'))['cuantos'] > 0)
+                    ->schema([
+                        Forms\Components\Placeholder::make('pago_remitente_total')
+                            ->hiddenLabel()
+                            ->content(function (Get $get): string {
+                                $pago = self::pagoDelRemitente($get('paquetes'));
+
+                                return 'Cóbrale ahora ' . CobroDomicilio::bs($pago['total'])
+                                    . ($pago['de'] > 1 ? ": {$pago['cuantos']} de {$pago['de']} paquetes" : '')
+                                    . ' (los primeros ' . config('encarbox.periodo_dias') . ' días de almacenaje).';
+                            }),
+                        Forms\Components\ToggleButtons::make('pago_remitente_metodo')
+                            ->label('Cómo pagó')
+                            ->options(self::METODOS_PAGO)
+                            ->inline()
+                            ->required()
+                            ->in(array_keys(self::METODOS_PAGO))
+                            ->validationMessages([
+                                'required' => 'Elige cómo pagó el remitente.',
+                                'in' => 'Elige efectivo o QR.',
+                            ]),
+                    ]),
+
+                // CREAR: qué recibe el remitente. Los talones no se preguntan: se pegan en los paquetes
+                Forms\Components\Section::make('Comprobante del remitente')
+                    ->icon('heroicon-o-clipboard-document-list')
+                    ->description('Los talones de cada paquete se imprimen siempre. Se recuerda lo que elijas para el próximo registro.')
+                    ->visible(fn (string $operation): bool => $operation === 'create'
+                        && (static::seImprimeAlRegistrar() || static::comprobantePorWhatsappDisponible()))
+                    ->schema([
+                        Forms\Components\Checkbox::make('imprimir_comprobante')
+                            ->label('Imprimir el comprobante en la oficina')
+                            ->helperText('El ticket que se lleva el remitente. También sirve para archivarlo.')
+                            ->default(fn (): bool => OpcionesRegistro::de(auth()->user())['imprimir'])
+                            ->visible(fn (): bool => static::seImprimeAlRegistrar()),
+                        Forms\Components\Checkbox::make('comprobante_whatsapp')
+                            ->label('Enviar el comprobante al remitente por WhatsApp')
+                            ->helperText('Le llega el PDF del recibo con todos sus paquetes. Cada envío tiene costo: márcalo cuando el remitente no se lleva el ticket impreso.')
+                            ->default(fn (): bool => OpcionesRegistro::de(auth()->user())['whatsapp'])
+                            ->visible(fn (): bool => static::comprobantePorWhatsappDisponible()),
+                    ])
+                    ->columns(2),
 
                 // EDITAR: un solo paquete
                 Forms\Components\Section::make('Paquete')
@@ -212,48 +415,79 @@ class PackageResource extends Resource
             ]);
     }
 
+    /**
+     * El detalle de un paquete: se abre al tocar su fila en la lista.
+     * Lo de la entrega (quién retiró, cuánto se cobró) solo aparece cuando ya se entregó.
+     */
     public static function infolist(\Filament\Infolists\Infolist $infolist): \Filament\Infolists\Infolist
     {
+        $bs = fn ($state): string => CobroDomicilio::bs((float) $state);
+        $celular = fn ($state): string => Telefono::corto($state);
+
         return $infolist->schema([
             \Filament\Infolists\Components\Section::make('Datos del paquete')
                 ->schema([
-                    \Filament\Infolists\Components\TextEntry::make('codigo')->label('Código'),
+                    \Filament\Infolists\Components\TextEntry::make('codigo')->label('Código')->fontFamily(FontFamily::Mono),
                     \Filament\Infolists\Components\TextEntry::make('lote')->label('Recibo')->placeholder('—'),
-                    \Filament\Infolists\Components\TextEntry::make('estado')->badge(),
+                    // El mismo nombre y color que en la lista y en el mapa de domicilios
+                    \Filament\Infolists\Components\TextEntry::make('situacion')
+                        ->label('Estado')
+                        ->state(fn (Package $record): string => VistaPaquetes::estado($record)[0])
+                        ->badge()
+                        ->color(fn (Package $record): string|array => VistaPaquetes::estado($record)[1])
+                        ->icon(fn (Package $record): ?string => VistaPaquetes::estado($record)[2]),
                     \Filament\Infolists\Components\TextEntry::make('descripcion')->label('Descripción'),
                     \Filament\Infolists\Components\TextEntry::make('bultos')->label('Bultos'),
-                    \Filament\Infolists\Components\TextEntry::make('ubicacion')->label('Casillero'),
+                    \Filament\Infolists\Components\TextEntry::make('ubicacion')->label('Casillero')->fontFamily(FontFamily::Mono)->placeholder('—'),
                     \Filament\Infolists\Components\TextEntry::make('estado_recepcion')
                         ->label('Estado al recibir')
                         ->formatStateUsing(fn($state) => self::ESTADOS_RECEPCION[$state] ?? $state),
                     \Filament\Infolists\Components\TextEntry::make('fragil')
                         ->label('Frágil')
                         ->badge()
+                        ->color(fn ($state): string => $state ? 'warning' : 'gray')
                         ->formatStateUsing(fn($state) => $state ? 'Sí' : 'No'),
                     \Filament\Infolists\Components\TextEntry::make('domicilio')
                         ->label('Entrega a domicilio')
                         ->badge()
+                        ->color(fn ($state): string => $state ? 'warning' : 'gray')
                         ->formatStateUsing(fn($state) => $state ? 'Sí' : 'No'),
                     \Filament\Infolists\Components\TextEntry::make('domicilio_monto')
                         ->label('Monto del domicilio')
-                        ->money('BOB')
-                        ->placeholder('—')
+                        ->formatStateUsing($bs)
+                        ->placeholder('Sin fijar')
                         ->visible(fn($record) => (bool) $record->domicilio),
                     \Filament\Infolists\Components\TextEntry::make('domicilio_direccion')
                         ->label('Dirección de entrega')
                         ->placeholder('—')
                         ->columnSpanFull()
                         ->visible(fn($record) => (bool) $record->domicilio),
-                    \Filament\Infolists\Components\TextEntry::make('costo_almacenaje')->label('Tarifa de almacenaje')->money('BOB'),
+                    // Pagó la entrega a domicilio y prefirió recogerlo en la oficina (App\Services\DevolucionDomicilio)
+                    \Filament\Infolists\Components\TextEntry::make('devolucion')
+                        ->label('Devolución del domicilio')
+                        ->state(fn (Package $record): ?string => DevolucionDomicilio::resumen($record))
+                        ->color(fn (Package $record): ?string => DevolucionDomicilio::pendiente($record) !== null ? 'warning' : null)
+                        ->columnSpanFull()
+                        ->visible(fn (Package $record): bool => $record->devolucion_pedida_at !== null),
+                    \Filament\Infolists\Components\TextEntry::make('costo_almacenaje')
+                        ->label('Tarifa de almacenaje')
+                        ->formatStateUsing(fn ($state): string => $bs($state) . ' por cada ' . config('encarbox.periodo_dias') . ' días'),
+                    // Lo pagó el remitente al dejarlo (App\Services\PagoRemitente)
+                    \Filament\Infolists\Components\TextEntry::make('remitente_pago')
+                        ->label('Almacenaje pagado')
+                        ->state(fn (Package $record): string => 'Lo pagó el remitente al dejarlo: ' . PagoRemitente::texto($record)
+                            . ' (los primeros ' . config('encarbox.periodo_dias') . ' días)')
+                        ->color('success')
+                        ->visible(fn (Package $record): bool => PagoRemitente::pagado($record)),
                     \Filament\Infolists\Components\IconEntry::make('contiene_valores')->label('Contiene valores')->boolean(),
-                    \Filament\Infolists\Components\TextEntry::make('valor_declarado')->label('Valor declarado')->money('BOB')->placeholder('—'),
+                    \Filament\Infolists\Components\TextEntry::make('valor_declarado')->label('Valor declarado')->formatStateUsing($bs)->placeholder('—'),
                     \Filament\Infolists\Components\TextEntry::make('observaciones')->label('Observaciones')->placeholder('—'),
                 ])->columns(2),
 
             \Filament\Infolists\Components\Section::make('Remitente')
                 ->schema([
                     \Filament\Infolists\Components\TextEntry::make('remitente_nombre')->label('Nombre'),
-                    \Filament\Infolists\Components\TextEntry::make('remitente_telefono')->label('Celular'),
+                    \Filament\Infolists\Components\TextEntry::make('remitente_telefono')->label('Celular')->formatStateUsing($celular),
                     \Filament\Infolists\Components\TextEntry::make('remitente_confirmo_whatsapp')
                         ->label('Confirmó WhatsApp')
                         ->badge()
@@ -264,111 +498,234 @@ class PackageResource extends Resource
             \Filament\Infolists\Components\Section::make('Destinatario')
                 ->schema([
                     \Filament\Infolists\Components\TextEntry::make('destinatario_nombre')->label('Nombre'),
-                    \Filament\Infolists\Components\TextEntry::make('destinatario_telefono')->label('Celular'),
+                    \Filament\Infolists\Components\TextEntry::make('destinatario_telefono')->label('Celular')->formatStateUsing($celular),
                     \Filament\Infolists\Components\TextEntry::make('destinatario_ci')->label('Carnet')->placeholder('—'),
                 ])->columns(3),
 
-            \Filament\Infolists\Components\Section::make('Registro y entrega')
+            \Filament\Infolists\Components\Section::make('Registro')
                 ->schema([
                     \Filament\Infolists\Components\TextEntry::make('created_at')->label('Registrado el')->dateTime('d/m/Y H:i'),
                     \Filament\Infolists\Components\TextEntry::make('registradoPor.name')->label('Registrado por'),
-                    \Filament\Infolists\Components\TextEntry::make('fecha_entrega')->label('Entregado el')->dateTime('d/m/Y H:i')->placeholder('Aún no entregado'),
+                    // El recordatorio de los 7 días sin recoger (App\Services\PaquetesSinRecoger): si ya se le
+                    // escribió, quién y cuándo; si todavía no, que falta. Antes de los 7 días no aparece
+                    \Filament\Infolists\Components\TextEntry::make('recordatorio')
+                        ->label('Recordatorio por WhatsApp')
+                        ->state(fn (Package $record): ?string => PaquetesSinRecoger::escrito($record, conHora: true)
+                            ?? (PaquetesSinRecoger::falta($record) ? 'Todavía no se le escribió' : null))
+                        ->color(fn (Package $record): ?string => PaquetesSinRecoger::falta($record) ? 'danger' : null)
+                        ->columnSpanFull()
+                        ->visible(fn (Package $record): bool => $record->recordatorio_at !== null || PaquetesSinRecoger::falta($record)),
+                ])->columns(2),
+
+            \Filament\Infolists\Components\Section::make('Entrega')
+                ->schema([
+                    \Filament\Infolists\Components\TextEntry::make('fecha_entrega')->label('Entregado el')->dateTime('d/m/Y H:i')->placeholder('—'),
                     \Filament\Infolists\Components\TextEntry::make('entregadoPor.name')->label('Entregado por')->placeholder('—'),
                     \Filament\Infolists\Components\TextEntry::make('retirado_por')->label('Retiró')->placeholder('—'),
                     \Filament\Infolists\Components\TextEntry::make('retirado_por_ci')->label('Carnet de quien retiró')->placeholder('—'),
                     \Filament\Infolists\Components\TextEntry::make('dias_almacenaje')->label('Días de almacenaje')->placeholder('—'),
-                    \Filament\Infolists\Components\TextEntry::make('recargo_calculado')->label('Almacenaje calculado')->money('BOB')->placeholder('—'),
-                    \Filament\Infolists\Components\TextEntry::make('recargo_cobrado')->label('Almacenaje cobrado')->money('BOB')->placeholder('—'),
+                    \Filament\Infolists\Components\TextEntry::make('recargo_calculado')->label('Almacenaje calculado')->formatStateUsing($bs)->placeholder('—'),
+                    \Filament\Infolists\Components\TextEntry::make('recargo_cobrado')->label('Almacenaje cobrado')->formatStateUsing($bs)->placeholder('—'),
                     \Filament\Infolists\Components\TextEntry::make('recargo_motivo')->label('Motivo del cambio de monto')->placeholder('—'),
                     \Filament\Infolists\Components\TextEntry::make('domicilio_repartidor')->label('Quién lo llevó (domicilio)')->placeholder('—'),
+                    // La ubicación del celular al confirmar la entrega, comparada con la del cliente. Abre Google Maps
+                    \Filament\Infolists\Components\TextEntry::make('lugar_entrega')
+                        ->label('Dónde se entregó')
+                        ->state(fn (Package $record): ?string => LugarDeEntrega::de($record)['texto'] ?? null)
+                        ->url(fn (Package $record): ?string => LugarDeEntrega::de($record)['mapa'] ?? null, shouldOpenInNewTab: true)
+                        ->icon('heroicon-m-map-pin')
+                        ->color(fn (Package $record): string => (LugarDeEntrega::de($record)['lejos'] ?? false) ? 'danger' : 'primary')
+                        ->visible(fn (Package $record): bool => LugarDeEntrega::de($record) !== null),
                     \Filament\Infolists\Components\TextEntry::make('metodo_pago_entrega')
                         ->label('Cobro en la entrega con')
                         ->formatStateUsing(fn($state) => self::METODOS_PAGO[$state] ?? $state)
                         ->placeholder('—'),
-                ])->columns(2),
+                ])
+                ->columns(2)
+                ->visible(fn (Package $record): bool => $record->estado === 'entregado'),
+
+            // Los problemas anotados con el paquete (App\Services\Incidencias), el más nuevo primero
+            \Filament\Infolists\Components\Section::make('Incidencias')
+                ->schema([
+                    \Filament\Infolists\Components\RepeatableEntry::make('incidencias')
+                        ->hiddenLabel()
+                        ->schema(IncidenciaResource::entradas())
+                        ->columns(2),
+                ])
+                ->visible(fn (Package $record): bool => $record->incidencias()->exists()),
         ]);
     }
 
     public static function table(Table $table): Table
     {
-        return $table
+        return static::tabla($table, VistaPaquetes::TODOS);
+    }
+
+    /**
+     * La tabla de una sección de la lista de paquetes (ver App\Support\VistaPaquetes).
+     *
+     * Todas comparten código, destinatario y acciones. Cada sección muestra además lo que ahí
+     * hace falta (los días en la oficina, la dirección en los domicilios, quién recibió en los
+     * entregados) y deja fuera lo que no dice nada, para que la tabla entre en la pantalla.
+     * Los textos largos (nombre, descripción, dirección) bajan de línea en vez de ensancharla.
+     *
+     * En el celular la tabla no entra de ninguna forma: con $tarjetas cada paquete se muestra como
+     * una tarjeta (ver tarjeta()), con los mismos filtros, la misma búsqueda y las mismas acciones.
+     * Lo decide la página que la muestra (ListPackages), según la pantalla.
+     */
+    public static function tabla(Table $table, string $vista, bool $tarjetas = false): Table
+    {
+        $en = fn (string ...$vistas): bool => in_array($vista, $vistas, true);
+        $plazo = (int) config('encarbox.sitio.plazo_custodia_dias', 30);
+        [$vacioTitulo, $vacioTexto] = VistaPaquetes::dato($vista, 'vacio');
+        // Con el mueble armado (App\Services\Casilleros): "Cambiar casillero" y el filtro exacto. Se pregunta una vez, no
+        // en cada fila
+        $armados = Casilleros::armados();
+
+        $tabla = $table
+            ->modifyQueryUsing(fn (Builder $query) => VistaPaquetes::filtrar($query, $vista)
+                ->with(['registradoPor:id,name', 'entregadoPor:id,name', 'repartidor:id,name', 'recordatorioPor:id,name']))
             ->columns([
                 Tables\Columns\TextColumn::make('codigo')
-                    ->searchable()
+                    ->label('Código')
+                    ->description(fn (Package $record): ?string => $record->lote)
+                    ->searchable(['codigo', 'lote'])
                     ->fontFamily(FontFamily::Mono)
                     ->badge()
                     ->color('gray')
                     ->extraAttributes(['class' => 'eb-code-badge'])
-                    ->copyable(),
+                    ->copyable()
+                    ->copyMessage('Código copiado'),
 
-                Tables\Columns\TextColumn::make('lote')
-                    ->label('Recibo')
-                    ->searchable()
-                    ->placeholder('—')
-                    ->toggleable(),
-
+                // Debajo del celular, mientras el paquete espera en la oficina: si ya se le escribió a los 7 días
                 Tables\Columns\TextColumn::make('destinatario_nombre')
                     ->label('Destinatario')
-                    ->searchable(),
+                    ->description(fn (Package $record): string|HtmlString => static::celularYRecordatorio($record))
+                    ->weight(FontWeight::Medium)
+                    ->wrap()
+                    ->extraAttributes(['style' => 'min-width: 11rem'])
+                    ->searchable(['destinatario_nombre', 'destinatario_telefono']),
 
-                Tables\Columns\TextColumn::make('destinatario_telefono')
-                    ->label('Celular')
-                    ->searchable(),
+                // Donde la dirección ocupa su lugar queda escondida, pero la búsqueda la sigue mirando
+                Tables\Columns\TextColumn::make('descripcion')
+                    ->label('Paquete')
+                    ->description(fn (Package $record): string => static::resumen($record))
+                    ->wrap()
+                    ->lineClamp(2)
+                    ->extraAttributes(['style' => 'min-width: 9rem'])
+                    ->searchable(['descripcion', 'remitente_nombre', 'remitente_telefono'])
+                    ->toggleable(isToggledHiddenByDefault: $en(VistaPaquetes::DOMICILIO, VistaPaquetes::EN_RUTA)),
+
+                Tables\Columns\TextColumn::make('domicilio_direccion')
+                    ->label('Dirección')
+                    ->wrap()
+                    ->lineClamp(2)
+                    ->extraAttributes(['style' => 'min-width: 11rem'])
+                    ->placeholder('Sin dirección')
+                    ->searchable()
+                    ->visible($en(VistaPaquetes::DOMICILIO, VistaPaquetes::EN_RUTA)),
+
+                // Igual que en el mapa: el usuario asignado o, en un domicilio viejo, el nombre anotado a mano
+                Tables\Columns\TextColumn::make('repartidor.name')
+                    ->label('Repartidor')
+                    ->state(fn (Package $record): ?string => $record->repartidor?->name ?? $record->domicilio_repartidor)
+                    ->placeholder('Sin asignar')
+                    ->visible($en(VistaPaquetes::EN_RUTA)),
 
                 Tables\Columns\TextColumn::make('ubicacion')
                     ->label('Casillero')
-                    ->searchable(),
+                    ->fontFamily(FontFamily::Mono)
+                    ->weight(FontWeight::SemiBold)
+                    ->placeholder('—')
+                    ->searchable()
+                    ->toggleable(isToggledHiddenByDefault: $en(VistaPaquetes::EN_RUTA, VistaPaquetes::ENTREGADOS)),
 
-                Tables\Columns\IconColumn::make('domicilio')
-                    ->label('Domicilio')
-                    ->boolean()
-                    ->trueIcon('heroicon-o-home')
-                    ->falseIcon('heroicon-o-minus')
-                    ->trueColor('warning')
-                    ->falseColor('gray')
-                    ->toggleable(),
+                Tables\Columns\TextColumn::make('situacion')
+                    ->label('Estado')
+                    ->state(fn (Package $record): string => VistaPaquetes::estado($record)[0])
+                    ->description(fn (Package $record): ?string => VistaPaquetes::entrega($record))
+                    ->badge()
+                    ->color(fn (Package $record): string|array => VistaPaquetes::estado($record)[1])
+                    ->icon(fn (Package $record): ?string => VistaPaquetes::estado($record)[2])
+                    ->visible($en(VistaPaquetes::TODOS, VistaPaquetes::DOMICILIO)),
 
-                Tables\Columns\TextColumn::make('descripcion')
-                    ->limit(30),
+                // Se ordena por la fecha de registro, al revés: más días es más antiguo
+                Tables\Columns\TextColumn::make('dias_custodia')
+                    ->label('Días')
+                    ->state(fn (Package $record): ?int => $record->estado === 'pendiente' ? $record->diasAlmacenaje() : null)
+                    ->placeholder('—')
+                    ->badge()
+                    ->color(fn ($state): string => $state > $plazo ? 'danger' : ($state > 7 ? 'warning' : 'gray'))
+                    ->tooltip('Días que lleva guardado')
+                    ->sortable(query: fn (Builder $query, string $direction) => $query->orderBy('created_at', $direction === 'asc' ? 'desc' : 'asc'))
+                    ->visible($en(VistaPaquetes::OFICINA, VistaPaquetes::DOMICILIO))
+                    ->toggleable(isToggledHiddenByDefault: $en(VistaPaquetes::DOMICILIO)),
+
+                // Lo mismo que cobra "Entregar paquete": la tarifa por cada período empezado
+                Tables\Columns\TextColumn::make('almacenaje_hoy')
+                    ->label('A cobrar hoy')
+                    ->state(fn (Package $record): string => CobroDomicilio::bs(
+                        max(0.0, round($record->almacenajeTotal() - (float) $record->almacenaje_pagado, 2))
+                    ))
+                    // Debajo, los períodos; y si pagó la entrega a domicilio y lo recoge aquí, lo que hay que
+                    // devolverle al entregarlo (App\Services\DevolucionDomicilio)
+                    ->description(function (Package $record): string|HtmlString {
+                        $periodos = $record->periodosAlmacenaje() === 1 ? '1 período' : $record->periodosAlmacenaje() . ' períodos';
+                        // Lo pagó el remitente al dejarlo (App\Services\PagoRemitente): ya cuenta en lo de arriba
+                        $periodos .= PagoRemitente::pagado($record) ? ' · lo pagó el remitente' : '';
+                        $devolver = DevolucionDomicilio::pendiente($record);
+
+                        return $devolver !== null
+                            ? new HtmlString(e($periodos) . '<br><span class="eb-devolver">Devolverle ' . e(CobroDomicilio::bs($devolver)) . '</span>')
+                            : $periodos;
+                    })
+                    ->fontFamily(FontFamily::Mono)
+                    ->tooltip('Almacenaje si lo retiran hoy')
+                    ->visible($en(VistaPaquetes::OFICINA)),
+
+                Tables\Columns\TextColumn::make('domicilio_monto')
+                    ->label('Monto')
+                    ->tooltip('Monto del domicilio')
+                    ->formatStateUsing(fn ($state): string => CobroDomicilio::bs((float) $state))
+                    ->placeholder('Sin fijar')
+                    ->fontFamily(FontFamily::Mono)
+                    ->visible($en(VistaPaquetes::DOMICILIO, VistaPaquetes::EN_RUTA)),
 
                 Tables\Columns\TextColumn::make('costo_almacenaje')
                     ->label('Tarifa')
+                    ->formatStateUsing(fn ($state): string => CobroDomicilio::bs((float) $state))
                     ->fontFamily(FontFamily::Mono)
-                    ->money('BOB'),
-
-                Tables\Columns\BadgeColumn::make('estado')
-                    ->colors([
-                        'warning' => 'pendiente',
-                        'success' => 'entregado',
-                        'danger' => 'abandonado',
-                    ]),
-
-                Tables\Columns\TextColumn::make('dias_custodia')
-                    ->label('Días')
-                    ->state(fn($record) => $record->estado === 'pendiente' ? $record->diasAlmacenaje() : null)
-                    ->placeholder('—')
-                    ->badge()
-                    ->color(fn($state) => $state > (int) config('encarbox.sitio.plazo_custodia_dias', 30)
-                        ? 'danger'
-                        : ($state > 7 ? 'warning' : 'gray')),
+                    ->toggleable(isToggledHiddenByDefault: true),
 
                 Tables\Columns\TextColumn::make('created_at')
                     ->label('Registrado')
-                    ->fontFamily(FontFamily::Mono)
-                    ->dateTime('d/m/Y H:i')
-                    ->sortable(),
+                    ->description(fn (Package $record): string => $record->created_at->format('H:i')
+                        . ($record->registradoPor ? ' · ' . $record->registradoPor->name : ''))
+                    ->date('d/m/Y')
+                    ->sortable()
+                    // En las secciones, los días o la fecha de entrega ya dicen lo mismo: queda para quien la quiera ver
+                    ->toggleable(isToggledHiddenByDefault: ! $en(VistaPaquetes::TODOS)),
 
                 Tables\Columns\TextColumn::make('fecha_entrega')
-                    ->label('Entregado el')
+                    ->label('Entregado')
+                    ->description(fn (Package $record): string => ($record->domicilio ? 'A domicilio' : 'En oficina')
+                        . ($record->entregadoPor ? ' · ' . $record->entregadoPor->name : ''))
                     ->dateTime('d/m/Y H:i')
-                    ->placeholder('—')
                     ->sortable()
-                    ->toggleable(),
+                    ->visible($en(VistaPaquetes::ENTREGADOS)),
 
-                Tables\Columns\TextColumn::make('entregadoPor.name')
-                    ->label('Entregado por')
+                Tables\Columns\TextColumn::make('retirado_por')
+                    ->label('Recibió')
                     ->placeholder('—')
-                    ->toggleable(),
+                    ->wrap()
+                    ->extraAttributes(['style' => 'min-width: 8rem'])
+                    ->visible($en(VistaPaquetes::ENTREGADOS)),
+
+                Tables\Columns\TextColumn::make('dias_almacenaje')
+                    ->label('Días')
+                    ->placeholder('—')
+                    ->tooltip('Días que estuvo guardado')
+                    ->visible($en(VistaPaquetes::ENTREGADOS)),
             ])
             ->filters([
                 Tables\Filters\SelectFilter::make('estado')
@@ -376,176 +733,648 @@ class PackageResource extends Resource
                         'pendiente' => 'Pendiente',
                         'entregado' => 'Entregado',
                         'abandonado' => 'Abandonado',
-                    ]),
+                    ])
+                    ->visible($en(VistaPaquetes::TODOS)),
+
                 Tables\Filters\Filter::make('vencidos')
-                    ->label('Más de 30 días sin retirar')
+                    ->label("Más de {$plazo} días sin retirar")
                     ->toggle()
-                    ->query(fn($query) => $query
+                    ->query(fn ($query) => $query
                         ->where('estado', 'pendiente')
-                        ->where('created_at', '<', now()->subDays((int) config('encarbox.sitio.plazo_custodia_dias', 30))->startOfDay())),
+                        ->where('created_at', '<', now()->subDays($plazo)->startOfDay()))
+                    ->visible($en(VistaPaquetes::TODOS, VistaPaquetes::OFICINA, VistaPaquetes::DOMICILIO)),
+
+                // Los que ya cumplieron los 7 días del recordatorio (App\Services\PaquetesSinRecoger), se les haya
+                // escrito o no: a los que falta escribirles les queda el botón "Escribirle". Lo enciende también
+                // el botón de arriba de la página (ListPackages)
+                Tables\Filters\Filter::make('sin_recoger')
+                    ->label(PaquetesSinRecoger::DIAS . ' días o más')
+                    ->toggle()
+                    ->query(fn (Builder $query): Builder => PaquetesSinRecoger::filtrar($query))
+                    ->visible($en(VistaPaquetes::OFICINA)),
 
                 Tables\Filters\TernaryFilter::make('domicilio')
                     ->label('Domicilio')
                     ->placeholder('Todos')
                     ->trueLabel('Solo a domicilio')
-                    ->falseLabel('Solo en oficina'),
+                    ->falseLabel('Solo en oficina')
+                    ->visible($en(VistaPaquetes::TODOS, VistaPaquetes::ENTREGADOS)),
 
+                // Lo que hay en un casillero, exacto: la búsqueda de arriba con "B1" trae también B10 a B13
+                Tables\Filters\SelectFilter::make('casillero')
+                    ->label('Casillero')
+                    ->options(fn (): array => \App\Models\Casillero::query()
+                        ->orderByRaw("CASE WHEN tipo = 'casillero' THEN 0 ELSE 1 END")
+                        ->orderBy('fila')->orderBy('columna')->orderBy('orden')->orderBy('codigo')
+                        ->pluck('codigo', 'codigo')
+                        ->all())
+                    ->searchable()
+                    ->query(fn (Builder $query, array $data): Builder => filled($data['value'] ?? null)
+                        ? $query->where('ubicacion', $data['value'])
+                        : $query)
+                    ->visible($armados && $en(VistaPaquetes::TODOS, VistaPaquetes::OFICINA, VistaPaquetes::DOMICILIO)),
+
+                // En "Entregados" las fechas son las de la entrega; en las demás, las del registro
                 Tables\Filters\Filter::make('rango_fechas')
                     ->label('Rango de fechas')
                     ->form([
                         Forms\Components\DatePicker::make('desde')
-                            ->label('Desde'),
+                            ->label($en(VistaPaquetes::ENTREGADOS) ? 'Entregado desde' : 'Registrado desde'),
                         Forms\Components\DatePicker::make('hasta')
-                            ->label('Hasta'),
+                            ->label($en(VistaPaquetes::ENTREGADOS) ? 'Entregado hasta' : 'Registrado hasta'),
                     ])
-                    ->query(fn($query, array $data) => $query->entreFechas(
-                        $data['desde'] ?? null,
-                        $data['hasta'] ?? null,
-                    ))
+                    ->query(function (Builder $query, array $data) use ($en): Builder {
+                        if (! $en(VistaPaquetes::ENTREGADOS)) {
+                            return $query->entreFechas($data['desde'] ?? null, $data['hasta'] ?? null);
+                        }
+
+                        return $query
+                            ->when($data['desde'] ?? null, fn (Builder $q, $desde) => $q->where('fecha_entrega', '>=', Carbon::parse($desde)->startOfDay()))
+                            ->when($data['hasta'] ?? null, fn (Builder $q, $hasta) => $q->where('fecha_entrega', '<=', Carbon::parse($hasta)->endOfDay()));
+                    })
                     ->indicateUsing(function (array $data): array {
                         $indicadores = [];
 
                         if ($data['desde'] ?? null) {
-                            $indicadores[] = 'Desde: ' . \Carbon\Carbon::parse($data['desde'])->format('d/m/Y');
+                            $indicadores[] = 'Desde: ' . Carbon::parse($data['desde'])->format('d/m/Y');
                         }
 
                         if ($data['hasta'] ?? null) {
-                            $indicadores[] = 'Hasta: ' . \Carbon\Carbon::parse($data['hasta'])->format('d/m/Y');
+                            $indicadores[] = 'Hasta: ' . Carbon::parse($data['hasta'])->format('d/m/Y');
                         }
 
                         return $indicadores;
-                    }),
+                    })
+                    ->visible(! $en(VistaPaquetes::EN_RUTA)),
             ])
             ->actions([
+                // Abre "Entregar paquete" con este paquete ya cargado, sin volver a escribir el código
+                Tables\Actions\Action::make('entregar')
+                    ->label('Entregar')
+                    ->visible(fn (Package $record): bool => $record->estado === 'pendiente')
+                    ->url(fn (Package $record): string => EntregaPaquete::getUrl(['paquete' => $record->id])),
 
-                Tables\Actions\Action::make('ver_ticket')
-                    ->label('Ver ticket')
-                    ->icon('heroicon-o-document')
-                    ->url(fn(Package $record) => route('ticket.show', $record))
-                    ->openUrlInNewTab(),
+                static::accionEscribirle(),
 
-                Tables\Actions\Action::make('reimprimir')
-                    ->label('Reimprimir')
-                    ->icon('heroicon-o-printer')
-                    ->color('gray')
-                    ->modalHeading('Reimprimir')
-                    ->modalSubmitActionLabel('Imprimir')
-                    ->form([
-                        Forms\Components\Radio::make('que')
-                            ->label('¿Qué quieres imprimir?')
-                            ->options([
-                                'ticket' => 'Solo el ticket del remitente (todo el recibo)',
-                                'todo' => 'Ticket del remitente y talones de todo el recibo',
-                                'talones' => 'Solo los talones de ESTE paquete',
-                            ])
-                            ->default('ticket')
-                            ->required(),
-                    ])
-                    ->action(function (Package $record, array $data) {
-                        try {
-                            $recibo = TicketTermico::paquetesDelRecibo($record);
+                // El resto va en un menú: en fila, seis acciones no entraban en la pantalla
+                Tables\Actions\ActionGroup::make([
+                    // Panel lateral con el detalle. Sin el foco automático la ventana se abría mostrando el final.
+                    Tables\Actions\ViewAction::make()
+                        ->label('Detalle')
+                        ->modalHeading(fn (Package $record): string => 'Paquete ' . $record->codigo)
+                        ->modalWidth(MaxWidth::TwoExtraLarge)
+                        ->modalAutofocus(false)
+                        ->slideOver(),
 
-                            match ($data['que']) {
-                                'todo' => TicketTermico::imprimir($recibo),
-                                'ticket' => TicketTermico::imprimir($recibo, conTalones: false),
-                                'talones' => TicketTermico::imprimir(collect([$record]), conTalones: true, conRecibo: false),
-                            };
+                    // Un problema con el paquete (App\Services\Incidencias): queda abierto en Incidencias hasta que un
+                    // administrador anota cómo se resolvió
+                    Tables\Actions\Action::make('anotar_incidencia')
+                        ->label('Anotar incidencia')
+                        ->icon('heroicon-o-exclamation-triangle')
+                        ->visible(fn (Package $record): bool => Permisos::puedeAnotarIncidencia($record))
+                        ->authorize(fn (Package $record): bool => Permisos::puedeAnotarIncidencia($record))
+                        ->modalHeading('Anotar incidencia')
+                        ->modalDescription(fn (Package $record): string => $record->codigo . ' · ' . $record->destinatario_nombre)
+                        ->modalWidth(MaxWidth::ExtraLarge)
+                        ->form(IncidenciaResource::campos())
+                        ->modalSubmitActionLabel('Anotar incidencia')
+                        ->action(function (Package $record, array $data, Tables\Actions\Action $action): void {
+                            // Si no se pudo (el aviso dice por qué), la ventana queda abierta con lo escrito
+                            if (IncidenciaResource::anotarDesdeFormulario($record, $data) === null) {
+                                $action->halt();
+                            }
+                        }),
 
-                            logger()->info('Reimpresion de tickets', [
-                                'usuario' => auth()->id(),
-                                'paquete' => $record->id,
-                                'que' => $data['que'],
+                    Tables\Actions\Action::make('ver_ticket')
+                        ->label('Ver ticket')
+                        ->icon('heroicon-o-document')
+                        ->url(fn(Package $record) => route('ticket.show', $record))
+                        ->openUrlInNewTab(),
+
+                    // El recibo completo del remitente: un PDF con el destinatario, el celular y el código de cada paquete
+                    Tables\Actions\Action::make('ver_comprobante')
+                        ->label('Ver comprobante')
+                        ->icon('heroicon-o-clipboard-document-list')
+                        ->url(fn (Package $record): string => route('filament.admin.paquete.comprobante-remitente', ['paquete' => $record->id]))
+                        ->openUrlInNewTab(),
+
+                    // Solo con la API oficial de WhatsApp encendida. Al registrar sale solo; esto es para reenviarlo.
+                    Tables\Actions\Action::make('enviar_comprobante')
+                        ->label('Enviar comprobante')
+                        ->icon('heroicon-o-paper-airplane')
+                        ->color('gray')
+                        ->visible(fn (): bool => (bool) config('encarbox.whatsapp_api_enabled'))
+                        ->requiresConfirmation()
+                        ->modalIcon('heroicon-o-paper-airplane')
+                        ->modalHeading('Enviar el comprobante al remitente')
+                        ->modalDescription(fn (Package $record): string => static::resumenComprobante($record))
+                        ->modalSubmitActionLabel('Enviar por WhatsApp')
+                        ->action(function (Package $record): void {
+                            $envio = app(AvisosWhatsapp::class)->enviarComprobante($record);
+
+                            if ($envio['enviado']) {
+                                Notification::make()
+                                    ->title('Comprobante enviado al remitente')
+                                    ->body($record->remitente_nombre . ' · ' . Telefono::corto($record->remitente_telefono))
+                                    ->success()
+                                    ->send();
+
+                                return;
+                            }
+
+                            Notification::make()
+                                ->title('No se pudo enviar el comprobante')
+                                ->body($envio['motivo'] . ' Puedes abrirlo con "Ver comprobante" y enviárselo a mano.')
+                                ->warning()
+                                ->persistent()
+                                ->send();
+                        }),
+
+                    Tables\Actions\Action::make('reimprimir')
+                        ->label('Reimprimir')
+                        ->icon('heroicon-o-printer')
+                        ->color('gray')
+                        ->modalHeading('Reimprimir')
+                        ->modalSubmitActionLabel('Imprimir')
+                        ->form([
+                            Forms\Components\Radio::make('que')
+                                ->label('¿Qué quieres imprimir?')
+                                ->options([
+                                    'ticket' => 'Solo el ticket del remitente (todo el recibo)',
+                                    'todo' => 'Ticket del remitente y talones de todo el recibo',
+                                    'talones' => 'Solo los talones de ESTE paquete',
+                                ])
+                                ->default('ticket')
+                                ->required(),
+                        ])
+                        ->action(function (Package $record, array $data) {
+                            try {
+                                $recibo = TicketTermico::paquetesDelRecibo($record);
+
+                                match ($data['que']) {
+                                    'todo' => TicketTermico::imprimir($recibo),
+                                    'ticket' => TicketTermico::imprimir($recibo, conTalones: false),
+                                    'talones' => TicketTermico::imprimir(collect([$record]), conTalones: true, conRecibo: false),
+                                };
+
+                                logger()->info('Reimpresion de tickets', [
+                                    'usuario' => auth()->id(),
+                                    'paquete' => $record->id,
+                                    'que' => $data['que'],
+                                ]);
+
+                                Notification::make()
+                                    ->title('Enviado a la impresora')
+                                    ->success()
+                                    ->send();
+                            } catch (\Throwable $e) {
+                                report($e);
+
+                                Notification::make()
+                                    ->title('No se pudo imprimir')
+                                    ->body('Revisa que la impresora esté encendida y con papel.')
+                                    ->danger()
+                                    ->send();
+                            }
+                        }),
+
+                    // Pasarlo a otro casillero (App\Support\CambiarCasillero): propone uno, marca de paso el de antes
+                    // como lleno y reimprime el talón, que dice el casillero. También en la pantalla Casilleros
+                    Tables\Actions\Action::make('cambiar_casillero')
+                        ->label('Cambiar casillero')
+                        ->icon('heroicon-o-arrows-right-left')
+                        ->color('gray')
+                        ->visible(fn (Package $record): bool => CambiarCasillero::puede($record, $armados))
+                        // Con $armados de este mismo pedido: si no, eran 2 consultas por fila. Guardar lo vuelve a revisar
+                        ->authorize(fn (Package $record): bool => CambiarCasillero::puede($record, $armados))
+                        ->modalHeading('Cambiar casillero')
+                        ->modalDescription(fn (Package $record): string => $record->codigo . ' · ' . $record->destinatario_nombre)
+                        ->modalWidth(MaxWidth::Medium)
+                        ->form(fn (Package $record): array => CambiarCasillero::campos($record))
+                        ->modalSubmitActionLabel('Guardar')
+                        ->action(function (Package $record, array $data, Tables\Actions\Action $action): void {
+                            if (! CambiarCasillero::guardar($record, $data)) {
+                                $action->halt();
+                            }
+                        }),
+
+                    Tables\Actions\Action::make('reenviar_comprobante')
+                        ->label('Reenviar')
+                        ->icon('heroicon-o-paper-airplane')
+                        ->color('gray')
+                        ->visible(fn(Package $record) => config('encarbox.whatsapp_enabled') && $record->remitente_confirmo_whatsapp)
+                        ->requiresConfirmation()
+                        ->modalHeading('Reenviar comprobante por WhatsApp')
+                        ->modalDescription(fn(Package $record) => "Se enviará de nuevo al REMITENTE, número {$record->remitente_telefono}")
+                        ->action(function (Package $record) {
+                            $enviado = $record->enviarConfirmacionARemitenteSiAplica();
+
+                            if ($enviado) {
+                                Notification::make()
+                                    ->title('Comprobante reenviado correctamente')
+                                    ->success()
+                                    ->send();
+                            } else {
+                                Notification::make()
+                                    ->title('No se pudo reenviar el comprobante')
+                                    ->body('Verifica el número del remitente o que el servicio de WhatsApp esté activo.')
+                                    ->danger()
+                                    ->send();
+                            }
+                        }),
+
+                    // Eligió recogerlo en la oficina con la entrega pagada (App\Services\DevolucionDomicilio) y cambió de
+                    // idea, o tocó "Sí, lo recojo" sin querer: vuelve al mapa, ya pagado. Es parte de cobrar
+                    Tables\Actions\Action::make('volver_domicilio')
+                        ->label('Volver a domicilio')
+                        ->icon('heroicon-o-truck')
+                        ->color('gray')
+                        ->visible(fn (Package $record): bool => Permisos::puede(Permisos::COBRAR) && DevolucionDomicilio::puedeVolverADomicilio($record))
+                        ->authorize(fn (): bool => Permisos::puede(Permisos::COBRAR))
+                        ->requiresConfirmation()
+                        ->modalIcon('heroicon-o-truck')
+                        ->modalHeading('Volver a domicilio')
+                        ->modalDescription('La entrega a domicilio ya está pagada: vuelve al Mapa de domicilios como "Por entregar", sin día y sin repartidor. Asígnale uno y avísale al cliente qué día se lo llevan. Ya no hay que devolverle nada.')
+                        ->modalSubmitActionLabel('Volver a domicilio')
+                        ->action(function (Package $record): void {
+                            if (! DevolucionDomicilio::volverADomicilio($record)) {
+                                Notification::make()
+                                    ->title('Este paquete ya no se puede volver a domicilio')
+                                    ->warning()
+                                    ->send();
+
+                                return;
+                            }
+
+                            Notification::make()
+                                ->title('Volvió a domicilio')
+                                ->body('Está en el Mapa de domicilios, ya pagado y sin repartidor.')
+                                ->success()
+                                ->send();
+                        }),
+
+                    // El pago del remitente marcado por error (App\Services\PagoRemitente::quitar): solo el administrador,
+                    // mientras espera y sin un domicilio cobrado. En la caja va un ajuste en negativo
+                    Tables\Actions\Action::make('quitar_pago_remitente')
+                        ->label('Quitar el pago del remitente')
+                        ->icon('heroicon-o-x-circle')
+                        ->color('danger')
+                        ->visible(fn (Package $record): bool => Permisos::esAdmin() && PagoRemitente::sePuedeQuitar($record))
+                        ->requiresConfirmation()
+                        ->modalHeading('¿Quitar el pago del remitente?')
+                        ->modalDescription(fn (Package $record): string => 'Para cuando se marcó por error. En la caja va un ajuste de -'
+                            . PagoRemitente::texto($record) . ', y el almacenaje lo paga el destinatario al retirar. Queda en la bitácora.')
+                        ->modalSubmitActionLabel('Quitar el pago')
+                        ->action(function (Package $record): void {
+                            abort_unless(Permisos::esAdmin(), 403);
+
+                            if (! PagoRemitente::quitar($record)) {
+                                Notification::make()
+                                    ->title('Ya no se puede quitar')
+                                    ->body('Ya no tiene ese pago, ya se entregó o ya se cobró su domicilio contando ese pago. Si hace falta, usa «Ajustar cobro».')
+                                    ->warning()
+                                    ->send();
+
+                                return;
+                            }
+
+                            Notification::make()
+                                ->title('Pago del remitente quitado')
+                                ->body('Va en la caja como un ajuste. El almacenaje lo paga el destinatario al retirar.')
+                                ->success()
+                                ->send();
+                        }),
+
+                    Tables\Actions\Action::make('ajustar_cobro')
+                        ->label('Ajustar cobro')
+                        ->icon('heroicon-o-scale')
+                        ->color('gray')
+                        ->visible(fn() => auth()->user()?->hasRole('admin'))
+                        ->modalHeading('Ajustar cobro')
+                        ->modalDescription('Registra una corrección de dinero. Queda en el libro de caja con tu nombre y el motivo; el cobro original no se modifica.')
+                        ->modalSubmitActionLabel('Registrar ajuste')
+                        ->form([
+                            Forms\Components\TextInput::make('monto')
+                                ->label('Monto del ajuste (Bs)')
+                                ->numeric()
+                                ->required()
+                                ->rule('not_in:0')
+                                ->helperText('Positivo: cobraste de más o de menos y entra dinero. Negativo: devolución o corrección que sale dinero.'),
+                            Forms\Components\ToggleButtons::make('metodo')
+                                ->label('Método')
+                                ->options(self::METODOS_PAGO)
+                                ->default('efectivo')
+                                ->inline()
+                                ->required(),
+                            Forms\Components\TextInput::make('motivo')
+                                ->label('Motivo')
+                                ->required()
+                                ->minLength(5)
+                                ->maxLength(160),
+                        ])
+                        ->action(function (Package $record, array $data) {
+                            Movimiento::create([
+                                'tipo' => 'ajuste',
+                                'package_id' => $record->id,
+                                'codigo' => $record->codigo,
+                                'lote' => $record->lote,
+                                'monto' => round((float) $data['monto'], 2),
+                                'metodo' => $data['metodo'],
+                                'concepto' => 'Ajuste de cobro',
+                                'nota' => trim($data['motivo']),
                             ]);
 
                             Notification::make()
-                                ->title('Enviado a la impresora')
+                                ->title('Ajuste registrado en el libro de caja')
                                 ->success()
                                 ->send();
-                        } catch (\Throwable $e) {
-                            report($e);
+                        }),
 
-                            Notification::make()
-                                ->title('No se pudo imprimir')
-                                ->body('Revisa que la impresora esté encendida y con papel.')
-                                ->danger()
-                                ->send();
-                        }
-                    }),
-
-                Tables\Actions\Action::make('reenviar_comprobante')
-                    ->label('Reenviar')
-                    ->icon('heroicon-o-paper-airplane')
-                    ->color('gray')
-                    ->visible(fn(Package $record) => config('encarbox.whatsapp_enabled') && $record->remitente_confirmo_whatsapp)
-                    ->requiresConfirmation()
-                    ->modalHeading('Reenviar comprobante por WhatsApp')
-                    ->modalDescription(fn(Package $record) => "Se enviará de nuevo al REMITENTE, número {$record->remitente_telefono}")
-                    ->action(function (Package $record) {
-                        $enviado = $record->enviarConfirmacionARemitenteSiAplica();
-
-                        if ($enviado) {
-                            Notification::make()
-                                ->title('Comprobante reenviado correctamente')
-                                ->success()
-                                ->send();
-                        } else {
-                            Notification::make()
-                                ->title('No se pudo reenviar el comprobante')
-                                ->body('Verifica el número del remitente o que el servicio de WhatsApp esté activo.')
-                                ->danger()
-                                ->send();
-                        }
-                    }),
-                Tables\Actions\Action::make('ajustar_cobro')
-                    ->label('Ajustar cobro')
-                    ->icon('heroicon-o-scale')
-                    ->color('gray')
-                    ->visible(fn() => auth()->user()?->hasRole('admin'))
-                    ->modalHeading('Ajustar cobro')
-                    ->modalDescription('Registra una corrección de dinero. Queda en el libro de caja con tu nombre y el motivo; el cobro original no se modifica.')
-                    ->modalSubmitActionLabel('Registrar ajuste')
-                    ->form([
-                        Forms\Components\TextInput::make('monto')
-                            ->label('Monto del ajuste (Bs)')
-                            ->numeric()
-                            ->required()
-                            ->rule('not_in:0')
-                            ->helperText('Positivo: cobraste de más o de menos y entra dinero. Negativo: devolución o corrección que sale dinero.'),
-                        Forms\Components\ToggleButtons::make('metodo')
-                            ->label('Método')
-                            ->options(self::METODOS_PAGO)
-                            ->default('efectivo')
-                            ->inline()
-                            ->required(),
-                        Forms\Components\TextInput::make('motivo')
-                            ->label('Motivo')
-                            ->required()
-                            ->minLength(5)
-                            ->maxLength(160),
-                    ])
-                    ->action(function (Package $record, array $data) {
-                        Movimiento::create([
-                            'tipo' => 'ajuste',
-                            'package_id' => $record->id,
-                            'codigo' => $record->codigo,
-                            'lote' => $record->lote,
-                            'monto' => round((float) $data['monto'], 2),
-                            'metodo' => $data['metodo'],
-                            'concepto' => 'Ajuste de cobro',
-                            'nota' => trim($data['motivo']),
-                        ]);
-
-                        Notification::make()
-                            ->title('Ajuste registrado en el libro de caja')
-                            ->success()
-                            ->send();
-                    }),
-                Tables\Actions\ViewAction::make()
-                    ->label('Detalle'),
-                Tables\Actions\EditAction::make()
-                    ->visible(fn() => auth()->user()?->hasRole('admin')),
+                    Tables\Actions\EditAction::make()
+                        ->visible(fn() => auth()->user()?->hasRole('admin')),
+                ])
+                    ->label('Más acciones')
+                    ->tooltip('Más acciones')
+                    ->color('gray'),
             ])
-            ->defaultSort('created_at', 'desc');
+            // Al tocar una fila se abre el detalle. Antes, al administrador lo llevaba directo a editar.
+            ->recordUrl(null)
+            ->searchPlaceholder('Código, nombre, celular…')
+            ->emptyStateHeading($vacioTitulo)
+            ->emptyStateDescription($vacioTexto)
+            ->emptyStateIcon(VistaPaquetes::dato($vista, 'icono'))
+            ->paginated([10, 25, 50, 100])
+            ->defaultPaginationPageOption(25)
+            ->defaultSort($en(VistaPaquetes::ENTREGADOS) ? 'fecha_entrega' : 'created_at', 'desc');
+
+        // Las columnas de arriba son las de la computadora. En el celular se cambian por la tarjeta
+        return $tarjetas
+            ? $tabla->columns(static::tarjeta($vista))->contentGrid(['default' => 1])->recordClasses('eb-tarjeta')
+            : $tabla;
+    }
+
+    /**
+     * "Escribirle", en los paquetes que llevan 7 días sin recoger y a los que nadie les escribió todavía
+     * (App\Services\PaquetesSinRecoger). Abre una ventana con el mensaje tal cual le va a llegar, el botón
+     * "Escribirle por WhatsApp", que lo abre ya escrito, y "Ya le escribí", que lo anota. Van juntos a
+     * propósito: WhatsApp se abre aparte, y al volver "Ya le escribí" sigue a la vista.
+     */
+    protected static function accionEscribirle(): Tables\Actions\Action
+    {
+        return Tables\Actions\Action::make('escribirle')
+            ->label('Escribirle')
+            ->icon('heroicon-m-chat-bubble-left-right')
+            ->color('success')
+            // En la tarjeta del celular va a todo el ancho, como "Entregar", pero en verde (css/app-movil.css)
+            ->extraAttributes(['class' => 'eb-accion-escribir'])
+            ->authorize(fn (): bool => Permisos::puede(Permisos::REGISTRAR))
+            // Con la ventana ya abierta sigue en pie aunque otra persona lo anote mientras tanto: así
+            // "Ya le escribí" dice quién se adelantó, en vez de no hacer nada
+            ->visible(fn (Package $record, $livewire): bool => PaquetesSinRecoger::falta($record)
+                || (PaquetesSinRecoger::lleva($record)
+                    && in_array('escribirle', (array) $livewire->mountedTableActions, true)
+                    && (string) $livewire->mountedTableActionRecord === (string) $record->getKey()))
+            // Sin ícono en la ventana: al lado del título le quitaba un cuarto del ancho al mensaje en el celular
+            ->modalHeading('Escribirle por WhatsApp')
+            ->modalDescription(fn (Package $record): string => 'Para ' . trim((string) $record->destinatario_nombre)
+                . ', al ' . Telefono::corto($record->destinatario_telefono)
+                . '. Lleva ' . $record->diasAlmacenaje() . ' días en la oficina.')
+            ->modalContent(fn (Package $record) => view('filament.paquetes.escribirle', [
+                'mensaje' => PaquetesSinRecoger::mensaje($record),
+                'escrito' => PaquetesSinRecoger::escrito($record, conHora: true),
+                'deBaja' => WhatsappBaja::estaDeBaja($record->destinatario_telefono),
+                'sinWhatsapp' => PaquetesSinRecoger::enlace($record) === null,
+            ]))
+            // Con este ancho los tres botones entran en una fila en la computadora
+            ->modalWidth(MaxWidth::ExtraLarge)
+            ->modalSubmitActionLabel('Ya le escribí')
+            ->modalSubmitAction(fn (StaticAction $action): StaticAction => $action->color('primary'))
+            // Primero WhatsApp y después "Ya le escribí", en el orden en que se usan. Si alguien ya le
+            // escribió, solo queda cerrar
+            ->modalFooterActions(fn (Tables\Actions\Action $action, Package $record): array => $record->recordatorio_at !== null
+                ? [$action->getModalCancelAction()->label('Cerrar')]
+                : array_values(array_filter([
+                    ($enlace = PaquetesSinRecoger::enlace($record)) !== null
+                        ? $action->makeModalAction('whatsapp')
+                            ->label('Escribirle por WhatsApp')
+                            ->icon('heroicon-m-chat-bubble-left-right')
+                            ->color('success')
+                            ->url($enlace, shouldOpenInNewTab: true)
+                        : null,
+                    $action->getModalSubmitAction(),
+                    $action->getModalCancelAction(),
+                ])))
+            ->action(function (Package $record): void {
+                if (PaquetesSinRecoger::anotar($record, auth()->user())) {
+                    Notification::make()
+                        ->title('Anotado: le escribiste a ' . trim((string) $record->destinatario_nombre))
+                        ->success()
+                        ->send();
+
+                    return;
+                }
+
+                Notification::make()
+                    ->title('No hizo falta anotarlo')
+                    ->body(PaquetesSinRecoger::escrito($record, conHora: true) ?? 'El paquete ya no espera en la oficina.')
+                    ->warning()
+                    ->send();
+            });
+    }
+
+    /**
+     * Debajo del nombre del destinatario: su celular y, mientras el paquete espera en la oficina, si ya se
+     * le escribió a los 7 días ("Le escribió Ana el 18 de noviembre").
+     */
+    protected static function celularYRecordatorio(Package $paquete): string|HtmlString
+    {
+        $celular = Telefono::corto($paquete->destinatario_telefono);
+        $escrito = $paquete->estado === 'pendiente' ? PaquetesSinRecoger::escrito($paquete) : null;
+
+        return $escrito !== null ? new HtmlString(e($celular) . '<br>' . e($escrito)) : $celular;
+    }
+
+    /**
+     * Un paquete en el celular: una tarjeta en vez de una fila de una tabla de un metro de ancho.
+     *
+     * Es una sola columna con su propia vista (resources/views/filament/tables/tarjeta-paquete.blade.php);
+     * el estilo está en public/css/app-movil.css. La búsqueda mira los mismos datos que en la tabla:
+     * la dirección, solo en las secciones que la muestran.
+     */
+    protected static function tarjeta(string $vista): array
+    {
+        $buscar = [
+            'codigo', 'lote', 'destinatario_nombre', 'destinatario_telefono',
+            'descripcion', 'remitente_nombre', 'remitente_telefono', 'ubicacion',
+        ];
+
+        if (in_array($vista, [VistaPaquetes::DOMICILIO, VistaPaquetes::EN_RUTA], true)) {
+            $buscar[] = 'domicilio_direccion';
+        }
+
+        return [
+            Stack::make([
+                Tables\Columns\ViewColumn::make('tarjeta')
+                    ->view('filament.tables.tarjeta-paquete')
+                    ->state(fn (Package $record): array => static::datosDeTarjeta($record, $vista))
+                    ->searchable($buscar),
+            ]),
+        ];
+    }
+
+    /**
+     * Lo que muestra la tarjeta de un paquete, ya en texto: la vista solo lo acomoda.
+     *
+     * La insignia de arriba dice lo que distingue a un paquete de otro en esa sección: en "Retiro en
+     * oficina", los días que lleva guardado; en "Entregados", dónde se entregó; en las demás, su estado.
+     * Los datos son los que en la tabla van en las columnas propias de cada sección.
+     *
+     * @return array{codigo: string, insignia: array{0: string, 1: string|array<int, string>, 2: ?string}, nombre: string, celular: string, casillero: ?string, datos: array<int, array{0: string, 1: string}>, direccion: ?string, paquete: string, avisos: array<int, string>, escrito: ?string}
+     */
+    protected static function datosDeTarjeta(Package $paquete, string $vista): array
+    {
+        $enRuta = $paquete->domicilio && $paquete->domicilio_estado === 'en_ruta';
+        $domicilio = $paquete->domicilio_monto !== null
+            ? ['Domicilio', CobroDomicilio::bs((float) $paquete->domicilio_monto)]
+            : null;
+        $entrega = ($dia = VistaPaquetes::entrega($paquete)) ? ['Entrega', $dia] : null;
+
+        $insignia = VistaPaquetes::estado($paquete);
+
+        switch ($vista) {
+            case VistaPaquetes::OFICINA:
+                $dias = $paquete->diasAlmacenaje();
+                $plazo = (int) config('encarbox.sitio.plazo_custodia_dias', 30);
+                $insignia = [
+                    $dias === 1 ? '1 día' : $dias . ' días',
+                    $dias > $plazo ? 'danger' : ($dias > 7 ? 'warning' : 'gray'),
+                    null,
+                ];
+                $devolver = DevolucionDomicilio::pendiente($paquete);
+                $datos = [
+                    ['A cobrar hoy', CobroDomicilio::bs(max(0.0, round($paquete->almacenajeTotal() - (float) $paquete->almacenaje_pagado, 2)))],
+                    // Como en la tabla: lo pagó el remitente al dejarlo, o pagó la entrega a domicilio y lo recoge aquí
+                    PagoRemitente::pagado($paquete) ? ['Almacenaje', 'Lo pagó el remitente'] : null,
+                    $devolver !== null ? ['Devolverle', CobroDomicilio::bs($devolver)] : null,
+                ];
+                break;
+
+            case VistaPaquetes::DOMICILIO:
+                $datos = [$domicilio, $entrega];
+                break;
+
+            case VistaPaquetes::EN_RUTA:
+                $datos = [
+                    ['Lleva', $paquete->repartidor?->name ?? $paquete->domicilio_repartidor ?? 'Sin asignar'],
+                    $domicilio,
+                ];
+                break;
+
+            case VistaPaquetes::ENTREGADOS:
+                $insignia = $paquete->domicilio
+                    ? ['A domicilio', 'success', 'heroicon-m-home']
+                    : ['En oficina', 'success', 'heroicon-m-building-storefront'];
+                $datos = [
+                    $paquete->fecha_entrega
+                        ? ['Entregado', static::fechaDeTarjeta($paquete->fecha_entrega) . ', ' . $paquete->fecha_entrega->format('H:i')]
+                        : null,
+                    $paquete->entregadoPor ? ['Entregó', $paquete->entregadoPor->name] : null,
+                    filled($paquete->retirado_por) ? ['Recibió', $paquete->retirado_por] : null,
+                ];
+                break;
+
+            default:
+                $datos = [$entrega, ['Registrado', static::fechaDeTarjeta($paquete->created_at)]];
+        }
+
+        return [
+            'codigo' => (string) $paquete->codigo,
+            'insignia' => $insignia,
+            'nombre' => (string) $paquete->destinatario_nombre,
+            'celular' => Telefono::corto($paquete->destinatario_telefono),
+            // El casillero sirve mientras el paquete está guardado; en ruta, entregado o abandonado ya no está ahí
+            'casillero' => $paquete->estado === 'pendiente' && ! $enRuta && filled($paquete->ubicacion)
+                ? (string) $paquete->ubicacion
+                : null,
+            'datos' => array_values(array_filter($datos)),
+            'direccion' => in_array($vista, [VistaPaquetes::DOMICILIO, VistaPaquetes::EN_RUTA], true)
+                ? (filled($paquete->domicilio_direccion) ? (string) $paquete->domicilio_direccion : 'Sin dirección')
+                : null,
+            'paquete' => collect([$paquete->descripcion, static::remitente($paquete)])->filter()->implode(' · '),
+            'avisos' => static::avisos($paquete),
+            // Como en la tabla, debajo del celular: si ya se le escribió a los 7 días sin recoger
+            'escrito' => $paquete->estado === 'pendiente' ? PaquetesSinRecoger::escrito($paquete) : null,
+        ];
+    }
+
+    /** "11 de noviembre", y con el año cuando no es el de hoy: en la tarjeta no hay columna que lo diga. */
+    protected static function fechaDeTarjeta(\Carbon\CarbonInterface $fecha): string
+    {
+        return Domicilio::fechaLegible($fecha) . ($fecha->isCurrentYear() ? '' : ' de ' . $fecha->year);
+    }
+
+    /** La segunda línea de la columna "Paquete": quién lo dejó y lo que conviene saber al buscarlo. */
+    protected static function resumen(Package $paquete): string
+    {
+        return collect([static::remitente($paquete), ...static::avisos($paquete)])->implode(' · ');
+    }
+
+    /** "De Tienda Sol": quién dejó el paquete, recortado para que no ocupe toda la línea. */
+    protected static function remitente(Package $paquete): string
+    {
+        return 'De ' . Str::limit((string) $paquete->remitente_nombre, 24);
+    }
+
+    /**
+     * Lo que hay que tener presente al ir a buscar el paquete: si son varios bultos y si es frágil.
+     *
+     * @return array<int, string>
+     */
+    protected static function avisos(Package $paquete): array
+    {
+        return array_values(array_filter([
+            $paquete->bultos > 1 ? $paquete->bultos . ' bultos' : null,
+            $paquete->fragil ? 'Frágil' : null,
+        ]));
+    }
+
+    /** Lo que ve el personal antes de enviar el comprobante: a quién va, qué lleva y si ya se envió. */
+    /** ¿Este sistema imprime al registrar? (En una laptop de pruebas se apaga con IMPRIMIR_AL_REGISTRAR=false.) */
+    public static function seImprimeAlRegistrar(): bool
+    {
+        return (bool) config('encarbox.imprimir_al_registrar');
+    }
+
+    /** ¿Se puede mandar el comprobante por WhatsApp? Hace falta la API encendida y la plantilla habilitada. */
+    public static function comprobantePorWhatsappDisponible(): bool
+    {
+        return config('encarbox.whatsapp_api_enabled') && config('encarbox.whatsapp_comprobante_remitente');
+    }
+
+    protected static function resumenComprobante(Package $paquete): string
+    {
+        $paquetes = ComprobanteRemitente::paquetes($paquete);
+
+        $texto = 'Se enviará por WhatsApp a ' . $paquete->remitente_nombre
+            . ' (' . Telefono::corto($paquete->remitente_telefono) . ') el recibo '
+            . ComprobanteRemitente::numero($paquete) . ', con ' . ComprobanteRemitente::cantidad($paquetes->count()) . '.';
+
+        $ultimo = ComprobanteRemitente::ultimoEnvio($paquetes);
+
+        return $ultimo
+            ? $texto . ' Ya se le envió el ' . Domicilio::fechaLegible($ultimo->created_at) . ' a las ' . $ultimo->created_at->format('H:i') . '.'
+            : $texto;
+    }
+
+    /** Paquetes y registrar: administradores y caja (App\Support\Permisos). El repartidor ve lo suyo en Mi ruta. */
+    public static function canViewAny(): bool
+    {
+        return Permisos::puede(Permisos::REGISTRAR);
+    }
+
+    public static function canCreate(): bool
+    {
+        return Permisos::puede(Permisos::REGISTRAR);
     }
 
     public static function canEdit(\Illuminate\Database\Eloquent\Model $record): bool
@@ -563,11 +1392,93 @@ class PackageResource extends Resource
     public static function getPages(): array
     {
         return [
-            'index' => Pages\ListPackages::route('/'),
+            // La lista completa y sus secciones (los submenús de "Paquetes")
+            'index' => Pages\ListPackages::route(VistaPaquetes::dato(VistaPaquetes::TODOS, 'ruta')),
+            VistaPaquetes::OFICINA => Pages\PaquetesEnOficina::route(VistaPaquetes::dato(VistaPaquetes::OFICINA, 'ruta')),
+            VistaPaquetes::DOMICILIO => Pages\PaquetesADomicilio::route(VistaPaquetes::dato(VistaPaquetes::DOMICILIO, 'ruta')),
+            VistaPaquetes::EN_RUTA => Pages\PaquetesEnRuta::route(VistaPaquetes::dato(VistaPaquetes::EN_RUTA, 'ruta')),
+            VistaPaquetes::ENTREGADOS => Pages\PaquetesEntregados::route(VistaPaquetes::dato(VistaPaquetes::ENTREGADOS, 'ruta')),
             'create' => Pages\CreatePackage::route('/create'),
             'edit' => Pages\EditPackage::route('/{record}/edit'),
         ];
     }
+
+    /**
+     * "Paquetes" en el menú lleva a la lista completa. Debajo se abren sus secciones
+     * (Retiro en oficina, A domicilio, En ruta y Entregados), cada una con su propia dirección.
+     */
+    public static function getNavigationItems(): array
+    {
+        $base = static::getRouteBaseName();
+        $secciones = array_diff(array_keys(VistaPaquetes::VISTAS), [VistaPaquetes::TODOS]);
+
+        // Los números del menú salen de una sola consulta, y solo si el menú se llega a dibujar
+        $cantidades = null;
+        $cantidad = function (string $vista) use (&$cantidades): ?string {
+            $cantidades ??= VistaPaquetes::cantidades();
+
+            return ($cantidades[$vista] ?? 0) > 0 ? (string) $cantidades[$vista] : null;
+        };
+
+        $items = [
+            NavigationItem::make(static::getNavigationLabel())
+                ->group(static::getNavigationGroup())
+                ->icon(static::getNavigationIcon())
+                ->activeIcon(static::getActiveNavigationIcon())
+                // En una sección se marca la sección, no "Paquetes"
+                ->isActiveWhen(fn (): bool => request()->routeIs("{$base}.*")
+                    && ! request()->routeIs(...array_map(fn (string $vista): string => "{$base}.{$vista}", $secciones)))
+                ->badge(static::getNavigationBadge(), color: static::getNavigationBadgeColor())
+                ->badgeTooltip(static::getNavigationBadgeTooltip())
+                ->sort(static::getNavigationSort())
+                ->url(static::getNavigationUrl()),
+        ];
+
+        foreach (array_values($secciones) as $orden => $vista) {
+            $item = NavigationItem::make(VistaPaquetes::dato($vista, 'etiqueta'))
+                ->group(static::getNavigationGroup())
+                ->parentItem(static::getNavigationLabel())
+                ->icon(VistaPaquetes::dato($vista, 'icono'))
+                ->isActiveWhen(fn (): bool => request()->routeIs("{$base}.{$vista}"))
+                ->badge(fn (): ?string => $cantidad($vista), color: 'gray')
+                ->sort($orden)
+                ->url(static::getUrl($vista));
+
+            if ($vista === VistaPaquetes::OFICINA) {
+                static::avisoSinRecoger($item, fn (): ?string => $cantidad($vista));
+            }
+
+            $items[] = $item;
+        }
+
+        return $items;
+    }
+
+    /**
+     * Mientras falte escribirle a alguien que lleva 7 días sin recoger (App\Services\PaquetesSinRecoger), el
+     * número de "Retiro en oficina" se pone rojo y cuenta esos, como el del Mapa de domicilios con los cobros
+     * sin pagar. Cuando no falta ninguno, vuelve a ser el gris de siempre ($deSiempre): cuántos esperan en la
+     * oficina. Como los demás números, se cuenta solo si el menú se llega a dibujar, y una sola vez.
+     */
+    protected static function avisoSinRecoger(NavigationItem $item, \Closure $deSiempre): void
+    {
+        $porEscribir = null;
+        $cuantos = function () use (&$porEscribir): int {
+            return $porEscribir ??= PaquetesSinRecoger::cuantos();
+        };
+
+        $item
+            ->badge(
+                fn (): ?string => $cuantos() > 0 ? (string) $cuantos() : $deSiempre(),
+                color: fn (): string => $cuantos() > 0 ? 'danger' : 'gray',
+            )
+            ->badgeTooltip(fn (): ?string => match ($cuantos()) {
+                0 => null,
+                1 => '1 paquete lleva ' . PaquetesSinRecoger::DIAS . ' días o más sin recoger: escríbele por WhatsApp',
+                default => $cuantos() . ' paquetes llevan ' . PaquetesSinRecoger::DIAS . ' días o más sin recoger: escríbeles por WhatsApp',
+            });
+    }
+
     public static function getNavigationBadge(): ?string
     {
         $vencidos = static::getModel()::query()
@@ -585,6 +1496,6 @@ class PackageResource extends Resource
 
     public static function getNavigationBadgeTooltip(): ?string
     {
-        return 'Paquetes con más de 30 días sin retirar';
+        return 'Paquetes con más de ' . (int) config('encarbox.sitio.plazo_custodia_dias', 30) . ' días sin retirar';
     }
 }

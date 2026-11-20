@@ -1,0 +1,590 @@
+/* El módulo WhatsApp del panel: Conversaciones (clases wa-) y Costos y límite (clases wc-).
+   Colores del panel con las variables --eb-…, así sirve en el tema claro y en el oscuro. */
+
+/* ───────────── Conversaciones ───────────── */
+
+.wa {
+    display: grid;
+    grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr);
+    height: calc(100dvh - 13rem);
+    min-height: 26rem;
+    border: 1px solid var(--eb-border);
+    border-radius: 0.75rem;
+    background: var(--eb-surface);
+    overflow: hidden;
+}
+
+.wa-lista {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    border-right: 1px solid var(--eb-border);
+}
+
+.wa-buscar {
+    padding: 0.75rem;
+    border-bottom: 1px solid var(--eb-border);
+}
+
+.wa-personas {
+    flex: 1;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    overflow-y: auto;
+}
+
+.wa-persona {
+    display: grid;
+    gap: 0.15rem;
+    width: 100%;
+    padding: 0.7rem 0.9rem;
+    border: 0;
+    border-bottom: 1px solid var(--eb-border);
+    border-left: 3px solid transparent;
+    background: transparent;
+    color: var(--eb-text);
+    text-align: left;
+    cursor: pointer;
+}
+
+.wa-persona:hover { background: var(--eb-hover); }
+.wa-persona:focus-visible { outline: 2px solid var(--eb-accent); outline-offset: -2px; }
+
+.wa-persona--elegida {
+    border-left-color: var(--eb-accent);
+    background: var(--eb-accent-soft);
+}
+
+.wa-persona__arriba,
+.wa-persona__abajo {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem;
+    min-width: 0;
+}
+
+.wa-persona__nombre {
+    overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.wa-persona__hora,
+.wa-persona__numero {
+    flex: none;
+    font-size: 0.75rem;
+    color: var(--eb-text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.wa-persona__texto {
+    overflow: hidden;
+    font-size: 0.85rem;
+    color: var(--eb-text-muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.wa-persona__nuevos {
+    flex: none;
+    min-width: 1.35rem;
+    padding: 0.05rem 0.4rem;
+    border-radius: 999px;
+    background: var(--eb-accent);
+    color: var(--eb-ink);
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-align: center;
+}
+
+.wa-vacio {
+    padding: 1.5rem 1rem;
+    font-size: 0.9rem;
+    color: var(--eb-text-muted);
+}
+
+.wa-hilo {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    background: var(--eb-bg);
+}
+
+.wa-elige {
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 0.35rem;
+    flex: 1;
+    padding: 2rem;
+    color: var(--eb-text);
+    text-align: center;
+}
+
+.wa-elige__icono { width: 2.75rem; height: 2.75rem; color: var(--eb-text-muted); }
+.wa-elige__nota { max-width: 22rem; font-size: 0.85rem; color: var(--eb-text-muted); }
+
+.wa-cabecera {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.7rem 1rem;
+    border-bottom: 1px solid var(--eb-border);
+    background: var(--eb-surface);
+}
+
+.wa-cabecera__quien {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+}
+
+.wa-cabecera__quien strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.wa-cabecera__quien span { font-size: 0.8rem; color: var(--eb-text-muted); }
+
+.wa-cabecera__llamar {
+    flex: none;
+    padding: 0.4rem 0.8rem;
+    border: 1px solid var(--eb-border-strong);
+    border-radius: 0.5rem;
+    color: var(--eb-text);
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
+.wa-cabecera__llamar:hover { background: var(--eb-hover); }
+
+.wa-volver {
+    display: none;
+    flex: none;
+    padding: 0.4rem;
+    border: 0;
+    border-radius: 0.5rem;
+    background: transparent;
+    color: var(--eb-text);
+    cursor: pointer;
+}
+
+.wa-volver__icono { width: 1.35rem; height: 1.35rem; }
+
+.wa-mensajes {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 0.4rem;
+    min-height: 0;
+    padding: 1rem;
+    overflow-y: auto;
+}
+
+.wa-dia {
+    display: flex;
+    justify-content: center;
+    margin: 0.5rem 0;
+}
+
+.wa-dia span {
+    padding: 0.15rem 0.7rem;
+    border-radius: 999px;
+    background: var(--eb-surface-2);
+    font-size: 0.75rem;
+    color: var(--eb-text-muted);
+}
+
+.wa-globo {
+    max-width: min(34rem, 85%);
+    padding: 0.5rem 0.75rem 0.35rem;
+    border: 1px solid var(--eb-border);
+    border-radius: 0.9rem;
+    color: var(--eb-text);
+}
+
+/* Lo del cliente a la izquierda; lo de Encarbox a la derecha, con el color del panel */
+.wa-globo--suyo {
+    align-self: flex-start;
+    border-bottom-left-radius: 0.25rem;
+    background: var(--eb-surface);
+}
+
+.wa-globo--mio {
+    align-self: flex-end;
+    border-color: var(--eb-accent-line);
+    border-bottom-right-radius: 0.25rem;
+    background: var(--eb-accent-soft);
+}
+
+.wa-globo--fallo {
+    border-color: var(--eb-danger);
+    background: transparent;
+}
+
+.wa-globo__etiqueta {
+    display: block;
+    margin-bottom: 0.15rem;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--eb-text-muted);
+}
+
+.wa-globo__texto {
+    margin: 0;
+    font-size: 0.93rem;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+.wa-globo__fallo {
+    margin: 0.3rem 0 0;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--eb-danger);
+}
+
+.wa-globo__pie {
+    display: block;
+    margin-top: 0.2rem;
+    font-size: 0.7rem;
+    color: var(--eb-text-muted);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.wa-responder {
+    padding: 0.75rem 1rem;
+    border-top: 1px solid var(--eb-border);
+    background: var(--eb-surface);
+}
+
+.wa-responder__form {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.5rem;
+}
+
+.wa-responder__campo {
+    flex: 1;
+    min-height: 2.5rem;
+    max-height: 8rem;
+    padding: 0.55rem 0.8rem;
+    border: 1px solid var(--eb-border-strong);
+    border-radius: 0.6rem;
+    background: var(--eb-field);
+    color: var(--eb-text);
+    font-size: 0.95rem;
+    line-height: 1.4;
+    resize: vertical;
+    field-sizing: content;
+}
+
+.wa-responder__campo:focus {
+    border-color: var(--eb-accent);
+    outline: 2px solid var(--eb-accent-line);
+    outline-offset: 0;
+    box-shadow: none;
+}
+
+.wa-responder__nota {
+    margin: 0.4rem 0 0;
+    font-size: 0.78rem;
+    color: var(--eb-text-muted);
+}
+
+.wa-responder__nota--cerrada { margin: 0; font-size: 0.85rem; }
+
+/* En el celular se ve una cosa por vez: la lista o la conversación */
+@media (max-width: 767px) {
+    .wa {
+        grid-template-columns: minmax(0, 1fr);
+        height: calc(100dvh - 15rem - var(--eb-barra-alto, 0rem));
+    }
+
+    .wa--abierta .wa-lista,
+    .wa:not(.wa--abierta) .wa-hilo { display: none; }
+
+    .wa-lista { border-right: 0; }
+    .wa-volver { display: inline-flex; }
+    .wa-globo { max-width: 92%; }
+}
+
+/* ───────────── Costos y límite ───────────── */
+
+.wc {
+    display: grid;
+    gap: 1.25rem;
+    max-width: 68rem;
+}
+
+.wc-meses {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.wc-mes,
+.wc-actualizar {
+    min-height: 2.4rem;
+    padding: 0.4rem 0.95rem;
+    border: 1px solid var(--eb-border-strong);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--eb-text);
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.wc-mes:hover,
+.wc-actualizar:hover { background: var(--eb-hover); }
+
+.wc-mes:focus-visible,
+.wc-actualizar:focus-visible { outline: 2px solid var(--eb-accent); outline-offset: 2px; }
+
+.wc-mes--elegido {
+    border-color: var(--eb-accent);
+    background: var(--eb-accent-soft);
+}
+
+.wc-actualizar {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin-left: auto;
+    border-color: var(--eb-border);
+    color: var(--eb-text-muted);
+}
+
+.wc-actualizar__icono { width: 1rem; height: 1rem; }
+.wc-girando { animation: wc-giro 0.9s linear infinite; }
+@keyframes wc-giro { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .wc-girando { animation: none; } }
+
+/* Lo que se debe: es la respuesta a "¿cuánto le debemos a Meta?", así que va en grande y en una frase */
+.wc-deuda {
+    padding: 1.5rem 1.6rem 1.3rem;
+    border: 1px solid var(--eb-border);
+    border-left: 6px solid var(--eb-accent);
+    border-radius: 0.75rem;
+    background: var(--eb-surface);
+    color: var(--eb-text);
+}
+
+.wc-deuda__frase { margin: 0; font-size: 1rem; color: var(--eb-text-muted); }
+
+.wc-deuda__monto {
+    margin: 0.1rem 0 0;
+    font-size: clamp(2.6rem, 8vw, 4.25rem);
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+}
+
+.wc-deuda__bs {
+    margin: 0.2rem 0 0;
+    font-size: 1.15rem;
+    font-weight: 600;
+    color: var(--eb-accent);
+    font-variant-numeric: tabular-nums;
+}
+
+.wc-deuda__detalle { max-width: 46rem; margin: 0.9rem 0 0; font-size: 0.95rem; line-height: 1.5; }
+
+.wc-deuda__fuente {
+    max-width: 46rem;
+    margin: 0.6rem 0 0;
+    font-size: 0.8rem;
+    line-height: 1.5;
+    color: var(--eb-text-muted);
+}
+
+.wc-deuda__fuente a { color: var(--eb-accent); font-weight: 600; white-space: nowrap; }
+.wc-deuda__fuente a:hover { text-decoration: underline; }
+
+.wc-bloque {
+    padding: 1.1rem 1.25rem;
+    border: 1px solid var(--eb-border);
+    border-radius: 0.75rem;
+    background: var(--eb-surface);
+    color: var(--eb-text);
+}
+
+.wc-titulo { margin: 0; font-size: 1.05rem; font-weight: 700; }
+.wc-nota { max-width: 44rem; margin: 0.25rem 0 0; font-size: 0.83rem; line-height: 1.5; color: var(--eb-text-muted); }
+.wc-nota strong { color: var(--eb-danger); }
+.wc-vacio { margin: 0.75rem 0 0; font-size: 0.9rem; color: var(--eb-text-muted); }
+
+.wc-dos {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+    gap: 1.25rem;
+}
+
+/* El gráfico: una barra por día del mes. Abajo lo pagado, arriba lo gratis */
+.wc-dias {
+    display: flex;
+    align-items: flex-end;
+    gap: 2px;
+    height: 9.5rem;
+    margin-top: 1rem;
+    padding-bottom: 1.25rem;
+    border-bottom: 1px solid var(--eb-border-strong);
+    position: relative;
+}
+
+.wc-dia {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    height: 100%;
+    position: relative;
+}
+
+.wc-dia__barra {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: stretch;
+    min-height: 0;
+}
+
+.wc-dia__numero {
+    margin-bottom: 2px;
+    font-size: 0.68rem;
+    color: var(--eb-text-muted);
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
+.wc-dia__pagadas { background: var(--eb-accent); border-radius: 2px 2px 0 0; }
+.wc-dia__gratis { background: var(--eb-surface-3); border-radius: 2px 2px 0 0; }
+.wc-dia__gratis + .wc-dia__pagadas { border-radius: 0; }
+.wc-dia:hover .wc-dia__barra { opacity: 0.8; }
+
+.wc-dia__dia {
+    position: absolute;
+    right: 0;
+    bottom: -1.2rem;
+    left: 0;
+    font-size: 0.68rem;
+    color: var(--eb-text-muted);
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
+.wc-dia--hoy .wc-dia__dia { color: var(--eb-text); font-weight: 700; }
+
+.wc-leyenda {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem 1.25rem;
+    margin: 0.75rem 0 0;
+    font-size: 0.8rem;
+    color: var(--eb-text-muted);
+}
+
+.wc-leyenda i {
+    display: inline-block;
+    width: 0.7rem;
+    height: 0.7rem;
+    margin-right: 0.3rem;
+    border-radius: 2px;
+    vertical-align: -1px;
+}
+
+.wc-leyenda__pagadas { background: var(--eb-accent); }
+.wc-leyenda__gratis { background: var(--eb-surface-3); }
+
+.wc-limite__frase { margin: 0.6rem 0 0; font-size: 1rem; }
+.wc-limite__frase strong { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+
+.wc-medidor {
+    height: 0.7rem;
+    margin: 0.6rem 0 0.5rem;
+    border-radius: 999px;
+    background: var(--eb-track);
+    overflow: hidden;
+}
+
+.wc-medidor span { display: block; height: 100%; border-radius: 999px; background: var(--eb-success); }
+.wc-medidor--alto span { background: var(--eb-danger); }
+
+.wc-datos { display: grid; gap: 0.55rem; margin: 0.8rem 0 0; }
+.wc-datos div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.25rem 1rem; }
+.wc-datos dt { font-size: 0.85rem; color: var(--eb-text-muted); }
+.wc-datos dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* Un estado se dice con la palabra; el punto de color solo acompaña */
+.wc-estado {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
+.wc-estado::before {
+    content: '';
+    width: 0.55rem;
+    height: 0.55rem;
+    border-radius: 50%;
+    background: var(--eb-text-muted);
+}
+
+.wc-estado--bien::before { background: var(--eb-success); }
+.wc-estado--ojo::before { background: var(--eb-accent); }
+.wc-estado--mal { color: var(--eb-danger); }
+.wc-estado--mal::before { background: var(--eb-danger); }
+
+.wc-plantillas,
+.wc-fallidos { margin: 0.6rem 0 0; padding: 0; list-style: none; }
+
+.wc-plantilla {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem 1.5rem;
+    padding: 0.65rem 0;
+    border-top: 1px solid var(--eb-border);
+}
+
+.wc-plantilla strong { display: block; font-size: 0.95rem; }
+.wc-plantilla__nombre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.75rem; color: var(--eb-text-muted); }
+.wc-plantilla__estado { display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; }
+
+.wc-fallidos li {
+    display: flex;
+    align-items: baseline;
+    gap: 0.6rem;
+    padding: 0.5rem 0;
+    border-top: 1px solid var(--eb-border);
+    font-size: 0.9rem;
+}
+
+.wc-fallidos strong { flex: none; min-width: 1.5rem; font-size: 1.05rem; color: var(--eb-danger); font-variant-numeric: tabular-nums; }
+
+.wc-cambio { margin-top: 0.8rem; }
+.wc-cambio label { display: block; margin-bottom: 0.3rem; font-size: 0.85rem; font-weight: 600; }
+.wc-cambio__fila { display: flex; gap: 0.5rem; max-width: 18rem; }
+.wc-cambio__fila > :first-child { flex: 1; }
+.wc-cambio__error { margin: 0.35rem 0 0; font-size: 0.82rem; color: var(--eb-danger); }
+
+@media (max-width: 640px) {
+    .wc-deuda { padding: 1.1rem 1.1rem 1rem; }
+    .wc-actualizar { margin-left: 0; }
+    .wc-dia__numero { display: none; }
+}

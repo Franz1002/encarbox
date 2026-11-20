@@ -9,7 +9,7 @@
 <section class="seccion">
     <div class="contenedor texto-legal">
         <h1>Política de privacidad</h1>
-        <p class="actualizado">Última actualización: 9 de noviembre de 2026</p>
+        <p class="actualizado">Última actualización: 18 de noviembre de 2026</p>
 
         <h2>1. Quiénes somos</h2>
         <p>
@@ -28,6 +28,7 @@
             <li><strong>Para entregas a domicilio:</strong> dirección, referencias y, si usted la comparte, su ubicación.</li>
             <li><strong>Al entregar:</strong> nombre de quien retira, su firma y el registro del pago.</li>
             <li><strong>Por WhatsApp:</strong> los mensajes que usted nos envía y el estado de los mensajes que le enviamos (enviado, entregado, leído).</li>
+            <li><strong>Al seguir un paquete en este sitio:</strong> la conexión (dirección IP) y el tipo de equipo de cada consulta, para evitar que alguien adivine números de paquete.</li>
             <li><strong>De negocios clientes:</strong> los datos de contacto del negocio y los de los destinatarios de sus pedidos.</li>
         </ul>
 
@@ -35,7 +36,7 @@
         <ul>
             <li>Registrar, guardar y entregar cada paquete a la persona correcta.</li>
             <li>Avisar al destinatario que tiene un paquete y enviar comprobantes al remitente.</li>
-            <li>Coordinar entregas a domicilio.</li>
+            <li>Coordinar entregas a domicilio y mostrarle, en el seguimiento de este sitio, el estado de su paquete y por dónde va mientras se lo llevamos.</li>
             <li>Llevar el registro de cobros y cumplir obligaciones contables y tributarias.</li>
             <li>Atender consultas y reclamos.</li>
         </ul>

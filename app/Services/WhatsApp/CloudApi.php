@@ -1,0 +1,275 @@
+<?php
+
+namespace App\Services\WhatsApp;
+
+use App\Models\WhatsappMensaje;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Support\Facades\Http;
+use RuntimeException;
+
+class CloudApi
+{
+    /** Envía una plantilla aprobada. $componentes lleva las variables, encabezado y botones. */
+    public function enviarPlantilla(
+        string $telefono,
+        string $plantilla,
+        string $idioma = 'es',
+        array $componentes = [],
+        ?int $packageId = null,
+    ): array {
+        $template = [
+            'name' => $plantilla,
+            'language' => ['code' => $idioma],
+        ];
+
+        if ($componentes) {
+            $template['components'] = $componentes;
+        }
+
+        return $this->enviar([
+            'messaging_product' => 'whatsapp',
+            'to' => $this->numero($telefono),
+            'type' => 'template',
+            'template' => $template,
+        ], $packageId);
+    }
+
+    /** Texto libre: solo funciona dentro de las 24 h desde el último mensaje del cliente. */
+    public function enviarTexto(string $telefono, string $texto, ?int $packageId = null): array
+    {
+        return $this->enviar([
+            'messaging_product' => 'whatsapp',
+            'to' => $this->numero($telefono),
+            'type' => 'text',
+            'text' => ['body' => $texto, 'preview_url' => false],
+        ], $packageId);
+    }
+
+    /** Mensaje con el botón "Enviar ubicación" de WhatsApp (solo dentro de las 24 h). */
+    public function enviarPedidoUbicacion(string $telefono, string $texto, ?int $packageId = null): array
+    {
+        return $this->enviar([
+            'messaging_product' => 'whatsapp',
+            'to' => $this->numero($telefono),
+            'type' => 'interactive',
+            'interactive' => [
+                'type' => 'location_request_message',
+                'body' => ['text' => $texto],
+                'action' => ['name' => 'send_location'],
+            ],
+        ], $packageId);
+    }
+
+    /**
+     * Mensaje con botones para responder (hasta 3), solo dentro de las 24 h. $botones: id => texto del botón
+     * (hasta 20 letras). Lo que toque el cliente vuelve al webhook con ese id (ProcesadorWebhook::responderBoton).
+     */
+    public function enviarBotones(string $telefono, string $texto, array $botones, ?int $packageId = null): array
+    {
+        $respuestas = [];
+
+        foreach (array_slice($botones, 0, 3, true) as $id => $titulo) {
+            $respuestas[] = ['type' => 'reply', 'reply' => ['id' => (string) $id, 'title' => mb_substr((string) $titulo, 0, 20)]];
+        }
+
+        return $this->enviar([
+            'messaging_product' => 'whatsapp',
+            'to' => $this->numero($telefono),
+            'type' => 'interactive',
+            'interactive' => [
+                'type' => 'button',
+                'body' => ['text' => $texto],
+                'action' => ['buttons' => $respuestas],
+            ],
+        ], $packageId);
+    }
+
+    /** Imagen con un texto debajo. Como el texto libre, solo funciona dentro de las 24 h. */
+    public function enviarImagen(string $telefono, string $mediaId, ?string $texto = null, ?int $packageId = null): array
+    {
+        return $this->enviar([
+            'messaging_product' => 'whatsapp',
+            'to' => $this->numero($telefono),
+            'type' => 'image',
+            'image' => array_filter(['id' => $mediaId, 'caption' => $texto]),
+        ], $packageId);
+    }
+
+    /** Sube un PDF a Meta y devuelve su ID, para usarlo como encabezado de una plantilla. */
+    public function subirDocumento(string $contenido, string $nombreArchivo): string
+    {
+        return $this->subir($contenido, $nombreArchivo, 'application/pdf', 'subir PDF');
+    }
+
+    /** Sube una imagen (PNG o JPG) a Meta y devuelve su ID, para enviarla con enviarImagen(). */
+    public function subirImagen(string $contenido, string $nombreArchivo, string $mime): string
+    {
+        return $this->subir($contenido, $nombreArchivo, $mime, 'subir imagen');
+    }
+
+    /**
+     * Baja un archivo que envió un cliente (una foto, un PDF). Meta lo entrega en dos pasos:
+     * primero la dirección del archivo, que dura unos minutos, y después el archivo.
+     *
+     * @return array{contenido: string, mime: string}
+     */
+    public function descargarMedia(string $mediaId, int $maxBytes = 10485760): array
+    {
+        $datos = $this->http()->get($mediaId);
+
+        if ($datos->failed() || !$datos->json('url')) {
+            throw new RuntimeException('WhatsApp (ubicar archivo): ' . ($datos->json('error.message') ?? $datos->body()));
+        }
+
+        if ((int) $datos->json('file_size') > $maxBytes) {
+            throw new RuntimeException('WhatsApp (bajar archivo): el archivo pesa demasiado.');
+        }
+
+        $archivo = Http::withToken(config('services.whatsapp.token'))
+            ->withUserAgent('curl/8.4.0')
+            ->timeout(30)
+            ->get($datos->json('url'));
+
+        if ($archivo->failed() || str_starts_with((string) $archivo->header('Content-Type'), 'text/html')) {
+            throw new RuntimeException('WhatsApp (bajar archivo): respuesta ' . $archivo->status());
+        }
+
+        return [
+            'contenido' => $archivo->body(),
+            'mime' => strtolower(trim(explode(';', (string) $datos->json('mime_type'))[0])),
+        ];
+    }
+
+    /**
+     * Cómo está el número según Meta: el número visible, el nombre, la calidad y el límite de
+     * personas por día (TIER_250, TIER_2K…). Solo lee.
+     */
+    public function datosDelNumero(): array
+    {
+        return $this->leer(config('services.whatsapp.phone_number_id'), [
+            'fields' => 'display_phone_number,verified_name,quality_rating,status,name_status,whatsapp_business_manager_messaging_limit',
+        ], 'datos del número');
+    }
+
+    /** Las plantillas de la cuenta con su estado (APPROVED, PENDING, REJECTED…) y su categoría. Solo lee. */
+    public function plantillasDeMeta(): array
+    {
+        return $this->leer($this->cuenta() . '/message_templates', [
+            'fields' => 'name,status,category,language',
+            'limit' => 50,
+        ], 'plantillas')['data'] ?? [];
+    }
+
+    /**
+     * Lo que Meta cobró entre dos momentos, en la moneda de la cuenta: una fila por día, categoría y
+     * tipo (REGULAR se paga; FREE_CUSTOMER_SERVICE y FREE_ENTRY_POINT no). Meta avisa que es
+     * aproximado: la cifra exacta es la de su factura. Solo lee.
+     *
+     * @return array<int, array{start: int, end: int, pricing_type?: string, pricing_category?: string, volume?: int, cost?: float}>
+     */
+    public function costosDeMeta(int $desde, int $hasta): array
+    {
+        $datos = $this->leer($this->cuenta(), [
+            'fields' => "pricing_analytics.start({$desde}).end({$hasta}).granularity(DAILY).dimensions(PRICING_CATEGORY,PRICING_TYPE)",
+        ], 'costos');
+
+        return collect($datos['pricing_analytics']['data'] ?? [])
+            ->flatMap(fn (array $bloque): array => $bloque['data_points'] ?? [])
+            ->values()
+            ->all();
+    }
+
+    /** La cuenta de mensajes (WABA): de ella cuelgan las plantillas y los costos. */
+    private function cuenta(): string
+    {
+        $cuenta = (string) config('services.whatsapp.waba_id');
+
+        if ($cuenta === '') {
+            throw new RuntimeException('WhatsApp: falta WHATSAPP_WABA_ID en el .env');
+        }
+
+        return $cuenta;
+    }
+
+    /** Una consulta a Meta que no cambia nada. Con poco tiempo de espera: es para mostrar en una pantalla. */
+    private function leer(string $ruta, array $parametros, string $paso): array
+    {
+        $respuesta = $this->http()->timeout(8)->get($ruta, $parametros);
+
+        if ($respuesta->failed()) {
+            throw new RuntimeException("WhatsApp ({$paso}): " . ($respuesta->json('error.message') ?? 'respuesta ' . $respuesta->status()));
+        }
+
+        return (array) $respuesta->json();
+    }
+
+    private function subir(string $contenido, string $nombreArchivo, string $mime, string $paso): string
+    {
+        $respuesta = $this->http()
+            ->attach('file', $contenido, $nombreArchivo, ['Content-Type' => $mime])
+            ->post(config('services.whatsapp.phone_number_id') . '/media', [
+                'messaging_product' => 'whatsapp',
+                'type' => $mime,
+            ]);
+
+        if ($respuesta->failed() || !$respuesta->json('id')) {
+            throw new RuntimeException("WhatsApp ({$paso}): " . ($respuesta->json('error.message') ?? $respuesta->body()));
+        }
+
+        return $respuesta->json('id');
+    }
+
+    private function enviar(array $payload, ?int $packageId): array
+    {
+        $respuesta = $this->http()->post(config('services.whatsapp.phone_number_id') . '/messages', $payload);
+
+        $registro = [
+            'package_id' => $packageId,
+            'direccion' => 'saliente',
+            'telefono' => $payload['to'],
+            'tipo' => $payload['type'],
+            'plantilla' => $payload['template']['name'] ?? null,
+            'contenido' => $payload['text']['body']
+                ?? $payload['interactive']['body']['text']
+                ?? $payload['image']['caption']
+                ?? null,
+            'payload' => $payload,
+        ];
+
+        if ($respuesta->failed()) {
+            $error = $respuesta->json('error.message') ?? $respuesta->body();
+
+            WhatsappMensaje::create($registro + ['estado' => 'failed', 'error' => $error]);
+
+            throw new RuntimeException('WhatsApp: ' . $error);
+        }
+
+        WhatsappMensaje::create($registro + [
+            'wamid' => $respuesta->json('messages.0.id'),
+            'estado' => 'sent',
+        ]);
+
+        return $respuesta->json();
+    }
+
+    private function http(): PendingRequest
+    {
+        $token = config('services.whatsapp.token');
+
+        if (!$token || !config('services.whatsapp.phone_number_id')) {
+            throw new RuntimeException('WhatsApp: faltan WHATSAPP_TOKEN o WHATSAPP_PHONE_NUMBER_ID en el .env');
+        }
+
+        return Http::withToken($token)
+            ->baseUrl('https://graph.facebook.com/' . config('services.whatsapp.version'))
+            ->acceptJson()
+            ->timeout(15)
+            ->retry(2, 500, throw: false);
+    }
+
+    /** La API espera solo dígitos con código de país: 59162208746 */
+    private function numero(string $telefono): string
+    {
+        return preg_replace('/\D/', '', $telefono);
+    }
+}

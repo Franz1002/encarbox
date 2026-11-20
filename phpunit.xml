@@ -18,17 +18,50 @@
         </include>
     </source>
     <php>
-        <env name="APP_ENV" value="testing"/>
+        <!-- Todo lo de aquí gana a lo que diga el .env: las pruebas corren igual en la laptop, en la oficina y en GitHub -->
+        <env name="APP_ENV" value="testing" force="true"/>
+        <!-- Una clave solo para las pruebas: no es la del sistema y no abre nada -->
+        <env name="APP_KEY" value="base64:5uvGZdaS021B3qpP+dZ8jGOh/6mi++N+NCfoB36ncJs=" force="true"/>
+        <env name="APP_URL" value="http://localhost" force="true"/>
+        <env name="APP_LOCALE" value="es" force="true"/>
+        <!-- Nunca la configuración guardada en caché (php artisan optimize): podría apuntar a la base de verdad -->
+        <env name="APP_CONFIG_CACHE" value="bootstrap/cache/config-pruebas.php" force="true"/>
+        <env name="APP_ROUTES_CACHE" value="bootstrap/cache/routes-pruebas.php" force="true"/>
+        <env name="APP_EVENTS_CACHE" value="bootstrap/cache/events-pruebas.php" force="true"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="BROADCAST_CONNECTION" value="null"/>
-        <env name="CACHE_STORE" value="array"/>
-        <env name="DB_CONNECTION" value="sqlite"/>
-        <env name="DB_DATABASE" value=":memory:"/>
-        <env name="DB_URL" value=""/>
+        <env name="CACHE_STORE" value="array" force="true"/>
+        <!-- Una base de datos en memoria, que se crea y se borra en cada corrida -->
+        <env name="DB_CONNECTION" value="sqlite" force="true"/>
+        <env name="DB_DATABASE" value=":memory:" force="true"/>
+        <env name="DB_URL" value="" force="true"/>
+        <env name="DB_FOREIGN_KEYS" value="true" force="true"/>
+        <!-- Lo que anotan las pruebas (una firma falsa de WhatsApp, un fallo simulado de las rutas) no va al registro de verdad -->
+        <env name="LOG_CHANNEL" value="null" force="true"/>
         <env name="MAIL_MAILER" value="array"/>
-        <env name="QUEUE_CONNECTION" value="sync"/>
-        <env name="SESSION_DRIVER" value="array"/>
+        <env name="QUEUE_CONNECTION" value="sync" force="true"/>
+        <env name="SESSION_DRIVER" value="array" force="true"/>
+        <!-- Sin servicios de afuera ni impresora: lo que una prueba necesite lo simula ella misma -->
+        <env name="WHATSAPP_API_ENABLED" value="false" force="true"/>
+        <env name="WHATSAPP_ENABLED" value="false" force="true"/>
+        <env name="WHATSAPP_COMPROBANTE_REMITENTE" value="false" force="true"/>
+        <env name="WHATSAPP_TOKEN" value="" force="true"/>
+        <env name="WHATSAPP_PHONE_NUMBER_ID" value="" force="true"/>
+        <env name="WHATSAPP_WABA_ID" value="" force="true"/>
+        <env name="WHATSAPP_APP_SECRET" value="" force="true"/>
+        <env name="WHATSAPP_VERIFY_TOKEN" value="" force="true"/>
+        <env name="ORS_API_KEY" value="" force="true"/>
+        <env name="ORS_URL" value="" force="true"/>
+        <env name="ORS_PERFIL" value="driving-car" force="true"/>
+        <env name="MAPBOX_TOKEN" value="" force="true"/>
+        <env name="IMPRESION" value="cola" force="true"/>
+        <env name="IMPRESION_URL" value="" force="true"/>
+        <env name="IMPRESION_TOKEN" value="" force="true"/>
+        <env name="IMPRIMIR_AL_REGISTRAR" value="false" force="true"/>
+        <!-- Las reglas del negocio con sus valores de siempre: las pruebas los dan por sabidos -->
+        <env name="PERIODO_DIAS" value="7" force="true"/>
+        <env name="COSTO_POR_DEFECTO" value="3" force="true"/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>

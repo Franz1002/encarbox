@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -30,6 +31,10 @@ class Package extends Model
         'fragil',
         'domicilio',
         'domicilio_direccion',
+        'domicilio_lat',
+        'domicilio_lng',
+        'domicilio_estado',
+        'domicilio_fecha',
         'domicilio_monto',
         'domicilio_repartidor',
         'domicilio_repartidor_id',
@@ -58,6 +63,9 @@ class Package extends Model
         'valor_declarado' => 'decimal:2',
         'contiene_valores' => 'boolean',
         'domicilio_monto' => 'decimal:2',
+        'domicilio_lat' => 'decimal:7',
+        'domicilio_lng' => 'decimal:7',
+        'domicilio_fecha' => 'date',
         'recargo_calculado' => 'decimal:2',
         'recargo_cobrado' => 'decimal:2',
         'bultos' => 'integer',
@@ -65,6 +73,18 @@ class Package extends Model
         'fragil' => 'boolean',
         'domicilio' => 'boolean',
         'fecha_entrega' => 'datetime',
+        // Cuándo se le escribió al destinatario a los 7 días sin recoger (App\Services\PaquetesSinRecoger).
+        // No está en $fillable: se anota con PaquetesSinRecoger::anotar
+        'recordatorio_at' => 'datetime',
+        // La devolución del domicilio (App\Services\DevolucionDomicilio): eligió recogerlo en la oficina con la
+        // entrega pagada. Tampoco están en $fillable: las cambia solo ese servicio
+        'devolucion_monto' => 'decimal:2',
+        'devolucion_pedida_at' => 'datetime',
+        'devolucion_at' => 'datetime',
+        'domicilio_pide_oficina_at' => 'datetime',
+        // Cuándo se marcó "No estaba" (y quién, en domicilio_no_estaba_por), para el reporte de domicilios.
+        // Tampoco está en $fillable: lo anota MapaDomicilios::noEstaba
+        'domicilio_no_estaba_at' => 'datetime',
     ];
 
     protected static function boot()
@@ -99,6 +119,22 @@ class Package extends Model
     public function entregadoPor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'entregado_por');
+    }
+    public function repartidor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'domicilio_repartidor_id');
+    }
+
+    /** Quién le escribió al destinatario a los 7 días sin recoger (App\Services\PaquetesSinRecoger). */
+    public function recordatorioPor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'recordatorio_por');
+    }
+
+    /** Los problemas anotados con este paquete (App\Services\Incidencias), el más nuevo primero. */
+    public function incidencias(): HasMany
+    {
+        return $this->hasMany(Incidencia::class, 'package_id')->orderByDesc('created_at')->orderByDesc('id');
     }
 
     public function scopeEntreFechas(Builder $query, ?string $desde, ?string $hasta): Builder
@@ -234,6 +270,16 @@ class Package extends Model
         $fin = $this->fecha_entrega ?? now();
 
         return max(0, (int) $this->created_at->copy()->startOfDay()->diffInDays($fin->copy()->startOfDay()));
+    }
+
+    /** Enlace a Google Maps con la ubicación que compartió el cliente. */
+    public function domicilioMapaUrl(): ?string
+    {
+        if ($this->domicilio_lat === null || $this->domicilio_lng === null) {
+            return null;
+        }
+
+        return 'https://www.google.com/maps/search/?api=1&query=' . $this->domicilio_lat . ',' . $this->domicilio_lng;
     }
 
     /** Períodos adicionales (semanas) que ya pasaron del primero, el que se pagó al registrar. */
