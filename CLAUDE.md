@@ -308,7 +308,7 @@ Desde el 19 de noviembre, a pedido de Franz (lo primero de la lista de lo que fa
 
 ## Campana del panel
 
-Desde el 20 de noviembre, a pedido de Franz ("una notificación tipo Facebook, para no estar revisando la conversación o el módulo de domicilios"): arriba, al lado de la cuenta, una campana con el número en rojo de lo que falta atender. Lo lleva `App\Services\Avisos\AvisosPanel`, sobre la campana de Filament (`->databaseNotifications()` en `AdminPanelProvider`, tabla `notifications`).
+Desde el 20 de noviembre, a pedido de Franz ("una notificación tipo Facebook, para no estar revisando la conversación o el módulo de domicilios"), en el hosting desde ese día (`687ea3c`, Franz1002/encarbox#8): arriba, al lado de la cuenta, una campana con el número en rojo de lo que falta atender. Lo lleva `App\Services\Avisos\AvisosPanel`, sobre la campana de Filament (`->databaseNotifications()` en `AdminPanelProvider`, tabla `notifications`).
 
 - Lo que eligió Franz, con las opciones recomendadas: los cuatro avisos de abajo; cada persona que cobra tiene su campana, pero lo que alguien ya atendió se apaga solo para todos; y con el sistema abierto, el número, un aviso flotante con «Ver» y un sonido (el sonido lo pidió él).
 - A quién: administradores y caja (`AvisosPanel::puedeVer`: quienes cobran o atienden Conversaciones). El repartidor no tiene campana.
@@ -585,7 +585,7 @@ Y a las 19:35 de ese día, el primer paquete de verdad: #1001 (recibo R-01001), 
 
 Y ese mismo día: la línea de la ruta sugerida se puede quitar ("Ver ruta sugerida"), la cuenta de Franz pasa a ser superusuario (hay que marcarla en el hosting con `usuario:superusuario`) y la lista de Usuarios se ve como tarjetas en el celular. Probado con datos de prueba y un celular simulado.
 
-El 20 de noviembre, la campana del panel (mira "Campana del panel"), en la rama `feature/v3-campana-avisos`, con la migración `create_notifications_table` (crea la tabla vacía): los avisos del celular y los mensajes de clientes, que se apagan solos al atenderlos, con el aviso flotante, el sonido y el número en la pestaña. De paso se arregló el aviso al celular de un comprobante en dos fotos, que la segunda foto anulaba (en el hosting desde el 19 de noviembre). Probada con pruebas automáticas, una revisión y en el navegador; falta verla en el hosting.
+El 20 de noviembre, la campana del panel (mira "Campana del panel"), unida y en el hosting desde ese día (`687ea3c`, Franz1002/encarbox#8, con la migración `create_notifications_table`, que crea la tabla vacía): los avisos del celular y los mensajes de clientes, que se apagan solos al atenderlos, con el aviso flotante, el sonido y el número en la pestaña. De paso se arregló el aviso al celular de un comprobante en dos fotos, que la segunda foto anulaba (en el hosting desde el 19 de noviembre). Probada con pruebas automáticas, una revisión y en el navegador; ese mismo día, ya subida, Franz confirmó que funciona.
 
 La impresión desde el hosting quedó funcionando ese mismo día con la térmica de la oficina: ticket de prueba, recibo con talón, comprobante de entrega y cierre de caja. En la PC de la oficina tiene que estar abierta la ventana "Impresora de Encarbox".
 
@@ -596,7 +596,7 @@ Pendiente para usarlo de verdad:
 - Unir la rama a `main`. Franz decide cuándo.
 - Casilleros: imprimir y pegar las etiquetas y armar el mueble en el hosting; después, ver el primer registro con "Automático: A1" y "Sácalos de" en una ruta real.
 - Avisos al celular (en el hosting desde el 19 de noviembre): cada uno los activa en Mi cuenta desde su celular y toca "Enviar un aviso de prueba" (en la nube no se pudo con un celular de verdad). Después, ver el primero de verdad: un comprobante, o un cobro a las 23 horas.
-- Campana del panel (20 de noviembre): unirla y subirla (trae la migración `create_notifications_table`). Después, ver el primer aviso de verdad con el sistema abierto (un pedido de domicilio o un mensaje), que suene y que se apague solo al atenderlo.
+- Campana del panel (en el hosting desde el 20 de noviembre): ver el primer aviso de verdad con el sistema abierto (un pedido de domicilio o un mensaje), que suene y que se apague solo al atenderlo.
 - Guardar en el repositorio los guiones que hoy están solo en el hosting (el del respaldo ya está, en `scripts/hosting/`).
 - `encarbox.sql`, un respaldo de julio con usuarios y paquetes, salió del repositorio el 19 de noviembre. Sigue en la historia de git (el repositorio es privado), con las cuentas `admin` y Caja de entonces y su contraseña cifrada: si alguna cuenta todavía usa esa contraseña, hay que cambiarla.
 - Número propio de Encarbox en Meta: esperar la aprobación de las plantillas, cargar el medio de pago y cambiar el número en el hosting. La verificación del negocio queda para después (sin ella Meta permite hasta 2 números).
