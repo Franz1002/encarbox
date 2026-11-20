@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Filament\Pages\EntregaPaquete;
 use App\Models\Impresion;
+use App\Services\PagoRemitente;
 use App\Services\TicketTermico;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -11,9 +12,11 @@ use Livewire\Livewire;
 use Tests\TestCase;
 
 /**
- * Los recibos térmicos cortos (20 de noviembre, a pedido de Franz, para ahorrar papel): un dato por línea y sin QR (el
- * del código lo tiene el destinatario en el PDF de su aviso y el del vendedor va en el PDF del comprobante), y el
- * comprobante de entrega solo si el cliente lo pide.
+ * Los recibos térmicos (20 de noviembre, a pedido de Franz, para ahorrar papel): sin QR (el del código lo tiene el
+ * destinatario en el PDF de su aviso y el del vendedor va en el PDF del comprobante), y el comprobante de entrega solo
+ * si el cliente lo pide. El del remitente, ese mismo día, de dos formas: con 1 a 3 paquetes, el detalle de cada uno
+ * (unos 10 cm con uno: el corto de 8 cm quedó chico); con 4 o más, un renglón por paquete, para que un pedido de 10 no
+ * salga largo.
  */
 class RecibosTermicosTest extends TestCase
 {
@@ -39,44 +42,134 @@ class RecibosTermicosTest extends TestCase
         return base64_decode(Impresion::query()->latest('id')->firstOrFail()->datos);
     }
 
-    public function test_el_recibo_de_un_paquete_es_corto_y_sin_qr(): void
+    /** El renglón del ticket que tiene ese texto, sin los comandos de la impresora que lleva adentro (la negrita, el tamaño). */
+    private function renglon(string $bytes, string $texto): string
+    {
+        $renglon = collect(explode("\n", $bytes))->first(fn (string $linea): bool => str_contains($linea, $texto));
+        $this->assertNotNull($renglon, "Ningún renglón tiene «{$texto}»");
+
+        // ESC @ (el que empieza el ticket) va solo; los demás llevan dos bytes más: ESC E 1, ESC a 1, GS ! n…
+        return preg_replace('/\x1b@|[\x1b\x1d]../s', '', $renglon);
+    }
+
+    public function test_el_recibo_de_un_paquete_no_es_ni_largo_ni_chico_y_va_sin_qr(): void
     {
         $this->actingAs($ana = $this->usuario('cajero', ['name' => 'Ana Rojas']));
-        $paquete = $this->paquete(['lote' => 'R-01005', 'registrado_por' => $ana->id]);
+        $paquete = $this->paquete(['lote' => 'R-01005', 'registrado_por' => $ana->id, 'descripcion' => 'Caja de zapatos']);
 
         TicketTermico::imprimir(TicketTermico::paquetesDelRecibo($paquete), conTalones: false);
         $bytes = $this->ticket();
 
+        $this->assertSame('ENCARBOX', $this->renglon($bytes, 'ENCARBOX'));
         $this->assertStringContainsString('RECIBO R-01005', $bytes);
-        $this->assertStringContainsString('Para: Cliente de prueba', $bytes);
+        $this->assertStringNotContainsString('paquetes', $bytes);
+        // Cada uno con su celular a la derecha: el remitente revisa con este recibo que se anotaron bien
+        $this->assertSame(str_pad('Remitente: Tienda de prueba', 35) . '+591 70000099', $this->renglon($bytes, 'Remitente:'));
+        $this->assertSame(str_pad('Destinatario: Cliente de prueba', 35) . '+591 70000001', $this->renglon($bytes, 'Destinatario:'));
+        $this->assertStringContainsString('Caja de zapatos (1 bulto)', $bytes);
+        $this->assertStringContainsString('Bs 3.00, lo paga al retirar', $bytes);
+        // El código de retiro, solo en su renglón y en letra grande
         $this->assertStringContainsString('CODIGO DE RETIRO', $bytes);
-        $this->assertStringContainsString($paquete->codigo, $bytes);
+        $this->assertSame($paquete->codigo, $this->renglon($bytes, $paquete->codigo));
         $this->assertStringContainsString('Ana Rojas', $bytes);
         // Sin QR (el comando GS ( k), sin el lema y sin el bloque de la página del vendedor
         $this->assertStringNotContainsString("\x1d(k", $bytes);
         $this->assertStringNotContainsString('Custodia y entrega', $bytes);
         $this->assertStringNotContainsString('VEA COMO VAN', $bytes);
-        // Unas 15 líneas: antes eran más de 40
-        $this->assertLessThanOrEqual(18, substr_count($bytes, "\n"));
+        // Unos 10 cm: el de 8 cm (15 renglones) quedó chico, y el de antes pasaba de 40
+        $renglones = substr_count($bytes, "\n");
+        $this->assertGreaterThanOrEqual(16, $renglones);
+        $this->assertLessThanOrEqual(20, $renglones);
     }
 
-    public function test_el_recibo_de_varios_lleva_el_codigo_de_cada_uno(): void
+    public function test_un_nombre_largo_no_se_corta(): void
     {
         $this->actingAs($this->usuario('cajero'));
-        $juan = $this->paquete(['lote' => 'R-01006', 'destinatario_nombre' => 'Juan Rojas', 'descripcion' => 'Ropa; Zapatos', 'bultos' => 2]);
-        $rosa = $this->paquete(['lote' => 'R-01006', 'destinatario_nombre' => 'Rosa Quispe', 'descripcion' => 'Celular', 'fragil' => true]);
+        $paquete = $this->paquete(['lote' => 'R-01006', 'destinatario_nombre' => 'Maria de los Angeles Gutierrez Mamani']);
+
+        TicketTermico::imprimir(TicketTermico::paquetesDelRecibo($paquete), conTalones: false);
+        $bytes = $this->ticket();
+
+        // El celular sube al renglón de la etiqueta y el nombre va entero abajo
+        $this->assertSame(str_pad('Destinatario:', 35) . '+591 70000001', $this->renglon($bytes, 'Destinatario:'));
+        $this->assertSame('Maria de los Angeles Gutierrez Mamani', $this->renglon($bytes, 'Maria'));
+    }
+
+    public function test_con_dos_o_tres_paquetes_cada_uno_lleva_su_detalle(): void
+    {
+        $this->actingAs($this->usuario('cajero'));
+        $juan = $this->paquete(['lote' => 'R-01007', 'destinatario_nombre' => 'Juan Rojas', 'destinatario_telefono' => '+59172222222', 'descripcion' => 'Ropa; Zapatos', 'bultos' => 2, 'costo_almacenaje' => 5]);
+        $rosa = $this->paquete(['lote' => 'R-01007', 'destinatario_nombre' => 'Rosa Quispe', 'destinatario_telefono' => '+59173333333', 'descripcion' => 'Celular', 'fragil' => true]);
 
         TicketTermico::imprimir(TicketTermico::paquetesDelRecibo($juan), conTalones: false);
         $bytes = $this->ticket();
 
-        $this->assertStringContainsString('RECIBO R-01006 (2 paquetes)', $bytes);
-        $this->assertStringContainsString('1) Juan Rojas', $bytes);
-        $this->assertStringContainsString('Ropa; Zapatos (2 bultos)', $bytes);
-        $this->assertStringContainsString('2) Rosa Quispe', $bytes);
-        $this->assertStringContainsString('Celular - FRAGIL', $bytes);
-        $this->assertStringContainsString($juan->codigo, $bytes);
-        $this->assertStringContainsString($rosa->codigo, $bytes);
+        // «RECIBO R-01007 · 2 paquetes» (el punto va en la tabla de letras de la impresora)
+        $this->assertMatchesRegularExpression('/RECIBO R-01007 . 2 paquetes/', $bytes);
+        // Cada uno con su celular, qué es, su almacenaje y su código a la derecha
+        $this->assertSame(str_pad('1) Juan Rojas', 35) . '+591 72222222', $this->renglon($bytes, 'Juan Rojas'));
+        $this->assertSame('   Ropa; Zapatos (2 bultos)', $this->renglon($bytes, 'Ropa'));
+        $this->assertSame(str_pad('   Almacenaje Bs 5.00', 38) . $juan->codigo, $this->renglon($bytes, $juan->codigo));
+        $this->assertSame(str_pad('2) Rosa Quispe', 35) . '+591 73333333', $this->renglon($bytes, 'Rosa Quispe'));
+        $this->assertSame('   Celular - FRAGIL', $this->renglon($bytes, 'FRAGIL'));
+        $this->assertSame(str_pad('   Almacenaje Bs 3.00', 38) . $rosa->codigo, $this->renglon($bytes, $rosa->codigo));
+        $this->assertStringContainsString('lo paga cada uno al', $bytes);
+        // Sin el código grande ni QR: cada código va en su renglón
+        $this->assertStringNotContainsString('CODIGO DE RETIRO', $bytes);
         $this->assertStringNotContainsString("\x1d(k", $bytes);
+    }
+
+    public function test_desde_cuatro_paquetes_va_un_renglon_por_paquete_en_letra_chica(): void
+    {
+        $this->actingAs($this->usuario('cajero'));
+        $paquetes = collect([
+            ['Juan Rodriguez Perez', 'Ropa; Zapatos', ['bultos' => 2, 'costo_almacenaje' => 5]],
+            ['Rosa Quispe', 'Celular', ['fragil' => true]],
+            ['Carlos Mamani', 'Documentos', []],
+            ['Juan Daniel Colque Ledezma', 'Libros', []],
+            ['Pedro Arce', 'Caja de cosmeticos y accesorios para el hogar', []],
+        ])->map(fn (array $datos, int $i) => $this->paquete(
+            ['lote' => 'R-01008', 'destinatario_nombre' => $datos[0], 'destinatario_telefono' => '+5917100000' . $i, 'descripcion' => $datos[1]] + $datos[2],
+        ));
+        $codigo = $paquetes->pluck('codigo');
+
+        // El remitente pagó el almacenaje del primero y del cuarto
+        PagoRemitente::cobrar($paquetes[0], 'efectivo');
+        PagoRemitente::cobrar($paquetes[3], 'efectivo');
+
+        TicketTermico::imprimir(TicketTermico::paquetesDelRecibo($paquetes[0]), conTalones: false);
+        $bytes = $this->ticket();
+
+        $this->assertMatchesRegularExpression('/RECIBO R-01008 . 5 paquetes/', $bytes);
+
+        // Un renglón de 64 letras por paquete, en letra chica (ESC M 1; después vuelve a la normal): el número, el primer
+        // nombre y el primer apellido, el celular, qué es y el código a la derecha; si lo pagó el remitente, el monto antes
+        $fila = fn (string $izq, string $der): string => str_pad($izq, 64 - strlen($der)) . $der;
+        $this->assertStringContainsString("\x1bM\x01" . '1 Juan Rodriguez', $bytes);
+        $this->assertStringContainsString("\x1bM\x00" . str_repeat('=', 48), $bytes);
+        $this->assertSame($fila('1 Juan Rodriguez 71000000 Ropa; Zapatos', 'Bs 5.00 ' . $codigo[0]), $this->renglon($bytes, $codigo[0]));
+        $this->assertSame($fila('2 Rosa Quispe    71000001 Celular - FRAGIL', $codigo[1]), $this->renglon($bytes, $codigo[1]));
+        $this->assertSame($fila('3 Carlos Mamani  71000002 Documentos', $codigo[2]), $this->renglon($bytes, $codigo[2]));
+        $this->assertSame($fila('4 Juan Colque    71000003 Libros', 'Bs 3.00 ' . $codigo[3]), $this->renglon($bytes, $codigo[3]));
+        // Lo que no entra es qué es: se acorta en una palabra, sin la «y» suelta y con «...»
+        $this->assertSame($fila('5 Pedro Arce     71000004 Caja de cosmeticos...', $codigo[4]), $this->renglon($bytes, $codigo[4]));
+        // Cuántos bultos lo dice el «;» de la descripción
+        $this->assertStringNotContainsString('bultos', $bytes);
+
+        // Abajo, el total pagado (lo de cada paquete es el monto de su renglón) y quién paga el resto, en dos renglones
+        $this->assertSame(str_pad('PAGADO ahora (efectivo)', 41) . 'Bs 8.00', $this->renglon($bytes, 'PAGADO ahora'));
+        $this->assertStringNotContainsString('De los paquetes', $bytes);
+        $this->assertStringContainsString('los que no tienen monto', $bytes);
+        // («código» cuenta 6 letras, no los 7 bytes de antes: «celular.» entra en el mismo renglón)
+        $this->assertMatchesRegularExpression('/^lo pagan al retirar, con su c.digo y su celular\.$/', $this->renglon($bytes, 'lo pagan al retirar'));
+
+        // Cada paquete más (sin nada especial), un renglón más; un nombre largo va con la inicial
+        $renglones = substr_count($bytes, "\n");
+        $this->paquete(['lote' => 'R-01008', 'destinatario_nombre' => 'Maximiliano Villavicencio Rojas', 'descripcion' => 'Mochila']);
+        TicketTermico::imprimir(TicketTermico::paquetesDelRecibo($paquetes[0]), conTalones: false);
+        $bytes = $this->ticket();
+        $this->assertSame($renglones + 1, substr_count($bytes, "\n"));
+        $this->assertStringStartsWith('6 M. Villavicencio 70000001 Mochila', $this->renglon($bytes, 'Villavicencio'));
     }
 
     public function test_al_entregar_no_se_imprime_nada_y_el_comprobante_sale_si_lo_piden(): void

@@ -211,8 +211,9 @@ class PagoRemitenteTest extends TestCase
         $otro = $this->paquete(['lote' => 'R-01005', 'destinatario_nombre' => 'Juan Rojas']);
         TicketTermico::imprimir(TicketTermico::paquetesDelRecibo($uno), conTalones: false);
         $bytes = base64_decode(Impresion::query()->latest('id')->first()->datos);
-        $this->assertMatchesRegularExpression('/1\) Cliente de prueba +PAGADO Bs 3\.00/', $bytes);
-        $this->assertMatchesRegularExpression('/2\) Juan Rojas +Bs 3\.00/', $bytes);
+        // (entre el almacenaje y el código de cada uno va el comando de la negrita: \S*)
+        $this->assertMatchesRegularExpression('/Almacenaje Bs 3\.00 PAGADO +\S*' . $uno->codigo . '/', $bytes);
+        $this->assertMatchesRegularExpression('/Almacenaje Bs 3\.00 +\S*' . $otro->codigo . '/', $bytes);
         $this->assertMatchesRegularExpression('/PAGADO ahora \(efectivo\) +Bs 3\.00/', $bytes);
         $this->assertStringContainsString('el que no dice PAGADO', $bytes);
         $this->assertStringContainsString($otro->codigo, $bytes);

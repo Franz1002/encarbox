@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Filament\Resources\PackageResource;
 use App\Models\Package;
+use App\Support\NombreYApellido;
+use App\Support\Telefono;
 use Endroid\QrCode\QrCode;
 use Endroid\QrCode\Writer\PngWriter;
 use Illuminate\Support\Collection;
@@ -18,6 +20,12 @@ class TicketTermico
 {
     // Caracteres por línea en papel de 80 mm (letra normal)
     private const ANCHO = 48;
+
+    // Con la letra chica (Font B, de 9 puntos de ancho en vez de 12) entran 64 en los 576 puntos del papel
+    private const ANCHO_CHICA = 64;
+
+    // El nombre en la lista del recibo de 4 o más paquetes: más largo, va con la inicial del nombre («M. Villavicencio»)
+    private const NOMBRE_EN_LISTA = 18;
 
     // Talón dibujado como imagen: papel de 80 mm = 576 puntos de ancho
     private const PX_ANCHO = 576;
@@ -149,34 +157,57 @@ class TicketTermico
     // TICKET DEL REMITENTE
     // ------------------------------------------------------------------
 
+    /** Hasta cuántos paquetes el recibo lleva el detalle de cada uno; con más, va una línea por paquete. */
+    public const RECIBO_DETALLADO_HASTA = 3;
+
     /**
-     * El recibo del remitente. Corto desde el 20 de noviembre (a pedido de Franz, para ahorrar papel: medía unos 22 cm y
-     * ahora unos 8): un dato por línea, sin el lema ni la letra doble arriba, sin repetir lo del almacenaje y sin QR. El
-     * QR del código lo tiene el destinatario en el PDF de su aviso, y el de la página del vendedor va solo en el PDF del
-     * comprobante que le llega por WhatsApp (ComprobanteRemitente::pdf).
+     * El recibo del remitente. Desde el 20 de noviembre, a pedido de Franz, de dos formas. Con 1 a 3 paquetes, el
+     * detalle de cada uno, con el nombre del negocio grande y el código destacado: unos 10 cm con uno (el corto de ese
+     * mismo día, de 8 cm, le quedó chico). Con 4 o más, un renglón por paquete en letra chica, con su celular y su
+     * código, para que un pedido de 10 no salga largo. Sin QR: el del código lo tiene el destinatario en el PDF de su aviso, y el de la página del
+     * vendedor va solo en el PDF del comprobante que le llega por WhatsApp (ComprobanteRemitente::pdf).
      */
     private function recibo(Collection $paquetes): void
     {
         $primero = $paquetes->first();
         $cuantos = $paquetes->count();
 
-        $this->encabezado();
+        $this->encabezadoRecibo();
 
         $this->p->setEmphasis(true);
         $this->izqDer(
-            'RECIBO ' . $this->numeroRecibo($primero) . ($cuantos > 1 ? " ({$cuantos} paquetes)" : ''),
+            'RECIBO ' . $this->numeroRecibo($primero) . ($cuantos > 1 ? " · {$cuantos} paquetes" : ''),
             $primero->created_at->format('d/m/Y H:i'),
         );
         $this->p->setEmphasis(false);
-        $this->izqDer('De: ' . $primero->remitente_nombre, $this->celular($primero->remitente_telefono));
+        $this->linea();
+        $this->datoConCelular('Remitente:', $primero->remitente_nombre, $this->celular($primero->remitente_telefono));
 
-        if ($cuantos === 1) {
-            $this->detalleUnico($primero);
-        } else {
-            $this->detalleVarios($paquetes);
-        }
+        match (true) {
+            $cuantos === 1 => $this->detalleUnico($primero),
+            $cuantos <= self::RECIBO_DETALLADO_HASTA => $this->detalleVarios($paquetes),
+            default => $this->detalleCompacto($paquetes),
+        };
 
         $this->pie($primero->registradoPor?->name);
+    }
+
+    /** Arriba del recibo: el nombre grande y cómo encontrarnos. Los demás tickets llevan el encabezado corto. */
+    private function encabezadoRecibo(): void
+    {
+        $negocio = config('encarbox.negocio');
+
+        $this->p->setJustification(Printer::JUSTIFY_CENTER);
+        $this->p->setEmphasis(true);
+        $this->p->setTextSize(2, 2);
+        $this->p->text($negocio['nombre'] . "\n");
+        $this->p->setTextSize(1, 1);
+        $this->p->setEmphasis(false);
+        $this->p->setJustification(Printer::JUSTIFY_LEFT);
+
+        $this->centrado(($negocio['direccion_corta'] ?? $negocio['direccion']) . ' · Cel ' . $negocio['celular']);
+        $this->centrado($negocio['horario']);
+        $this->linea('=');
     }
 
     /** Arriba de cada ticket, en letra normal: el nombre y cómo encontrarnos (el horario, si se pide). */
@@ -194,10 +225,29 @@ class TicketTermico
         $this->linea();
     }
 
-    /** Un solo paquete: sus datos y el código de retiro en letra grande. */
+    /**
+     * «Destinatario: María Fernández» y su celular a la derecha. Si no entran en una línea, la etiqueta va con el
+     * celular y el nombre entero abajo: el nombre no se corta (el remitente revisa con este recibo que se anotó bien).
+     */
+    private function datoConCelular(string $etiqueta, string $nombre, string $celular, string $sangria = ''): void
+    {
+        $texto = $etiqueta . ' ' . $nombre;
+
+        if (mb_strlen($texto) + 1 + mb_strlen($celular) <= self::ANCHO) {
+            $this->izqDer($texto, $celular);
+
+            return;
+        }
+
+        $this->izqDer($etiqueta, $celular);
+        $this->parrafo($nombre, $sangria);
+    }
+
+    /** Un solo paquete: quién lo recibe, qué es, el almacenaje y el código de retiro en letra grande. */
     private function detalleUnico(Package $paquete): void
     {
-        $this->izqDer('Para: ' . $paquete->destinatario_nombre, $this->celular($paquete->destinatario_telefono));
+        $this->datoConCelular('Destinatario:', $paquete->destinatario_nombre, $this->celular($paquete->destinatario_telefono));
+        $this->p->feed(1);
         $this->parrafo($this->queEs($paquete, conUnBulto: true));
 
         if (filled($paquete->observaciones)) {
@@ -233,27 +283,145 @@ class TicketTermico
         $this->p->setEmphasis(false);
         $this->p->setJustification(Printer::JUSTIFY_LEFT);
 
-        $this->parrafo('Retira con este código y su celular.');
+        $this->centrado('Se retira con este código y el celular.');
+        $this->linea('=');
     }
 
-    /** Varios paquetes en un mismo recibo: dos líneas por paquete, con su código a la derecha. */
+    /**
+     * De 2 a 3 paquetes: cada uno con su destinatario y su celular (el remitente revisa que se anotaron bien), qué es,
+     * su almacenaje y su código a la derecha, en negrita.
+     */
     private function detalleVarios(Collection $paquetes): void
     {
         $this->linea();
 
         foreach ($paquetes->values() as $i => $paquete) {
-            $this->izqDer(
-                ($i + 1) . ') ' . $paquete->destinatario_nombre,
-                (PagoRemitente::pagado($paquete) ? 'PAGADO ' : '') . $this->bs((float) $paquete->costo_almacenaje),
+            $this->datoConCelular(($i + 1) . ')', $paquete->destinatario_nombre, $this->celular($paquete->destinatario_telefono), '   ');
+            $this->parrafo($this->queEs($paquete), '   ');
+            $this->conCodigo(
+                '   Almacenaje ' . $this->bs((float) $paquete->costo_almacenaje) . (PagoRemitente::pagado($paquete) ? ' PAGADO' : ''),
+                $paquete->codigo,
             );
-            $this->conCodigo('   ' . $this->queEs($paquete), $paquete->codigo);
         }
 
+        $this->linea('=');
+        $this->almacenajeDelRecibo($paquetes, compacto: false);
+    }
+
+    /**
+     * Desde 4 paquetes, un renglón por paquete en letra chica (64 letras en vez de 48), como lo pidió Franz el 20 de
+     * noviembre: el número, el primer nombre y el primer apellido del destinatario, su celular, qué es (con lo especial:
+     * «FRAGIL», «Caja golpeada»; cuántos bultos lo dice el «;» de la descripción) y su código a la derecha, en negrita.
+     * Si el remitente pagó su almacenaje, el monto va antes del código; si no, nada. Las columnas van alineadas, y lo que
+     * se acorta si no entra es qué es: el nombre, el celular y el código, nunca.
+     */
+    private function detalleCompacto(Collection $paquetes): void
+    {
+        $paquetes = $paquetes->values();
+        $cifras = strlen((string) $paquetes->count());
+        $nombres = $paquetes->map(fn (Package $paquete): string => $this->nombreEnLista((string) $paquete->destinatario_nombre));
+        $celulares = $paquetes->map(fn (Package $paquete): string => Telefono::corto($paquete->destinatario_telefono));
+        $anchoNombre = (int) $nombres->map(fn (string $nombre): int => mb_strlen($nombre))->max();
+        $anchoCelular = (int) $celulares->map(fn (string $celular): int => mb_strlen($celular))->max();
+
         $this->linea();
+        $this->p->setFont(Printer::FONT_B);
+
+        foreach ($paquetes as $i => $paquete) {
+            $izq = str_pad((string) ($i + 1), $cifras, ' ', STR_PAD_LEFT) . ' '
+                . $this->rellenar($nombres[$i], $anchoNombre) . ' '
+                . $this->rellenar($celulares[$i], $anchoCelular) . ' ';
+            $monto = PagoRemitente::pagado($paquete) ? $this->bs((float) $paquete->remitente_pago) . ' ' : '';
+            $der = $monto . $paquete->codigo;
+
+            $izq .= $this->queEsEnLista($paquete, self::ANCHO_CHICA - mb_strlen($izq) - 1 - mb_strlen($der));
+
+            $this->p->text($izq . str_repeat(' ', max(1, self::ANCHO_CHICA - mb_strlen($izq) - mb_strlen($der))) . $monto);
+            $this->p->setEmphasis(true);
+            $this->p->text($paquete->codigo . "\n");
+            $this->p->setEmphasis(false);
+        }
+
+        $this->p->setFont(Printer::FONT_A);
+        $this->linea('=');
+        $this->almacenajeDelRecibo($paquetes, compacto: true);
+    }
+
+    /** El primer nombre y el primer apellido; si pasa de 18 letras, con la inicial del nombre: «M. Villavicencio». */
+    private function nombreEnLista(string $nombre): string
+    {
+        $corto = NombreYApellido::de($nombre);
+
+        if (mb_strlen($corto) <= self::NOMBRE_EN_LISTA) {
+            return $corto;
+        }
+
+        $espacio = mb_strpos($corto, ' ');
+
+        if ($espacio !== false) {
+            $corto = mb_substr($corto, 0, 1) . '. ' . mb_substr($corto, $espacio + 1);
+        }
+
+        return mb_substr($corto, 0, self::NOMBRE_EN_LISTA);
+    }
+
+    /**
+     * Qué es, en lo que queda del renglón: la descripción con lo especial al final («Celular - FRAGIL»). Si no entra, la
+     * descripción se acorta en una palabra y termina en «...» (sin eso, una parte después de «;» que no se ve contaría un
+     * bulto menos), y lo especial queda entero.
+     */
+    private function queEsEnLista(Package $paquete, int $lugar): string
+    {
+        $extras = $this->extras($paquete);
+        $cola = $extras !== '' ? ' - ' . $extras : '';
+        $descripcion = (string) $paquete->descripcion;
+
+        if (mb_strlen($descripcion . $cola) <= $lugar) {
+            return $descripcion . $cola;
+        }
+
+        $resto = $lugar - mb_strlen($cola) - 3;
+
+        if ($resto < 4) {
+            return mb_strlen($extras) <= $lugar ? $extras : '';
+        }
+
+        return $this->cortarEnPalabra($descripcion, $resto) . '...' . $cola;
+    }
+
+    /** El texto con espacios hasta tantas letras (str_pad cuenta bytes: «María» quedaría corta). */
+    private function rellenar(string $texto, int $largo): string
+    {
+        return $texto . str_repeat(' ', max(0, $largo - mb_strlen($texto)));
+    }
+
+    /**
+     * Lo que entra en tantas letras, cortado en una palabra: sin un guion o una coma suelta al final, ni una palabra
+     * que no dice nada sola («Caja de cosméticos y» → «Caja de cosméticos»).
+     */
+    private function cortarEnPalabra(string $texto, int $largo): string
+    {
+        if (mb_strlen($texto) <= $largo) {
+            return $texto;
+        }
+
+        $corte = mb_substr($texto, 0, $largo + 1);
+        $espacio = mb_strrpos($corte, ' ');
+        $corte = $espacio !== false && $espacio > $largo / 2 ? mb_substr($corte, 0, $espacio) : mb_substr($texto, 0, $largo);
+        $sinSuelta = preg_replace('/\s+(y|e|o|u|a|al|de|del|el|la|las|los|con|en|para|por)$/iu', '', $corte);
+
+        return preg_replace('/[\s\-;,·]+$/u', '', $sinSuelta !== '' && $sinSuelta !== null ? $sinSuelta : $corte) ?? $corte;
+    }
+
+    /**
+     * Abajo de los paquetes: lo que pagó el remitente al dejarlos (App\Services\PagoRemitente; el recibo es su
+     * comprobante de pago) y quién paga el resto. En el de 4 o más, lo de cada paquete es el monto de su renglón.
+     */
+    private function almacenajeDelRecibo(Collection $paquetes, bool $compacto): void
+    {
         $dias = config('encarbox.periodo_dias');
         $pagados = $paquetes->filter(fn (Package $paquete): bool => PagoRemitente::pagado($paquete));
 
-        // Lo que pagó el remitente al dejarlos (App\Services\PagoRemitente): el recibo es su comprobante de pago
         if ($pagados->isNotEmpty()) {
             $this->p->setEmphasis(true);
             $this->izqDer('PAGADO ahora' . $this->comoPago($pagados->first()), $this->bs((float) $pagados->sum('remitente_pago')));
@@ -263,6 +431,7 @@ class TicketTermico
         $this->parrafo(match (true) {
             $pagados->isEmpty() => "Almacenaje por {$dias} días: lo paga cada uno al retirar, con su código y su celular.",
             $pagados->count() === $paquetes->count() => "Almacenaje por {$dias} días ya pagado; lo que siga se paga al retirar, con su código y su celular.",
+            $compacto => "Almacenaje por {$dias} días: los que no tienen monto lo pagan al retirar, con su código y su celular.",
             default => "Almacenaje por {$dias} días: el que no dice PAGADO lo paga cada uno al retirar, con su código y su celular.",
         });
 
@@ -700,13 +869,27 @@ class TicketTermico
         $this->p->text($izq . str_repeat(' ', max(1, $espacios)) . $der . "\n");
     }
 
-    /** Texto largo partido en varias líneas. */
+    /**
+     * Texto largo partido en varias líneas, por palabras. Cuenta letras y no bytes, como wordwrap: con él, «días» o
+     * «código» contaban de más y un renglón que entraba justo bajaba una palabra a otro.
+     */
     private function parrafo(string $texto, string $sangria = ''): void
     {
         $ancho = self::ANCHO - mb_strlen($sangria);
 
-        foreach (explode("\n", wordwrap($texto, $ancho, "\n", false)) as $linea) {
-            $this->p->text($sangria . $linea . "\n");
+        foreach (explode("\n", $texto) as $linea) {
+            $renglon = null;
+
+            foreach (explode(' ', $linea) as $palabra) {
+                if ($renglon !== null && mb_strlen($renglon) + 1 + mb_strlen($palabra) > $ancho) {
+                    $this->p->text($sangria . $renglon . "\n");
+                    $renglon = $palabra;
+                } else {
+                    $renglon = $renglon === null ? $palabra : $renglon . ' ' . $palabra;
+                }
+            }
+
+            $this->p->text($sangria . $renglon . "\n");
         }
     }
 
