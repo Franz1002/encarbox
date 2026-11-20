@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Filament\Resources\PackageResource\Pages\CreatePackage;
+use App\Filament\Resources\PackageResource\Pages\EditPackage;
 use App\Models\Package;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Features\SupportTesting\Testable;
@@ -11,7 +12,8 @@ use Tests\TestCase;
 
 /**
  * El formulario de registro (20 de noviembre, a pedido de Franz): sin el interruptor de domicilio, que estaba en vano
- * (el domicilio lo pide el destinatario por WhatsApp).
+ * (el domicilio lo pide el destinatario por WhatsApp), y con las mayúsculas del nombre y de la descripción corregidas
+ * solas (App\Support\Mayusculas).
  */
 class RegistroPaqueteTest extends TestCase
 {
@@ -71,5 +73,51 @@ class RegistroPaqueteTest extends TestCase
         $this->assertFalse((bool) $paquete->domicilio);
         $this->assertNull($paquete->domicilio_direccion);
         $this->assertNull($paquete->domicilio_monto);
+    }
+
+    public function test_el_nombre_y_la_descripcion_se_corrigen_solos(): void
+    {
+        $this->actingAs($this->usuario('cajero'));
+
+        [$pagina, $claves] = $this->formulario([
+            $this->paqueteDelFormulario('maría DE LOS ángeles', '70000001', ['descripcion' => 'camisa;libro']),
+            $this->paqueteDelFormulario('JUAN PÉREZ', '70000002', ['descripcion' => 'CELULAR SAMSUNG']),
+        ]);
+
+        // Al salir del campo ya se ven corregidos, también en el título del paquete
+        $pagina->assertSet("data.paquetes.{$claves[0]}.destinatario_nombre", 'María de los Ángeles')
+            ->assertSet("data.paquetes.{$claves[0]}.descripcion", 'Camisa; Libro')
+            ->assertSet("data.paquetes.{$claves[1]}.destinatario_nombre", 'Juan Pérez')
+            ->assertSet("data.paquetes.{$claves[1]}.descripcion", 'Celular samsung')
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $this->assertSame(
+            [['María de los Ángeles', 'Camisa; Libro'], ['Juan Pérez', 'Celular samsung']],
+            Package::query()->orderBy('id')->get()->map(fn (Package $p): array => [$p->destinatario_nombre, $p->descripcion])->all(),
+        );
+    }
+
+    public function test_en_editar_solo_se_corrige_lo_que_se_toca(): void
+    {
+        $this->actingAs($this->usuario('admin'));
+        $paquete = $this->paquete(['destinatario_nombre' => 'cliente de siempre', 'descripcion' => 'caja chica', 'ubicacion' => 'B4']);
+
+        // Guardar otro dato no cambia el nombre ni la descripción de antes
+        Livewire::test(EditPackage::class, ['record' => $paquete->getRouteKey()])
+            ->fillForm(['costo_almacenaje' => 5])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertSame(['cliente de siempre', 'caja chica'], [$paquete->fresh()->destinatario_nombre, $paquete->fresh()->descripcion]);
+
+        // Lo que se toca, sí
+        Livewire::test(EditPackage::class, ['record' => $paquete->getRouteKey()])
+            ->fillForm(['destinatario_nombre' => 'ana quispe'])
+            ->assertSet('data.destinatario_nombre', 'Ana Quispe')
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertSame('Ana Quispe', $paquete->fresh()->destinatario_nombre);
     }
 }

@@ -18,6 +18,7 @@ use App\Support\CambiarCasillero;
 use App\Support\CasillerosDelRegistro;
 use App\Support\Domicilio;
 use App\Support\LugarDeEntrega;
+use App\Support\Mayusculas;
 use App\Support\OpcionesRegistro;
 use App\Support\Permisos;
 use App\Support\Telefono;
@@ -74,10 +75,15 @@ class PackageResource extends Resource
         $casillero = static::campoCasillero($registro, $automatico);
 
         return array_values(array_filter([
+            // Con mayúscula al empezar cada nombre (App\Support\Mayusculas): se corrige al salir del campo y, al
+            // registrar, también al guardar. En Editar solo si se toca el campo: guardar otro dato no cambia el nombre
+            // de antes (la bitácora lo anotaría como si la persona lo hubiera cambiado)
             Forms\Components\TextInput::make('destinatario_nombre')
                 ->label('Destinatario')
                 ->required()
-                ->live(onBlur: true),
+                ->live(onBlur: true)
+                ->afterStateUpdated(fn (?string $state, Forms\Set $set) => $set('destinatario_nombre', Mayusculas::nombre($state)))
+                ->dehydrateStateUsing(fn (?string $state): ?string => $registro ? Mayusculas::nombre($state) : $state),
 
             Forms\Components\TextInput::make('destinatario_telefono')
                 ->label('Celular del destinatario')
@@ -87,10 +93,15 @@ class PackageResource extends Resource
                 ->live(onBlur: true, condition: $automatico)
                 ->helperText('Bolivia: 8 dígitos (71234567). Otro país: +código y número'),
 
+            // Con mayúscula al empezar y al empezar cada parte después de «;», que es el talón de un bulto (igual que el
+            // nombre: en Editar, solo si se toca)
             Forms\Components\TextInput::make('descripcion')
                 ->label('Descripción')
                 ->required()
                 ->maxLength(120)
+                ->live(onBlur: true)
+                ->afterStateUpdated(fn (?string $state, Forms\Set $set) => $set('descripcion', Mayusculas::descripcion($state)))
+                ->dehydrateStateUsing(fn (?string $state): ?string => $registro ? Mayusculas::descripcion($state) : $state)
                 ->helperText('Varios bultos: sepáralos con ; (ej.: camisa; libro) y cada talón mostrará el suyo')
                 ->columnSpanFull(),
 
