@@ -168,27 +168,9 @@ class PackageResource extends Resource
                     ? 'Obligatorio cuando el paquete contiene valores.'
                     : 'Opcional. Sin valor declarado, la responsabilidad máxima es Bs 100.'),
 
-            // Al registrar no se pregunta: el domicilio lo pide el destinatario por WhatsApp ("Quiero domicilio") y el
-            // sistema lo arma solo, con su ubicación y su cobro (20 de noviembre, a pedido de Franz: el interruptor
-            // estaba en vano). En Editar sigue, para ver o corregir uno.
-            $registro ? null : Forms\Components\Toggle::make('domicilio')
-                ->label('Entrega a domicilio')
-                ->live(),
-
-            $registro ? null : Forms\Components\Textarea::make('domicilio_direccion')
-                ->label('Dirección y referencia')
-                ->rows(2)
-                ->required(fn(Get $get) => (bool) $get('domicilio'))
-                ->visible(fn(Get $get) => (bool) $get('domicilio'))
-                ->columnSpanFull(),
-
-            $registro ? null : Forms\Components\TextInput::make('domicilio_monto')
-                ->label('Monto del domicilio')
-                ->numeric()
-                ->minValue(0)
-                ->prefix('Bs.')
-                ->helperText('Monto acordado. Se cobra por QR antes de la entrega, desde el Mapa de domicilios.')
-                ->visible(fn(Get $get) => (bool) $get('domicilio')),
+            // Sin interruptor de domicilio, ni al registrar ni en Editar (20 de noviembre, a pedido de Franz: estaba en
+            // vano): el domicilio lo pide el destinatario por WhatsApp ("Quiero domicilio") y el sistema lo arma solo,
+            // con su ubicación y su cobro; se atiende desde el Mapa de domicilios. Editar no lo toca
 
             Forms\Components\Section::make('Más datos (opcional)')
                 ->collapsed()
