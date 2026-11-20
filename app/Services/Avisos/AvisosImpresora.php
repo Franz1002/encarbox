@@ -71,6 +71,7 @@ final class AvisosImpresora
 
             if (Cache::add('impresion.vencer', true, 60)) {
                 ColaImpresion::vencer();
+                ColaImpresion::limpiar();
             }
 
             if (! self::caida()) {

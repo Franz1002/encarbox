@@ -99,10 +99,7 @@ class ColaImpresion
     {
         $descripcion = Str::limit($descripcion, 150);
 
-        // Lo que todavía espera con talones no se borra por antiguo: se borra después de salir o de vencer
-        Impresion::where('created_at', '<', now()->subDays(self::DIAS_QUE_SE_GUARDAN))
-            ->where(fn ($q) => $q->where('estado', '!=', Impresion::PENDIENTE)->orWhere('sin_vencer', false))
-            ->delete();
+        self::limpiar();
 
         Impresion::where('descripcion', $descripcion)
             ->whereIn('estado', [Impresion::PENDIENTE, ...Impresion::NO_SALIERON])
@@ -119,6 +116,20 @@ class ColaImpresion
         self::avisarSiLaOficinaNoEscucha($sinVencer);
 
         return $impresion;
+    }
+
+    /**
+     * Borra lo que dejó de servir hace más de 2 días: lo enviado, lo quitado y lo que no salió (llevan datos de clientes).
+     * Cuenta desde que dejó de servir (updated_at), no desde que se armó: un talón de hace 3 días que recién falla queda
+     * 2 días más en "No salieron", con su aviso. Lo que espera nunca se borra por antiguo: vence (vencer()). Corre al
+     * pedir una impresión y, una vez por minuto, con la pregunta de la campana (AvisosImpresora::revisar).
+     */
+    public static function limpiar(): int
+    {
+        return Impresion::query()
+            ->whereIn('estado', [Impresion::IMPRESA, Impresion::QUITADA, ...Impresion::NO_SALIERON])
+            ->where('updated_at', '<', now()->subDays(self::DIAS_QUE_SE_GUARDAN))
+            ->delete();
     }
 
     /**
@@ -172,10 +183,11 @@ class ColaImpresion
      */
     public static function anotarResultado(Impresion $impresion, bool $impresa, ?string $error = null): void
     {
-        // Si la PC dice que salió, salió: también uno que se dio por vencido o fallido mientras no podía avisar (un
-        // corte justo después de imprimirlo). Así no queda en "No salieron" para que lo impriman otra vez
-        if ($impresa && in_array($impresion->estado, [Impresion::PENDIENTE, ...Impresion::NO_SALIERON], true)) {
-            $impresion->update(['estado' => Impresion::IMPRESA, 'impresa_at' => now(), 'error' => null]);
+        // Si la PC dice que salió, salió: también uno que se dio por vencido o fallido mientras no podía avisar (un corte
+        // justo después de imprimirlo), o uno que alguien quitó cuando ya estaba saliendo (queda quién lo quitó). Así no
+        // figura como que no salió, y nadie lo imprime otra vez. Ya no se puede imprimir: sin sus datos (de clientes)
+        if ($impresa && in_array($impresion->estado, [Impresion::PENDIENTE, Impresion::QUITADA, ...Impresion::NO_SALIERON], true)) {
+            $impresion->update(['estado' => Impresion::IMPRESA, 'impresa_at' => now(), 'error' => null, 'datos' => '']);
 
             return;
         }
@@ -221,11 +233,15 @@ class ColaImpresion
      * cambia en una sola consulta: si ya no está así (otra persona lo volvió a imprimir o lo quitó), no hace nada y
      * devuelve false.
      */
-    public static function otraVez(int $id): bool
+    public static function otraVez(int $id, ?string $mostrado = null): bool
     {
-        return Impresion::query()
+        // Con $mostrado (lo que la persona vio en la pantalla), solo si sigue así: una pantalla vieja no deshace lo que
+        // hizo otra persona mientras tanto
+        $estados = $mostrado === null ? Impresion::NO_SALIERON : array_values(array_intersect([$mostrado], Impresion::NO_SALIERON));
+
+        return $estados !== [] && Impresion::query()
             ->whereKey($id)
-            ->whereIn('estado', Impresion::NO_SALIERON)
+            ->whereIn('estado', $estados)
             ->update([
                 'estado' => Impresion::PENDIENTE,
                 'intentos' => 0,
@@ -240,12 +256,16 @@ class ColaImpresion
      * (la hora es updated_at), y se borra a los 2 días como los demás. Si la PC de la oficina ya lo estaba imprimiendo,
      * sale igual. False si ya no estaba así.
      */
-    public static function quitar(int $id): bool
+    public static function quitar(int $id, ?string $mostrado = null): bool
     {
-        return Impresion::query()
+        $permitidos = [Impresion::PENDIENTE, ...Impresion::NO_SALIERON];
+        $estados = $mostrado === null ? $permitidos : array_values(array_intersect([$mostrado], $permitidos));
+
+        // Ya no va a salir: sin sus datos (de clientes). La fila queda para decir quién lo quitó
+        return $estados !== [] && Impresion::query()
             ->whereKey($id)
-            ->whereIn('estado', [Impresion::PENDIENTE, ...Impresion::NO_SALIERON])
-            ->update(['estado' => Impresion::QUITADA, 'quitada_por' => auth()->id()]) === 1;
+            ->whereIn('estado', $estados)
+            ->update(['estado' => Impresion::QUITADA, 'quitada_por' => auth()->id(), 'datos' => '']) === 1;
     }
 
     /** Cuántos tickets no salieron y siguen sin resolver (para el ícono de arriba). */
@@ -316,7 +336,7 @@ class ColaImpresion
             return;
         }
 
-        $impresora = Str::limit(trim((string) ($desdeLaPc['impresora'] ?? '')), 60, '');
+        $impresora = Str::limit(self::sinCredenciales(trim((string) ($desdeLaPc['impresora'] ?? ''))), 60, '');
         $guardado = (array) Cache::get(self::PC, []);
         $otra = $guardado['otra'] ?? null;
 
@@ -331,10 +351,29 @@ class ColaImpresion
         }
     }
 
-    /** Una PC preguntó con una clave que no es la del sistema (ImpresionController): su nombre y cuándo, nunca la clave. */
-    public static function anotarClaveMala(?string $pc): void
+    /**
+     * El nombre de una impresora sin usuario ni contraseña: la biblioteca acepta "smb://usuario:clave@PC2/TICKET", y eso
+     * no va a la página ni a la base.
+     */
+    public static function sinCredenciales(string $impresora): string
     {
-        Cache::put(self::CLAVE_MALA, ['pc' => Str::limit(trim((string) $pc), 60, ''), 'en' => now()->getTimestamp()], now()->addHour());
+        return (string) preg_replace('#^(smb://)[^@/]*@#i', '$1', $impresora);
+    }
+
+    /**
+     * Una PC preguntó con una clave que no es la del sistema (ImpresionController): su nombre y cuándo, nunca la clave.
+     * Solo si el pedido es de la ventana de la oficina (su agente) y el nombre tiene forma de nombre de equipo: la
+     * dirección es pública, y cualquiera podría poner su texto en la página.
+     */
+    public static function anotarClaveMala(?string $pc, ?string $agente): void
+    {
+        $pc = trim((string) $pc);
+
+        if (! str_starts_with((string) $agente, 'Encarbox-Impresora/') || preg_match('/^[A-Za-z0-9][A-Za-z0-9-]{0,62}$/', $pc) !== 1) {
+            return;
+        }
+
+        Cache::put(self::CLAVE_MALA, ['pc' => $pc, 'en' => now()->getTimestamp()], now()->addHour());
     }
 
     /**
@@ -355,8 +394,9 @@ class ColaImpresion
             'impresora' => filled($guardado['impresora'] ?? null) ? (string) $guardado['impresora'] : null,
             'prueba' => ($guardado['impresora'] ?? null) === 'archivo',
             'otra' => is_array($otra) && (int) ($otra['en'] ?? 0) >= now()->subMinutes(2)->getTimestamp() ? (string) $otra['pc'] : null,
+            // El nombre, solo si es el de la PC que ya funcionó con la clave buena
             'claveMala' => (int) ($mala['en'] ?? 0) >= now()->subMinutes(10)->getTimestamp()
-                ? ['pc' => (string) ($mala['pc'] ?? ''), 'en' => self::momento($mala['en'])]
+                ? ['pc' => ($mala['pc'] ?? null) === ($guardado['pc'] ?? false) ? (string) $mala['pc'] : null, 'en' => self::momento($mala['en'])]
                 : null,
         ];
     }

@@ -67,7 +67,7 @@ class ImpresionController extends Controller
         if (! hash_equals($clave, $recibida)) {
             // Para que la página "Impresora" lo diga, en vez de mandar a revisar internet. Nunca la clave
             $pc = $request->input('pc');
-            ColaImpresion::anotarClaveMala(is_string($pc) ? $pc : null);
+            ColaImpresion::anotarClaveMala(is_string($pc) ? $pc : null, $request->userAgent());
 
             abort(403, 'La clave IMPRESION_TOKEN de esta PC no es la misma que la del sistema.');
         }

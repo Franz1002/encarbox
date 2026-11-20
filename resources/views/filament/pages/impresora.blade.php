@@ -41,7 +41,7 @@
                 @endif
                 @if ($laPc['claveMala'] && ! $conectada)
                     <p class="im-alerta">
-                        La PC «{{ $laPc['claveMala']['pc'] ?: 'sin nombre' }}» pregunta con una clave que no es la del sistema
+                        {{ $laPc['claveMala']['pc'] ? 'La PC «' . $laPc['claveMala']['pc'] . '»' : 'Una PC que nunca se conectó con la clave del sistema' }} pregunta con una clave que no es la del sistema
                         (a las {{ $laPc['claveMala']['en']?->format('H:i') }}): en su .env, IMPRESION_TOKEN tiene que ser la misma
                         que en el hosting.
                     </p>
@@ -121,10 +121,12 @@
                                 </p>
                             </div>
                             <div class="im-ticket__acciones">
-                                <x-filament::button size="sm" icon="heroicon-m-arrow-path" wire:click="mountAction('otraVez', { impresion: {{ (int) $t->id }} })">
+                                {{-- Con el estado que se ve: si otra persona lo cambió mientras tanto, no se hace (en un componente de
+                                     Blade, @js no se entiende: Js::from) --}}
+                                <x-filament::button size="sm" icon="heroicon-m-arrow-path" wire:click="mountAction('otraVez', { impresion: {{ (int) $t->id }}, estado: {{ \Illuminate\Support\Js::from($t->estado) }} })">
                                     Volver a imprimir
                                 </x-filament::button>
-                                <x-filament::button size="sm" color="gray" wire:click="mountAction('quitar', { impresion: {{ (int) $t->id }} })">
+                                <x-filament::button size="sm" color="gray" wire:click="mountAction('quitar', { impresion: {{ (int) $t->id }}, estado: {{ \Illuminate\Support\Js::from($t->estado) }} })">
                                     Quitar
                                 </x-filament::button>
                             </div>
@@ -158,7 +160,7 @@
                                 @endif
                             </div>
                             <div class="im-ticket__acciones">
-                                <x-filament::button size="sm" color="gray" wire:click="mountAction('quitar', { impresion: {{ (int) $t->id }} })">
+                                <x-filament::button size="sm" color="gray" wire:click="mountAction('quitar', { impresion: {{ (int) $t->id }}, estado: {{ \Illuminate\Support\Js::from($t->estado) }} })">
                                     Quitar
                                 </x-filament::button>
                             </div>
@@ -181,6 +183,9 @@
                                 <p class="im-ticket__meta">
                                     Se envió a las {{ $t->impresa_at?->format('H:i') }}@if ($nombre($t->usuario)) · lo pidió {{ $nombre($t->usuario) }}@endif
                                 </p>
+                                @if ($t->quitada_por)
+                                    <p class="im-ticket__estado im-ticket__estado--ambar">Salió igual: ya estaba saliendo cuando {{ $nombre($t->quitadaPor) ?? 'alguien' }} lo quitó.</p>
+                                @endif
                             </div>
                         </li>
                     @endforeach

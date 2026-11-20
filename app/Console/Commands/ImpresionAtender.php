@@ -266,7 +266,7 @@ class ImpresionAtender extends Command
 
     /**
      * Lo que va en cada consulta (mira las propiedades de arriba): el nombre de esta PC y de su impresora ("archivo" en el
-     * modo de prueba, sin la ruta), y cómo le fue desde la última consulta que salió bien.
+     * modo de prueba, sin la ruta; sin usuario ni contraseña), y cómo le fue desde la última consulta que salió bien.
      *
      * @return array<string, mixed>
      */
@@ -276,7 +276,8 @@ class ImpresionAtender extends Command
 
         return [
             'pc' => Str::limit((string) (gethostname() ?: ''), 60, ''),
-            'impresora' => str_starts_with($impresora, 'archivo:') ? 'archivo' : Str::limit($impresora, 60, ''),
+            // Sin usuario ni contraseña ("smb://usuario:clave@PC2/TICKET"): eso no sale de esta PC
+            'impresora' => str_starts_with($impresora, 'archivo:') ? 'archivo' : Str::limit(ColaImpresion::sinCredenciales($impresora), 60, ''),
             'primera' => $this->primera,
             'silencio' => $this->ultimaBien !== null ? max(0, time() - $this->ultimaBien) : null,
             'fallos' => $this->fallosDesdeLaUltima,

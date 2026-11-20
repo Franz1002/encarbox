@@ -49,15 +49,22 @@ class Impresora extends Page
     protected function getViewData(): array
     {
         $hoy = now()->startOfDay();
-        $tickets = Impresion::query()
-            ->with(['usuario:id,name', 'otraVezPor:id,name', 'quitadaPor:id,name'])
+        $columnas = ['id', 'descripcion', 'estado', 'sin_vencer', 'intentos', 'error', 'user_id', 'impresa_at', 'otra_vez_at', 'otra_vez_por', 'quitada_por', 'created_at', 'updated_at'];
+        $con = ['usuario:id,name', 'otraVezPor:id,name', 'quitadaPor:id,name'];
+
+        // Lo que pide atención (espera o no salió), aparte de lo de hoy: muchos tickets nuevos no lo tapan
+        $pendientes = Impresion::query()->with($con)
+            ->whereIn('estado', [Impresion::PENDIENTE, ...Impresion::NO_SALIERON])
+            ->orderBy('id')
+            ->limit(500)
+            ->get($columnas);
+        $tickets = Impresion::query()->with($con)
             ->where(fn ($q) => $q
-                ->whereIn('estado', [Impresion::PENDIENTE, ...Impresion::NO_SALIERON])
-                ->orWhere(fn ($q) => $q->where('estado', Impresion::IMPRESA)->where('impresa_at', '>=', $hoy))
+                ->where(fn ($q) => $q->where('estado', Impresion::IMPRESA)->where('impresa_at', '>=', $hoy))
                 ->orWhere(fn ($q) => $q->where('estado', Impresion::QUITADA)->where('updated_at', '>=', $hoy)))
             ->orderByDesc('id')
             ->limit(200)
-            ->get(['id', 'descripcion', 'estado', 'sin_vencer', 'intentos', 'error', 'user_id', 'impresa_at', 'otra_vez_at', 'otra_vez_por', 'quitada_por', 'created_at', 'updated_at']);
+            ->get($columnas);
 
         return [
             'estado' => ColaImpresion::estado(),
@@ -68,9 +75,9 @@ class Impresora extends Page
             'laPc' => ColaImpresion::laPc(),
             'cortes' => ColaImpresion::cortesDeHoy(),
             'diasAnteriores' => ColaImpresion::cortesDeDiasAnteriores(),
-            'noSalieron' => $tickets->whereIn('estado', Impresion::NO_SALIERON)->values(),
+            'noSalieron' => $pendientes->whereIn('estado', Impresion::NO_SALIERON)->sortByDesc('id')->values(),
             // Lo que espera, en el orden en que va a salir
-            'enEspera' => $tickets->where('estado', Impresion::PENDIENTE)->sortBy('id')->values(),
+            'enEspera' => $pendientes->where('estado', Impresion::PENDIENTE)->values(),
             'enviados' => $tickets->where('estado', Impresion::IMPRESA)->sortByDesc('impresa_at')->values(),
             'quitados' => $tickets->where('estado', Impresion::QUITADA)->sortByDesc('updated_at')->values(),
             'horasDeEspera' => ColaImpresion::HORAS_DE_ESPERA,
@@ -100,8 +107,9 @@ class Impresora extends Page
             ->action(function (array $arguments): void {
                 abort_unless(AvisosImpresora::puedeVer(), 403);
 
-                if (! ColaImpresion::otraVez((int) ($arguments['impresion'] ?? 0))) {
-                    self::yaCambio();
+                // Con lo que la persona vio: si otra lo cambió mientras tanto, no se hace (y se dice qué pasó)
+                if (! ColaImpresion::otraVez((int) ($arguments['impresion'] ?? 0), self::mostrado($arguments))) {
+                    self::yaCambio((int) ($arguments['impresion'] ?? 0));
 
                     return;
                 }
@@ -142,8 +150,8 @@ class Impresora extends Page
             ->action(function (array $arguments): void {
                 abort_unless(AvisosImpresora::puedeVer(), 403);
 
-                if (! ColaImpresion::quitar((int) ($arguments['impresion'] ?? 0))) {
-                    self::yaCambio();
+                if (! ColaImpresion::quitar((int) ($arguments['impresion'] ?? 0), self::mostrado($arguments))) {
+                    self::yaCambio((int) ($arguments['impresion'] ?? 0));
 
                     return;
                 }
@@ -165,11 +173,33 @@ class Impresora extends Page
         return rtrim((string) $impresion->descripcion, '.') . '.';
     }
 
-    private static function yaCambio(): void
+    /** El estado que la persona vio al tocar el botón (lo manda la vista); sin él, cualquiera de los permitidos. */
+    private static function mostrado(array $arguments): ?string
     {
+        $estado = $arguments['estado'] ?? null;
+
+        return is_string($estado) && $estado !== '' ? $estado : null;
+    }
+
+    /** El ticket ya no estaba como se veía: qué pasó, con lo que guarda su fila (quién y cuándo). */
+    private static function yaCambio(int $id): void
+    {
+        $ticket = Impresion::query()->with(['otraVezPor:id,name', 'quitadaPor:id,name'])->find($id);
+        $quien = fn ($usuario): ?string => $usuario?->name ? Casilleros::nombreCorto((string) $usuario->name) : null;
+
+        $que = match (true) {
+            $ticket === null => 'Ya no está: se borró.',
+            $ticket->estado === Impresion::IMPRESA => 'Se envió a la impresora a las ' . $ticket->impresa_at?->format('H:i') . '.',
+            $ticket->estado === Impresion::QUITADA => ($quien($ticket->quitadaPor) ? $quien($ticket->quitadaPor) . ' lo quitó' : 'Se quitó')
+                . ' a las ' . $ticket->updated_at?->format('H:i') . '.',
+            $ticket->estado === Impresion::PENDIENTE && $ticket->otra_vez_at !== null => ($quien($ticket->otraVezPor) ? $quien($ticket->otraVezPor) . ' lo volvió a imprimir' : 'Se volvió a imprimir')
+                . ' a las ' . $ticket->otra_vez_at->format('H:i') . '.',
+            default => 'Cambió mientras tanto.',
+        };
+
         Notification::make()
             ->title('Ese ticket ya cambió')
-            ->body('Otra persona lo volvió a imprimir o lo quitó, o la impresora lo acaba de sacar. La lista ya está al día.')
+            ->body($que . ' La lista ya está al día.')
             ->warning()
             ->send();
     }

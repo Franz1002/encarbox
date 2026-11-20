@@ -551,14 +551,114 @@ class ImpresoraTest extends TestCase
 
     public function test_una_pc_con_la_clave_equivocada_queda_anotada_sin_la_clave(): void
     {
-        $this->postJson('/api/impresion/pendientes', ['pc' => 'OFICINA-1'], ['Authorization' => 'Bearer otra-clave'])->assertForbidden();
+        $ventana = ['Authorization' => 'Bearer otra-clave', 'User-Agent' => 'Encarbox-Impresora/1.0'];
 
-        $mala = ColaImpresion::laPc()['claveMala'];
-        $this->assertSame('OFICINA-1', $mala['pc']);
+        // Cualquiera en internet: sin el agente de la ventana, o con un nombre que no es de un equipo, no queda nada
+        $this->postJson('/api/impresion/pendientes', ['pc' => 'OFICINA-1'], ['Authorization' => 'Bearer otra-clave'])->assertForbidden();
+        $this->postJson('/api/impresion/pendientes', ['pc' => 'SOPORTE LLAME AL 71234567'], $ventana)->assertForbidden();
+        $this->assertNull(ColaImpresion::laPc()['claveMala']);
+
+        // La ventana, con la clave equivocada: queda la hora, nunca la clave; y el nombre solo si es el de la PC de siempre
+        $this->postJson('/api/impresion/pendientes', ['pc' => 'OTRA-PC'], $ventana)->assertForbidden();
+        $this->assertNull(ColaImpresion::laPc()['claveMala']['pc']);
+
+        $this->pregunta(['pc' => 'OFICINA-1', 'impresora' => 'TICKET']);
+        Carbon::setTestNow(now()->addMinute());
+        $this->postJson('/api/impresion/pendientes', ['pc' => 'OFICINA-1'], $ventana)->assertForbidden();
+        $this->assertSame('OFICINA-1', ColaImpresion::laPc()['claveMala']['pc']);
         $this->assertStringNotContainsString('otra-clave', json_encode(\Illuminate\Support\Facades\Cache::get('impresion.clave_mala')));
 
         $this->actingAs($this->usuario('cajero'));
-        Livewire::test(Impresora::class)->assertSee('pregunta con una clave que no es la del sistema');
+        Livewire::test(Impresora::class)->assertSee('La PC «OFICINA-1» pregunta con una clave que no es la del sistema');
+    }
+
+    public function test_el_nombre_de_la_impresora_llega_sin_su_contrasena(): void
+    {
+        $this->pregunta(['pc' => 'OFICINA-1', 'impresora' => 'smb://franz:Clave123@PC2/TICKET']);
+
+        $this->assertSame('smb://PC2/TICKET', ColaImpresion::laPc()['impresora']);
+        $this->assertStringNotContainsString('Clave123', json_encode(\Illuminate\Support\Facades\Cache::get('impresion.pc')));
+        $this->assertSame('smb://PC2/TICKET', ColaImpresion::sinCredenciales('smb://franz:Clave123@PC2/TICKET'));
+        $this->assertSame('TICKET', ColaImpresion::sinCredenciales('TICKET'));
+    }
+
+    public function test_lo_que_no_salio_se_guarda_dos_dias_desde_que_dejo_de_servir(): void
+    {
+        // Un talón armado hace 3 días (un cierre largo) que recién hoy falla: sigue en "No salieron" aunque se pida otro ticket
+        $talon = $this->ticket('Recibo R-01020 con 3 talones', ['sin_vencer' => true]);
+        $talon->forceFill(['created_at' => now()->subDays(3), 'updated_at' => now()->subDays(3)])->saveQuietly();
+        for ($i = 0; $i < ColaImpresion::INTENTOS; $i++) {
+            $this->resultado($talon, false, 'Failed to copy file to printer');
+        }
+        $this->ticket('Recibo R-01021');
+        $this->assertSame(Impresion::FALLIDA, $talon->fresh()?->estado);
+
+        // Uno viejo que se vuelve a imprimir sigue en espera
+        $this->actingAs($this->usuario('cajero'));
+        $this->assertTrue(ColaImpresion::otraVez($talon->id));
+        $this->ticket('Recibo R-01022');
+        $this->assertSame(Impresion::PENDIENTE, $talon->fresh()?->estado);
+
+        // Lo enviado hace más de 2 días, sí se borra; y lo enviado ya no guarda sus datos (de clientes)
+        $enviado = $this->ticket('Cierre de caja');
+        $this->resultado($enviado, true);
+        $this->assertSame('', $enviado->fresh()->datos);
+        Carbon::setTestNow(now()->addDays(ColaImpresion::DIAS_DE_CORTES));
+        ColaImpresion::limpiar();
+        $this->assertNull(Impresion::find($enviado->id));
+        $this->assertNotNull(Impresion::find($talon->id));
+    }
+
+    public function test_un_quitado_que_igual_salio_queda_enviado(): void
+    {
+        $caja = $this->usuario('cajero');
+        $ticket = $this->ticket('Recibo R-01012 con 2 talones', ['sin_vencer' => true]);
+
+        // Lo quitan mientras la PC ya lo estaba imprimiendo: la PC avisa que salió
+        $this->actingAs($caja);
+        $this->assertTrue(ColaImpresion::quitar($ticket->id));
+        $this->resultado($ticket, true);
+
+        $ticket->refresh();
+        $this->assertSame([Impresion::IMPRESA, $caja->id], [$ticket->estado, $ticket->quitada_por]);
+        Livewire::test(Impresora::class)->assertSee('Salió igual: ya estaba saliendo cuando');
+    }
+
+    public function test_una_pantalla_vieja_no_deshace_lo_de_otra_persona(): void
+    {
+        $ana = $this->usuario('cajero', ['name' => 'Ana Rojas']);
+        $franz = $this->usuario('admin');
+        $ticket = $this->ticket('Recibo R-01005');
+        $ticket->forceFill(['estado' => Impresion::FALLIDA, 'intentos' => 5])->save();
+
+        // Franz abre "Quitar" viendo el ticket fallido; mientras tanto Ana lo vuelve a imprimir
+        $this->actingAs($franz);
+        $pagina = Livewire::test(Impresora::class)->mountAction('quitar', ['impresion' => $ticket->id, 'estado' => Impresion::FALLIDA]);
+
+        $this->actingAs($ana);
+        $this->assertTrue(ColaImpresion::otraVez($ticket->id, Impresion::FALLIDA));
+
+        // Franz confirma: no se quita, y se le dice quién hizo qué
+        $this->actingAs($franz);
+        $pagina->callMountedAction()->assertNotified('Ese ticket ya cambió');
+        $this->assertSame(Impresion::PENDIENTE, $ticket->fresh()->estado);
+    }
+
+    public function test_sin_permiso_las_acciones_dan_403_aunque_la_pagina_este_abierta(): void
+    {
+        $caja = $this->usuario('cajero');
+        $ticket = $this->ticket('Recibo R-01030');
+        $ticket->forceFill(['estado' => Impresion::FALLIDA])->save();
+
+        // Caja abre la página y la ventana de "Quitar"; mientras tanto le desactivan la cuenta
+        $this->actingAs($caja);
+        $quitar = Livewire::test(Impresora::class)->mountAction('quitar', ['impresion' => $ticket->id]);
+        $otraVez = Livewire::test(Impresora::class)->mountAction('otraVez', ['impresion' => $ticket->id]);
+        $caja->forceFill(['activo' => false])->save();
+
+        $quitar->call('callMountedAction')->assertForbidden();
+        $otraVez->call('callMountedAction')->assertForbidden();
+        $this->assertSame(Impresion::FALLIDA, $ticket->fresh()->estado);
     }
 
     public function test_la_otra_ventana_trabada_se_dice(): void
