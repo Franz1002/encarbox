@@ -694,4 +694,26 @@ class ImpresoraTest extends TestCase
             fclose($candado);
         }
     }
+
+    public function test_la_pausa_por_clic_se_apaga_solo_en_windows_y_el_otro_php_corre_sin_trabar(): void
+    {
+        if (PHP_OS_FAMILY === 'Windows') {
+            $this->markTestSkipped('En Windows apagaría la edición rápida de la consola de las pruebas.');
+        }
+
+        // Fuera de Windows no hay consola que tocar
+        $this->assertFalse(ImpresionAtender::apagarEdicionRapida());
+
+        // Lo que corre el php que la apaga cuando FFI no está cargado: carga la clase y termina con 1 ("no pude", aquí sin
+        // Windows). Con un error en el código terminaría con 255, y en la oficina la pausa seguiría sin que nadie lo note
+        exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg(ImpresionAtender::codigoDelOtroPhp()) . ' 2>&1', $salida, $codigo);
+        $this->assertSame(1, $codigo, implode("\n", $salida));
+
+        // Y ese php corre y termina en lo que tarda en arrancar, no en los 10 segundos de espera
+        $atender = app(ImpresionAtender::class);
+        $empezo = microtime(true);
+
+        $this->assertFalse((new \ReflectionMethod($atender, 'apagarConOtroPhp'))->invoke($atender));
+        $this->assertLessThan(8, microtime(true) - $empezo);
+    }
 }

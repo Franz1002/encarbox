@@ -36,6 +36,9 @@ if errorlevel 1 (
 rem Sin la edicion rapida, un clic adentro de una ventana negra no la pone en pausa. Vale para las ventanas negras
 rem (cmd) de esta cuenta que se abran desde ahora; para seleccionar texto en ellas: clic derecho en el titulo, Editar, Marcar
 reg add "HKCU\Console" /v QuickEdit /t REG_DWORD /d 0 /f >nul
+rem Las ventanas de cmd pueden tener su propia clave, que gana a la de arriba (en la PC de la oficina, el 20 de
+rem noviembre, un clic la pauso igual): ahi tambien. Ademas, la ventana de la impresora la apaga ella misma al empezar
+reg add "HKCU\Console\%%SystemRoot%%_system32_cmd.exe" /v QuickEdit /t REG_DWORD /d 0 /f >nul
 
 echo.
 echo Listo, para la cuenta de Windows "%USERNAME%": desde ahora, al entrar a Windows con esta cuenta, la ventana

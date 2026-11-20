@@ -9,6 +9,7 @@ cd /d "%~dp0"
 
 powershell -NoProfile -Command "$atajo = Join-Path ([Environment]::GetFolderPath('Startup')) 'Impresora de Encarbox.lnk'; if (Test-Path -LiteralPath $atajo) { Remove-Item -LiteralPath $atajo -Force }"
 reg add "HKCU\Console" /v QuickEdit /t REG_DWORD /d 1 /f >nul
+reg delete "HKCU\Console\%%SystemRoot%%_system32_cmd.exe" /v QuickEdit /f >nul 2>&1
 
 echo.
 echo Listo: la ventana "Impresora de Encarbox" ya no se abre sola al entrar a Windows con la cuenta "%USERNAME%".
