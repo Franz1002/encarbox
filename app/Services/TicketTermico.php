@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Filament\Resources\PackageResource;
 use App\Models\Package;
-use App\Models\Vendedor;
 use Endroid\QrCode\QrCode;
 use Endroid\QrCode\Writer\PngWriter;
 use Illuminate\Support\Collection;
@@ -150,84 +149,70 @@ class TicketTermico
     // TICKET DEL REMITENTE
     // ------------------------------------------------------------------
 
+    /**
+     * El recibo del remitente. Corto desde el 20 de noviembre (a pedido de Franz, para ahorrar papel: medía unos 22 cm y
+     * ahora unos 8): un dato por línea, sin el lema ni la letra doble arriba, sin repetir lo del almacenaje y sin QR. El
+     * QR del código lo tiene el destinatario en el PDF de su aviso, y el de la página del vendedor va solo en el PDF del
+     * comprobante que le llega por WhatsApp (ComprobanteRemitente::pdf).
+     */
     private function recibo(Collection $paquetes): void
     {
         $primero = $paquetes->first();
+        $cuantos = $paquetes->count();
 
         $this->encabezado();
 
-        $this->centrado('COMPROBANTE DE RECEPCION', true);
-        $this->izqDer('Recibo ' . $this->numeroRecibo($primero), $primero->created_at->format('d/m/Y H:i'));
-        $this->linea();
+        $this->p->setEmphasis(true);
+        $this->izqDer(
+            'RECIBO ' . $this->numeroRecibo($primero) . ($cuantos > 1 ? " ({$cuantos} paquetes)" : ''),
+            $primero->created_at->format('d/m/Y H:i'),
+        );
+        $this->p->setEmphasis(false);
+        $this->izqDer('De: ' . $primero->remitente_nombre, $this->celular($primero->remitente_telefono));
 
-        $this->negrita('Remitente');
-        $this->izqDer($primero->remitente_nombre, $this->celular($primero->remitente_telefono));
-        $this->linea();
-
-        if ($paquetes->count() === 1) {
+        if ($cuantos === 1) {
             $this->detalleUnico($primero);
         } else {
             $this->detalleVarios($paquetes);
         }
 
-        $this->pie($primero);
+        $this->pie($primero->registradoPor?->name);
     }
 
-    private function encabezado(): void
+    /** Arriba de cada ticket, en letra normal: el nombre y cómo encontrarnos (el horario, si se pide). */
+    private function encabezado(bool $conHorario = true): void
     {
         $negocio = config('encarbox.negocio');
 
-        $this->p->setJustification(Printer::JUSTIFY_CENTER);
-        $this->p->setEmphasis(true);
-        $this->p->setTextSize(2, 2);
-        $this->p->text($negocio['nombre'] . "\n");
-        $this->p->setTextSize(1, 1);
-        $this->p->setEmphasis(false);
-        $this->p->text($negocio['lema'] . "\n");
-        $this->p->text($negocio['direccion'] . "\n");
-        // En dos líneas: el horario con sus dos tramos ya ocupa casi todo el ancho del ticket
-        $this->p->text($negocio['horario'] . "\n");
-        $this->p->text('Cel ' . $negocio['celular'] . "\n");
-        $this->p->setJustification(Printer::JUSTIFY_LEFT);
+        $this->centrado($negocio['nombre'], true);
+        $this->centrado(($negocio['direccion_corta'] ?? $negocio['direccion']) . ' · Cel ' . $negocio['celular']);
+
+        if ($conHorario) {
+            $this->centrado($negocio['horario']);
+        }
 
         $this->linea();
     }
 
-    /** Un solo paquete: ticket completo con código grande y QR. */
+    /** Un solo paquete: sus datos y el código de retiro en letra grande. */
     private function detalleUnico(Package $paquete): void
     {
-        $this->negrita('Destinatario');
-        $this->izqDer($paquete->destinatario_nombre, $this->celular($paquete->destinatario_telefono));
-        $this->linea();
-
-        $this->parrafo($paquete->descripcion);
-        $this->izqDer('Bultos: ' . $paquete->bultos, 'Estado: ' . $this->estadoRecepcion($paquete));
-
-        if ($paquete->fragil) {
-            $this->centrado('*** FRAGIL ***', true);
-        }
+        $this->izqDer('Para: ' . $paquete->destinatario_nombre, $this->celular($paquete->destinatario_telefono));
+        $this->parrafo($this->queEs($paquete, conUnBulto: true));
 
         if (filled($paquete->observaciones)) {
             $this->parrafo('Obs: ' . $paquete->observaciones);
         }
 
-        $this->linea();
-        $this->izqDer('Almacenaje (' . config('encarbox.periodo_dias') . ' dias)', $this->bs((float) $paquete->costo_almacenaje));
+        $this->parrafo('Almacenaje ' . config('encarbox.periodo_dias') . ' días: ' . $this->bs((float) $paquete->costo_almacenaje) . ', lo paga al retirar');
 
         if ($paquete->domicilio) {
-            $monto = $paquete->domicilio_monto !== null
-                ? $this->bs((float) $paquete->domicilio_monto)
-                : 'a convenir';
-
-            $this->izqDer('Entrega a domicilio', $monto);
-            // En la puerta no se cobra: el domicilio y el almacenaje se pagan antes, juntos, por QR
-            $this->parrafo('Los paga el destinatario por adelantado con QR.');
-        } else {
-            $this->parrafo('Lo paga el destinatario al retirar.');
+            // Un domicilio pedido después, al reimprimir: en la puerta no se cobra, se paga antes por QR
+            $monto = $paquete->domicilio_monto !== null ? $this->bs((float) $paquete->domicilio_monto) : 'a convenir';
+            $this->parrafo("Domicilio: {$monto}, se paga antes con QR");
         }
 
         $this->linea();
-
         $this->centrado('CODIGO DE RETIRO');
 
         $this->p->setJustification(Printer::JUSTIFY_CENTER);
@@ -236,100 +221,74 @@ class TicketTermico
         $this->p->text($paquete->codigo . "\n");
         $this->p->setTextSize(1, 1);
         $this->p->setEmphasis(false);
-        $this->p->qrCode($paquete->codigo, Printer::QR_ECLEVEL_M, 6);
         $this->p->setJustification(Printer::JUSTIFY_LEFT);
 
-        $this->parrafo('El destinatario debe presentar este código y su número de celular.');
+        $this->parrafo('Retira con este código y su celular.');
     }
 
-    /**
-     * El QR de su enlace privado (App\Services\EnlaceVendedor), donde ve cómo van todos sus paquetes. Lo aprobó
-     * Franz el 18 de noviembre. Si algo falla, el ticket sale igual, sin él.
-     */
-    private function enlaceVendedor(Package $primero): void
-    {
-        try {
-            $vendedor = Vendedor::delPaquete($primero);
-        } catch (\Throwable $e) {
-            report($e);
-
-            return;
-        }
-
-        if ($vendedor === null) {
-            return;
-        }
-
-        $this->linea();
-        $this->centrado('VEA COMO VAN SUS PAQUETES', true);
-        $this->parrafo('Escanee este código con su celular: ahí están todos los paquetes que nos deja. Es solo para usted.');
-        $this->p->setJustification(Printer::JUSTIFY_CENTER);
-        $this->p->qrCode($vendedor->url(), Printer::QR_ECLEVEL_M, 6);
-        $this->p->setJustification(Printer::JUSTIFY_LEFT);
-        $this->linea();
-    }
-
-    /** Varios paquetes en un mismo recibo: lista compacta con todos los códigos. */
+    /** Varios paquetes en un mismo recibo: dos líneas por paquete, con su código a la derecha. */
     private function detalleVarios(Collection $paquetes): void
     {
+        $this->linea();
+
         foreach ($paquetes->values() as $i => $paquete) {
-            $numero = $i + 1;
-
-            $this->izqDer(
-                "{$numero}) {$paquete->destinatario_nombre}",
-                $this->bs((float) $paquete->costo_almacenaje)
-            );
-
-            $bultos = (int) $paquete->bultos;
-            $this->parrafo(
-                $paquete->descripcion . ' (' . $bultos . ' bulto' . ($bultos > 1 ? 's' : '') . ')',
-                '   '
-            );
-
-            $extras = $this->extras($paquete);
-            if ($extras !== '') {
-                $this->parrafo($extras, '   ');
-            }
-
-            $this->p->setEmphasis(true);
-            $this->p->text('   CODIGO: ' . $paquete->codigo . "\n");
-            $this->p->setEmphasis(false);
-
-            if ($i < $paquetes->count() - 1) {
-                $this->p->text("\n");
-            }
+            $this->izqDer(($i + 1) . ') ' . $paquete->destinatario_nombre, $this->bs((float) $paquete->costo_almacenaje));
+            $this->conCodigo('   ' . $this->queEs($paquete), $paquete->codigo);
         }
 
         $this->linea();
-        $this->parrafo('Almacenaje (monto a la derecha, por ' . config('encarbox.periodo_dias') . ' dias): lo paga cada destinatario al retirar.');
+        $this->parrafo('Almacenaje por ' . config('encarbox.periodo_dias') . ' días: lo paga cada uno al retirar, con su código y su celular.');
 
         if ($paquetes->contains(fn (Package $paquete): bool => (bool) $paquete->domicilio)) {
-            $this->parrafo('Los domicilios se pagan por adelantado con QR.');
+            $this->parrafo('Los domicilios se pagan antes con QR.');
         }
-
-        $this->parrafo('Cada destinatario debe presentar su código y su número de celular.');
     }
 
-    private function pie(Package $primero): void
+    /** «Caja de zapatos (1 bulto)», con lo que tenga de especial: «Celular - FRAGIL», «Documentos - Caja golpeada». */
+    private function queEs(Package $paquete, bool $conUnBulto = false): string
     {
-        $this->linea();
+        $bultos = max(1, (int) $paquete->bultos);
+        $extras = $this->extras($paquete);
 
-        $periodo = config('encarbox.periodo_dias');
-        $this->parrafo("La tarifa cubre {$periodo} días de almacenaje.");
+        return $paquete->descripcion
+            . ($bultos > 1 || $conUnBulto ? ' (' . $bultos . ' bulto' . ($bultos > 1 ? 's' : '') . ')' : '')
+            . ($extras !== '' ? ' - ' . $extras : '');
+    }
 
+    /** El texto a la izquierda y el código a la derecha, en negrita; si no entran juntos, el código va abajo. */
+    private function conCodigo(string $izq, string $codigo): void
+    {
+        $largo = mb_strlen($izq);
+
+        if ($largo + 1 + mb_strlen($codigo) <= self::ANCHO) {
+            $this->p->text($izq . str_repeat(' ', self::ANCHO - $largo - mb_strlen($codigo)));
+        } else {
+            $this->parrafo(ltrim($izq), '   ');
+            $this->p->text(str_repeat(' ', self::ANCHO - mb_strlen($codigo)));
+        }
+
+        $this->p->setEmphasis(true);
+        $this->p->text($codigo . "\n");
+        $this->p->setEmphasis(false);
+    }
+
+    /** Al final del recibo: lo de la responsabilidad, quién atendió y el corte. */
+    private function pie(?string $atendio): void
+    {
         foreach (config('encarbox.terminos', []) as $linea) {
             $this->parrafo($linea);
         }
 
-        $this->enlaceVendedor($primero);
-
-        $this->p->text('Atendido por: ' . ($primero->registradoPor?->name ?? '-') . "\n");
-        $this->centrado('Gracias por confiar en Encarbox');
+        $this->izqDer('Atendió: ' . ($atendio ?? '-'), '¡Gracias!');
 
         $this->p->feed(2);
         $this->p->cut();
     }
 
+    /**
+     * El comprobante de quien retira en la oficina y paga. Desde el 20 de noviembre (a pedido de Franz) es corto, de
+     * unos 4 cm, y no sale solo: se imprime si el cliente lo pide, con «Imprimir comprobante» en Entregar paquete.
+     */
     private function comprobanteEntrega(Package $paquete): void
     {
         $paquete->loadMissing('entregadoPor');
@@ -340,35 +299,38 @@ class TicketTermico
         $total = $almacenaje + $domicilio;
 
         $periodo = max(1, (int) config('encarbox.periodo_dias'));
-        $periodos = max(1, (int) ceil(((int) $paquete->dias_almacenaje) / $periodo));
+        $dias = (int) $paquete->dias_almacenaje;
+        $periodos = max(1, (int) ceil($dias / $periodo));
 
-        $this->encabezado();
+        $this->encabezado(conHorario: false);
 
-        $this->centrado('COMPROBANTE DE ENTREGA', true);
-        $this->izqDer('Fecha', ($paquete->fecha_entrega ?? now())->format('d/m/Y H:i'));
-        $this->linea();
-
-        $this->izqDer('Paquete #' . str_pad((string) $paquete->id, 4, '0', STR_PAD_LEFT), $paquete->codigo);
-        $this->parrafo('Destinatario: ' . $paquete->destinatario_nombre);
+        $this->p->setEmphasis(true);
+        $this->izqDer('ENTREGA ' . $paquete->codigo, ($paquete->fecha_entrega ?? now())->format('d/m/Y H:i'));
+        $this->p->setEmphasis(false);
 
         $retiro = $paquete->retirado_por ?: $paquete->destinatario_nombre;
         if ($paquete->retirado_por_ci) {
             $retiro .= ' (CI ' . $paquete->retirado_por_ci . ')';
         }
-        $this->parrafo('Retiro: ' . $retiro);
+        $this->parrafo('Retiró: ' . $retiro);
+
+        // Si lo retiró otra persona, también para quién era
+        if (filled($paquete->retirado_por) && $paquete->retirado_por !== $paquete->destinatario_nombre) {
+            $this->parrafo('Para: ' . $paquete->destinatario_nombre);
+        }
 
         if ($paquete->domicilio) {
             $this->parrafo('Domicilio: ' . ($paquete->domicilio_direccion ?: '-'));
 
             if ($paquete->domicilio_repartidor) {
-                $this->parrafo('Lo llevo: ' . $paquete->domicilio_repartidor);
+                $this->parrafo('Lo llevó: ' . $paquete->domicilio_repartidor);
             }
         }
 
-        $this->linea();
-
-        $this->izqDer('Ingreso: ' . $paquete->created_at->format('d/m/Y'), 'Dias: ' . (int) $paquete->dias_almacenaje);
-        $this->izqDer('Almacenaje (' . $periodos . ' x ' . $this->bs($costo) . ')', $this->bs($almacenaje));
+        $this->izqDer(
+            'Almacenaje ' . $dias . ($dias === 1 ? ' día' : ' días') . ' (' . $periodos . ' x ' . $this->bs($costo) . ')',
+            $this->bs($almacenaje),
+        );
 
         if (abs($almacenaje - ($periodos * $costo)) > 0.001) {
             $this->parrafo('(monto ajustado)');
@@ -378,19 +340,17 @@ class TicketTermico
             $this->izqDer('Entrega a domicilio', $this->bs($domicilio));
         }
 
-        $this->linea();
+        $metodo = match ($paquete->metodo_pago_entrega) {
+            null, '' => '',
+            'qr' => ' (QR)',
+            default => ' (' . mb_strtolower(PackageResource::METODOS_PAGO[$paquete->metodo_pago_entrega] ?? $paquete->metodo_pago_entrega) . ')',
+        };
 
         $this->p->setEmphasis(true);
-        $this->izqDer('TOTAL COBRADO', $this->bs($total));
+        $this->izqDer('TOTAL COBRADO' . $metodo, $this->bs($total));
         $this->p->setEmphasis(false);
 
-        if ($paquete->metodo_pago_entrega) {
-            $this->p->text('Pago: ' . (PackageResource::METODOS_PAGO[$paquete->metodo_pago_entrega] ?? $paquete->metodo_pago_entrega) . "\n");
-        }
-
-        $this->linea();
-        $this->p->text('Entregado por: ' . ($paquete->entregadoPor?->name ?? '-') . "\n");
-        $this->centrado('Gracias por confiar en Encarbox');
+        $this->izqDer('Atendió: ' . ($paquete->entregadoPor?->name ?? '-'), '¡Gracias!');
 
         $this->p->feed(2);
         $this->p->cut();

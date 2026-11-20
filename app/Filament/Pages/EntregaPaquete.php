@@ -14,10 +14,12 @@ use App\Support\CodigoEscaneado;
 use App\Support\EstadoDomicilio;
 use App\Support\Permisos;
 use App\Support\Telefono;
+use Filament\Notifications\Actions\Action as NotificationAction;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
+use Livewire\Attributes\On;
 
 class EntregaPaquete extends Page
 {
@@ -615,21 +617,30 @@ class EntregaPaquete extends Page
             return;
         }
 
-        // El comprobante impreso es para quien retira en la oficina
-        if (! $paquete->domicilio && $total > 0) {
-            $this->imprimirComprobante($paquete->id);
-        }
-
         $montos = array_filter([
             $total > 0 ? 'Cobrado al destinatario: Bs ' . number_format($total, 2) : null,
             $devolucion !== null ? 'Devuelto del domicilio: Bs ' . number_format($devolucion, 2) : null,
         ]);
 
-        Notification::make()
+        $aviso = Notification::make()
             ->title('Paquete entregado correctamente')
             ->body($montos !== [] ? implode('. ', $montos) : null)
-            ->success()
-            ->send();
+            ->success();
+
+        // El comprobante de entrega ya no sale solo (20 de noviembre, a pedido de Franz, para ahorrar papel): si quien
+        // retiró y pagó lo pide, está aquí, en el aviso, y buscando el paquete otra vez (la pantalla ya se limpió)
+        if (! $paquete->domicilio && $total > 0 && Permisos::puede(Permisos::REGISTRAR)) {
+            $aviso->duration(20000)->actions([
+                NotificationAction::make('imprimirComprobante')
+                    ->label('Imprimir comprobante')
+                    ->icon('heroicon-o-printer')
+                    ->button()
+                    ->dispatch('imprimir-comprobante', ['paquete' => $paquete->id])
+                    ->close(),
+            ]);
+        }
+
+        $aviso->send();
 
         if ($this->volverAlMapa) {
             $this->redirect(MapaDomicilios::getUrl());
@@ -706,20 +717,31 @@ class EntregaPaquete extends Page
     }
 
     /**
-     * Reimprime el comprobante de un paquete ya entregado con cobro.
+     * «Imprimir comprobante», en el resumen de un paquete ya entregado con cobro, si quien lo retiró lo pide.
      */
     public function reimprimirComprobante(): void
     {
-        if (! $this->paquete || $this->paquete->estado !== 'entregado' || ! Permisos::puede(Permisos::REGISTRAR)) {
+        if ($this->paquete) {
+            $this->imprimirComprobante($this->paquete->id);
+        }
+    }
+
+    /** «Imprimir comprobante» en el aviso de «Paquete entregado» (la pantalla ya se limpió). */
+    #[On('imprimir-comprobante')]
+    public function imprimirComprobante(int $paquete): void
+    {
+        $paquete = Package::find($paquete);
+
+        if (! $paquete || $paquete->estado !== 'entregado' || ! Permisos::puede(Permisos::REGISTRAR)) {
             return;
         }
 
         try {
-            TicketTermico::imprimirEntrega(Package::find($this->paquete->id));
+            TicketTermico::imprimirEntrega($paquete);
 
-            logger()->info('Reimpresion de comprobante de entrega', [
+            logger()->info('Comprobante de entrega impreso a pedido', [
                 'usuario' => auth()->id(),
-                'paquete' => $this->paquete->id,
+                'paquete' => $paquete->id,
             ]);
 
             Notification::make()
@@ -733,29 +755,6 @@ class EntregaPaquete extends Page
                 ->title('No se pudo imprimir')
                 ->body('Revisa que la impresora esté encendida y con papel.')
                 ->danger()
-                ->send();
-        }
-    }
-
-    /**
-     * La entrega ya quedó guardada: si la impresión falla, solo se avisa.
-     */
-    private function imprimirComprobante(int $packageId): void
-    {
-        if (! config('encarbox.imprimir_al_registrar')) {
-            return;
-        }
-
-        try {
-            TicketTermico::imprimirEntrega(Package::find($packageId));
-        } catch (\Throwable $e) {
-            report($e);
-
-            Notification::make()
-                ->title('Se entregó el paquete, pero no se pudo imprimir el comprobante')
-                ->body('Búscalo de nuevo y usa "Reimprimir comprobante".')
-                ->danger()
-                ->persistent()
                 ->send();
         }
     }
