@@ -391,10 +391,10 @@ class ImpresionAtender extends Command
      * El instalador la apaga en el registro de Windows, pero el 20 de noviembre, en la PC de la oficina, no alcanzó: un
      * clic la puso en pausa igual. Por eso la ventana la apaga ella misma, en su propia consola, al empezar.
      *
-     * Hace falta FFI (para llamar a Windows desde PHP), y siempre en otro php, aparte, que lo carga, la apaga y termina:
-     * si FFI falla de golpe, se cae ese php y no esta ventana. El 20 de noviembre, en la PC de la oficina, cargarlo en la
-     * misma ventana la hizo cerrarse sola al empezar, una y otra vez («La impresora se detuvo»), y dejó de imprimir. El
-     * modo es de la consola, no del proceso: si el otro php puede, queda apagada mientras esta ventana siga abierta.
+     * Lo hace PowerShell, que viene con Windows, como otro programa que comparte esta consola: el modo es de la consola,
+     * no del programa, así que queda apagada mientras esta ventana siga abierta. Antes lo hacía PHP con FFI, y en la PC de
+     * la oficina FFI hacía caer a PHP de golpe (0xC0000005): dentro de la ventana, la cerraba una y otra vez («La impresora
+     * se detuvo») y dejaba de imprimir. Por eso va aparte: si PowerShell falla, la ventana sigue igual.
      *
      * Devuelve null si un clic adentro ya no la pone en pausa; si no, por qué, que queda en el registro de esta PC. Si
      * no se puede, lo que la apaga de verdad es Propiedades de la ventana. Fuera de Windows no hay nada que apagar.
@@ -406,52 +406,61 @@ class ImpresionAtender extends Command
             return null;
         }
 
-        $motivo = $this->apagarConOtroPhp();
+        [$apagada, $comoFue] = $this->apagarConPowershell();
+
+        // Por si PowerShell le dejó otro título: la ventana se reconoce por el suyo, también en la barra de tareas
+        if (function_exists('cli_set_process_title')) {
+            @cli_set_process_title('Impresora de Encarbox');
+        }
 
         try {
-            logger()->log($motivo === null ? 'info' : 'warning', $motivo === null
-                ? 'Impresora: un clic adentro de la ventana no la pone en pausa (edición rápida apagada)'
-                : 'Impresora: no se pudo apagar la edición rápida de la ventana (' . $motivo . '): un clic adentro la pone en pausa');
+            logger()->log($apagada ? 'info' : 'warning', $apagada
+                ? 'Impresora: un clic adentro de la ventana no la pone en pausa (' . $comoFue . ')'
+                : 'Impresora: no se pudo apagar la edición rápida de la ventana (' . $comoFue . '): un clic adentro la pone en pausa');
         } catch (\Throwable) {
             // El registro de esta PC no frena la impresora
         }
 
-        return $motivo;
+        return $apagada ? null : $comoFue;
     }
 
+    /** Cuánto se espera a PowerShell: tarda unos segundos, y más la primera vez después de encender la PC. */
+    private const SEGUNDOS_POWERSHELL = 30;
+
     /**
-     * Otro php, con FFI cargado, apaga la edición rápida de esta misma consola (la comparte) y termina. Lo que dice (por
-     * qué no pudo) va a un archivo y no a NUL ni a una tubería: así se sabe, y en Windows una tubería sin leer puede
-     * trabar al otro php. Devuelve null si pudo; si no, por qué.
+     * Corre scripts/oficina/apagar-pausa-por-clic.ps1 y espera a que termine. Lo que contesta va a un archivo y no a NUL
+     * ni a una tubería: así se sabe, y en Windows una tubería sin leer puede trabarlo.
+     *
+     * @return array{0: bool, 1: string} si quedó apagada y, en palabras, qué pasó
      */
-    private function apagarConOtroPhp(): ?string
+    private function apagarConPowershell(): array
     {
         if (! function_exists('proc_open')) {
-            return 'PHP sin FFI y sin poder abrir otro php';
+            return [false, 'PHP no puede abrir PowerShell'];
         }
 
         $salida = storage_path('app/impresion-pausa.txt');
 
         try {
             $proceso = proc_open(
-                [PHP_BINARY, '-d', 'extension=ffi', '-d', 'ffi.enable=1', '-r', self::codigoDelOtroPhp()],
+                self::comandoPowershell(),
                 [0 => ['pipe', 'r'], 1 => ['file', $salida, 'w'], 2 => ['redirect', 1]],
                 $tuberias,
                 base_path(),
             );
 
             if (! is_resource($proceso)) {
-                return 'no se pudo abrir otro php';
+                return [false, 'no se pudo abrir PowerShell'];
             }
 
+            // No le escribe nada: así no se queda esperando lo que viene por su entrada
             fclose($tuberias[0]);
 
-            // Tarda uno o dos segundos; si se colgara (Windows puede dejarlo esperando con un cartel de error), la ventana
-            // no se queda esperando: a los 10 segundos sigue
-            $hasta = microtime(true) + 10;
+            // Si se colgara (Windows puede dejarlo esperando con un cartel de error), la ventana no se queda esperando
+            $hasta = microtime(true) + self::SEGUNDOS_POWERSHELL;
 
             while (($estado = proc_get_status($proceso))['running'] && microtime(true) < $hasta) {
-                usleep(50_000);
+                usleep(100_000);
             }
 
             if ($estado['running']) {
@@ -459,105 +468,92 @@ class ImpresionAtender extends Command
             }
 
             proc_close($proceso);
-            $dijo = trim((string) @file_get_contents($salida));
 
             // El código de salida vale la primera vez que se lo ve terminado (proc_close ya no lo tiene)
-            return match (true) {
-                $estado['running'] => 'el otro php tardó más de 10 segundos',
-                $estado['exitcode'] === 0 => null,
-                default => self::comoTermino((int) $estado['exitcode']) . ($dijo !== '' ? ': ' . Str::limit($dijo, 300) : ''),
-            };
+            return $estado['running']
+                ? [false, 'PowerShell tardó más de ' . self::SEGUNDOS_POWERSHELL . ' segundos']
+                : self::comoLeFue((int) $estado['exitcode'], (string) @file_get_contents($salida));
         } catch (\Throwable $e) {
-            return 'otro php: ' . Str::limit($e->getMessage(), 300);
+            return [false, 'PowerShell: ' . Str::limit($e->getMessage(), 300)];
         } finally {
             @unlink($salida);
         }
     }
 
     /**
-     * Cómo terminó el otro php, para el registro: «el otro php terminó con 1» (dijo por qué) o, si Windows lo cerró de
+     * El PowerShell de Windows (el 5.1, que viene con Windows 10 y 11), sin el perfil de la cuenta ni preguntas, y con el
+     * guion aunque Windows no deje correr guiones (lo normal en una PC de casa u oficina): el permiso es solo para este.
+     */
+    private static function comandoPowershell(): array
+    {
+        $powershell = rtrim((string) (getenv('SystemRoot') ?: 'C:\Windows'), '\\') . '\System32\WindowsPowerShell\v1.0\powershell.exe';
+
+        return [
+            PHP_OS_FAMILY === 'Windows' && is_file($powershell) ? $powershell : 'powershell.exe',
+            '-NoProfile',
+            '-NonInteractive',
+            '-ExecutionPolicy',
+            'Bypass',
+            '-File',
+            str_replace('/', DIRECTORY_SEPARATOR, base_path('scripts/oficina/apagar-pausa-por-clic.ps1')),
+        ];
+    }
+
+    /**
+     * Lo que contestó PowerShell, en palabras, para el registro de esta PC. Manda cómo terminó: con 0, quedó apagada.
+     * Antes de su palabra puede venir otra cosa (Windows PowerShell avisa a veces que prepara sus módulos): vale la
+     * última línea que es una de sus palabras.
+     *
+     * @return array{0: bool, 1: string}
+     */
+    private static function comoLeFue(int $codigo, string $dijo): array
+    {
+        // Sin la marca del principio (BOM) y en UTF-8: un mensaje de Windows en español puede llegar en otra página de códigos
+        $dijo = (string) preg_replace('/^\xEF\xBB\xBF/', '', $dijo);
+
+        if (! mb_check_encoding($dijo, 'UTF-8')) {
+            $dijo = mb_convert_encoding($dijo, 'UTF-8', 'Windows-1252');
+        }
+
+        $palabra = null;
+
+        foreach (array_reverse(preg_split('/\R/u', $dijo) ?: []) as $linea) {
+            if (preg_match('/^(ya|ok|sigue|(abrir|leer|cambiar) \d+|error .*)$/u', trim($linea))) {
+                $palabra = trim($linea);
+                break;
+            }
+        }
+
+        if ($codigo === 0) {
+            return [true, match ($palabra) {
+                'ya' => 'la edición rápida ya estaba apagada',
+                'ok' => 'PowerShell apagó la edición rápida',
+                default => 'PowerShell terminó bien',
+            }];
+        }
+
+        $error = fn (string $palabra): string => substr($palabra, strpos($palabra, ' ') + 1);
+
+        return [false, match (true) {
+            $palabra === 'sigue' => 'Windows la dejó encendida',
+            str_starts_with((string) $palabra, 'abrir ') => 'no se pudo abrir la consola (error ' . $error($palabra) . ')',
+            str_starts_with((string) $palabra, 'leer ') => 'no se pudo leer la consola (error ' . $error($palabra) . ')',
+            str_starts_with((string) $palabra, 'cambiar ') => 'Windows no dejó cambiar la consola (error ' . $error($palabra) . ')',
+            str_starts_with((string) $palabra, 'error ') => 'PowerShell: ' . Str::limit($error($palabra), 300),
+            default => self::comoTermino($codigo)
+                . (trim($dijo) !== '' ? ': ' . Str::limit((string) preg_replace('/\s+/u', ' ', trim($dijo)), 300) : ''),
+        }];
+    }
+
+    /**
+     * Cómo terminó PowerShell, cuando no dijo una de sus palabras: «PowerShell terminó con 1» o, si Windows lo cerró de
      * golpe, con el código de Windows en hexadecimal, que es como se busca (0xC0000005: leyó o escribió donde no debía).
      */
     private static function comoTermino(int $codigo): string
     {
         return $codigo < 0 || $codigo > 255
-            ? sprintf('el otro php se cerró de golpe (0x%08X)', $codigo & 0xFFFFFFFF)
-            : "el otro php terminó con {$codigo}";
-    }
-
-    /** Lo que corre el otro php: solo el cargador de clases, sin arrancar el sistema (es más rápido y no hace falta más). */
-    public static function codigoDelOtroPhp(): string
-    {
-        return 'require ' . var_export(base_path('vendor/autoload.php'), true) . '; '
-            . '$motivo = \\' . self::class . '::apagarEdicionRapida(); '
-            . 'if ($motivo !== null) { echo $motivo; exit(1); } exit(0);';
-    }
-
-    /**
-     * Saca ENABLE_QUICK_EDIT_MODE (0x40) del modo de la entrada de la consola, con ENABLE_EXTENDED_FLAGS (0x80): sin
-     * este último, Windows no la cambia. Se abre la entrada de la consola por su nombre (CONIN$), así sirve aunque la
-     * entrada de PHP venga de otro lado. Si ya estaba apagada no toca nada, y después de apagarla lo comprueba.
-     *
-     * Devuelve null si quedó apagada; si no, por qué (con el número de error de Windows). Pública y sin nada del sistema:
-     * la llama también el php de apagarConOtroPhp().
-     */
-    public static function apagarEdicionRapida(): ?string
-    {
-        if (PHP_OS_FAMILY !== 'Windows') {
-            return 'no es Windows';
-        }
-
-        if (! extension_loaded('ffi')) {
-            return 'PHP no tiene FFI cargado';
-        }
-
-        try {
-            $windows = \FFI::cdef('
-                typedef void *HANDLE;
-                HANDLE CreateFileA(const char *nombre, unsigned long acceso, unsigned long compartir, void *seguridad,
-                    unsigned long como, unsigned long atributos, HANDLE plantilla);
-                int GetConsoleMode(HANDLE consola, unsigned long *modo);
-                int SetConsoleMode(HANDLE consola, unsigned long modo);
-                int CloseHandle(HANDLE objeto);
-                unsigned long GetLastError(void);
-            ', 'kernel32.dll');
-
-            // Para leer y escribir (GENERIC_READ | GENERIC_WRITE), compartida, la que ya existe (OPEN_EXISTING)
-            $consola = $windows->CreateFileA('CONIN$', 0xC0000000, 0x3, null, 3, 0, null);
-
-            // INVALID_HANDLE_VALUE es -1
-            if ($consola === null || \FFI::cast('intptr_t', $consola)->cdata === -1) {
-                return 'no se pudo abrir la consola (error ' . $windows->GetLastError() . ')';
-            }
-
-            try {
-                $modo = \FFI::new('unsigned long');
-
-                if (! $windows->GetConsoleMode($consola, \FFI::addr($modo))) {
-                    return 'no se pudo leer la consola (error ' . $windows->GetLastError() . ')';
-                }
-
-                // Ya estaba apagada (por ejemplo, desde Propiedades de la ventana): no hay nada que hacer
-                if (($modo->cdata & 0x40) === 0) {
-                    return null;
-                }
-
-                if (! $windows->SetConsoleMode($consola, ($modo->cdata & ~0x40) | 0x80)) {
-                    return 'Windows no dejó cambiar la consola (error ' . $windows->GetLastError() . ')';
-                }
-
-                // Lo que importa es que quede apagada
-                if (! $windows->GetConsoleMode($consola, \FFI::addr($modo)) || ($modo->cdata & 0x40) !== 0) {
-                    return 'Windows la dejó encendida';
-                }
-
-                return null;
-            } finally {
-                $windows->CloseHandle($consola);
-            }
-        } catch (\Throwable $e) {
-            return 'FFI: ' . Str::limit($e->getMessage(), 200);
-        }
+            ? sprintf('PowerShell se cerró de golpe (0x%08X)', $codigo & 0xFFFFFFFF)
+            : "PowerShell terminó con {$codigo}";
     }
 
     /** Toma el candado sin esperar. Se suelta solo cuando esta ventana se cierra. */

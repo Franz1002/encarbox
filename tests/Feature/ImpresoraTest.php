@@ -695,52 +695,91 @@ class ImpresoraTest extends TestCase
         }
     }
 
-    public function test_la_pausa_por_clic_se_apaga_solo_en_windows_y_dice_por_que_no_pudo(): void
+    public function test_la_pausa_por_clic_la_apaga_powershell_y_el_registro_dice_como_le_fue(): void
     {
-        if (PHP_OS_FAMILY === 'Windows') {
-            $this->markTestSkipped('En Windows apagaría la edición rápida de la consola de las pruebas.');
-        }
+        // Lo que contesta scripts/oficina/apagar-pausa-por-clic.ps1, en palabras para el registro de la PC de la oficina
+        $como = new \ReflectionMethod(ImpresionAtender::class, 'comoLeFue');
 
-        // Fuera de Windows no hay consola que tocar, y lo dice
-        $this->assertSame('no es Windows', ImpresionAtender::apagarEdicionRapida());
+        $this->assertSame([true, 'la edición rápida ya estaba apagada'], $como->invoke(null, 0, "ya\r\n"));
+        $this->assertSame([true, 'PowerShell apagó la edición rápida'], $como->invoke(null, 0, "ok\r\n"));
 
-        // Lo que corre el php que la apaga cuando la ventana no tiene FFI: carga la clase, dice por qué no pudo y termina
-        // con 1. Con un error en el código terminaría con 255 y en la oficina no se sabría por qué
-        exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg(ImpresionAtender::codigoDelOtroPhp()) . ' 2>&1', $salida, $codigo);
-        $this->assertSame(1, $codigo, implode("\n", $salida));
-        $this->assertSame(['no es Windows'], $salida);
+        // Si no pudo, con el número de error de Windows
+        $this->assertSame([false, 'no se pudo abrir la consola (error 5)'], $como->invoke(null, 1, "abrir 5\r\n"));
+        $this->assertSame([false, 'no se pudo leer la consola (error 6)'], $como->invoke(null, 1, "leer 6\r\n"));
+        $this->assertSame([false, 'Windows no dejó cambiar la consola (error 87)'], $como->invoke(null, 1, "cambiar 87\r\n"));
+        $this->assertSame([false, 'Windows la dejó encendida'], $como->invoke(null, 1, "sigue\r\n"));
 
-        // La ventana lo corre y se entera de por qué, en lo que tarda en arrancar, y no deja su archivo
-        $atender = app(ImpresionAtender::class);
-        $empezo = microtime(true);
+        // Un mensaje de Windows en español puede llegar en su página de códigos, no en UTF-8
+        $this->assertSame([false, 'PowerShell: No se encontró el tipo'], $como->invoke(null, 1, "error No se encontr\xF3 el tipo\r\n"));
 
-        // (Aquí PHP ya trae FFI: el otro php avisa que lo cargan dos veces. En la oficina no lo trae, y por eso se le pasa)
-        $motivo = (new \ReflectionMethod($atender, 'apagarConOtroPhp'))->invoke($atender);
-        $this->assertStringStartsWith('el otro php terminó con 1: ', $motivo);
-        $this->assertStringEndsWith('no es Windows', $motivo);
-        $this->assertLessThan(15, microtime(true) - $empezo);
-        $this->assertFileDoesNotExist(storage_path('app/impresion-pausa.txt'));
+        // Antes de la palabra puede venir otra cosa (el aviso de los módulos de Windows PowerShell), y una marca al principio
+        $this->assertSame([true, 'PowerShell apagó la edición rápida'], $como->invoke(null, 0, "\xEF\xBB\xBF#< CLIXML\r\n<Objs Version=\"1.1.0.1\"></Objs>\r\nok\r\n"));
+
+        // Sin una de sus palabras (no pudo ni empezar el guion): cómo terminó y lo que dijo, en una línea
+        $this->assertSame(
+            [false, 'PowerShell terminó con 1: No se puede cargar el archivo porque la ejecución de scripts está deshabilitada.'],
+            $como->invoke(null, 1, "No se puede cargar el archivo\r\nporque la ejecución de scripts está deshabilitada.\r\n"),
+        );
     }
 
-    public function test_la_ventana_de_la_oficina_no_carga_ffi(): void
+    public function test_si_powershell_se_cierra_de_golpe_el_registro_lo_dice_con_el_codigo_de_windows(): void
     {
-        // El 20 de noviembre, cargar FFI en la ventana la hizo cerrarse sola una y otra vez en la PC de la oficina, y dejó de
-        // imprimir: FFI va solo en el otro php, aparte. El .bat va con fin de línea de Windows: con el de Linux, cmd puede
-        // saltar mal a una etiqueta
+        $como = new \ReflectionMethod(ImpresionAtender::class, 'comoLeFue');
+
+        // 0xC0000005 (leyó o escribió donde no debía), como llega en Windows, con o sin signo
+        $this->assertSame([false, 'PowerShell se cerró de golpe (0xC0000005)'], $como->invoke(null, -1073741819, ''));
+        $this->assertSame([false, 'PowerShell se cerró de golpe (0xC0000005)'], $como->invoke(null, 3221225477, ''));
+    }
+
+    public function test_powershell_corre_el_guion_sin_el_perfil_de_la_cuenta_ni_preguntas(): void
+    {
+        $comando = (new \ReflectionMethod(ImpresionAtender::class, 'comandoPowershell'))->invoke(null);
+
+        // Fuera de Windows no está el de Windows: queda el nombre, que en Windows se busca igual
+        $this->assertSame('powershell.exe', $comando[0]);
+        $this->assertSame(['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File'], array_slice($comando, 1, 5));
+        $this->assertFileExists($comando[6]);
+        $this->assertStringEndsWith('apagar-pausa-por-clic.ps1', $comando[6]);
+    }
+
+    public function test_el_guion_de_powershell_va_sin_acentos_y_solo_apaga_la_edicion_rapida(): void
+    {
+        $guion = file_get_contents(base_path('scripts/oficina/apagar-pausa-por-clic.ps1'));
+
+        // Windows PowerShell lee el archivo con la página de códigos de la PC: con acentos, cambiarían las letras
+        $this->assertMatchesRegularExpression('/^[\x09\x0A\x0D\x20-\x7E]*$/', $guion);
+
+        // La consola por su nombre, solo la edición rápida afuera y las opciones extendidas adentro, y lo comprueba
+        $this->assertStringContainsString('CreateFileW("CONIN$", 0xC0000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero)', $guion);
+        $this->assertStringContainsString('const uint EDICION_RAPIDA = 0x40;', $guion);
+        $this->assertStringContainsString('const uint EXTENDIDAS = 0x80;', $guion);
+        $this->assertStringContainsString('SetConsoleMode(consola, (modo & ~EDICION_RAPIDA) | EXTENDIDAS)', $guion);
+        $this->assertStringContainsString('if (!GetConsoleMode(consola, out ahora) || (ahora & EDICION_RAPIDA) != 0)', $guion);
+
+        // El texto de C# va entre comillas simples: con dobles, PowerShell cambiaría CONIN$ por una variable vacía
+        $this->assertStringContainsString("Add-Type -IgnoreWarnings -TypeDefinition @'\n", $guion);
+
+        // Sin el aviso de los módulos, que llegaría antes de la palabra
+        $this->assertStringContainsString("\$ProgressPreference = 'SilentlyContinue'", $guion);
+
+        // El texto de C# termina al principio de una línea: si no, PowerShell no lo reconoce y el guion no corre
+        $this->assertMatchesRegularExpression("/^'@\$/m", $guion);
+
+        // Termina con 0 solo si quedó apagada
+        $this->assertStringContainsString("if (\$respuesta -eq 'ya' -or \$respuesta -eq 'ok') {\n    exit 0\n}\n\nexit 1\n", $guion);
+    }
+
+    public function test_la_ventana_de_la_oficina_no_usa_ffi(): void
+    {
+        // El 20 de noviembre, en la PC de la oficina, FFI hacía caer a PHP de golpe: dentro de la ventana, la cerraba una y
+        // otra vez y dejó de imprimir. El .bat va con fin de línea de Windows: con el de Linux, cmd puede saltar mal a una
+        // etiqueta
         $bat = file_get_contents(base_path('impresora-encarbox.bat'));
 
         $this->assertStringContainsString("\"%PHP%\" artisan impresion:atender\r\n", $bat);
         $this->assertStringNotContainsString('extension=ffi', $bat);
         $this->assertSame(substr_count($bat, "\n"), substr_count($bat, "\r\n"));
-    }
 
-    public function test_si_el_otro_php_se_cierra_de_golpe_el_registro_lo_dice_con_el_codigo_de_windows(): void
-    {
-        $como = new \ReflectionMethod(ImpresionAtender::class, 'comoTermino');
-
-        $this->assertSame('el otro php terminó con 1', $como->invoke(null, 1));
-        // 0xC0000005 (leyó o escribió donde no debía), como llega en Windows, con o sin signo
-        $this->assertSame('el otro php se cerró de golpe (0xC0000005)', $como->invoke(null, -1073741819));
-        $this->assertSame('el otro php se cerró de golpe (0xC0000005)', $como->invoke(null, 3221225477));
+        $this->assertStringNotContainsString('FFI::', file_get_contents(app_path('Console/Commands/ImpresionAtender.php')));
     }
 }
