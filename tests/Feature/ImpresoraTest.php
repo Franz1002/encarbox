@@ -695,25 +695,42 @@ class ImpresoraTest extends TestCase
         }
     }
 
-    public function test_la_pausa_por_clic_se_apaga_solo_en_windows_y_el_otro_php_corre_sin_trabar(): void
+    public function test_la_pausa_por_clic_se_apaga_solo_en_windows_y_dice_por_que_no_pudo(): void
     {
         if (PHP_OS_FAMILY === 'Windows') {
             $this->markTestSkipped('En Windows apagaría la edición rápida de la consola de las pruebas.');
         }
 
-        // Fuera de Windows no hay consola que tocar
-        $this->assertFalse(ImpresionAtender::apagarEdicionRapida());
+        // Fuera de Windows no hay consola que tocar, y lo dice
+        $this->assertSame('no es Windows', ImpresionAtender::apagarEdicionRapida());
 
-        // Lo que corre el php que la apaga cuando FFI no está cargado: carga la clase y termina con 1 ("no pude", aquí sin
-        // Windows). Con un error en el código terminaría con 255, y en la oficina la pausa seguiría sin que nadie lo note
+        // Lo que corre el php que la apaga cuando la ventana no tiene FFI: carga la clase, dice por qué no pudo y termina
+        // con 1. Con un error en el código terminaría con 255 y en la oficina no se sabría por qué
         exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg(ImpresionAtender::codigoDelOtroPhp()) . ' 2>&1', $salida, $codigo);
         $this->assertSame(1, $codigo, implode("\n", $salida));
+        $this->assertSame(['no es Windows'], $salida);
 
-        // Y ese php corre y termina en lo que tarda en arrancar, no en los 10 segundos de espera
+        // La ventana lo corre y se entera de por qué, en lo que tarda en arrancar, y no deja su archivo
         $atender = app(ImpresionAtender::class);
         $empezo = microtime(true);
 
-        $this->assertFalse((new \ReflectionMethod($atender, 'apagarConOtroPhp'))->invoke($atender));
-        $this->assertLessThan(8, microtime(true) - $empezo);
+        // (Aquí PHP ya trae FFI: el otro php avisa que lo cargan dos veces. En la oficina no lo trae, y por eso se le pasa)
+        $motivo = (new \ReflectionMethod($atender, 'apagarConOtroPhp'))->invoke($atender);
+        $this->assertStringStartsWith('el otro php terminó con 1: ', $motivo);
+        $this->assertStringEndsWith('no es Windows', $motivo);
+        $this->assertLessThan(15, microtime(true) - $empezo);
+        $this->assertFileDoesNotExist(storage_path('app/impresion-pausa.txt'));
+    }
+
+    public function test_la_ventana_de_la_oficina_carga_ffi_para_apagar_la_pausa(): void
+    {
+        // impresora-encarbox.bat le pasa FFI a la ventana (XAMPP lo trae sin cargar) si está el archivo y php.ini no lo
+        // carga ya. Va con fin de línea de Windows: con el de Linux, cmd puede saltar mal a una etiqueta
+        $bat = file_get_contents(base_path('impresora-encarbox.bat'));
+
+        $this->assertStringContainsString('if exist "C:\\xampp\\php\\ext\\php_ffi.dll" (', $bat);
+        $this->assertStringContainsString('findstr /i /x "FFI" >nul || set "CONFFI=-d extension=ffi -d ffi.enable=1"', $bat);
+        $this->assertStringContainsString('"%PHP%" %CONFFI% artisan impresion:atender', $bat);
+        $this->assertSame(substr_count($bat, "\n"), substr_count($bat, "\r\n"));
     }
 }
