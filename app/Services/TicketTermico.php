@@ -149,34 +149,57 @@ class TicketTermico
     // TICKET DEL REMITENTE
     // ------------------------------------------------------------------
 
+    /** Hasta cuántos paquetes el recibo lleva el detalle de cada uno; con más, va una línea por paquete. */
+    public const RECIBO_DETALLADO_HASTA = 3;
+
     /**
-     * El recibo del remitente. Corto desde el 20 de noviembre (a pedido de Franz, para ahorrar papel: medía unos 22 cm y
-     * ahora unos 8): un dato por línea, sin el lema ni la letra doble arriba, sin repetir lo del almacenaje y sin QR. El
-     * QR del código lo tiene el destinatario en el PDF de su aviso, y el de la página del vendedor va solo en el PDF del
-     * comprobante que le llega por WhatsApp (ComprobanteRemitente::pdf).
+     * El recibo del remitente. Desde el 20 de noviembre, a pedido de Franz, de dos formas. Con 1 a 3 paquetes, el
+     * detalle de cada uno, con el nombre del negocio grande y el código destacado: unos 10 cm con uno (el corto de ese
+     * mismo día, de 8 cm, le quedó chico). Con 4 o más, una línea por paquete con su código, para que un pedido de 10
+     * no salga largo. Sin QR: el del código lo tiene el destinatario en el PDF de su aviso, y el de la página del
+     * vendedor va solo en el PDF del comprobante que le llega por WhatsApp (ComprobanteRemitente::pdf).
      */
     private function recibo(Collection $paquetes): void
     {
         $primero = $paquetes->first();
         $cuantos = $paquetes->count();
 
-        $this->encabezado();
+        $this->encabezadoRecibo();
 
         $this->p->setEmphasis(true);
         $this->izqDer(
-            'RECIBO ' . $this->numeroRecibo($primero) . ($cuantos > 1 ? " ({$cuantos} paquetes)" : ''),
+            'RECIBO ' . $this->numeroRecibo($primero) . ($cuantos > 1 ? " · {$cuantos} paquetes" : ''),
             $primero->created_at->format('d/m/Y H:i'),
         );
         $this->p->setEmphasis(false);
-        $this->izqDer('De: ' . $primero->remitente_nombre, $this->celular($primero->remitente_telefono));
+        $this->linea();
+        $this->datoConCelular('Remitente:', $primero->remitente_nombre, $this->celular($primero->remitente_telefono));
 
-        if ($cuantos === 1) {
-            $this->detalleUnico($primero);
-        } else {
-            $this->detalleVarios($paquetes);
-        }
+        match (true) {
+            $cuantos === 1 => $this->detalleUnico($primero),
+            $cuantos <= self::RECIBO_DETALLADO_HASTA => $this->detalleVarios($paquetes),
+            default => $this->detalleCompacto($paquetes),
+        };
 
         $this->pie($primero->registradoPor?->name);
+    }
+
+    /** Arriba del recibo: el nombre grande y cómo encontrarnos. Los demás tickets llevan el encabezado corto. */
+    private function encabezadoRecibo(): void
+    {
+        $negocio = config('encarbox.negocio');
+
+        $this->p->setJustification(Printer::JUSTIFY_CENTER);
+        $this->p->setEmphasis(true);
+        $this->p->setTextSize(2, 2);
+        $this->p->text($negocio['nombre'] . "\n");
+        $this->p->setTextSize(1, 1);
+        $this->p->setEmphasis(false);
+        $this->p->setJustification(Printer::JUSTIFY_LEFT);
+
+        $this->centrado(($negocio['direccion_corta'] ?? $negocio['direccion']) . ' · Cel ' . $negocio['celular']);
+        $this->centrado($negocio['horario']);
+        $this->linea('=');
     }
 
     /** Arriba de cada ticket, en letra normal: el nombre y cómo encontrarnos (el horario, si se pide). */
@@ -194,10 +217,29 @@ class TicketTermico
         $this->linea();
     }
 
-    /** Un solo paquete: sus datos y el código de retiro en letra grande. */
+    /**
+     * «Destinatario: María Fernández» y su celular a la derecha. Si no entran en una línea, la etiqueta va con el
+     * celular y el nombre entero abajo: el nombre no se corta (el remitente revisa con este recibo que se anotó bien).
+     */
+    private function datoConCelular(string $etiqueta, string $nombre, string $celular, string $sangria = ''): void
+    {
+        $texto = $etiqueta . ' ' . $nombre;
+
+        if (mb_strlen($texto) + 1 + mb_strlen($celular) <= self::ANCHO) {
+            $this->izqDer($texto, $celular);
+
+            return;
+        }
+
+        $this->izqDer($etiqueta, $celular);
+        $this->parrafo($nombre, $sangria);
+    }
+
+    /** Un solo paquete: quién lo recibe, qué es, el almacenaje y el código de retiro en letra grande. */
     private function detalleUnico(Package $paquete): void
     {
-        $this->izqDer('Para: ' . $paquete->destinatario_nombre, $this->celular($paquete->destinatario_telefono));
+        $this->datoConCelular('Destinatario:', $paquete->destinatario_nombre, $this->celular($paquete->destinatario_telefono));
+        $this->p->feed(1);
         $this->parrafo($this->queEs($paquete, conUnBulto: true));
 
         if (filled($paquete->observaciones)) {
@@ -233,36 +275,99 @@ class TicketTermico
         $this->p->setEmphasis(false);
         $this->p->setJustification(Printer::JUSTIFY_LEFT);
 
-        $this->parrafo('Retira con este código y su celular.');
+        $this->centrado('Se retira con este código y el celular.');
+        $this->linea('=');
     }
 
-    /** Varios paquetes en un mismo recibo: dos líneas por paquete, con su código a la derecha. */
+    /**
+     * De 2 a 3 paquetes: cada uno con su destinatario y su celular (el remitente revisa que se anotaron bien), qué es,
+     * su almacenaje y su código a la derecha, en negrita.
+     */
     private function detalleVarios(Collection $paquetes): void
     {
         $this->linea();
 
         foreach ($paquetes->values() as $i => $paquete) {
-            $this->izqDer(
-                ($i + 1) . ') ' . $paquete->destinatario_nombre,
-                (PagoRemitente::pagado($paquete) ? 'PAGADO ' : '') . $this->bs((float) $paquete->costo_almacenaje),
+            $this->datoConCelular(($i + 1) . ')', $paquete->destinatario_nombre, $this->celular($paquete->destinatario_telefono), '   ');
+            $this->parrafo($this->queEs($paquete), '   ');
+            $this->conCodigo(
+                '   Almacenaje ' . $this->bs((float) $paquete->costo_almacenaje) . (PagoRemitente::pagado($paquete) ? ' PAGADO' : ''),
+                $paquete->codigo,
             );
-            $this->conCodigo('   ' . $this->queEs($paquete), $paquete->codigo);
         }
 
-        $this->linea();
-        $dias = config('encarbox.periodo_dias');
-        $pagados = $paquetes->filter(fn (Package $paquete): bool => PagoRemitente::pagado($paquete));
+        $this->linea('=');
+        $this->almacenajeDelRecibo($paquetes, conNumeros: false);
+    }
 
-        // Lo que pagó el remitente al dejarlos (App\Services\PagoRemitente): el recibo es su comprobante de pago
+    /**
+     * Desde 4 paquetes: una línea por paquete, con el número, el destinatario, qué es (cortado en una palabra, si no
+     * entra) y su código a la derecha, en negrita. Si tiene más de un bulto o algo especial (frágil, llegó golpeado),
+     * va en una segunda línea: es la constancia de cómo lo dejó. Lo pagado va abajo, con los números de esos paquetes.
+     */
+    private function detalleCompacto(Collection $paquetes): void
+    {
+        $this->linea();
+        $cifras = strlen((string) $paquetes->count());
+        $sangria = str_repeat(' ', $cifras + 1);
+
+        foreach ($paquetes->values() as $i => $paquete) {
+            $numero = str_pad((string) ($i + 1), $cifras, ' ', STR_PAD_LEFT) . ' ';
+            $lugar = self::ANCHO - mb_strlen($numero) - 1 - mb_strlen($paquete->codigo);
+
+            $this->conCodigo($numero . $this->cortarEnPalabra($paquete->destinatario_nombre . ' - ' . $paquete->descripcion, $lugar), $paquete->codigo);
+
+            $bultos = max(1, (int) $paquete->bultos);
+            $aparte = array_filter([$bultos > 1 ? "{$bultos} bultos" : '', $this->extras($paquete)]);
+
+            if ($aparte !== []) {
+                $this->parrafo(implode(' · ', $aparte), $sangria);
+            }
+        }
+
+        $this->linea('=');
+        $this->almacenajeDelRecibo($paquetes, conNumeros: true);
+    }
+
+    /** Lo que entra en tantas letras, cortado en una palabra (sin un guion o una coma suelta al final). */
+    private function cortarEnPalabra(string $texto, int $largo): string
+    {
+        if (mb_strlen($texto) <= $largo) {
+            return $texto;
+        }
+
+        $corte = mb_substr($texto, 0, $largo + 1);
+        $espacio = mb_strrpos($corte, ' ');
+        $corte = $espacio !== false && $espacio > $largo / 2 ? mb_substr($corte, 0, $espacio) : mb_substr($texto, 0, $largo);
+
+        return rtrim($corte, ' -;,·');
+    }
+
+    /**
+     * Abajo de los paquetes: lo que pagó el remitente al dejarlos (App\Services\PagoRemitente; el recibo es su
+     * comprobante de pago) y quién paga el resto. En el compacto, lo pagado dice de qué paquetes es, por su número.
+     */
+    private function almacenajeDelRecibo(Collection $paquetes, bool $conNumeros): void
+    {
+        $dias = config('encarbox.periodo_dias');
+        $pagados = $paquetes->values()->filter(fn (Package $paquete): bool => PagoRemitente::pagado($paquete));
+
         if ($pagados->isNotEmpty()) {
             $this->p->setEmphasis(true);
             $this->izqDer('PAGADO ahora' . $this->comoPago($pagados->first()), $this->bs((float) $pagados->sum('remitente_pago')));
             $this->p->setEmphasis(false);
+
+            if ($conNumeros && $pagados->count() < $paquetes->count()) {
+                $numeros = $pagados->keys()->map(fn (int $i): string => (string) ($i + 1));
+                $this->parrafo(($numeros->count() === 1 ? 'Del paquete ' : 'De los paquetes ')
+                    . ($numeros->count() > 1 ? $numeros->slice(0, -1)->implode(', ') . ' y ' . $numeros->last() : $numeros->first()) . '.');
+            }
         }
 
         $this->parrafo(match (true) {
             $pagados->isEmpty() => "Almacenaje por {$dias} días: lo paga cada uno al retirar, con su código y su celular.",
             $pagados->count() === $paquetes->count() => "Almacenaje por {$dias} días ya pagado; lo que siga se paga al retirar, con su código y su celular.",
+            $conNumeros => "Almacenaje por {$dias} días: los demás lo pagan al retirar, con su código y su celular.",
             default => "Almacenaje por {$dias} días: el que no dice PAGADO lo paga cada uno al retirar, con su código y su celular.",
         });
 
