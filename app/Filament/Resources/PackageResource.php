@@ -11,6 +11,7 @@ use App\Services\Casilleros;
 use App\Services\CobroDomicilio;
 use App\Services\ComprobanteRemitente;
 use App\Services\DevolucionDomicilio;
+use App\Services\PagoRemitente;
 use App\Services\PaquetesSinRecoger;
 use App\Services\TicketTermico;
 use App\Services\WhatsApp\AvisosWhatsapp;
@@ -122,11 +123,19 @@ class PackageResource extends Resource
                 ->prefix('Bs.')
                 ->default(fn() => config('encarbox.costo_por_defecto'))
                 ->disabled(fn(string $operation, ?\Illuminate\Database\Eloquent\Model $record) => $operation === 'edit' && $record?->estado === 'entregado')
-                ->live(onBlur: true, condition: $automatico)
-                ->helperText('Por cada ' . config('encarbox.periodo_dias') . ' días. Normalmente Bs 3; cámbiala según el tamaño. La paga el destinatario al retirar.')
+                // Avisa al salir del campo: con ella se reparten los casilleros y se suma lo que paga el remitente
+                ->live(onBlur: true, condition: $automatico || $registro)
+                ->helperText('Por cada ' . config('encarbox.periodo_dias') . ' días. Normalmente Bs 3; cámbiala según el tamaño. La paga el destinatario al retirar, o el remitente al dejarlo.')
                 ->required(),
 
             $automatico ? $casillero : null,
+
+            // El remitente paga el almacenaje ahora (App\Services\PagoRemitente), paquete por paquete: solo al registrar.
+            // Cómo pagó se elige una vez, abajo, en "Pago del remitente"
+            $registro ? Forms\Components\Checkbox::make('pago_remitente')
+                ->label('El remitente paga el almacenaje ahora')
+                ->helperText('Paga la tarifa: los primeros ' . config('encarbox.periodo_dias') . ' días. Si el destinatario lo retira después, paga solo lo que siga.')
+                ->live() : null,
 
             Forms\Components\ToggleButtons::make('estado_recepcion')
                 ->label('Estado al recibir')
@@ -194,6 +203,24 @@ class PackageResource extends Resource
                 ->columns(2)
                 ->columnSpanFull(),
         ]));
+    }
+
+    /**
+     * Lo que paga el remitente en el formulario de registro, para mostrarlo: cuántos paquetes, de cuántos, y el total de
+     * sus tarifas. Al guardar se cobra la tarifa guardada de cada uno (App\Services\PagoRemitente::cobrar).
+     *
+     * @return array{cuantos: int, de: int, total: float}
+     */
+    public static function pagoDelRemitente(mixed $paquetes): array
+    {
+        $paquetes = is_array($paquetes) ? $paquetes : [];
+        $pagan = array_filter($paquetes, fn ($p): bool => is_array($p) && (bool) ($p['pago_remitente'] ?? false));
+
+        return [
+            'cuantos' => count($pagan),
+            'de' => count($paquetes),
+            'total' => round(array_sum(array_map(fn (array $p): float => max(0.0, (float) str_replace(',', '.', (string) ($p['costo_almacenaje'] ?? 0))), $pagan)), 2),
+        ];
     }
 
     /**
@@ -335,6 +362,33 @@ class PackageResource extends Resource
                             ->collapsible(),
                     ]),
 
+                // CREAR: si el remitente paga el almacenaje de algún paquete, cuánto es en total y cómo pagó (una vez por
+                // recibo). Entra a la caja al guardar (App\Services\PagoRemitente)
+                Forms\Components\Section::make('Pago del remitente')
+                    ->icon('heroicon-o-banknotes')
+                    ->visible(fn (string $operation, Get $get): bool => $operation === 'create' && self::pagoDelRemitente($get('paquetes'))['cuantos'] > 0)
+                    ->schema([
+                        Forms\Components\Placeholder::make('pago_remitente_total')
+                            ->hiddenLabel()
+                            ->content(function (Get $get): string {
+                                $pago = self::pagoDelRemitente($get('paquetes'));
+
+                                return 'Cóbrale ahora ' . CobroDomicilio::bs($pago['total'])
+                                    . ($pago['de'] > 1 ? ": {$pago['cuantos']} de {$pago['de']} paquetes" : '')
+                                    . ' (los primeros ' . config('encarbox.periodo_dias') . ' días de almacenaje).';
+                            }),
+                        Forms\Components\ToggleButtons::make('pago_remitente_metodo')
+                            ->label('Cómo pagó')
+                            ->options(self::METODOS_PAGO)
+                            ->inline()
+                            ->required()
+                            ->in(array_keys(self::METODOS_PAGO))
+                            ->validationMessages([
+                                'required' => 'Elige cómo pagó el remitente.',
+                                'in' => 'Elige efectivo o QR.',
+                            ]),
+                    ]),
+
                 // CREAR: qué recibe el remitente. Los talones no se preguntan: se pegan en los paquetes
                 Forms\Components\Section::make('Comprobante del remitente')
                     ->icon('heroicon-o-clipboard-document-list')
@@ -436,6 +490,13 @@ class PackageResource extends Resource
                     \Filament\Infolists\Components\TextEntry::make('costo_almacenaje')
                         ->label('Tarifa de almacenaje')
                         ->formatStateUsing(fn ($state): string => $bs($state) . ' por cada ' . config('encarbox.periodo_dias') . ' días'),
+                    // Lo pagó el remitente al dejarlo (App\Services\PagoRemitente)
+                    \Filament\Infolists\Components\TextEntry::make('remitente_pago')
+                        ->label('Almacenaje pagado')
+                        ->state(fn (Package $record): string => 'Lo pagó el remitente al dejarlo: ' . PagoRemitente::texto($record)
+                            . ' (los primeros ' . config('encarbox.periodo_dias') . ' días)')
+                        ->color('success')
+                        ->visible(fn (Package $record): bool => PagoRemitente::pagado($record)),
                     \Filament\Infolists\Components\IconEntry::make('contiene_valores')->label('Contiene valores')->boolean(),
                     \Filament\Infolists\Components\TextEntry::make('valor_declarado')->label('Valor declarado')->formatStateUsing($bs)->placeholder('—'),
                     \Filament\Infolists\Components\TextEntry::make('observaciones')->label('Observaciones')->placeholder('—'),
@@ -628,6 +689,8 @@ class PackageResource extends Resource
                     // devolverle al entregarlo (App\Services\DevolucionDomicilio)
                     ->description(function (Package $record): string|HtmlString {
                         $periodos = $record->periodosAlmacenaje() === 1 ? '1 período' : $record->periodosAlmacenaje() . ' períodos';
+                        // Lo pagó el remitente al dejarlo (App\Services\PagoRemitente): ya cuenta en lo de arriba
+                        $periodos .= PagoRemitente::pagado($record) ? ' · lo pagó el remitente' : '';
                         $devolver = DevolucionDomicilio::pendiente($record);
 
                         return $devolver !== null
@@ -968,6 +1031,38 @@ class PackageResource extends Resource
                                 ->send();
                         }),
 
+                    // El pago del remitente marcado por error (App\Services\PagoRemitente::quitar): solo el administrador,
+                    // mientras espera y sin un domicilio cobrado. En la caja va un ajuste en negativo
+                    Tables\Actions\Action::make('quitar_pago_remitente')
+                        ->label('Quitar el pago del remitente')
+                        ->icon('heroicon-o-x-circle')
+                        ->color('danger')
+                        ->visible(fn (Package $record): bool => Permisos::esAdmin() && PagoRemitente::sePuedeQuitar($record))
+                        ->requiresConfirmation()
+                        ->modalHeading('¿Quitar el pago del remitente?')
+                        ->modalDescription(fn (Package $record): string => 'Para cuando se marcó por error. En la caja va un ajuste de -'
+                            . PagoRemitente::texto($record) . ', y el almacenaje lo paga el destinatario al retirar. Queda en la bitácora.')
+                        ->modalSubmitActionLabel('Quitar el pago')
+                        ->action(function (Package $record): void {
+                            abort_unless(Permisos::esAdmin(), 403);
+
+                            if (! PagoRemitente::quitar($record)) {
+                                Notification::make()
+                                    ->title('Ya no se puede quitar')
+                                    ->body('Ya no tiene ese pago, ya se entregó o ya se cobró su domicilio contando ese pago. Si hace falta, usa «Ajustar cobro».')
+                                    ->warning()
+                                    ->send();
+
+                                return;
+                            }
+
+                            Notification::make()
+                                ->title('Pago del remitente quitado')
+                                ->body('Va en la caja como un ajuste. El almacenaje lo paga el destinatario al retirar.')
+                                ->success()
+                                ->send();
+                        }),
+
                     Tables\Actions\Action::make('ajustar_cobro')
                         ->label('Ajustar cobro')
                         ->icon('heroicon-o-scale')
@@ -1176,7 +1271,8 @@ class PackageResource extends Resource
                 $devolver = DevolucionDomicilio::pendiente($paquete);
                 $datos = [
                     ['A cobrar hoy', CobroDomicilio::bs(max(0.0, round($paquete->almacenajeTotal() - (float) $paquete->almacenaje_pagado, 2)))],
-                    // Como en la tabla: pagó la entrega a domicilio y lo recoge aquí
+                    // Como en la tabla: lo pagó el remitente al dejarlo, o pagó la entrega a domicilio y lo recoge aquí
+                    PagoRemitente::pagado($paquete) ? ['Almacenaje', 'Lo pagó el remitente'] : null,
                     $devolver !== null ? ['Devolverle', CobroDomicilio::bs($devolver)] : null,
                 ];
                 break;

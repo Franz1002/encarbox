@@ -201,7 +201,13 @@
                             <div>
                                 <span class="font-medium">Almacenaje</span>
                                 <p class="text-xs text-gray-500">{{ $periodos }} período(s) de {{ $periodo }} días × Bs. {{ number_format($paquete->costo_almacenaje, 2) }}</p>
-                                @if ($cobro['adelantado'] > 0)
+                                @if (\App\Services\PagoRemitente::pagado($paquete))
+                                    {{-- Lo pagó el remitente al dejarlo (App\Services\PagoRemitente): ya está descontado --}}
+                                    <p class="text-xs text-gray-500">Lo pagó el remitente al dejarlo: {{ \App\Services\PagoRemitente::texto($paquete) }} (los primeros {{ $periodo }} días).</p>
+                                    @if ($cobro['adelantado'] > (float) $paquete->remitente_pago + 0.001)
+                                        <p class="text-xs text-gray-500">Además ya pagó Bs. {{ number_format($cobro['adelantado'] - (float) $paquete->remitente_pago, 2) }} por adelantado.</p>
+                                    @endif
+                                @elseif ($cobro['adelantado'] > 0)
                                     <p class="text-xs text-gray-500">Ya pagó Bs. {{ number_format($cobro['adelantado'], 2) }} por adelantado.</p>
                                 @endif
                             </div>
@@ -312,6 +318,8 @@
                             <p class="eb-mono" style="font-size:1.5rem; font-weight:700; color:var(--eb-accent);">Bs. {{ number_format($cobro['total'], 2) }}</p>
                             @if ($cobro['prepago'] && $cobro['total'] <= 0)
                                 <p class="text-xs text-gray-500">Ya está pagado por adelantado: no se cobra nada.</p>
+                            @elseif (\App\Services\PagoRemitente::pagado($paquete) && $cobro['total'] <= 0)
+                                <p class="text-xs text-gray-500">Lo pagó el remitente: no se cobra nada.</p>
                             @endif
 
                             @if ($cobro['total'] > 0)

@@ -153,6 +153,13 @@
             color: #4a5885;
         }
 
+        /* Lo pagó el remitente al dejarlo (App\Services\PagoRemitente): el verde del enlace */
+        .pagado {
+            font-size: 9.5px;
+            font-weight: bold;
+            color: #00785a;
+        }
+
         .celular {
             width: 70px;
             font-family: 'Courier', monospace;
@@ -317,6 +324,9 @@
                             <div class="detalle">
                                 {{ \Illuminate\Support\Str::limit((string) $paquete->descripcion, (int) $paquete->bultos > 1 ? 38 : 50) }}@if ((int) $paquete->bultos > 1) · {{ (int) $paquete->bultos }} bultos @endif
                             </div>
+                            @if (\App\Services\PagoRemitente::pagado($paquete))
+                                <div class="pagado">Almacenaje pagado: {{ CobroDomicilio::bs((float) $paquete->remitente_pago) }}</div>
+                            @endif
                         </td>
                         <td class="celular">{{ Telefono::corto($paquete->destinatario_telefono) }}</td>
                         <td class="codigo"><span>{{ $paquete->codigo }}</span></td>
@@ -327,10 +337,26 @@
 
         <div class="notas">
             <p><strong>Cada destinatario retira su paquete con su código y su número de celular.</strong></p>
-            <p>
-                El almacenaje lo paga el destinatario al retirar:
-                {{ $tarifaUnica ? '' : 'desde ' }}{{ CobroDomicilio::bs($tarifaDesde) }} por cada {{ $dias }} días.
-            </p>
+            @php
+                $pagados = $paquetes->filter(fn ($p) => \App\Services\PagoRemitente::pagado($p));
+                $comoPago = $pagados->isNotEmpty() && $pagados->first()->remitente_pago_metodo === 'qr' ? 'por QR' : 'en efectivo';
+            @endphp
+            @if ($pagados->isEmpty())
+                <p>
+                    El almacenaje lo paga el destinatario al retirar:
+                    {{ $tarifaUnica ? '' : 'desde ' }}{{ CobroDomicilio::bs($tarifaDesde) }} por cada {{ $dias }} días.
+                </p>
+            @elseif ($pagados->count() === $paquetes->count())
+                <p>
+                    <strong>Usted pagó el almacenaje de los primeros {{ $dias }} días: {{ CobroDomicilio::bs((float) $pagados->sum('remitente_pago')) }} {{ $comoPago }}.</strong>
+                    Si un paquete se queda más tiempo, lo que siga lo paga el destinatario al retirar.
+                </p>
+            @else
+                <p>
+                    <strong>Usted pagó el almacenaje de los primeros {{ $dias }} días de {{ $pagados->count() === 1 ? 'un paquete' : $pagados->count() . ' paquetes' }}: {{ CobroDomicilio::bs((float) $pagados->sum('remitente_pago')) }} {{ $comoPago }}.</strong>
+                    El de los demás lo paga el destinatario al retirar, por cada {{ $dias }} días.
+                </p>
+            @endif
             <p class="ultima">Comparta cada código solo con su destinatario. No respondemos por contenido no declarado.</p>
         </div>
 
