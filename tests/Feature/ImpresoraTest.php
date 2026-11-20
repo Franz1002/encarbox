@@ -41,10 +41,10 @@ class ImpresoraTest extends TestCase
         parent::tearDown();
     }
 
-    /** La PC de la oficina pregunta qué hay para imprimir, como `impresion:atender`. */
-    private function pregunta(): array
+    /** La PC de la oficina pregunta qué hay para imprimir, como `impresion:atender` (con lo que cuenta de ella). */
+    private function pregunta(array $desdeLaPc = []): array
     {
-        return $this->postJson('/api/impresion/pendientes', [], ['Authorization' => 'Bearer ' . self::CLAVE])
+        return $this->postJson('/api/impresion/pendientes', $desdeLaPc, ['Authorization' => 'Bearer ' . self::CLAVE])
             ->assertOk()
             ->json('trabajos');
     }
@@ -215,14 +215,27 @@ class ImpresoraTest extends TestCase
         $this->assertSame(2, AvisosPanel::apagarResueltos());
         $this->assertSame([], $this->campana($admin));
 
-        // Otro corte el mismo día: el mismo aviso vuelve a figurar sin ver ("otra vez"), sin crear otro (no vuelve a sonar)
-        $id = $caja->notifications()->value('id');
+        // Otro corte a la tarde: un aviso nuevo (suena), que dice cuántas van
         Carbon::setTestNow('2026-11-17 15:20:00');
         $this->pregunta();
         Carbon::setTestNow('2026-11-17 15:23:00');
         AvisosImpresora::revisar();
         $this->assertSame(['La impresora se desconectó otra vez | La PC de la oficina dejó de responder a las 15:20 (es la 2.ª vez hoy). Lo que pidas imprimir espera y sale solo cuando vuelva. En la oficina: revisa que la PC esté encendida y con internet, y que la ventana «Impresora de Encarbox» esté abierta (puede estar minimizada, abajo en la barra de tareas).'], $this->campana($caja));
-        $this->assertSame([$id], $caja->notifications()->pluck('id')->all());
+        $this->assertSame(2, $caja->notifications()->count());
+        $id = $caja->unreadNotifications()->value('id');
+
+        // Vuelve y al rato se corta de nuevo (una racha): el mismo aviso vuelve sin ver y al frente, sin crear otro
+        Carbon::setTestNow('2026-11-17 15:25:00');
+        $this->pregunta();
+        $this->assertSame(2, AvisosPanel::apagarResueltos());
+        Carbon::setTestNow('2026-11-17 15:40:00');
+        $this->pregunta();
+        Carbon::setTestNow('2026-11-17 15:43:00');
+        AvisosImpresora::revisar();
+        $this->assertSame([$id], $caja->unreadNotifications()->pluck('id')->all());
+        $this->assertSame(2, $caja->notifications()->count());
+        $this->assertStringContainsString('(es la 3.ª vez hoy)', $caja->unreadNotifications()->first()->data['body']);
+        $this->assertTrue($caja->unreadNotifications()->first()->created_at->equalTo(now()));
 
         // Al cerrar la oficina se apaga
         Carbon::setTestNow('2026-11-17 19:00:00');
@@ -464,6 +477,85 @@ class ImpresoraTest extends TestCase
         Livewire::test(Impresora::class)->assertForbidden();
 
         $this->assertSame(Impresion::FALLIDA, $ticket->fresh()->estado);
+    }
+
+    public function test_la_pc_cuenta_quien_atiende_y_por_que_se_corto(): void
+    {
+        $pc = ['pc' => 'OFICINA-1', 'impresora' => 'TICKET'];
+        $this->pregunta($pc + ['primera' => true]);
+        $this->assertSame(['OFICINA-1', 'TICKET', false, null], array_slice(array_values(ColaImpresion::laPc()), 0, 4));
+
+        // Sin internet: la ventana intentó y falló (lo cuenta en la consulta que sale bien)
+        Carbon::setTestNow('2026-11-17 10:05:00');
+        $this->pregunta($pc + ['primera' => false, 'silencio' => 300, 'fallos' => 12, 'motivo' => 'sin internet (no se encontró el sistema)']);
+
+        // La PC suspendida (o la ventana en pausa): no intentó nada en todo ese rato
+        Carbon::setTestNow('2026-11-17 11:00:00');
+        $this->pregunta($pc + ['primera' => false, 'silencio' => 3300, 'fallos' => 0]);
+
+        // Se cerró la ventana, o se reinició la PC
+        Carbon::setTestNow('2026-11-17 12:00:00');
+        $this->pregunta($pc + ['primera' => true]);
+
+        // Una ventana vieja no cuenta nada: el corte queda sin causa
+        Carbon::setTestNow('2026-11-17 12:10:00');
+        $this->pregunta();
+
+        $this->assertSame([
+            'sin internet (no se encontró el sistema)',
+            'la PC estuvo suspendida o la ventana en pausa',
+            'se abrió la ventana de nuevo (se cerró, o se reinició la PC)',
+            null,
+        ], array_column(ColaImpresion::cortesDeHoy(), 'causa'));
+    }
+
+    public function test_el_modo_de_prueba_y_dos_pc_se_ven_en_rojo(): void
+    {
+        // La PC quedó en el modo de prueba: guarda los tickets en un archivo
+        $this->pregunta(['pc' => 'OFICINA-1', 'impresora' => 'archivo']);
+        $this->assertTrue(ColaImpresion::laPc()['prueba']);
+        $this->assertSame(['rojo', 'Impresora de la oficina: en modo de prueba, no imprime.'], array_values(array_slice(AvisosImpresora::paraElIcono(), 1)));
+
+        // Dos PC preguntan a la vez
+        $this->pregunta(['pc' => 'OFICINA-1', 'impresora' => 'TICKET']);
+        Carbon::setTestNow(now()->addSeconds(3));
+        $this->pregunta(['pc' => 'LAPTOP-FRANZ', 'impresora' => 'TICKET']);
+        $this->assertSame('OFICINA-1', ColaImpresion::laPc()['otra']);
+        $this->assertSame('Impresora de la oficina: dos PC atienden la impresora a la vez.', AvisosImpresora::paraElIcono()['texto']);
+
+        // A los 2 minutos sin la otra, se olvida
+        Carbon::setTestNow(now()->addMinutes(3));
+        $this->pregunta(['pc' => 'LAPTOP-FRANZ', 'impresora' => 'TICKET']);
+        $this->assertNull(ColaImpresion::laPc()['otra']);
+    }
+
+    public function test_una_pc_con_la_clave_equivocada_queda_anotada_sin_la_clave(): void
+    {
+        $this->postJson('/api/impresion/pendientes', ['pc' => 'OFICINA-1'], ['Authorization' => 'Bearer otra-clave'])->assertForbidden();
+
+        $mala = ColaImpresion::laPc()['claveMala'];
+        $this->assertSame('OFICINA-1', $mala['pc']);
+        $this->assertStringNotContainsString('otra-clave', json_encode(\Illuminate\Support\Facades\Cache::get('impresion.clave_mala')));
+
+        $this->actingAs($this->usuario('cajero'));
+        Livewire::test(Impresora::class)->assertSee('pregunta con una clave que no es la del sistema');
+    }
+
+    public function test_la_otra_ventana_trabada_se_dice(): void
+    {
+        config(['encarbox.impresion_url' => 'https://encarbox.test']);
+        file_put_contents(storage_path('app/impresion.latido'), (string) now()->subMinutes(10)->getTimestamp());
+        $candado = fopen(storage_path('app/impresion.candado'), 'c');
+        flock($candado, LOCK_EX | LOCK_NB);
+
+        try {
+            $this->assertSame(ImpresionAtender::YA_HAY_OTRA, Artisan::call('impresion:atender', ['--una-vez' => true]));
+            $this->assertStringContainsString('no anda desde las 09:50', Artisan::output());
+        } finally {
+            flock($candado, LOCK_UN);
+            fclose($candado);
+            @unlink(storage_path('app/impresion.latido'));
+        }
     }
 
     public function test_la_ventana_de_la_oficina_termina_con_su_codigo_si_ya_hay_otra(): void

@@ -23,6 +23,29 @@
                     {{ $estado['texto'] }}
                 </p>
                 <p class="im-estado__detalle">{{ $estado['detalle'] }}</p>
+                @if ($laPc['pc'])
+                    <p class="im-estado__pc">PC «{{ $laPc['pc'] }}»@if ($laPc['impresora'] && ! $laPc['prueba']) · impresora «{{ $laPc['impresora'] }}»@endif</p>
+                @endif
+
+                @if ($laPc['prueba'])
+                    <p class="im-alerta">
+                        La PC «{{ $laPc['pc'] }}» está en modo de prueba: guarda los tickets en un archivo y no los imprime. En
+                        su .env, IMPRESORA_TICKETS tiene que ser el nombre de la impresora compartida.
+                    </p>
+                @endif
+                @if ($laPc['otra'])
+                    <p class="im-alerta">
+                        Dos PC están atendiendo la impresora: «{{ $laPc['pc'] }}» y «{{ $laPc['otra'] }}». Cierra la ventana en la PC
+                        que no tiene la térmica y corre ahí «quitar-impresora-al-encender.bat».
+                    </p>
+                @endif
+                @if ($laPc['claveMala'] && ! $conectada)
+                    <p class="im-alerta">
+                        La PC «{{ $laPc['claveMala']['pc'] ?: 'sin nombre' }}» pregunta con una clave que no es la del sistema
+                        (a las {{ $laPc['claveMala']['en']?->format('H:i') }}): en su .env, IMPRESION_TOKEN tiene que ser la misma
+                        que en el hosting.
+                    </p>
+                @endif
 
                 @if ($estado['estado'] === 'desconectada' && $estado['abierta'] && ! $caida)
                     <p class="im-estado__ayuda">
@@ -33,6 +56,9 @@
                         Lo que pidas imprimir espera y sale solo cuando vuelva. En la oficina, revisa que la PC esté encendida y
                         con internet, y que la ventana «Impresora de Encarbox» esté abierta (puede estar minimizada, abajo en la
                         barra de tareas; su última línea dice qué pasa). Si no está, ábrela con doble clic en «impresora-encarbox.bat».
+                        Si está abierta y esto sigue así: si su título empieza con «Seleccionar», aprieta Esc en ella; si no,
+                        ciérrala con la X y ábrela de nuevo. Y si la PC se suspende sola, deja de responder: en Windows,
+                        Configuración → Sistema → Energía, «Suspender» en «Nunca» con la PC enchufada.
                     </p>
                 @elseif (! $estado['abierta'] && $estado['estado'] !== 'conectada')
                     <p class="im-estado__ayuda">La oficina está cerrada: que esté apagada es lo normal. Lo que se pida imprimir espera y sale al abrir.</p>
@@ -53,7 +79,7 @@
                             @else
                                 Desde las {{ $corte['desde']->format('H:i') }}, <strong>sigue sin responder</strong>
                             @endif
-                            <span class="im-gris">· {{ $duracion($corte['segundos']) }}</span>
+                            <span class="im-gris">· {{ $duracion($corte['segundos']) }}@if ($corte['causa']) · {{ $corte['causa'] }}@endif</span>
                         </li>
                     @endforeach
                 </ul>

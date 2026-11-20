@@ -65,6 +65,7 @@ class Impresora extends Page
             'color' => AvisosImpresora::colorDeConexion(),
             'caida' => AvisosImpresora::caida(),
             'conectada' => ColaImpresion::oficinaConectada(),
+            'laPc' => ColaImpresion::laPc(),
             'cortes' => ColaImpresion::cortesDeHoy(),
             'diasAnteriores' => ColaImpresion::cortesDeDiasAnteriores(),
             'noSalieron' => $tickets->whereIn('estado', Impresion::NO_SALIERON)->values(),

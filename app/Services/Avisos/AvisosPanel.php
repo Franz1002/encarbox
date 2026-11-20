@@ -187,7 +187,7 @@ final class AvisosPanel
             }
 
             if (in_array($tipo, AvisosImpresora::TIPOS, true)) {
-                return ! AvisosImpresora::sigueValiendo($aviso);
+                return ! AvisosImpresora::sigueValiendo($aviso, $n);
             }
 
             $paquete = $paquetes->get((int) ($aviso['paquete'] ?? 0));
@@ -232,6 +232,10 @@ final class AvisosPanel
             ->where('created_at', '>=', now()->subMinutes(self::MINUTOS_RECIENTE))
             ->limit(5)
             ->get()
+            // "La impresora se desconectó" suena recién a los 20 segundos de creado: si lo creó la misma oficina al volver
+            // el internet o al encender la PC (antes de que su ventana se conecte), para entonces ya se apagó solo
+            ->reject(fn (DatabaseNotification $n): bool => (self::aviso($n)['tipo'] ?? null) === AvisosImpresora::DESCONECTADA
+                && $n->created_at?->gt(now()->subSeconds(AvisosImpresora::SEGUNDOS_PARA_SONAR)))
             ->map(function (DatabaseNotification $n) use ($abierto): array {
                 $aviso = self::aviso($n);
                 $tipo = (string) ($aviso['tipo'] ?? '');
@@ -323,13 +327,15 @@ final class AvisosPanel
     }
 
     /**
-     * Cambia lo que dice un aviso que ya está en la campana de alguien, sin crear otro: la página lo reconoce por su id y
-     * no vuelve a sonar ni a salir flotando, pero el texto y el número quedan al día. Con $deNuevo, uno que esa persona
-     * ya había visto vuelve a figurar sin ver.
+     * Cambia lo que dice un aviso que ya está en la campana de alguien, sin crear otro. Con $deNuevo, figura sin ver otra
+     * vez y pasa al frente (created_at, ahora): Filament lo sube arriba con "hace un momento" y la página lo recibe como
+     * nuevo, pero lo reconoce por su id: donde ya sonó o salió flotando no lo repite (public/js/campana.js), y en el
+     * navegador que no lo oyó, suena. Sin $deNuevo solo cambia el texto (lo que queda de un aviso agrupado).
      */
     public static function actualizar(DatabaseNotification $aviso, string $titulo, string $cuerpo, string $icono, string $color, string $url, array $deQue, bool $deNuevo = false): void
     {
-        $aviso->forceFill(['data' => self::datos($titulo, $cuerpo, $icono, $color, $url, $deQue)] + ($deNuevo ? ['read_at' => null] : []))->save();
+        $aviso->forceFill(['data' => self::datos($titulo, $cuerpo, $icono, $color, $url, $deQue)]
+            + ($deNuevo ? ['read_at' => null, 'created_at' => now()] : []))->save();
     }
 
     /** Borra esos avisos (el nuevo que los reemplaza lleva todo lo de ellos). */

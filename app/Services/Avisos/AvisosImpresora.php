@@ -17,9 +17,10 @@ use Throwable;
  * Los avisos de la impresora de la oficina en la campana del panel (AvisosPanel), desde el 20 de noviembre, a pedido de
  * Franz, para administradores y caja (Permisos::IMPRESORA), con la impresión en espera encendida (ColaImpresion):
  * - "La impresora se desconectó": con la oficina abierta, la PC de la oficina dejó de preguntar hace más de 2 minutos,
- *   después de haberse conectado ese día, y no en la última media hora antes de cerrar (es cuando apagan la PC). Uno por
- *   día: si se vuelve a desconectar, el mismo aviso cambia («otra vez», cuántas van) y vuelve a figurar sin ver, sin
- *   volver a sonar. Se apaga solo cuando la PC vuelve a preguntar o al cerrar la oficina.
+ *   después de haberse conectado ese día, y no en la última media hora antes de cerrar (es cuando apagan la PC). Si se
+ *   vuelve a desconectar al rato (una racha: el corte anterior terminó hace menos de 30 minutos), el mismo aviso cambia
+ *   («otra vez», cuántas van) y vuelve a figurar sin ver, sin volver a sonar donde ya sonó. Se apaga solo cuando la PC
+ *   vuelve a preguntar o al cerrar la oficina.
  * - "Un ticket no salió": Windows no lo aceptó 5 veces (ColaImpresion::INTENTOS).
  * - "Un ticket venció": esperó más de 3 horas (los talones, 7 días) y ya no va a salir solo.
  * Los de tickets van agrupados, como los mensajes de una conversación ("No salieron 3 tickets"), pero uno nuevo de la
@@ -41,6 +42,15 @@ final class AvisosImpresora
 
     /** Si deja de responder en esta última parte del día, no se avisa: es cuando apagan la PC para cerrar. */
     public const MINUTOS_ANTES_DE_CERRAR = 30;
+
+    /** Un corte que empieza menos de esto después de que terminó el anterior es la misma racha: no vuelve a sonar. */
+    public const MINUTOS_DE_RACHA = 30;
+
+    /**
+     * "Se desconectó" suena recién a los 20 segundos de creado (AvisosPanel::paraLaPagina): si lo creó la misma oficina al
+     * volver el internet o al encender la PC, para entonces su ventana ya se conectó y el aviso se apagó.
+     */
+    public const SEGUNDOS_PARA_SONAR = 20;
 
     /** ¿Esta persona ve el estado de la impresora y sus avisos? Solo con la impresión en espera encendida. */
     public static function puedeVer(?User $usuario = null): bool
@@ -76,9 +86,15 @@ final class AvisosImpresora
             }
 
             AvisosPanel::enFila('impresora-' . self::DESCONECTADA, function () use ($ultima, $referencia): void {
-                // Uno por día: el de un corte anterior de hoy cambia, para quien ya lo tenía
                 $hoy = AvisosPanel::deHoy(self::DESCONECTADA);
                 $veces = 1 + (int) $hoy->max(fn (DatabaseNotification $n): int => (int) (AvisosPanel::aviso($n)['veces'] ?? 1));
+
+                // ¿La misma racha? El corte anterior (el del último aviso de hoy) terminó hace menos de MINUTOS_DE_RACHA
+                $anterior = (int) $hoy->max(fn (DatabaseNotification $n): int => (int) (AvisosPanel::aviso($n)['referencia'] ?? 0));
+                $termino = ColaImpresion::finDelCorte($anterior);
+                $deLaRacha = $termino !== null && $termino->gt(now()->subMinutes(self::MINUTOS_DE_RACHA))
+                    ? $hoy->filter(fn (DatabaseNotification $n): bool => (int) (AvisosPanel::aviso($n)['referencia'] ?? 0) === $anterior)
+                    : collect();
 
                 $titulo = $veces === 1 ? 'La impresora se desconectó' : 'La impresora se desconectó otra vez';
                 $cuerpo = 'La PC de la oficina dejó de responder ' . ColaImpresion::cuando($ultima)
@@ -87,12 +103,13 @@ final class AvisosImpresora
                     . 'con internet, y que la ventana «Impresora de Encarbox» esté abierta (puede estar minimizada, abajo en la barra de tareas).';
                 $deQue = ['tipo' => self::DESCONECTADA, 'referencia' => $referencia, 'veces' => $veces];
 
-                foreach ($hoy as $aviso) {
+                // En una racha, el mismo aviso vuelve sin ver y al frente; si no, uno nuevo (que suena)
+                foreach ($deLaRacha as $aviso) {
                     AvisosPanel::actualizar($aviso, $titulo, $cuerpo, 'heroicon-o-printer', 'danger', self::url(), $deQue, deNuevo: true);
                 }
 
                 AvisosPanel::publicar(
-                    Permisos::quienesPueden(Permisos::IMPRESORA)->whereNotIn('users.id', $hoy->pluck('notifiable_id'))->get(),
+                    Permisos::quienesPueden(Permisos::IMPRESORA)->whereNotIn('users.id', $deLaRacha->pluck('notifiable_id'))->get(),
                     $titulo, $cuerpo, 'heroicon-o-printer', 'danger', self::url(), $deQue,
                 );
             });
@@ -155,8 +172,9 @@ final class AvisosImpresora
                 $color = $tipo === self::FALLIDO ? 'danger' : 'warning';
                 $deQue = ['tipo' => $tipo, 'impresiones' => $siguen->pluck('id')->all()];
 
+                // Sin ver y al frente: es un ticket que sigue sin salir (donde ya sonó, no vuelve a sonar)
                 foreach ($anteriores as $aviso) {
-                    AvisosPanel::actualizar($aviso, $titulo, $cuerpo, 'heroicon-o-printer', $color, self::url(), $deQue);
+                    AvisosPanel::actualizar($aviso, $titulo, $cuerpo, 'heroicon-o-printer', $color, self::url(), $deQue, deNuevo: true);
                 }
 
                 AvisosPanel::publicar(
@@ -169,8 +187,12 @@ final class AvisosImpresora
         }
     }
 
-    /** ¿Todavía hace falta este aviso? Lo pregunta AvisosPanel::apagarResueltos para los tipos de la impresora. */
-    public static function sigueValiendo(array $aviso): bool
+    /**
+     * ¿Todavía hace falta este aviso? Lo pregunta AvisosPanel::apagarResueltos para los tipos de la impresora. Con
+     * $notificacion, a uno de tickets del que ya se resolvieron algunos le reescribe el texto con los que siguen (sin
+     * sonar ni cambiar si está visto): "No salieron 3 tickets" no queda así cuando falta uno solo.
+     */
+    public static function sigueValiendo(array $aviso, ?DatabaseNotification $notificacion = null): bool
     {
         $tipo = (string) ($aviso['tipo'] ?? '');
 
@@ -179,22 +201,45 @@ final class AvisosImpresora
         }
 
         if ($tipo === self::DESCONECTADA) {
+            $referencia = (int) ($aviso['referencia'] ?? 0);
             $ultima = ColaImpresion::ultimaConsulta();
 
-            // Sin la última consulta (se borró la caché) no se sabe: sigue mientras la oficina esté abierta. Si no, mientras
-            // siga el mismo corte (no volvió a preguntar) y la oficina esté abierta
-            return Horario::abierto(now())
-                && ($ultima === null
-                    || ((string) $ultima->getTimestamp() === (string) ($aviso['referencia'] ?? '') && ! ColaImpresion::oficinaConectada()));
+            // Sin la última consulta (se borró la caché) no se sabe: sigue mientras la oficina esté abierta, solo el día
+            // del corte
+            if ($ultima === null) {
+                return $referencia > 0 && Horario::abierto(now())
+                    && \Illuminate\Support\Carbon::createFromTimestamp($referencia, config('app.timezone'))->isToday();
+            }
+
+            // La misma regla con que se crea y con que el ícono se pone rojo: mientras siga ese mismo corte (de hoy)
+            return self::caida() && $ultima->getTimestamp() === $referencia;
         }
 
         $ids = array_map('intval', (array) ($aviso['impresiones'] ?? []));
 
-        return $ids !== [] && in_array($tipo, [self::FALLIDO, self::VENCIDO], true)
-            && Impresion::query()
-                ->whereIn('id', $ids)
-                ->where('estado', $tipo === self::FALLIDO ? Impresion::FALLIDA : Impresion::VENCIDA)
-                ->exists();
+        if ($ids === [] || ! in_array($tipo, [self::FALLIDO, self::VENCIDO], true)) {
+            return false;
+        }
+
+        $siguen = Impresion::query()
+            ->whereIn('id', $ids)
+            ->where('estado', $tipo === self::FALLIDO ? Impresion::FALLIDA : Impresion::VENCIDA)
+            ->orderBy('id')
+            ->get(['id', 'descripcion', 'error', 'sin_vencer']);
+
+        if ($siguen->isEmpty()) {
+            return false;
+        }
+
+        if ($notificacion !== null && $siguen->count() < count(array_unique($ids))) {
+            [$titulo, $cuerpo] = self::texto($tipo, $siguen);
+            AvisosPanel::actualizar($notificacion, $titulo, $cuerpo, 'heroicon-o-printer', $tipo === self::FALLIDO ? 'danger' : 'warning', self::url(), [
+                'tipo' => $tipo,
+                'impresiones' => $siguen->pluck('id')->all(),
+            ]);
+        }
+
+        return true;
     }
 
     /**
@@ -212,10 +257,12 @@ final class AvisosImpresora
         $problemas = ColaImpresion::problemas();
         $caida = self::caida();
         $conectada = self::colorDeConexion($estado) === 'verde';
+        $alerta = $conectada ? self::alertaDeLaPc() : null;
 
         $noSalieron = $problemas === 0 ? '' : ($problemas === 1 ? '1 ticket no salió' : "{$problemas} tickets no salieron");
 
         $texto = match (true) {
+            $alerta !== null => $alerta . '.',
             $caida => 'desconectada. ' . $estado['detalle'],
             $conectada => 'conectada' . ($noSalieron !== '' ? ", pero {$noSalieron}" : '') . '.',
             default => Str::lower($estado['texto']) . '. ' . $estado['detalle'],
@@ -227,9 +274,24 @@ final class AvisosImpresora
 
         return [
             'estado' => $estado['estado'],
-            'color' => $problemas > 0 ? 'rojo' : self::colorDeConexion($estado),
+            'color' => $problemas > 0 || $alerta !== null ? 'rojo' : self::colorDeConexion($estado),
             'texto' => 'Impresora de la oficina: ' . $texto,
         ];
+    }
+
+    /**
+     * Lo que anda mal aunque la PC pregunte: está en el modo de prueba (guarda los tickets en un archivo, no imprime), o
+     * dos PC atienden la impresora a la vez. En corto, para el ícono; la página lo explica con qué hacer.
+     */
+    public static function alertaDeLaPc(): ?string
+    {
+        $pc = ColaImpresion::laPc();
+
+        return match (true) {
+            $pc['prueba'] => 'en modo de prueba, no imprime',
+            $pc['otra'] !== null => 'dos PC atienden la impresora a la vez',
+            default => null,
+        };
     }
 
     /**

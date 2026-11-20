@@ -72,6 +72,15 @@ class ColaImpresion
 
     private const CORTES = 'impresion.cortes';
 
+    /**
+     * Lo que cuenta la PC de la oficina en cada consulta (ImpresionAtender::paraElSistema): su nombre y el de su
+     * impresora, y si hace poco preguntó otra PC. En la caché, y se escribe solo cuando cambia.
+     */
+    private const PC = 'impresion.pc';
+
+    /** Una PC que pregunta con una clave que no es la del sistema: su nombre y cuándo (nunca la clave). */
+    private const CLAVE_MALA = 'impresion.clave_mala';
+
     /** ¿Este sistema deja los tickets en espera en vez de imprimirlos él mismo? */
     public static function activa(): bool
     {
@@ -251,13 +260,14 @@ class ColaImpresion
      * oficina abierta, fue un corte: se anota para la página "Impresora". La PC apagada de noche, o antes de abrir, no
      * es un corte.
      */
-    public static function anotarConsulta(): void
+    public static function anotarConsulta(array $desdeLaPc = []): void
     {
         $ahora = now();
         $antes = self::ultimaConsulta();
 
         // Primero la nueva: si llega otra consulta a la vez, ya ve esta y no anota el mismo corte
         Cache::put(self::ULTIMA_CONSULTA, $ahora->getTimestamp(), $ahora->copy()->addDays(7));
+        self::anotarPc($desdeLaPc, $antes);
 
         if ($antes !== null && $antes->gte($ahora->copy()->subSeconds(self::SEGUNDOS_SIN_NOTICIAS))) {
             return;
@@ -270,10 +280,85 @@ class ColaImpresion
             && Cache::add('impresion.corte.' . $antes->getTimestamp(), true, $ahora->copy()->addDays(2))) {
             $desde = $ahora->copy()->subDays(self::DIAS_DE_CORTES)->getTimestamp();
             $cortes = array_values(array_filter(self::cortesGuardados(), fn (array $corte): bool => $corte[1] >= $desde));
-            $cortes[] = [$antes->getTimestamp(), $ahora->getTimestamp()];
+            $cortes[] = [$antes->getTimestamp(), $ahora->getTimestamp(), self::causa($desdeLaPc)];
 
             Ajuste::guardar(self::CORTES, array_slice($cortes, -300));
         }
+    }
+
+    /**
+     * Por qué fue un corte, con lo que contó la PC en la consulta que lo cierra (una ventana vieja no lo cuenta: null).
+     * El servidor no lo puede saber solo: para él, un corte es un silencio.
+     */
+    private static function causa(array $desdeLaPc): ?string
+    {
+        if (blank($desdeLaPc['pc'] ?? null)) {
+            return null;
+        }
+
+        return match (true) {
+            (bool) ($desdeLaPc['primera'] ?? false) => 'se abrió la ventana de nuevo (se cerró, o se reinició la PC)',
+            (int) ($desdeLaPc['fallos'] ?? 0) > 0 => Str::limit(trim((string) ($desdeLaPc['motivo'] ?? '')) ?: 'sin conexión con el sistema', 80),
+            (int) ($desdeLaPc['silencio'] ?? 0) >= self::SEGUNDOS_SIN_NOTICIAS => 'la PC estuvo suspendida o la ventana en pausa',
+            default => null,
+        };
+    }
+
+    /**
+     * El nombre de la PC que pregunta y el de su impresora. Si cambió de una consulta a otra en menos de 2 minutos, son
+     * dos PC atendiendo la impresora (la que no tiene la térmica falla, o "imprime" en un archivo): queda anotada la otra.
+     */
+    private static function anotarPc(array $desdeLaPc, ?Carbon $consultaAnterior): void
+    {
+        $pc = Str::limit(trim((string) ($desdeLaPc['pc'] ?? '')), 60, '');
+
+        if ($pc === '') {
+            return;
+        }
+
+        $impresora = Str::limit(trim((string) ($desdeLaPc['impresora'] ?? '')), 60, '');
+        $guardado = (array) Cache::get(self::PC, []);
+        $otra = $guardado['otra'] ?? null;
+
+        if (($guardado['pc'] ?? $pc) !== $pc && $consultaAnterior?->gte(now()->subMinutes(2))) {
+            $otra = ['pc' => (string) $guardado['pc'], 'en' => now()->getTimestamp()];
+        }
+
+        $nuevo = ['pc' => $pc, 'impresora' => $impresora, 'otra' => $otra];
+
+        if ($nuevo !== $guardado) {
+            Cache::put(self::PC, $nuevo, now()->addDays(7));
+        }
+    }
+
+    /** Una PC preguntó con una clave que no es la del sistema (ImpresionController): su nombre y cuándo, nunca la clave. */
+    public static function anotarClaveMala(?string $pc): void
+    {
+        Cache::put(self::CLAVE_MALA, ['pc' => Str::limit(trim((string) $pc), 60, ''), 'en' => now()->getTimestamp()], now()->addHour());
+    }
+
+    /**
+     * Lo que se sabe de la PC que atiende la impresora, para la página y el ícono: su nombre y el de su impresora, si
+     * está en el modo de prueba (guarda los tickets en un archivo: no imprime), otra PC que preguntó en los últimos 2
+     * minutos y una que preguntó con la clave equivocada en los últimos 10.
+     *
+     * @return array{pc: ?string, impresora: ?string, prueba: bool, otra: ?string, claveMala: ?array{pc: string, en: Carbon}}
+     */
+    public static function laPc(): array
+    {
+        $guardado = (array) Cache::get(self::PC, []);
+        $otra = $guardado['otra'] ?? null;
+        $mala = (array) Cache::get(self::CLAVE_MALA, []);
+
+        return [
+            'pc' => filled($guardado['pc'] ?? null) ? (string) $guardado['pc'] : null,
+            'impresora' => filled($guardado['impresora'] ?? null) ? (string) $guardado['impresora'] : null,
+            'prueba' => ($guardado['impresora'] ?? null) === 'archivo',
+            'otra' => is_array($otra) && (int) ($otra['en'] ?? 0) >= now()->subMinutes(2)->getTimestamp() ? (string) $otra['pc'] : null,
+            'claveMala' => (int) ($mala['en'] ?? 0) >= now()->subMinutes(10)->getTimestamp()
+                ? ['pc' => (string) ($mala['pc'] ?? ''), 'en' => self::momento($mala['en'])]
+                : null,
+        ];
     }
 
     /** La última vez que la PC de la oficina preguntó (en la última semana), o null. */
@@ -300,12 +385,12 @@ class ColaImpresion
      * sin preguntar más de SEGUNDOS_SIN_NOTICIAS, con la oficina abierta. El abierto se muestra solo con la oficina
      * abierta: de noche la PC apagada no es un corte.
      *
-     * @return list<array{desde: Carbon, hasta: ?Carbon, segundos: int, minutos: int}>
+     * @return list<array{desde: Carbon, hasta: ?Carbon, segundos: int, minutos: int, causa: ?string}>
      */
     public static function cortesDeHoy(): array
     {
         $cortes = array_map(
-            fn (array $corte): array => self::corte(self::momento($corte[0]), self::momento($corte[1])),
+            fn (array $corte): array => self::corte(self::momento($corte[0]), self::momento($corte[1]), $corte[2]),
             array_values(array_filter(self::cortesGuardados(), fn (array $corte): bool => self::momento($corte[0])->isToday())),
         );
 
@@ -431,11 +516,28 @@ class ColaImpresion
         return $minutos < 60 ? $minutos . ' min' : intdiv($minutos, 60) . ' h' . ($minutos % 60 ? ' ' . ($minutos % 60) . ' min' : '');
     }
 
-    /** @return list<array{0: int, 1: int}> los cortes guardados, [desde, hasta] en segundos, del más viejo al más nuevo */
+    /** Cuándo terminó el corte que empezó en $desde (en segundos), o null si no terminó o no se anotó. */
+    public static function finDelCorte(int $desde): ?Carbon
+    {
+        foreach (self::cortesGuardados() as [$inicio, $fin]) {
+            if ($inicio === $desde) {
+                return self::momento($fin);
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @return list<array{0: int, 1: int, 2: ?string}> los cortes guardados, [desde, hasta] en segundos y su causa, del más
+     *                                                  viejo al más nuevo
+     */
     private static function cortesGuardados(): array
     {
         return array_values(array_filter(
-            array_map(fn ($corte): array => is_array($corte) ? [(int) ($corte[0] ?? 0), (int) ($corte[1] ?? 0)] : [0, 0], (array) Ajuste::obtener(self::CORTES, [])),
+            array_map(fn ($corte): array => is_array($corte)
+                ? [(int) ($corte[0] ?? 0), (int) ($corte[1] ?? 0), is_string($corte[2] ?? null) ? $corte[2] : null]
+                : [0, 0, null], (array) Ajuste::obtener(self::CORTES, [])),
             fn (array $corte): bool => $corte[0] > 0 && $corte[1] >= $corte[0],
         ));
     }
@@ -447,8 +549,8 @@ class ColaImpresion
             : null;
     }
 
-    /** @return array{desde: Carbon, hasta: ?Carbon, segundos: int, minutos: int} */
-    private static function corte(Carbon $desde, ?Carbon $hasta): array
+    /** @return array{desde: Carbon, hasta: ?Carbon, segundos: int, minutos: int, causa: ?string} */
+    private static function corte(Carbon $desde, ?Carbon $hasta, ?string $causa = null): array
     {
         $segundos = (int) abs($desde->diffInSeconds($hasta ?? now()));
 
@@ -457,6 +559,7 @@ class ColaImpresion
             'hasta' => $hasta,
             'segundos' => $segundos,
             'minutos' => max(1, (int) ceil($segundos / 60)),
+            'causa' => $causa,
         ];
     }
 
