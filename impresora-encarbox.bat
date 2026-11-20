@@ -9,16 +9,11 @@ cd /d "%~dp0"
 set PHP=php
 if exist "C:\xampp\php\php.exe" set PHP=C:\xampp\php\php.exe
 
-rem Con FFI (viene con XAMPP, pero sin cargar) la ventana apaga ella misma la "edicion rapida": con ella, un clic
-rem adentro la pone en pausa y deja de imprimir. Se carga solo para esta ventana, si esta su archivo y si php.ini no
-rem lo carga ya (cargarlo dos veces da un aviso al empezar)
-set "CONFFI="
-if exist "C:\xampp\php\ext\php_ffi.dll" (
-    "%PHP%" -m | findstr /i /x "FFI" >nul || set "CONFFI=-d extension=ffi -d ffi.enable=1"
-)
+rem Sin FFI: el 20 de noviembre, en la PC de la oficina, cargarlo en esta ventana la hizo cerrarse sola una y otra vez
+rem y dejo de imprimir. La "edicion rapida" la intenta apagar otro php, aparte (si falla, no frena la impresora)
 
 :inicio
-"%PHP%" %CONFFI% artisan impresion:atender
+"%PHP%" artisan impresion:atender
 rem 3: ya hay otra ventana atendiendo la impresora (ImpresionAtender::YA_HAY_OTRA). Esta no hace falta
 if "%ERRORLEVEL%"=="3" goto otra
 echo.
