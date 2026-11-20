@@ -6,6 +6,7 @@ use App\Jobs\AvisarAlCelular;
 use App\Models\Package;
 use App\Models\WhatsappBaja;
 use App\Models\WhatsappMensaje;
+use App\Notifications\AvisoPanel;
 use App\Services\CobroDomicilio;
 use App\Services\SeguimientoPaquete;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -170,6 +171,25 @@ class WebhookWhatsappTest extends TestCase
 
         $this->assertSame('solicitado', $paquete->fresh()->domicilio_estado);
         Queue::assertPushed(AvisarAlCelular::class, fn (AvisarAlCelular $t) => $t->tipo === 'otra_vez' && $t->paquete === $paquete->id);
+    }
+
+    public function test_la_campana_del_panel_avisa_el_pedido_y_los_mensajes_sin_respuesta(): void
+    {
+        $caja = $this->usuario('cajero');
+        $paquete = $this->paquete();
+        $campana = fn () => $caja->unreadNotifications()->where('type', AvisoPanel::class)->get();
+
+        // Un mensaje que el sistema no contesta solo: a la campana, para que alguien lo lea
+        $this->llega(['type' => 'text', 'text' => ['body' => '¿Hasta qué hora atienden?']])->assertOk();
+        $this->assertSame(['«¿Hasta qué hora atienden?»'], $campana()->pluck('data.body')->all());
+
+        // El pedido de domicilio lo atiende el sistema: la referencia avisa como pedido, no como mensaje
+        $this->boton('DOMICILIO', $paquete)->assertOk();
+        $this->llega(['type' => 'location', 'location' => ['latitude' => -17.38, 'longitude' => -66.15]])->assertOk();
+        $this->llega(['type' => 'text', 'text' => ['body' => 'Casa azul de dos pisos']])->assertOk();
+
+        // (llegan en el mismo segundo: sin un orden fijo)
+        $this->assertSame(['Domicilio por cobrar', 'Mensaje de Cliente D.'], $campana()->pluck('data.title')->sort()->values()->all());
     }
 
     public function test_un_paquete_ya_entregado_no_vuelve_a_empezar(): void

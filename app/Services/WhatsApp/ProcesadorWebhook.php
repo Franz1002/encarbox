@@ -7,6 +7,7 @@ use App\Models\Package;
 use App\Models\WhatsappBaja;
 use App\Models\WhatsappMensaje;
 use App\Services\Avisos\AvisosCelular;
+use App\Services\Avisos\AvisosPanel;
 use App\Services\CobroDomicilio;
 use App\Services\ComprobantePago;
 use App\Services\DevolucionDomicilio;
@@ -121,6 +122,8 @@ class ProcesadorWebhook
         }
 
         if (in_array($tipo, self::RESPONDER_A, true)) {
+            // A la campana del panel: alguien tiene que leerlo (abrir la conversación lo apaga)
+            AvisosPanel::mensaje($registro);
             $this->responderAutomatico($registro->telefono);
         }
     }

@@ -216,6 +216,15 @@ class Conversaciones
             ->count('whatsapp_mensajes.telefono');
     }
 
+    /**
+     * ¿Ese cliente escribió algo que nadie leyó todavía? Abrir la conversación lo da por leído, para todos: con eso se
+     * apaga su aviso en la campana del panel (App\Services\Avisos\AvisosPanel).
+     */
+    public static function tieneSinLeer(string $telefono): bool
+    {
+        return self::sinLeerDe($telefono, WhatsappVisto::where('telefono', $telefono)->value('visto_at')) > 0;
+    }
+
     /** Lo que el cliente manda al tocar algo que el sistema ya responde solo. */
     private const TIPOS_AUTOMATICOS = ['button', 'interactive', 'location'];
 

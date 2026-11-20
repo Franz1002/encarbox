@@ -1,0 +1,9 @@
+/* La campana del panel (App\Services\Avisos\AvisosPanel): el número en rojo, como en Facebook, para que se vea de
+   lejos. Filament lo pinta con su color principal (ámbar), en línea: por eso va con !important. Con las variables del
+   tema (--eb-danger cambia sola con el tema claro y el oscuro). */
+.fi-topbar-database-notifications-btn .fi-badge {
+  background-color: var(--eb-danger) !important;
+  color: rgb(var(--danger-50)) !important;
+  --tw-ring-color: transparent !important;
+  font-weight: 600;
+}

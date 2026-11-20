@@ -83,6 +83,8 @@ final class AvisosCelular
             ? (string) Carbon::parse($paquete->domicilio_comprobante_at)->getTimestamp()
             : null;
 
+        // En la campana del panel, ya (AvisosPanel); al celular, por la cola
+        AvisosPanel::avisar($tipo, $paquete, $comprobante);
         self::programar($tipo, $paquete, $comprobante, null);
     }
 
@@ -287,8 +289,8 @@ final class AvisosCelular
         }
     }
 
-    /** "a las 14:52" si es hoy; si no, "mañana a las 8:30" o "el 21 de noviembre a las 9:10". */
-    private static function hora(CarbonInterface $momento): string
+    /** "a las 14:52" si es hoy; si no, "mañana a las 8:30" o "el 21 de noviembre a las 9:10". También para la campana. */
+    public static function hora(CarbonInterface $momento): string
     {
         return match (true) {
             $momento->isToday() => 'a las ' . $momento->format('H:i'),

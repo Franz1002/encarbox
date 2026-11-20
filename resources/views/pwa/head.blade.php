@@ -59,3 +59,7 @@
 {{-- Los avisos al celular de quienes cobran: activarlos en "Mi cuenta" y mantenerlos al día (App\Services\Avisos\AvisosCelular).
      También lo arranca PwaServiceProvider, solo para administradores y caja --}}
 <script src="{{ $v('js/avisos-celular.js') }}"></script>
+{{-- La campana de arriba en vivo: lo nuevo flotando, con sonido, y el número rojo (App\Services\Avisos\AvisosPanel).
+     También la arranca PwaServiceProvider, solo para administradores y caja --}}
+<link rel="stylesheet" href="{{ $v('css/campana.css') }}">
+<script src="{{ $v('js/campana.js') }}"></script>
