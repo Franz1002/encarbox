@@ -110,7 +110,7 @@ class ImpresionAtender extends Command
 
             // En la consola de Windows, un clic adentro empieza a seleccionar texto y deja en pausa lo que escribe en ella.
             // La ventana lo apaga ella misma; si no pudo, lo dice
-            if (! $this->sinEdicionRapida()) {
+            if ($this->sinEdicionRapida() !== null) {
                 $this->line('No hagas clic adentro: Windows la pone en pausa (el título dice «Seleccionar») y deja de imprimir. Si pasó, aprieta Esc.');
             }
         }
@@ -389,57 +389,65 @@ class ImpresionAtender extends Command
      * Apaga la «edición rápida» de la consola de esta ventana: con ella, un clic adentro empieza a seleccionar texto y
      * deja en pausa a la ventana (el título dice «Seleccionar») hasta que alguien aprieta Esc, y mientras tanto no imprime.
      * El instalador la apaga en el registro de Windows, pero el 20 de noviembre, en la PC de la oficina, no alcanzó: un
-     * clic la puso en pausa igual (una clave propia de las ventanas de cmd, o el acceso directo, la vuelve a encender).
-     * Por eso la ventana la apaga ella misma, en su propia consola, al empezar.
+     * clic la puso en pausa igual. Por eso la ventana la apaga ella misma, en su propia consola, al empezar.
      *
-     * Hace falta FFI (para llamar a Windows desde PHP), que en XAMPP viene sin cargar: si no está, lo hace otro php que
-     * lo carga (-d extension=ffi), la apaga y termina. El modo es de la consola, no del proceso: queda apagada mientras
-     * esta ventana siga abierta. Fuera de Windows no hay nada que apagar. Devuelve si quedó apagada; nunca frena nada.
+     * Hace falta FFI (para llamar a Windows desde PHP), que XAMPP trae sin cargar. Lo mejor es que lo cargue esta misma
+     * ventana: impresora-encarbox.bat le pasa «-d extension=ffi» si está el archivo. Así se hizo desde la segunda vuelta
+     * del 20 de noviembre: la primera lo hacía solo otro php, que lo cargaba, la apagaba y terminaba, y en la PC de la
+     * oficina no pudo (sin decir por qué). Eso queda para cuando la ventana se abre sin el .bat. El modo es de la
+     * consola, no del proceso: queda apagada mientras esta ventana siga abierta.
+     *
+     * Devuelve null si un clic adentro ya no la pone en pausa (también si ya estaba apagada, desde Propiedades); si no,
+     * por qué, que queda en el registro de esta PC. Fuera de Windows no hay nada que apagar. Nunca frena nada.
      */
-    private function sinEdicionRapida(): bool
+    private function sinEdicionRapida(): ?string
     {
         if (PHP_OS_FAMILY !== 'Windows') {
-            return true;
+            return null;
         }
 
-        $apagada = extension_loaded('ffi') ? self::apagarEdicionRapida() : $this->apagarConOtroPhp();
+        $motivo = extension_loaded('ffi') ? self::apagarEdicionRapida() : $this->apagarConOtroPhp();
 
         try {
-            logger()->log($apagada ? 'info' : 'warning', $apagada
-                ? 'Impresora: un clic adentro de la ventana ya no la pone en pausa (edición rápida apagada)'
-                : 'Impresora: no se pudo apagar la edición rápida de la ventana: un clic adentro la pone en pausa');
+            logger()->log($motivo === null ? 'info' : 'warning', $motivo === null
+                ? 'Impresora: un clic adentro de la ventana no la pone en pausa (edición rápida apagada)'
+                : 'Impresora: no se pudo apagar la edición rápida de la ventana (' . $motivo . '): un clic adentro la pone en pausa');
         } catch (\Throwable) {
             // El registro de esta PC no frena la impresora
         }
 
-        return $apagada;
+        return $motivo;
     }
 
-    /** Otro php, con FFI cargado, apaga la edición rápida de esta misma consola (la comparte) y termina. */
-    private function apagarConOtroPhp(): bool
+    /**
+     * Otro php, con FFI cargado, apaga la edición rápida de esta misma consola (la comparte) y termina. Lo que dice (por
+     * qué no pudo) va a un archivo y no a NUL ni a una tubería: así se sabe, y en Windows una tubería sin leer puede
+     * trabar al otro php. Devuelve null si pudo; si no, por qué.
+     */
+    private function apagarConOtroPhp(): ?string
     {
         if (! function_exists('proc_open')) {
-            return false;
+            return 'PHP sin FFI y sin poder abrir otro php';
         }
 
-        // Fuera de Windows no se usa, pero así se puede probar en cualquier lado
-        $nulo = PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null';
+        $salida = storage_path('app/impresion-pausa.txt');
 
         try {
-            // Su salida no se muestra: si esta PC no tiene FFI, PHP avisa en inglés que no lo encontró
             $proceso = proc_open(
                 [PHP_BINARY, '-d', 'extension=ffi', '-d', 'ffi.enable=1', '-r', self::codigoDelOtroPhp()],
-                [0 => ['file', $nulo, 'r'], 1 => ['file', $nulo, 'w'], 2 => ['file', $nulo, 'w']],
+                [0 => ['pipe', 'r'], 1 => ['file', $salida, 'w'], 2 => ['redirect', 1]],
                 $tuberias,
                 base_path(),
             );
 
             if (! is_resource($proceso)) {
-                return false;
+                return 'no se pudo abrir otro php';
             }
 
-            // Tarda menos de un segundo; si se colgara, la ventana no se queda esperando
-            $hasta = microtime(true) + 10;
+            fclose($tuberias[0]);
+
+            // Tarda uno o dos segundos (en la PC de la oficina, más); si se colgara, la ventana no se queda esperando
+            $hasta = microtime(true) + 20;
 
             while (($estado = proc_get_status($proceso))['running'] && microtime(true) < $hasta) {
                 usleep(50_000);
@@ -450,11 +458,18 @@ class ImpresionAtender extends Command
             }
 
             proc_close($proceso);
+            $dijo = trim((string) @file_get_contents($salida));
 
             // El código de salida vale la primera vez que se lo ve terminado (proc_close ya no lo tiene)
-            return ! $estado['running'] && $estado['exitcode'] === 0;
-        } catch (\Throwable) {
-            return false;
+            return match (true) {
+                $estado['running'] => 'el otro php tardó más de 20 segundos',
+                $estado['exitcode'] === 0 => null,
+                default => 'el otro php terminó con ' . $estado['exitcode'] . ($dijo !== '' ? ': ' . Str::limit($dijo, 300) : ''),
+            };
+        } catch (\Throwable $e) {
+            return 'otro php: ' . Str::limit($e->getMessage(), 300);
+        } finally {
+            @unlink($salida);
         }
     }
 
@@ -462,18 +477,26 @@ class ImpresionAtender extends Command
     public static function codigoDelOtroPhp(): string
     {
         return 'require ' . var_export(base_path('vendor/autoload.php'), true) . '; '
-            . 'exit(\\' . self::class . '::apagarEdicionRapida() ? 0 : 1);';
+            . '$motivo = \\' . self::class . '::apagarEdicionRapida(); '
+            . 'if ($motivo !== null) { echo $motivo; exit(1); } exit(0);';
     }
 
     /**
      * Saca ENABLE_QUICK_EDIT_MODE (0x40) del modo de la entrada de la consola, con ENABLE_EXTENDED_FLAGS (0x80): sin
      * este último, Windows no la cambia. Se abre la entrada de la consola por su nombre (CONIN$), así sirve aunque la
-     * entrada de PHP venga de otro lado. Pública y sin nada del sistema: la llama también el php de apagarConOtroPhp().
+     * entrada de PHP venga de otro lado. Si ya estaba apagada no toca nada, y después de apagarla lo comprueba.
+     *
+     * Devuelve null si quedó apagada; si no, por qué (con el número de error de Windows). Pública y sin nada del sistema:
+     * la llama también el php de apagarConOtroPhp().
      */
-    public static function apagarEdicionRapida(): bool
+    public static function apagarEdicionRapida(): ?string
     {
-        if (PHP_OS_FAMILY !== 'Windows' || ! extension_loaded('ffi')) {
-            return false;
+        if (PHP_OS_FAMILY !== 'Windows') {
+            return 'no es Windows';
+        }
+
+        if (! extension_loaded('ffi')) {
+            return 'PHP no tiene FFI cargado';
         }
 
         try {
@@ -484,6 +507,7 @@ class ImpresionAtender extends Command
                 int GetConsoleMode(HANDLE consola, unsigned long *modo);
                 int SetConsoleMode(HANDLE consola, unsigned long modo);
                 int CloseHandle(HANDLE objeto);
+                unsigned long GetLastError(void);
             ', 'kernel32.dll');
 
             // Para leer y escribir (GENERIC_READ | GENERIC_WRITE), compartida, la que ya existe (OPEN_EXISTING)
@@ -491,22 +515,36 @@ class ImpresionAtender extends Command
 
             // INVALID_HANDLE_VALUE es -1
             if ($consola === null || \FFI::cast('intptr_t', $consola)->cdata === -1) {
-                return false;
+                return 'no se pudo abrir la consola (error ' . $windows->GetLastError() . ')';
             }
 
             try {
                 $modo = \FFI::new('unsigned long');
 
                 if (! $windows->GetConsoleMode($consola, \FFI::addr($modo))) {
-                    return false;
+                    return 'no se pudo leer la consola (error ' . $windows->GetLastError() . ')';
                 }
 
-                return (bool) $windows->SetConsoleMode($consola, ($modo->cdata & ~0x40) | 0x80);
+                // Ya estaba apagada (por ejemplo, desde Propiedades de la ventana): no hay nada que hacer
+                if (($modo->cdata & 0x40) === 0) {
+                    return null;
+                }
+
+                if (! $windows->SetConsoleMode($consola, ($modo->cdata & ~0x40) | 0x80)) {
+                    return 'Windows no dejó cambiar la consola (error ' . $windows->GetLastError() . ')';
+                }
+
+                // Lo que importa es que quede apagada
+                if (! $windows->GetConsoleMode($consola, \FFI::addr($modo)) || ($modo->cdata & 0x40) !== 0) {
+                    return 'Windows la dejó encendida';
+                }
+
+                return null;
             } finally {
                 $windows->CloseHandle($consola);
             }
-        } catch (\Throwable) {
-            return false;
+        } catch (\Throwable $e) {
+            return 'FFI: ' . Str::limit($e->getMessage(), 200);
         }
     }
 
