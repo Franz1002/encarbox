@@ -396,6 +396,26 @@ class ImpresoraTest extends TestCase
         $this->assertCount(1, $this->pregunta());
     }
 
+    public function test_los_talones_de_dos_paquetes_del_mismo_recibo_son_dos_tickets(): void
+    {
+        // Con la PC desconectada, se reimprime el talón de uno y después el del otro (Cambiar casillero, por ejemplo)
+        $maria = $this->paquete(['lote' => 'R-01005', 'destinatario_nombre' => 'María Fernández']);
+        $juan = $this->paquete(['lote' => 'R-01005', 'destinatario_nombre' => 'Juan Pérez']);
+
+        \App\Services\TicketTermico::imprimir(collect([$maria]), conTalones: true, conRecibo: false);
+        \App\Services\TicketTermico::imprimir(collect([$juan]), conTalones: true, conRecibo: false);
+
+        // Los dos esperan: no son el mismo ticket
+        $this->assertSame([
+            "1 talón de {$maria->codigo} (recibo R-01005)",
+            "1 talón de {$juan->codigo} (recibo R-01005)",
+        ], Impresion::query()->where('estado', Impresion::PENDIENTE)->orderBy('id')->pluck('descripcion')->all());
+
+        // El mismo talón pedido otra vez, sí: sale uno solo
+        \App\Services\TicketTermico::imprimir(collect([$maria]), conTalones: true, conRecibo: false);
+        $this->assertSame(2, Impresion::query()->where('estado', Impresion::PENDIENTE)->count());
+    }
+
     public function test_si_la_pc_avisa_tarde_que_salio_queda_enviado(): void
     {
         $ticket = $this->ticket('Comprobante de entrega ENB-K3A7UV');
