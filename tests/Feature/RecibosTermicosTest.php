@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Filament\Pages\EntregaPaquete;
 use App\Models\Impresion;
+use App\Models\Movimiento;
+use App\Models\Package;
 use App\Services\PagoRemitente;
 use App\Services\TicketTermico;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -170,6 +172,38 @@ class RecibosTermicosTest extends TestCase
         $bytes = $this->ticket();
         $this->assertSame($renglones + 1, substr_count($bytes, "\n"));
         $this->assertStringStartsWith('6 M. Villavicencio 70000001 Mochila', $this->renglon($bytes, 'Villavicencio'));
+    }
+
+    public function test_los_recibos_de_prueba_salen_sin_guardar_ningun_paquete(): void
+    {
+        // En el hosting todo es de verdad: los de prueba no se guardan, no tocan la caja y sus códigos no abren nada
+        $this->artisan('ticket:recibos-prueba')
+            ->expectsOutputToContain('Los recibos de prueba (1 paquete, 3 paquetes, 10 paquetes) quedaron en espera.')
+            ->assertSuccessful();
+
+        $this->assertSame(0, Package::count());
+        $this->assertSame(0, Movimiento::count());
+        $this->assertSame(
+            ['Recibo de prueba con 1 paquete', 'Recibo de prueba con 3 paquetes', 'Recibo de prueba con 10 paquetes'],
+            Impresion::query()->orderBy('id')->pluck('descripcion')->all(),
+        );
+
+        // El de 3, con el detalle de cada uno; el de 10, en letra chica, con lo especial corto («GOLPEADO»)
+        $tres = base64_decode(Impresion::query()->where('descripcion', 'Recibo de prueba con 3 paquetes')->value('datos'));
+        $this->assertStringContainsString('Documentos - Caja golpeada', $tres);
+        $diez = $this->ticket();
+        $this->assertMatchesRegularExpression('/RECIBO PRUEBA . 10 paquetes/', $diez);
+        $this->assertStringContainsString("\x1bM\x01", $diez);
+        $this->assertStringContainsString('Documentos - GOLPEADO', $diez);
+        $this->assertStringContainsString('ENB-PRUE10', $diez);
+
+        // Uno solo, del tamaño que se pida y sin pagos; lo que no es un número de 1 a 30, no
+        $this->artisan('ticket:recibos-prueba', ['cuantos' => ['4'], '--sin-pago' => true])->assertSuccessful();
+        $this->assertSame('Recibo de prueba con 4 paquetes, sin pago', Impresion::query()->latest('id')->value('descripcion'));
+        $this->assertStringNotContainsString('PAGADO', $this->ticket());
+
+        $this->artisan('ticket:recibos-prueba', ['cuantos' => ['31']])->assertFailed();
+        $this->assertSame(0, Package::count());
     }
 
     public function test_al_entregar_no_se_imprime_nada_y_el_comprobante_sale_si_lo_piden(): void

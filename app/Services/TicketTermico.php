@@ -27,6 +27,9 @@ class TicketTermico
     // El nombre en la lista del recibo de 4 o más paquetes: más largo, va con la inicial del nombre («M. Villavicencio»)
     private const NOMBRE_EN_LISTA = 18;
 
+    // Cómo llegó, en esa lista: corto y en mayúsculas, como FRAGIL («Caja golpeada» no dejaba lugar para qué es)
+    private const LLEGO_EN_LISTA = ['golpeado' => 'GOLPEADO', 'abierto' => 'ABIERTO', 'mojado' => 'MOJADO'];
+
     // Talón dibujado como imagen: papel de 80 mm = 576 puntos de ancho
     private const PX_ANCHO = 576;
     private const PX_MARGEN = 10;
@@ -148,6 +151,24 @@ class TicketTermico
             $ticket->p->cut();
 
             $ticket->terminar('Ticket de prueba');
+        } finally {
+            $ticket->p->close();
+        }
+    }
+
+    /**
+     * Un recibo del remitente con paquetes inventados y sin guardar, para ver cómo sale en el papel (lo usa
+     * `php artisan ticket:recibos-prueba`). En la cola va con su propio nombre, así dos de prueba no se reemplazan.
+     */
+    public static function imprimirReciboDePrueba(Collection $paquetes, string $nota = ''): void
+    {
+        $ticket = new self();
+
+        try {
+            $ticket->recibo($paquetes);
+
+            $cuantos = $paquetes->count();
+            $ticket->terminar('Recibo de prueba con ' . $cuantos . ($cuantos === 1 ? ' paquete' : ' paquetes') . $nota);
         } finally {
             $ticket->p->close();
         }
@@ -366,13 +387,19 @@ class TicketTermico
     }
 
     /**
-     * Qué es, en lo que queda del renglón: la descripción con lo especial al final («Celular - FRAGIL»). Si no entra, la
-     * descripción se acorta en una palabra y termina en «...» (sin eso, una parte después de «;» que no se ve contaría un
-     * bulto menos), y lo especial queda entero.
+     * Qué es, en lo que queda del renglón: la descripción con lo especial al final, corto y en mayúsculas («Celular -
+     * FRAGIL», «Documentos - GOLPEADO»). Si no entra, la descripción se acorta en una palabra y termina en «...» (sin
+     * eso, una parte después de «;» que no se ve contaría un bulto menos), y lo especial queda entero.
      */
     private function queEsEnLista(Package $paquete, int $lugar): string
     {
-        $extras = $this->extras($paquete);
+        $extras = implode(' - ', array_filter([
+            $paquete->fragil ? 'FRAGIL' : '',
+            $paquete->domicilio ? 'DOMICILIO' : '',
+            $paquete->estado_recepcion && $paquete->estado_recepcion !== 'buen_estado'
+                ? (self::LLEGO_EN_LISTA[$paquete->estado_recepcion] ?? $this->estadoRecepcion($paquete))
+                : '',
+        ]));
         $cola = $extras !== '' ? ' - ' . $extras : '';
         $descripcion = (string) $paquete->descripcion;
 
