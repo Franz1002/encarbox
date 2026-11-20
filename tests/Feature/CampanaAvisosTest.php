@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Pages\Conversaciones as PaginaConversaciones;
 use App\Jobs\AvisarAlCelular;
 use App\Models\Package;
 use App\Models\User;
@@ -15,7 +16,9 @@ use Filament\Livewire\DatabaseNotifications;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Sleep;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -253,6 +256,22 @@ class CampanaAvisosTest extends TestCase
         $this->assertSame(['Mensaje de 70000222'], $this->campana($admin)->pluck('data.title')->all());
     }
 
+    public function test_un_aviso_no_se_pierde_si_su_fila_no_avanza(): void
+    {
+        $caja = $this->usuario('cajero');
+        // La espera simulada adelanta el reloj de la prueba: sin eso, con la hora fija, esperaría para siempre
+        Sleep::fake(syncWithCarbon: true);
+
+        // Otro aviso de la misma conversación que no termina (o un candado que quedó tomado): a los 3 segundos, igual
+        Cache::lock('campana-mensaje-59170000001', 60)->get();
+        AvisosPanel::mensaje($this->mensaje('Hola'));
+        $this->assertCount(1, $this->campana($caja));
+
+        Cache::lock('campana-paquete-' . ($paquete = $this->pedido())->id, 60)->get();
+        AvisosCelular::avisar('pedido', $paquete);
+        $this->assertSame(['Domicilio por cobrar', 'Mensaje de 70000001'], $this->campana($caja)->pluck('data.title')->sort()->values()->all());
+    }
+
     public function test_lo_que_escribe_el_cliente_se_ve_tal_cual_nunca_como_un_enlace(): void
     {
         $caja = $this->usuario('cajero');
@@ -274,42 +293,93 @@ class CampanaAvisosTest extends TestCase
         $this->actingAs($caja);
         $url = route('filament.admin.avisos.campana');
 
-        // La primera vez, sin "desde": el número y lo que ya había (la página lo anota como mostrado, sin mostrarlo)
+        // El número y lo suyo sin ver de los últimos minutos (la página lleva la cuenta de qué ya sonó y qué ya salió)
         $paquete = $this->pedido();
         AvisosCelular::avisar('pedido', $paquete);
         $primera = $this->getJson($url)->assertOk()->assertHeader('Cache-Control', 'no-store, private')->json();
         $this->assertSame(1, $primera['sinVer']);
         $this->assertSame(['pedido'], array_column($primera['nuevos'], 'tipo'));
 
-        // Llega un mensaje: sale en "nuevos", sin el aviso del celular (los mensajes no van al celular). Vuelve a venir
-        // el pedido, del mismo segundo de la primera pregunta: así nada se pierde, y la página no lo repite (ya lo anotó)
+        // Llega un mensaje: sale primero, sin el aviso del celular (los mensajes no van al celular). El pedido sigue
+        // viniendo mientras sea reciente y no se vea: la página no lo repite (ya lo anotó)
         Carbon::setTestNow(now()->addSeconds(20));
         AvisosPanel::mensaje($this->mensaje('¿Ya llegó mi paquete?'));
-        $segunda = $this->getJson($url . '?desde=' . urlencode($primera['ahora']))->assertOk()->json();
+        $segunda = $this->getJson($url)->assertOk()->json();
         $this->assertSame(2, $segunda['sinVer']);
         $this->assertSame(['mensaje', 'pedido'], array_column($segunda['nuevos'], 'tipo'));
         $this->assertSame($primera['nuevos'][0]['id'], $segunda['nuevos'][1]['id']);
         $this->assertSame('59170000001', $segunda['nuevos'][0]['telefono']);
         $this->assertFalse($segunda['nuevos'][0]['alCelular']);
 
-        // Pasado ese segundo, ya no viene
-        Carbon::setTestNow(now()->addSeconds(20));
-        $this->assertSame([], $this->getJson($url . '?desde=' . urlencode(now()->toIso8601String()))->assertOk()->json('nuevos'));
+        // Pasados los minutos de "reciente", ya no suenan ni salen flotando: quedan en la campana, con el número
+        Carbon::setTestNow(now()->addMinutes(AvisosPanel::MINUTOS_RECIENTE + 1));
+        $tarde = $this->getJson($url)->assertOk()->json();
+        $this->assertSame([], $tarde['nuevos']);
+        $this->assertSame(2, $tarde['sinVer']);
 
         // Un comprobante, en el horario: ese sí va también al celular
-        Carbon::setTestNow(now()->addSeconds(20));
         CobroDomicilio::cobrar($paquete->fresh(), 15);
+        Carbon::setTestNow(now()->addSeconds(20));
         $paquete->forceFill(['domicilio_comprobante_at' => now()])->save();
         AvisosCelular::avisar('comprobante', $paquete->fresh());
-        $tercera = $this->getJson($url . '?desde=' . urlencode(now()->toIso8601String()))->assertOk()->json();
+        $tercera = $this->getJson($url)->assertOk()->json();
         $this->assertSame(['comprobante'], array_column($tercera['nuevos'], 'tipo'));
         $this->assertTrue($tercera['nuevos'][0]['alCelular']);
         $this->assertSame('/admin/mapa-domicilios?paquete=' . $paquete->id, $tercera['nuevos'][0]['url']);
         // El del pedido se apagó al cobrarle (y lo reemplazó el del comprobante)
         $this->assertSame(2, $tercera['sinVer']);
+    }
 
-        // Un "desde" que no se entiende no rompe nada
-        $this->getJson($url . '?desde=cualquier-cosa')->assertOk();
+    public function test_la_campana_no_gasta_los_pedidos_de_la_prueba_de_avisos(): void
+    {
+        $this->actingAs($this->usuario('cajero'));
+
+        // La campana tiene su propia cuenta: 60 por minuto
+        for ($i = 0; $i < 60; $i++) {
+            $this->getJson(route('filament.admin.avisos.campana'))->assertOk();
+        }
+        $this->getJson(route('filament.admin.avisos.campana'))->assertStatus(429);
+
+        // "Enviar un aviso de prueba" y activarlos, la suya: no se gastaron
+        $this->postJson(route('filament.admin.avisos.probar'), ['endpoint' => 'https://fcm.googleapis.com/fcm/send/no-existe'])->assertOk();
+        $this->postJson(route('filament.admin.avisos.quitar'), ['endpoint' => 'https://fcm.googleapis.com/fcm/send/no-existe'])->assertOk();
+    }
+
+    public function test_conversaciones_da_por_leido_solo_lo_que_alguien_mira(): void
+    {
+        $caja = $this->usuario('cajero');
+        $this->actingAs($caja);
+        $this->mensaje('Hola');
+        $leido = fn (): bool => ! Conversaciones::tieneSinLeer('59170000001');
+
+        // Abrir la página en la conversación (el "Ver" de la campana) la da por leída
+        $pagina = Livewire::withQueryParams(['tel' => '59170000001'])->test(PaginaConversaciones::class);
+        $this->assertTrue($leido());
+
+        // Llega otro mensaje, y la página se actualiza sola: si nadie la mira (escondida, o sin usarla), sigue sin leer
+        Carbon::setTestNow(now()->addMinute());
+        AvisosPanel::mensaje($this->mensaje('¿Me escuchan?'));
+        $pagina->call('refrescar', false);
+        $this->assertFalse($leido());
+        $this->assertSame(0, AvisosPanel::apagarResueltos());
+        $this->assertCount(1, $this->campana($caja));
+
+        // Alguien la mira: queda leída, y el aviso de la campana se apaga para todos
+        Carbon::setTestNow(now()->addSeconds(10));
+        $pagina->call('refrescar', true);
+        $this->assertTrue($leido());
+        $this->assertSame(1, AvisosPanel::apagarResueltos());
+
+        // Abrirla desde la lista o responder, también
+        Carbon::setTestNow(now()->addMinute());
+        $this->mensaje('Gracias');
+        Livewire::test(PaginaConversaciones::class)->call('abrir', '59170000001');
+        $this->assertTrue($leido());
+
+        Carbon::setTestNow(now()->addMinute());
+        $this->mensaje('¿Y el paquete?');
+        $pagina->set('texto', '')->call('enviar');
+        $this->assertTrue($leido());
     }
 
     public function test_el_repartidor_no_tiene_campana(): void

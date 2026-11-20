@@ -1,53 +1,65 @@
 /*
- * La campana del panel (App\Services\Avisos\AvisosPanel), en la página: cada 20 segundos pregunta qué hay de nuevo.
- * Si hay, lo muestra flotando en la esquina (con "Ver"), suena, pone al día el número de la campana y lo escribe
- * también en la pestaña: "(2) Mapa de domicilios". Lo arranca PwaServiceProvider, solo para quienes cobran
+ * La campana del panel (App\Services\Avisos\AvisosPanel), en la página: cada 20 segundos pregunta qué tiene sin ver de
+ * los últimos minutos. Lo nuevo suena, sale flotando en la esquina (con "Ver"), pone al día el número de la campana y
+ * lo escribe también en la pestaña: "(2) Mapa de domicilios". Lo arranca PwaServiceProvider, solo para quienes cobran
  * (window.EncarboxCampana.iniciar). Si algo falla, se calla: nunca rompe la página.
  *
- * Con varias pestañas abiertas, cada aviso sale flotando una sola vez (se anota en localStorage cuáles ya salieron).
- * Con la pestaña escondida, suena igual y el aviso sale al volver a ella.
+ * Con varias pestañas abiertas, cada aviso suena una sola vez en el navegador, aunque llegue a una pestaña escondida, y
+ * sale flotando en la que se está mirando (si no se mira ninguna, en la primera a la que se vuelve, si sigue sin ver).
+ * Las dos cuentas, qué sonó y qué salió, se guardan en localStorage, compartidas entre las pestañas.
  */
 (function () {
     'use strict';
 
     var cfg = null;
-    // Hasta cuándo se miró: lo que llegó después es lo nuevo. Compartido entre pestañas
-    var DESDE = 'encarbox-campana-desde';
-    // Los últimos avisos que ya salieron flotando, para no repetirlos en otra pestaña ni al cambiar de página
+    // Los últimos avisos que ya sonaron en este navegador, y los que ya salieron flotando
+    var SONADOS = 'encarbox-campana-sonados';
     var MOSTRADOS = 'encarbox-campana-mostrados';
     var reloj = null;
     var detenido = false;
     var titulo = document.title;
     var ultimoSinVer = null;
     var audio = null;
-    // Los que llegaron con la pestaña escondida: salen al volver a ella
-    var pendientes = [];
     // Este navegador recibe los avisos al celular: esos ya suenan en el celular, la página no suena otra vez
     var conAvisosAlCelular = false;
 
-    function leer(clave) {
-        try { return localStorage.getItem(clave); } catch (e) { return null; }
+    // ── Lo que ya sonó y lo que ya salió (compartido entre las pestañas) ───────────────────────────────────
+
+    // También en memoria: si el navegador no deja guardar, por lo menos esta página no repite nada
+    var memoria = {};
+
+    function guardada(clave) {
+        try {
+            var valor = JSON.parse(localStorage.getItem(clave) || '[]');
+            return Array.isArray(valor) ? valor : [];
+        } catch (e) {
+            return [];
+        }
     }
 
-    function anotar(clave, valor) {
-        try { localStorage.setItem(clave, valor); } catch (e) { /* sin permiso para guardar: puede repetirse alguno */ }
+    function lista(clave) {
+        return (memoria[clave] || []).concat(guardada(clave));
     }
 
-    function mostrados() {
-        try { return JSON.parse(leer(MOSTRADOS) || '[]'); } catch (e) { return []; }
+    function anotar(clave, nuevos) {
+        if (!nuevos.length) return;
+        memoria[clave] = (memoria[clave] || []).concat(nuevos).slice(-60);
+        var hay = guardada(clave);
+        nuevos.forEach(function (id) { if (hay.indexOf(id) === -1) hay.push(id); });
+        try { localStorage.setItem(clave, JSON.stringify(hay.slice(-60))); } catch (e) { /* sin permiso: vale la memoria */ }
     }
 
-    function marcarMostrados(ids) {
-        var lista = mostrados();
-        ids.forEach(function (id) { if (lista.indexOf(id) === -1) lista.push(id); });
-        anotar(MOSTRADOS, JSON.stringify(lista.slice(-60)));
+    function ids(avisos) {
+        return avisos.map(function (aviso) { return aviso.id; });
     }
 
     // ── El sonido: dos notas cortas, hechas con el navegador (sin archivos de audio) ─────────────────
 
-    // El navegador deja sonar recién después de que la persona toca la página (en la app instalada, desde el principio)
+    // El navegador deja sonar recién después de que la persona toca la página o escribe (en la app instalada, desde el
+    // principio). En el celular cuenta el toque al soltar el dedo, no al apoyarlo: por eso se escuchan varios eventos
     function prepararSonido() {
         try {
+            if (audio && audio.state === 'running') return;
             if (!audio) {
                 var Contexto = window.AudioContext || window.webkitAudioContext;
                 if (!Contexto) return;
@@ -57,25 +69,38 @@
         } catch (e) { /* sin sonido */ }
     }
 
+    function tocar() {
+        var inicio = audio.currentTime + 0.02;
+        [[880, 0], [1318.5, 0.14]].forEach(function (nota) {
+            var oscilador = audio.createOscillator();
+            var volumen = audio.createGain();
+            var t = inicio + nota[1];
+            oscilador.type = 'sine';
+            oscilador.frequency.value = nota[0];
+            volumen.gain.setValueAtTime(0.0001, t);
+            volumen.gain.exponentialRampToValueAtTime(0.28, t + 0.015);
+            volumen.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
+            oscilador.connect(volumen);
+            volumen.connect(audio.destination);
+            oscilador.start(t);
+            oscilador.stop(t + 0.65);
+        });
+    }
+
     function sonar() {
         try {
             prepararSonido();
-            if (!audio || audio.state !== 'running') return;
-            var inicio = audio.currentTime + 0.02;
-            [[880, 0], [1318.5, 0.14]].forEach(function (nota) {
-                var oscilador = audio.createOscillator();
-                var volumen = audio.createGain();
-                var t = inicio + nota[1];
-                oscilador.type = 'sine';
-                oscilador.frequency.value = nota[0];
-                volumen.gain.setValueAtTime(0.0001, t);
-                volumen.gain.exponentialRampToValueAtTime(0.28, t + 0.015);
-                volumen.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
-                oscilador.connect(volumen);
-                volumen.connect(audio.destination);
-                oscilador.start(t);
-                oscilador.stop(t + 0.65);
-            });
+            if (!audio) return;
+            if (audio.state === 'running') {
+                tocar();
+                return;
+            }
+            // Todavía sin permiso para sonar: si el navegador lo da enseguida, suena; si lo da recién con el próximo toque,
+            // ya no (sonaría a destiempo)
+            var pedido = Date.now();
+            audio.resume().then(function () {
+                if (audio.state === 'running' && Date.now() - pedido < 1500) tocar();
+            }).catch(function () {});
         } catch (e) { /* sin sonido */ }
     }
 
@@ -100,9 +125,9 @@
         flotante.send();
     }
 
-    // Quien tiene abierta esa conversación ya ve llegar el mensaje: no hace falta avisarle
+    // Quien tiene a la vista esa conversación ya ve llegar el mensaje: no hace falta avisarle
     function enEsaConversacion(aviso) {
-        if (aviso.tipo !== 'mensaje' || !aviso.telefono) return false;
+        if (document.hidden || aviso.tipo !== 'mensaje' || !aviso.telefono) return false;
         try {
             return /\/conversaciones$/.test(location.pathname) && new URLSearchParams(location.search).get('tel') === String(aviso.telefono);
         } catch (e) {
@@ -119,37 +144,39 @@
         try { if (window.Livewire) window.Livewire.dispatch('databaseNotificationsSent'); } catch (e) { /* sigue con la suya */ }
     }
 
-    // primeraVez: este navegador todavía no había preguntado. Lo que llega ya estaba en la campana: se anota como
-    // mostrado, sin mostrarlo
-    function recibir(datos, primeraVez) {
-        var ahora = Date.parse(datos.ahora);
-        var yaSalieron = mostrados();
-        var todos = Array.isArray(datos.nuevos) ? datos.nuevos : [];
-        var nuevos = primeraVez ? [] : todos.filter(function (aviso) {
-            var creado = Date.parse(aviso.creado);
-            return yaSalieron.indexOf(aviso.id) === -1
-                && !(creado && ahora - creado > cfg.reciente * 60000)
-                && !enEsaConversacion(aviso);
-        });
+    function recibir(datos) {
+        // Los más viejos primero: así el último en salir es el más nuevo
+        var todos = (Array.isArray(datos.nuevos) ? datos.nuevos : []).slice().reverse();
+        var aLaVista = todos.filter(enEsaConversacion);
 
-        marcarMostrados(todos.map(function (aviso) { return aviso.id; }));
-        anotar(DESDE, datos.ahora);
+        // La conversación a la vista: ya se ve, ni suena ni sale flotando (tampoco después, en otra página)
+        anotar(SONADOS, ids(aLaVista));
+        anotar(MOSTRADOS, ids(aLaVista));
 
-        if (nuevos.length) {
-            // Suena si alguno no sonó ya en este mismo equipo, como aviso al celular
-            var suena = nuevos.some(function (aviso) { return !(aviso.alCelular && conAvisosAlCelular); });
-            if (suena) {
+        var sonados = lista(SONADOS);
+        var porSonar = todos.filter(function (aviso) { return sonados.indexOf(aviso.id) === -1; });
+
+        // Suena una vez en el navegador, aunque esta pestaña esté escondida: si no, nadie se entera. Salvo los que ya
+        // sonaron en este mismo equipo como aviso al celular
+        if (porSonar.length) {
+            anotar(SONADOS, ids(porSonar));
+            if (porSonar.some(function (aviso) { return !(aviso.alCelular && conAvisosAlCelular); })) {
                 sonar();
                 vibrar();
             }
-            if (document.hidden) {
-                pendientes = pendientes.concat(nuevos);
-            } else {
-                nuevos.forEach(flotar);
-            }
         }
 
-        if (nuevos.length || datos.apagados > 0 || (ultimoSinVer !== null && datos.sinVer !== ultimoSinVer)) {
+        // Flota solo en la pestaña que se está mirando: la escondida lo deja para la que se mire
+        var nuevos = false;
+        if (!document.hidden) {
+            var mostrados = lista(MOSTRADOS);
+            var porMostrar = todos.filter(function (aviso) { return mostrados.indexOf(aviso.id) === -1; });
+            anotar(MOSTRADOS, ids(porMostrar));
+            porMostrar.forEach(flotar);
+            nuevos = porMostrar.length > 0;
+        }
+
+        if (nuevos || porSonar.length || datos.apagados > 0 || (ultimoSinVer !== null && datos.sinVer !== ultimoSinVer)) {
             refrescarCampana();
         }
 
@@ -171,10 +198,8 @@
 
     function preguntar() {
         clearTimeout(reloj);
-        var desde = leer(DESDE);
-        var url = cfg.url + (desde ? (cfg.url.indexOf('?') === -1 ? '?' : '&') + 'desde=' + encodeURIComponent(desde) : '');
 
-        fetch(url, {
+        fetch(cfg.url, {
             credentials: 'same-origin',
             headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
         })
@@ -186,7 +211,7 @@
                 }
                 return r.ok ? r.json() : null;
             })
-            .then(function (datos) { if (datos) recibir(datos, !desde); })
+            .then(function (datos) { if (datos) recibir(datos); })
             .catch(function () { /* sin conexión: se vuelve a preguntar en un rato */ })
             .then(function () { programar(document.hidden ? cfg.cada * 3000 : cfg.cada * 1000); });
     }
@@ -194,12 +219,13 @@
     window.EncarboxCampana = {
         iniciar: function (config) {
             try {
+                if (cfg || !config) return;
                 cfg = config;
                 titulo = document.title;
 
                 // El sonido se prepara apenas se puede (en la app instalada, enseguida); si no, con el primer toque
                 prepararSonido();
-                ['pointerdown', 'keydown', 'touchstart'].forEach(function (evento) {
+                ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'].forEach(function (evento) {
                     window.addEventListener(evento, prepararSonido, { passive: true, capture: true });
                 });
 
@@ -209,11 +235,9 @@
                         .catch(function () {});
                 }
 
-                // Al volver a la pestaña: los avisos que esperaban, y se pregunta enseguida
+                // Al volver a la pestaña se pregunta enseguida: lo que llegó mientras tanto, y sigue sin ver, sale ahí
                 document.addEventListener('visibilitychange', function () {
-                    if (document.hidden || detenido) return;
-                    pendientes.splice(0).forEach(flotar);
-                    preguntar();
+                    if (!document.hidden && !detenido) preguntar();
                 });
 
                 // La primera pregunta, cuando la página ya cargó

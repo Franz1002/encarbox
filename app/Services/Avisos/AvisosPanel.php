@@ -13,9 +13,11 @@ use App\Support\Horario;
 use App\Support\Permisos;
 use Filament\Notifications\Actions\Action;
 use Filament\Notifications\Notification as AvisoFilament;
+use Illuminate\Contracts\Cache\LockProvider;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Throwable;
@@ -41,8 +43,19 @@ final class AvisosPanel
     /** Días que se guardan en la campana: después se borran solos. */
     public const DIAS = 30;
 
-    /** Un aviso de hace más que esto ya no sale flotando al abrir una página: está en la campana. */
+    /** Un aviso de hace más que esto ya no sale flotando ni suena: está en la campana, con su número. */
     public const MINUTOS_RECIENTE = 10;
+
+    /** Lo que el cliente manda y alguien tiene que leer, en corto (AvisosPanel::queMando). */
+    private const QUE_MANDO = [
+        'image' => 'Mandó una foto.',
+        'audio' => 'Mandó un audio.',
+        'video' => 'Mandó un video.',
+        'document' => 'Mandó un documento.',
+        'sticker' => 'Mandó un sticker.',
+        'location' => 'Mandó una ubicación.',
+        'contacts' => 'Mandó un contacto.',
+    ];
 
     /** ¿Esta persona tiene la campana? Quienes cobran y atienden Conversaciones: administradores y caja. */
     public static function puedeVer(?User $usuario = null): bool
@@ -70,25 +83,29 @@ final class AvisosPanel
                 return;
             }
 
-            self::darPorVistos(self::sinVer()->filter(fn (DatabaseNotification $n): bool => (int) (self::aviso($n)['paquete'] ?? 0) === (int) $paquete->getKey()));
-
             [$titulo, $cuerpo, $icono, $color] = self::delPaquete($tipo, $paquete);
             $url = route('filament.admin.pages.mapa-domicilios', ['paquete' => $paquete->getKey()], false);
 
-            Notification::send($usuarios, new AvisoPanel(self::datos($titulo, $cuerpo, $icono, $color, $url, [
-                'tipo' => $tipo,
-                'paquete' => (int) $paquete->getKey(),
-                'referencia' => $referencia,
-            ])));
+            // En fila por paquete: dos avisos del mismo paquete a la vez (el comprobante y el cobro por vencer) no
+            // quedan los dos; el segundo reemplaza al primero
+            self::enFila('paquete-' . $paquete->getKey(), function () use ($usuarios, $paquete, $tipo, $titulo, $cuerpo, $icono, $color, $url, $referencia): void {
+                self::darPorVistos(self::sinVer()->filter(fn (DatabaseNotification $n): bool => (int) (self::aviso($n)['paquete'] ?? 0) === (int) $paquete->getKey()));
+
+                Notification::send($usuarios, new AvisoPanel(self::datos($titulo, $cuerpo, $icono, $color, $url, [
+                    'tipo' => $tipo,
+                    'paquete' => (int) $paquete->getKey(),
+                    'referencia' => $referencia,
+                ])));
+            });
         } catch (Throwable $e) {
             report($e);
         }
     }
 
     /**
-     * Un mensaje de un cliente que el sistema no contesta solo (un texto, una foto que no es un comprobante, un audio),
-     * para la campana de quienes atienden Conversaciones. Uno por conversación: si había uno sin ver, lo reemplaza y
-     * cuenta cuántos van. Nunca frena lo que se estaba haciendo.
+     * Un mensaje de un cliente que el sistema no atiende solo (un texto, una foto que no es un comprobante, un audio, una
+     * ubicación que nadie pidió), para la campana de quienes atienden Conversaciones. Uno por conversación: si había uno
+     * sin ver, lo reemplaza y cuenta cuántos van. Nunca frena lo que se estaba haciendo.
      */
     public static function mensaje(WhatsappMensaje $registro): void
     {
@@ -100,28 +117,32 @@ final class AvisosPanel
                 return;
             }
 
-            $anteriores = self::sinVer()->filter(fn (DatabaseNotification $n): bool => (self::aviso($n)['tipo'] ?? null) === 'mensaje'
-                && (string) (self::aviso($n)['telefono'] ?? '') === $telefono);
-            $cuantos = 1 + (int) $anteriores->max(fn (DatabaseNotification $n): int => (int) (self::aviso($n)['cuantos'] ?? 1));
-
-            // El de antes se borra: el nuevo lo reemplaza, con el último mensaje y la cuenta
-            if ($anteriores->isNotEmpty()) {
-                DatabaseNotification::query()->whereIn('id', $anteriores->pluck('id'))->delete();
-            }
-
             $contacto = Conversaciones::contacto($telefono);
             $quien = filled($contacto['nombre'] ?? null) ? Casilleros::nombreCorto((string) $contacto['nombre']) : (string) $contacto['numero'];
             $que = self::queMando($registro);
             $url = route('filament.admin.pages.whatsapp.conversaciones', ['tel' => $telefono], false);
 
-            Notification::send($usuarios, new AvisoPanel(self::datos(
-                'Mensaje de ' . $quien,
-                $cuantos > 1 ? "{$cuantos} mensajes. El último: {$que}" : $que,
-                'heroicon-o-chat-bubble-left-ellipsis',
-                'info',
-                $url,
-                ['tipo' => 'mensaje', 'telefono' => $telefono, 'cuantos' => $cuantos],
-            )));
+            // En fila por conversación: si el cliente manda dos mensajes seguidos (Meta los trae en dos pedidos, a veces a
+            // la vez), el segundo reemplaza al primero y la campana tiene uno solo, con la cuenta
+            self::enFila('mensaje-' . $telefono, function () use ($usuarios, $telefono, $quien, $que, $url): void {
+                $anteriores = self::sinVer()->filter(fn (DatabaseNotification $n): bool => (self::aviso($n)['tipo'] ?? null) === 'mensaje'
+                    && (string) (self::aviso($n)['telefono'] ?? '') === $telefono);
+                $cuantos = 1 + (int) $anteriores->max(fn (DatabaseNotification $n): int => (int) (self::aviso($n)['cuantos'] ?? 1));
+
+                // El de antes se borra: el nuevo lo reemplaza, con el último mensaje y la cuenta
+                if ($anteriores->isNotEmpty()) {
+                    DatabaseNotification::query()->whereIn('id', $anteriores->pluck('id'))->delete();
+                }
+
+                Notification::send($usuarios, new AvisoPanel(self::datos(
+                    'Mensaje de ' . $quien,
+                    $cuantos > 1 ? "{$cuantos} mensajes. El último: {$que}" : $que,
+                    'heroicon-o-chat-bubble-left-ellipsis',
+                    'info',
+                    $url,
+                    ['tipo' => 'mensaje', 'telefono' => $telefono, 'cuantos' => $cuantos],
+                )));
+            });
         } catch (Throwable $e) {
             report($e);
         }
@@ -182,23 +203,22 @@ final class AvisosPanel
 
     /**
      * Para public/js/campana.js: cuántos avisos le faltan ver a esta persona (el número de la campana), cuántos se
-     * apagaron ahora y los que le llegaron desde $desde, para mostrarlos flotando. Sin $desde (la primera vez en ese
-     * navegador), los últimos que tiene sin ver: la página los anota como ya mostrados, sin mostrarlos (ya estaban en la
-     * campana). "alCelular": ese aviso sale también ahora al celular (es de los del celular y la oficina está abierta):
-     * en un equipo que ya los recibe así, la página no suena otra vez.
+     * apagaron ahora y los suyos sin ver de los últimos MINUTOS_RECIENTE minutos (como mucho 5, los más nuevos primero),
+     * para que suenen y salgan flotando. La página lleva la cuenta de cuáles ya sonaron y cuáles ya salieron en ese
+     * navegador, así no se repiten entre sus pestañas ni al cambiar de página. "alCelular": ese aviso sale también ahora
+     * al celular (es de los del celular y la oficina está abierta): en un equipo que ya los recibe así, la página no
+     * suena otra vez.
      *
      * @return array{sinVer: int, apagados: int, nuevos: list<array<string, mixed>>, ahora: string}
      */
-    public static function paraLaPagina(User $usuario, ?Carbon $desde): array
+    public static function paraLaPagina(User $usuario): array
     {
         $apagados = self::apagarResueltos();
         $abierto = Horario::abierto(now());
 
         $nuevos = $usuario->unreadNotifications()
             ->where('type', AvisoPanel::class)
-            // Con "igual o después": lo que llegó en el mismo segundo de la pregunta anterior no se pierde (la página no
-            // repite los que ya mostró)
-            ->when($desde !== null, fn ($q) => $q->where('created_at', '>=', $desde))
+            ->where('created_at', '>=', now()->subMinutes(self::MINUTOS_RECIENTE))
             ->limit(5)
             ->get()
             ->map(function (DatabaseNotification $n) use ($abierto): array {
@@ -231,6 +251,35 @@ final class AvisosPanel
     }
 
     // ── Lo de adentro ──────────────────────────────────────────────────────────────────────────────────
+
+    /**
+     * Hace $hacer en fila con los demás de la misma $clave (un candado de la caché, como Casilleros::enFila). Si la
+     * espera pasa de 3 segundos, o la caché no sabe de candados o falla, lo hace igual: un aviso nunca se pierde ni se
+     * traba por esto.
+     */
+    private static function enFila(string $clave, callable $hacer): void
+    {
+        $candado = null;
+
+        try {
+            if (Cache::getStore() instanceof LockProvider) {
+                $candado = Cache::lock('campana-' . $clave, 10);
+                $candado->block(3);
+            }
+        } catch (Throwable) {
+            $candado = null;
+        }
+
+        try {
+            $hacer();
+        } finally {
+            try {
+                $candado?->release();
+            } catch (Throwable) {
+                // Se suelta solo a los 10 segundos
+            }
+        }
+    }
 
     /** Los avisos de la campana que alguien todavía no vio, de todas las personas: son pocos (lo de cada día). */
     private static function sinVer(): Collection
@@ -299,14 +348,12 @@ final class AvisosPanel
     /** Lo que mandó el cliente, en corto: el texto entre comillas, o qué fue ("Mandó una foto."). */
     private static function queMando(WhatsappMensaje $mensaje): string
     {
-        return match ((string) $mensaje->tipo) {
-            'text' => '«' . Str::limit(trim((string) preg_replace('/\s+/u', ' ', (string) $mensaje->contenido)), 90) . '»',
-            'image' => 'Mandó una foto.',
-            'audio' => 'Mandó un audio.',
-            'video' => 'Mandó un video.',
-            'document' => 'Mandó un documento.',
-            'sticker' => 'Mandó un sticker.',
-            default => 'Mandó un mensaje.',
-        };
+        $tipo = (string) $mensaje->tipo;
+
+        if ($tipo === 'text') {
+            return '«' . Str::limit(trim((string) preg_replace('/\s+/u', ' ', (string) $mensaje->contenido)), 90) . '»';
+        }
+
+        return self::QUE_MANDO[$tipo] ?? 'Mandó un mensaje.';
     }
 }

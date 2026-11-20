@@ -18,7 +18,9 @@
         <link rel="stylesheet" href="{{ $v('css/whatsapp-panel.css') }}">
     @endassets
 
-    <div class="wa {{ $telefono ? 'wa--abierta' : '' }}" wire:poll.10s>
+    {{-- Cada 10 segundos: lo nuevo, y lo da por leído solo si alguien la está mirando (Conversaciones::refrescar) --}}
+    <div class="wa {{ $telefono ? 'wa--abierta' : '' }}"
+        wire:poll.10s="refrescar(!! (window.EncarboxSesion && window.EncarboxSesion.mirando && window.EncarboxSesion.mirando(120)))">
         {{-- Las personas --}}
         <aside class="wa-lista" aria-label="Conversaciones">
             <div class="wa-buscar">

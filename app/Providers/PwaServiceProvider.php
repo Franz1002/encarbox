@@ -151,7 +151,6 @@ class PwaServiceProvider extends ServiceProvider
             return '<script>window.EncarboxCampana && window.EncarboxCampana.iniciar(' . Js::from([
                 'url' => route('filament.admin.avisos.campana'),
                 'cada' => 20,
-                'reciente' => AvisosPanel::MINUTOS_RECIENTE,
             ]) . ');</script>';
         } catch (Throwable $e) {
             // Sin esto la campana sigue: Filament la pregunta sola cada minuto

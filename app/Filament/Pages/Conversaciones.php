@@ -72,6 +72,11 @@ class Conversaciones extends Page
         if ($this->telefono !== null && ! $this->existe($this->telefono)) {
             $this->telefono = null;
         }
+
+        // Abrir la página en una conversación (el "Ver" de la campana) es abrirla
+        if ($this->telefono !== null) {
+            Servicio::marcarVista($this->telefono);
+        }
     }
 
     public function abrir(string $telefono): void
@@ -83,6 +88,22 @@ class Conversaciones extends Page
         $this->telefono = $telefono;
         $this->texto = '';
         $this->ultimoDibujado = 0;
+
+        // Quien la abre la está leyendo: deja de figurar como nueva para todos, y se apaga su aviso en la campana
+        Servicio::marcarVista($telefono);
+    }
+
+    /**
+     * Cada 10 segundos (wire:poll): trae lo nuevo y, si alguien la está mirando, da por leído lo que llegó. "Mirando":
+     * la pestaña está a la vista y la usaron en los últimos 2 minutos (EncarboxSesion.mirando, public/js/sesion-inactiva.js).
+     * Así una pestaña escondida, o una computadora que quedó con la conversación abierta y sin nadie, no apaga los avisos
+     * de la campana de los demás: el mensaje sigue sin leer hasta que alguien lo ve.
+     */
+    public function refrescar(bool $mirando = false): void
+    {
+        if ($mirando && $this->telefono !== null) {
+            Servicio::marcarVista($this->telefono);
+        }
     }
 
     /** En el celular: volver a la lista. */
@@ -97,6 +118,9 @@ class Conversaciones extends Page
         if ($this->telefono === null) {
             return;
         }
+
+        // Quien responde leyó lo que había
+        Servicio::marcarVista($this->telefono);
 
         $envio = Servicio::responder($this->telefono, $this->texto, auth()->id());
 
@@ -120,9 +144,6 @@ class Conversaciones extends Page
         $abiertaHasta = null;
 
         if ($this->telefono !== null) {
-            // Quien tiene la conversación a la vista la está leyendo
-            Servicio::marcarVista($this->telefono);
-
             $hilo = Servicio::hilo($this->telefono);
             $contacto = Servicio::contacto($this->telefono);
             $abiertaHasta = Servicio::abiertaHasta($this->telefono);

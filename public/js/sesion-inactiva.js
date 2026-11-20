@@ -94,6 +94,15 @@
     }
 
     window.EncarboxSesion = {
+        /**
+         * ¿Alguien está mirando esta pestaña? A la vista y usada en los últimos $segundos (tocar, escribir, la rueda;
+         * abrir la página también cuenta). Para Conversaciones: lo que llega a una pestaña escondida, o a una computadora
+         * que quedó abierta sin nadie, no se da por leído.
+         */
+        mirando: function (segundos) {
+            return !document.hidden && Date.now() - propio < segundos * 1000;
+        },
+
         iniciar: function (config) {
             if (cfg || !config) return;
             cfg = config;

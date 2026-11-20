@@ -27,6 +27,12 @@ class ProcesadorWebhook
     /** Tipos de mensaje que reciben la respuesta automática (los botones se manejan aparte). */
     private const RESPONDER_A = ['text', 'image', 'audio', 'video', 'document', 'sticker'];
 
+    /**
+     * Lo que no va a la campana del panel aunque el sistema no lo atienda: los botones (los responde solo, también uno
+     * que ya no sirve) y las reacciones a un mensaje, que no piden nada.
+     */
+    private const SIN_AVISO = ['button', 'interactive', 'reaction'];
+
     public function __construct(private CloudApi $api)
     {
     }
@@ -121,9 +127,13 @@ class ProcesadorWebhook
             return;
         }
 
-        if (in_array($tipo, self::RESPONDER_A, true)) {
-            // A la campana del panel: alguien tiene que leerlo (abrir la conversación lo apaga)
+        // A la campana del panel: el sistema no lo atendió, alguien tiene que leerlo (abrir la conversación lo apaga).
+        // También una ubicación que nadie pidió o un contacto; una reacción (un 👍) no pide nada
+        if (! in_array($tipo, self::SIN_AVISO, true)) {
             AvisosPanel::mensaje($registro);
+        }
+
+        if (in_array($tipo, self::RESPONDER_A, true)) {
             $this->responderAutomatico($registro->telefono);
         }
     }
@@ -390,6 +400,10 @@ class ProcesadorWebhook
 
         $registro->update(['package_id' => $paquete->id]);
 
+        // A quienes cobran (la campana y el celular): ya se le puede cobrar. Antes de responderle: si Meta rechaza la
+        // respuesta, el pedido quedó igual y el aviso tiene que salir
+        AvisosCelular::avisar('pedido', $paquete);
+
         // Sin fecha: el día de entrega se le confirma cuando su pago está verificado
         $this->api->enviarTexto(
             $registro->telefono,
@@ -398,9 +412,6 @@ class ProcesadorWebhook
             . 'Consultas: WhatsApp 62208746 o 67547583.',
             $paquete->id,
         );
-
-        // Al celular de quienes cobran: ya se le puede cobrar
-        AvisosCelular::avisar('pedido', $paquete);
 
         return true;
     }
@@ -424,20 +435,28 @@ class ProcesadorWebhook
         ComprobantePago::anotar($paquete, (string) $archivo['id']);
         $registro->update(['package_id' => $paquete->id]);
 
-        if (! $reciente) {
+        if ($reciente) {
+            ComprobantePago::bajar($paquete, $this->api);
+
+            return true;
+        }
+
+        // A quienes cobran (la campana y el celular): a mirar el banco y confirmar el pago (varias fotos seguidas, un solo
+        // aviso). Antes de responderle: si Meta rechaza la respuesta, el comprobante quedó anotado igual
+        AvisosCelular::avisar('comprobante', $paquete);
+
+        try {
             $this->api->enviarTexto(
                 $registro->telefono,
                 "Recibimos su comprobante del paquete {$paquete->codigo}.\n\n"
                 . 'Vamos a verificar el pago y le confirmaremos la entrega por este medio.',
                 $paquete->id,
             );
-
-            // Al celular de quienes cobran: a mirar el banco y confirmar el pago (varias fotos seguidas, un solo aviso)
-            AvisosCelular::avisar('comprobante', $paquete);
+        } finally {
+            // El archivo se baja al final: si WhatsApp tarda, el cliente ya tiene su respuesta. Y aunque la respuesta
+            // falle: el comprobante es lo que el personal tiene que mirar
+            ComprobantePago::bajar($paquete, $this->api);
         }
-
-        // El archivo se baja al final: si WhatsApp tarda, el cliente ya tiene su respuesta
-        ComprobantePago::bajar($paquete, $this->api);
 
         return true;
     }

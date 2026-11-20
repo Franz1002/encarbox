@@ -118,11 +118,25 @@ final class AvisosCelular
             'pedido', 'otra_vez' => EstadoDomicilio::de($paquete) === 'solicitado',
             'comprobante' => CobroDomicilio::puedeConfirmar($paquete)
                 && $paquete->domicilio_comprobante_at !== null
-                && ($referencia === null || (string) Carbon::parse($paquete->domicilio_comprobante_at)->getTimestamp() === $referencia),
+                && ($referencia === null || self::mismoComprobante($paquete, (int) $referencia)),
             'por_vencer', 'vencido' => CobroDomicilio::alerta($paquete) === $tipo
                 && (string) Carbon::parse($paquete->domicilio_vence_at)->getTimestamp() === $referencia,
             default => false,
         };
+    }
+
+    /**
+     * ¿El comprobante que espera es el del aviso? El aviso lleva cuándo llegó ($llego). Si el cliente mandó otra foto
+     * después (dos fotos seguidas, o una mejor), es el mismo comprobante: el paquete guarda la hora de la última, que
+     * es más nueva. Un cobro nuevo después del aviso ya es otra cosa: borra el comprobante, y el que llegue es de ese
+     * cobro, con su propio aviso.
+     */
+    private static function mismoComprobante(Package $paquete, int $llego): bool
+    {
+        $cobro = $paquete->domicilio_cobrado_at !== null ? Carbon::parse($paquete->domicilio_cobrado_at)->getTimestamp() : null;
+
+        return Carbon::parse($paquete->domicilio_comprobante_at)->getTimestamp() >= $llego
+            && ($cobro === null || $cobro <= $llego);
     }
 
     /** Los equipos con avisos de quienes cobran hoy (una cuenta desactivada, o que pasó a repartidor, no recibe). */
