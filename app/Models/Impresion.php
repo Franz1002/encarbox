@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * Un ticket en espera de salir por la térmica de la oficina (mira App\Services\ColaImpresion).
@@ -37,4 +38,10 @@ class Impresion extends Model
         'sin_vencer' => 'boolean',
         'impresa_at' => 'datetime',
     ];
+
+    /** Quién lo pidió (o quién lo volvió a imprimir). */
+    public function usuario(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'user_id');
+    }
 }

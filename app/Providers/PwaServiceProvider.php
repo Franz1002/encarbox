@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Filament\Pages\MiRuta;
 use App\Services\Avisos\AvisosCelular;
+use App\Services\Avisos\AvisosImpresora;
 use App\Services\Avisos\AvisosPanel;
 use App\Services\SesionInactiva;
 use App\Services\UbicacionEnVivo;
@@ -27,7 +28,9 @@ use Throwable;
  * - pone arriba de todas las pantallas el aviso de los mensajes de WhatsApp que no llegaron:
  *   avisos a destinatarios y comprobantes de remitentes (App\Livewire\AvisoComprobantes);
  * - a quienes cobran, les mantiene al día los avisos al celular (public/js/avisos-celular.js);
- * - y les arranca la campana en vivo (public/js/campana.js): lo nuevo flotando, con sonido.
+ * - y les arranca la campana en vivo (public/js/campana.js): lo nuevo flotando, con sonido;
+ * - a administradores y caja, con la impresión en espera encendida, les pone arriba, al lado de la campana, el ícono de
+ *   la impresora de la oficina (App\Services\Avisos\AvisosImpresora).
  */
 class PwaServiceProvider extends ServiceProvider
 {
@@ -54,6 +57,12 @@ class PwaServiceProvider extends ServiceProvider
             fn (): string => filament()->auth()->check() && Permisos::puede(Permisos::REGISTRAR)
                 ? Blade::render("@livewire('aviso-comprobantes')")
                 : '',
+        );
+
+        // Arriba, justo antes de la campana: el ícono de la impresora de la oficina, verde o rojo
+        FilamentView::registerRenderHook(
+            PanelsRenderHook::GLOBAL_SEARCH_AFTER,
+            fn (): string => self::impresora(),
         );
 
         FilamentView::registerRenderHook(
@@ -146,6 +155,7 @@ class PwaServiceProvider extends ServiceProvider
         }
 
         try {
+            AvisosImpresora::revisar();
             AvisosPanel::apagarResueltos();
 
             return '<script>window.EncarboxCampana && window.EncarboxCampana.iniciar(' . Js::from([
@@ -154,6 +164,26 @@ class PwaServiceProvider extends ServiceProvider
             ]) . ');</script>';
         } catch (Throwable $e) {
             // Sin esto la campana sigue: Filament la pregunta sola cada minuto
+            report($e);
+
+            return '';
+        }
+    }
+
+    /** El ícono de la impresora de la oficina, arriba (resources/views/filament/impresora/icono.blade.php). */
+    private static function impresora(): string
+    {
+        if (! filament()->auth()->check() || ! AvisosImpresora::puedeVer()) {
+            return '';
+        }
+
+        try {
+            return view('filament.impresora.icono', [
+                'icono' => AvisosImpresora::paraElIcono(),
+                'url' => AvisosImpresora::url(),
+            ])->render();
+        } catch (Throwable $e) {
+            // Sin el ícono, la página "Impresora" sigue en el menú
             report($e);
 
             return '';

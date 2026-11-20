@@ -28,6 +28,8 @@ use Throwable;
  * - Lo mismo que llega al celular (AvisosCelular): un domicilio por cobrar, un comprobante, un cobro por vencer o
  *   vencido. Al momento, también de noche: con el sistema cerrado no suena nada, y al abrirlo está en la campana.
  * - Los mensajes de clientes que el sistema no contesta solo: uno por conversación, con el último que llegó.
+ * - Desde el 20 de noviembre, los de la impresora de la oficina (AvisosImpresora): se desconectó, un ticket no salió o
+ *   venció.
  * Cada persona que cobra tiene su campana, pero lo que alguien ya atendió (le cobró, confirmó el pago, abrió la
  * conversación…) se apaga solo para todos (apagarResueltos): el número es lo que falta hacer. Con el sistema abierto,
  * cada aviso nuevo sale además flotando en la esquina, con "Ver" y un sonido (public/js/campana.js).
@@ -37,8 +39,11 @@ use Throwable;
  */
 final class AvisosPanel
 {
-    /** Los de un paquete son los mismos del celular (AvisosCelular::TIPOS); "mensaje" es solo de la campana. */
-    public const TIPOS = ['pedido', 'otra_vez', 'comprobante', 'por_vencer', 'vencido', 'mensaje'];
+    /**
+     * Los de un paquete son los mismos del celular (AvisosCelular::TIPOS); "mensaje" y los de la impresora
+     * (AvisosImpresora::TIPOS) son solo de la campana.
+     */
+    public const TIPOS = ['pedido', 'otra_vez', 'comprobante', 'por_vencer', 'vencido', 'mensaje', 'impresora', 'ticket_fallido', 'ticket_vencido'];
 
     /** Días que se guardan en la campana: después se borran solos. */
     public const DIAS = 30;
@@ -57,10 +62,12 @@ final class AvisosPanel
         'contacts' => 'Mandó un contacto.',
     ];
 
-    /** ¿Esta persona tiene la campana? Quienes cobran y atienden Conversaciones: administradores y caja. */
+    /** ¿Esta persona tiene la campana? Quienes cobran, atienden Conversaciones o ven la impresora: administradores y caja. */
     public static function puedeVer(?User $usuario = null): bool
     {
-        return Permisos::puede(Permisos::COBRAR, $usuario) || Permisos::puede(Permisos::CONVERSACIONES, $usuario);
+        return Permisos::puede(Permisos::COBRAR, $usuario)
+            || Permisos::puede(Permisos::CONVERSACIONES, $usuario)
+            || AvisosImpresora::puedeVer($usuario);
     }
 
     // ── Crear ──────────────────────────────────────────────────────────────────────────────────────────
@@ -179,6 +186,10 @@ final class AvisosPanel
                 return ! ($conversaciones[$telefono] ??= $telefono !== '' && Conversaciones::tieneSinLeer($telefono));
             }
 
+            if (in_array($tipo, AvisosImpresora::TIPOS, true)) {
+                return ! AvisosImpresora::sigueValiendo($aviso);
+            }
+
             $paquete = $paquetes->get((int) ($aviso['paquete'] ?? 0));
 
             // Un paquete que se borró, o un aviso que no se entiende, también se apaga
@@ -257,7 +268,7 @@ final class AvisosPanel
      * espera pasa de 3 segundos, o la caché no sabe de candados o falla, lo hace igual: un aviso nunca se pierde ni se
      * traba por esto.
      */
-    private static function enFila(string $clave, callable $hacer): void
+    public static function enFila(string $clave, callable $hacer): void
     {
         $candado = null;
 
@@ -281,6 +292,33 @@ final class AvisosPanel
         }
     }
 
+    /**
+     * Un aviso suelto, sin paquete ni conversación (los de la impresora: AvisosImpresora), para la campana de $usuarios.
+     * $aviso dice de qué es (al menos "tipo"), para saber después cuándo quedó resuelto.
+     *
+     * @param  \Illuminate\Support\Collection<int, User>  $usuarios
+     */
+    public static function publicar(\Illuminate\Support\Collection $usuarios, string $titulo, string $cuerpo, string $icono, string $color, string $url, array $aviso): void
+    {
+        if ($usuarios->isNotEmpty()) {
+            Notification::send($usuarios, new AvisoPanel(self::datos($titulo, $cuerpo, $icono, $color, $url, $aviso)));
+        }
+    }
+
+    /** Los avisos de ese tipo que alguien todavía no vio, de todas las personas (para reemplazarlos por uno nuevo). */
+    public static function sinVerDe(string $tipo): Collection
+    {
+        return self::sinVer()->filter(fn (DatabaseNotification $n): bool => (self::aviso($n)['tipo'] ?? null) === $tipo)->values();
+    }
+
+    /** Borra esos avisos (el nuevo que los reemplaza lleva todo lo de ellos). */
+    public static function borrar(\Illuminate\Support\Collection $avisos): void
+    {
+        if ($avisos->isNotEmpty()) {
+            DatabaseNotification::query()->whereIn('id', $avisos->pluck('id'))->delete();
+        }
+    }
+
     /** Los avisos de la campana que alguien todavía no vio, de todas las personas: son pocos (lo de cada día). */
     private static function sinVer(): Collection
     {
@@ -299,7 +337,7 @@ final class AvisosPanel
     }
 
     /** @return array<string, mixed> de qué es el aviso */
-    private static function aviso(DatabaseNotification $notificacion): array
+    public static function aviso(DatabaseNotification $notificacion): array
     {
         $datos = $notificacion->data;
 

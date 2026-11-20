@@ -7,6 +7,9 @@
  * Con varias pestañas abiertas, cada aviso suena una sola vez en el navegador, aunque llegue a una pestaña escondida, y
  * sale flotando en la que se está mirando (si no se mira ninguna, en la primera a la que se vuelve, si sigue sin ver).
  * Las dos cuentas, qué sonó y qué salió, se guardan en localStorage, compartidas entre las pestañas.
+ *
+ * A quien ve la impresora de la oficina, la respuesta le trae además cómo está ("impresora"), y el ícono de arriba
+ * (resources/views/filament/impresora/icono.blade.php) cambia de color sin recargar la página.
  */
 (function () {
     'use strict';
@@ -135,6 +138,18 @@
         }
     }
 
+    // El ícono de la impresora de arriba: el punto (verde, rojo o gris) y lo que lee el lector de pantalla
+    function ponerImpresora(impresora) {
+        try {
+            var icono = document.querySelector('.eb-impresora');
+            if (!icono || !impresora) return;
+            icono.setAttribute('data-color', impresora.color);
+            icono.setAttribute('title', impresora.texto);
+            var texto = icono.querySelector('.sr-only');
+            if (texto) texto.textContent = impresora.texto;
+        } catch (e) { /* queda como estaba */ }
+    }
+
     function ponerNumero(sinVer) {
         document.title = (sinVer > 0 ? '(' + sinVer + ') ' : '') + titulo;
     }
@@ -182,6 +197,7 @@
 
         ultimoSinVer = datos.sinVer;
         ponerNumero(datos.sinVer);
+        if (datos.impresora) ponerImpresora(datos.impresora);
     }
 
     // ── Preguntar ─────────────────────────────────────────────────────────────────────────────────────

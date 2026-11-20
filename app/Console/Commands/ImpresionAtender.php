@@ -30,6 +30,13 @@ class ImpresionAtender extends Command
     /** Cuánto espera para volver a intentar si no hay internet o la impresora falló. */
     private const SEGUNDOS_SI_FALLA = 10;
 
+    /**
+     * Cómo termina si ya hay otra ventana atendiendo la impresora en esta PC. impresora-encarbox.bat lo mira: con este
+     * código no vuelve a empezar (repetiría el aviso cada 15 segundos para siempre). Pasa, por ejemplo, si la ventana ya
+     * se abrió sola al encender la PC y alguien le da doble clic al .bat.
+     */
+    public const YA_HAY_OTRA = 3;
+
     private string $url = '';
 
     /**
@@ -59,9 +66,9 @@ class ImpresionAtender extends Command
 
         // Dos ventanas abiertas a la vez pedirían el mismo ticket y saldría repetido
         if (! $this->tomarCandado()) {
-            $this->error('Ya hay otra ventana atendiendo la impresora en esta PC. Esta no hace falta: ciérrala.');
+            $this->error('Ya hay otra ventana atendiendo la impresora en esta PC (puede estar minimizada, abajo en la barra de tareas). Esta no hace falta.');
 
-            return self::FAILURE;
+            return self::YA_HAY_OTRA;
         }
 
         $this->porAvisar = $this->leerPorAvisar();

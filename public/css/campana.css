@@ -8,3 +8,27 @@
   --tw-ring-color: transparent !important;
   font-weight: 600;
 }
+
+/* El ícono de la impresora de la oficina, al lado de la campana (resources/views/filament/impresora/icono.blade.php): un
+   punto abajo a la derecha, verde si está conectada, rojo si está desconectada con la oficina abierta y gris con la
+   oficina cerrada. El borde del punto es del color de la barra de arriba, para que se despegue del ícono. El color no
+   está solo: el texto del ícono (title y lector de pantalla) dice lo mismo. */
+.eb-impresora::after {
+  content: '';
+  position: absolute;
+  right: 0.125rem;
+  bottom: 0.125rem;
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 9999px;
+  background-color: rgb(var(--gray-400));
+  box-shadow: 0 0 0 2px var(--eb-surface);
+}
+
+.eb-impresora[data-color='verde']::after {
+  background-color: rgb(var(--success-500));
+}
+
+.eb-impresora[data-color='rojo']::after {
+  background-color: rgb(var(--danger-600));
+}

@@ -1,0 +1,213 @@
+/* "Impresora" (resources/views/filament/pages/impresora.blade.php): cómo está la impresora de la oficina y sus tickets.
+   Colores del panel: las variables --eb-… y los tonos de Filament (--success-…, --warning-…, --danger-…, en "r, g, b"),
+   así sigue el tema claro y el oscuro. El estado se dice también en palabras, no solo en color. En el celular, los
+   botones de cada ticket van debajo, a todo el ancho. */
+
+.im {
+  display: grid;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+.im-estado {
+  display: flex;
+  gap: 1rem;
+  align-items: flex-start;
+  padding: 1.25rem;
+  border-radius: 0.75rem;
+  background: var(--eb-surface);
+  box-shadow: 0 0 0 1px var(--eb-border);
+  border-left: 4px solid rgb(var(--gray-400));
+}
+
+.im-estado--verde {
+  border-left-color: rgb(var(--success-500));
+}
+
+.im-estado--rojo {
+  border-left-color: rgb(var(--danger-600));
+}
+
+.im-estado__icono {
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  color: var(--eb-text-muted);
+}
+
+.im-estado__textos {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.im-estado__titulo {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  color: var(--eb-text);
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.im-punto {
+  flex: none;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 9999px;
+  background: rgb(var(--gray-400));
+}
+
+.im-estado--verde .im-punto {
+  background: rgb(var(--success-500));
+}
+
+.im-estado--rojo .im-punto {
+  background: rgb(var(--danger-600));
+}
+
+.im-estado__detalle {
+  color: var(--eb-text);
+}
+
+.im-estado__ayuda,
+.im-nota,
+.im-vacio,
+.im-gris {
+  color: var(--eb-text-muted);
+}
+
+.im-estado__ayuda {
+  max-width: 44rem;
+  font-size: 0.875rem;
+}
+
+.im-bloque {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1.25rem;
+  border-radius: 0.75rem;
+  background: var(--eb-surface);
+  box-shadow: 0 0 0 1px var(--eb-border);
+}
+
+.im-bloque--problema {
+  box-shadow: 0 0 0 1px rgba(var(--danger-600), 0.45);
+}
+
+.im-bloque__titulo {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  color: var(--eb-text);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.im-cuenta {
+  min-width: 1.5rem;
+  padding: 0 0.45rem;
+  border-radius: 9999px;
+  background: rgb(var(--danger-600));
+  color: rgb(var(--danger-50));
+  font-size: 0.75rem;
+  line-height: 1.5rem;
+  text-align: center;
+}
+
+.im-cuenta--gris {
+  background: var(--eb-track);
+  color: var(--eb-text);
+}
+
+.im-nota {
+  font-size: 0.8125rem;
+}
+
+.im-cortes {
+  display: grid;
+  gap: 0.25rem;
+  color: var(--eb-text);
+}
+
+.im-tickets {
+  display: grid;
+}
+
+.im-ticket {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--eb-border);
+}
+
+.im-ticket:first-child {
+  border-top: 0;
+}
+
+.im-tickets--compacta .im-ticket {
+  padding: 0.5rem 0;
+}
+
+.im-ticket__datos {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.im-ticket__que {
+  color: var(--eb-text);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.im-ticket__meta {
+  color: var(--eb-text-muted);
+  font-size: 0.8125rem;
+}
+
+.im-ticket__estado {
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.im-ticket__estado--rojo {
+  color: rgb(var(--danger-600));
+}
+
+.im-ticket__estado--ambar {
+  color: rgb(var(--warning-600));
+}
+
+.dark .im-ticket__estado--rojo {
+  color: rgb(var(--danger-400));
+}
+
+.dark .im-ticket__estado--ambar {
+  color: rgb(var(--warning-400));
+}
+
+.im-ticket__acciones {
+  display: flex;
+  flex: none;
+  gap: 0.5rem;
+}
+
+@media (max-width: 639px) {
+  .im-estado,
+  .im-bloque {
+    padding: 1rem;
+  }
+
+  .im-ticket {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.5rem;
+  }
+
+  .im-ticket__acciones > * {
+    flex: 1;
+  }
+}
