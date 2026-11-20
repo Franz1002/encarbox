@@ -19,6 +19,7 @@ Sistema de Encarbox (Cochabamba, Bolivia), un negocio de custodia de encomiendas
 - Textos para clientes: de "usted", cortos y corteses. Textos del panel, para el personal: de "tú", claros y sin tecnicismos.
 - Fechas escritas "11 de noviembre" (`App\Support\Domicilio::fechaLegible`) y horas en 24 h ("14:52").
 - Comentarios del código en español y explicando el porqué, como en el resto del proyecto.
+- Varios agentes a la vez (una revisión o una crítica con «ultracode»): solo si de verdad hace falta, por ejemplo en un cambio delicado de cobros, clientes o seguridad. Lo pidió Franz el 20 de noviembre, para no gastar de más. Lo demás, sin ellos.
 
 ## Claude Code en la nube (desde el 18 de noviembre)
 
