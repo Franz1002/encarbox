@@ -516,7 +516,7 @@
                                     icon="heroicon-o-printer"
                                     wire:click="reimprimirComprobante"
                                 >
-                                    Reimprimir comprobante
+                                    Imprimir comprobante
                                 </x-filament::button>
                             </div>
                         @endif

@@ -134,23 +134,20 @@ class VendedoresTest extends TestCase
             Vendedor::query()->orderBy('telefono')->pluck('nombre', 'telefono')->all());
     }
 
-    public function test_el_ticket_del_remitente_lleva_el_qr_de_su_enlace(): void
+    public function test_el_ticket_impreso_del_remitente_ya_no_lleva_el_qr_de_su_enlace(): void
     {
+        // Desde el 20 de noviembre, a pedido de Franz, para ahorrar papel: el QR de su página va solo en el PDF del
+        // comprobante que le llega por WhatsApp (la prueba de abajo)
         $paquete = $this->deTiendaSol();
+        $vendedor = Vendedor::anotar('70000099', 'Tienda Sol');
 
         TicketTermico::imprimir(collect([$paquete]), conTalones: false);
 
-        $vendedor = Vendedor::sole();
         $bytes = base64_decode(Impresion::sole()->datos);
-        $this->assertStringContainsString('VEA COMO VAN SUS PAQUETES', $bytes);
-        // El QR de la impresora lleva el texto tal cual: el enlace de su página
-        $this->assertStringContainsString($vendedor->url(), $bytes);
-
-        // Un remitente sin celular válido: el ticket sale igual, sin el QR
-        $sinCelular = $this->paquete(['remitente_telefono' => 'sin número']);
-        TicketTermico::imprimir(collect([$sinCelular]), conTalones: false);
-        $this->assertStringNotContainsString('VEA COMO VAN SUS PAQUETES', base64_decode(Impresion::query()->latest('id')->first()->datos));
-        $this->assertSame(1, Vendedor::count());
+        $this->assertStringContainsString('RECIBO', $bytes);
+        $this->assertStringNotContainsString('VEA COMO VAN SUS PAQUETES', $bytes);
+        // El QR de la impresora llevaría el texto tal cual: el enlace de su página
+        $this->assertStringNotContainsString($vendedor->url(), $bytes);
     }
 
     public function test_el_pdf_del_comprobante_lleva_su_enlace(): void

@@ -66,6 +66,8 @@ return [
         'nombre' => 'ENCARBOX',
         'lema' => 'Custodia y entrega de encomiendas',
         'direccion' => 'Calle Colombia #235 (Baptista y España)',
+        // En el ticket térmico va en una línea con el celular: «Calle Colombia #235 · Cel 62208746»
+        'direccion_corta' => 'Calle Colombia #235',
         // Va en el ticket térmico (línea de 48 letras) y en el comprobante en PDF: corto
         'horario' => 'Lun a vie 8:00-19:00 | Sab 7:00-17:00',
         'celular' => '62208746',
@@ -83,10 +85,9 @@ return [
     // Costo sugerido al registrar (se puede cambiar en cada paquete según el tamaño)
     'costo_por_defecto' => (float) env('COSTO_POR_DEFECTO', 3),
 
-    // Líneas de términos al pie del ticket (se definen con los socios)
-    // Líneas de términos al pie del ticket (lo completo está en /terminos del sitio)
+    // Líneas de términos al pie del recibo del remitente (lo completo está en /terminos del sitio). Que se retira con el
+    // código y el celular ya lo dice el recibo, junto al código (20 de noviembre: recibos más cortos)
     'terminos' => [
-        'Retiro con codigo y celular del destinatario.',
         'No respondemos por contenido no declarado.',
     ],
 
