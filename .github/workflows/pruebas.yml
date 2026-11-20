@@ -8,7 +8,9 @@ name: Pruebas
 
 on:
   push:
-    branches: [main, feature/mapa-domicilios]
+    # main es la rama del hosting y de la oficina desde el 20 de noviembre de 2026; las ramas de cada función
+    # corren con su PR (pull_request)
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
