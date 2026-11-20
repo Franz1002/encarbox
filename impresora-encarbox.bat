@@ -10,7 +10,8 @@ set PHP=php
 if exist "C:\xampp\php\php.exe" set PHP=C:\xampp\php\php.exe
 
 rem Sin FFI: el 20 de noviembre, en la PC de la oficina, cargarlo en esta ventana la hizo cerrarse sola una y otra vez
-rem y dejo de imprimir. La "edicion rapida" la intenta apagar otro php, aparte (si falla, no frena la impresora)
+rem y dejo de imprimir. La "edicion rapida" la apaga PowerShell, aparte (si falla, no frena la impresora):
+rem scripts\oficina\apagar-pausa-por-clic.ps1, que corre la misma ventana al empezar
 
 :inicio
 "%PHP%" artisan impresion:atender
