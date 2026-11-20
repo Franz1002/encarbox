@@ -75,6 +75,28 @@ class RegistroPaqueteTest extends TestCase
         $this->assertNull($paquete->domicilio_monto);
     }
 
+    public function test_editar_tampoco_tiene_el_interruptor_de_domicilio_y_no_lo_toca(): void
+    {
+        // Desde el 20 de noviembre, a pedido de Franz, tampoco en Editar: el domicilio se atiende desde WhatsApp y el
+        // Mapa de domicilios. Guardar otra cosa deja el domicilio en marcha como estaba
+        $this->actingAs($this->usuario('admin'));
+        $paquete = $this->paquete(['ubicacion' => 'B4'], [
+            'domicilio' => true, 'domicilio_estado' => 'programado', 'domicilio_direccion' => 'Calle Sucre 123', 'domicilio_monto' => 15,
+        ]);
+
+        Livewire::test(EditPackage::class, ['record' => $paquete->getRouteKey()])
+            ->assertDontSee('Entrega a domicilio')
+            ->assertDontSee('Monto del domicilio')
+            ->fillForm(['costo_almacenaje' => 5])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $paquete->refresh();
+        $this->assertSame(5.0, (float) $paquete->costo_almacenaje);
+        $this->assertTrue((bool) $paquete->domicilio);
+        $this->assertSame(['programado', 'Calle Sucre 123', 15.0], [$paquete->domicilio_estado, $paquete->domicilio_direccion, (float) $paquete->domicilio_monto]);
+    }
+
     public function test_el_nombre_y_la_descripcion_se_corrigen_solos(): void
     {
         $this->actingAs($this->usuario('cajero'));
