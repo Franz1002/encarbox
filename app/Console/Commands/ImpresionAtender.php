@@ -391,14 +391,14 @@ class ImpresionAtender extends Command
      * El instalador la apaga en el registro de Windows, pero el 20 de noviembre, en la PC de la oficina, no alcanzó: un
      * clic la puso en pausa igual. Por eso la ventana la apaga ella misma, en su propia consola, al empezar.
      *
-     * Hace falta FFI (para llamar a Windows desde PHP), que XAMPP trae sin cargar. Lo mejor es que lo cargue esta misma
-     * ventana: impresora-encarbox.bat le pasa «-d extension=ffi» si está el archivo. Así se hizo desde la segunda vuelta
-     * del 20 de noviembre: la primera lo hacía solo otro php, que lo cargaba, la apagaba y terminaba, y en la PC de la
-     * oficina no pudo (sin decir por qué). Eso queda para cuando la ventana se abre sin el .bat. El modo es de la
-     * consola, no del proceso: queda apagada mientras esta ventana siga abierta.
+     * Hace falta FFI (para llamar a Windows desde PHP), y siempre en otro php, aparte, que lo carga, la apaga y termina:
+     * si FFI falla de golpe, se cae ese php y no esta ventana. El 20 de noviembre, en la PC de la oficina, cargarlo en la
+     * misma ventana la hizo cerrarse sola al empezar, una y otra vez («La impresora se detuvo»), y dejó de imprimir. El
+     * modo es de la consola, no del proceso: si el otro php puede, queda apagada mientras esta ventana siga abierta.
      *
-     * Devuelve null si un clic adentro ya no la pone en pausa (también si ya estaba apagada, desde Propiedades); si no,
-     * por qué, que queda en el registro de esta PC. Fuera de Windows no hay nada que apagar. Nunca frena nada.
+     * Devuelve null si un clic adentro ya no la pone en pausa; si no, por qué, que queda en el registro de esta PC. Si
+     * no se puede, lo que la apaga de verdad es Propiedades de la ventana. Fuera de Windows no hay nada que apagar.
+     * Nunca frena nada.
      */
     private function sinEdicionRapida(): ?string
     {
@@ -406,7 +406,7 @@ class ImpresionAtender extends Command
             return null;
         }
 
-        $motivo = extension_loaded('ffi') ? self::apagarEdicionRapida() : $this->apagarConOtroPhp();
+        $motivo = $this->apagarConOtroPhp();
 
         try {
             logger()->log($motivo === null ? 'info' : 'warning', $motivo === null
@@ -446,8 +446,9 @@ class ImpresionAtender extends Command
 
             fclose($tuberias[0]);
 
-            // Tarda uno o dos segundos (en la PC de la oficina, más); si se colgara, la ventana no se queda esperando
-            $hasta = microtime(true) + 20;
+            // Tarda uno o dos segundos; si se colgara (Windows puede dejarlo esperando con un cartel de error), la ventana
+            // no se queda esperando: a los 10 segundos sigue
+            $hasta = microtime(true) + 10;
 
             while (($estado = proc_get_status($proceso))['running'] && microtime(true) < $hasta) {
                 usleep(50_000);
@@ -462,15 +463,26 @@ class ImpresionAtender extends Command
 
             // El código de salida vale la primera vez que se lo ve terminado (proc_close ya no lo tiene)
             return match (true) {
-                $estado['running'] => 'el otro php tardó más de 20 segundos',
+                $estado['running'] => 'el otro php tardó más de 10 segundos',
                 $estado['exitcode'] === 0 => null,
-                default => 'el otro php terminó con ' . $estado['exitcode'] . ($dijo !== '' ? ': ' . Str::limit($dijo, 300) : ''),
+                default => self::comoTermino((int) $estado['exitcode']) . ($dijo !== '' ? ': ' . Str::limit($dijo, 300) : ''),
             };
         } catch (\Throwable $e) {
             return 'otro php: ' . Str::limit($e->getMessage(), 300);
         } finally {
             @unlink($salida);
         }
+    }
+
+    /**
+     * Cómo terminó el otro php, para el registro: «el otro php terminó con 1» (dijo por qué) o, si Windows lo cerró de
+     * golpe, con el código de Windows en hexadecimal, que es como se busca (0xC0000005: leyó o escribió donde no debía).
+     */
+    private static function comoTermino(int $codigo): string
+    {
+        return $codigo < 0 || $codigo > 255
+            ? sprintf('el otro php se cerró de golpe (0x%08X)', $codigo & 0xFFFFFFFF)
+            : "el otro php terminó con {$codigo}";
     }
 
     /** Lo que corre el otro php: solo el cargador de clases, sin arrancar el sistema (es más rápido y no hace falta más). */

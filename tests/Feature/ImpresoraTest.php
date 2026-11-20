@@ -722,15 +722,25 @@ class ImpresoraTest extends TestCase
         $this->assertFileDoesNotExist(storage_path('app/impresion-pausa.txt'));
     }
 
-    public function test_la_ventana_de_la_oficina_carga_ffi_para_apagar_la_pausa(): void
+    public function test_la_ventana_de_la_oficina_no_carga_ffi(): void
     {
-        // impresora-encarbox.bat le pasa FFI a la ventana (XAMPP lo trae sin cargar) si está el archivo y php.ini no lo
-        // carga ya. Va con fin de línea de Windows: con el de Linux, cmd puede saltar mal a una etiqueta
+        // El 20 de noviembre, cargar FFI en la ventana la hizo cerrarse sola una y otra vez en la PC de la oficina, y dejó de
+        // imprimir: FFI va solo en el otro php, aparte. El .bat va con fin de línea de Windows: con el de Linux, cmd puede
+        // saltar mal a una etiqueta
         $bat = file_get_contents(base_path('impresora-encarbox.bat'));
 
-        $this->assertStringContainsString('if exist "C:\\xampp\\php\\ext\\php_ffi.dll" (', $bat);
-        $this->assertStringContainsString('findstr /i /x "FFI" >nul || set "CONFFI=-d extension=ffi -d ffi.enable=1"', $bat);
-        $this->assertStringContainsString('"%PHP%" %CONFFI% artisan impresion:atender', $bat);
+        $this->assertStringContainsString("\"%PHP%\" artisan impresion:atender\r\n", $bat);
+        $this->assertStringNotContainsString('extension=ffi', $bat);
         $this->assertSame(substr_count($bat, "\n"), substr_count($bat, "\r\n"));
+    }
+
+    public function test_si_el_otro_php_se_cierra_de_golpe_el_registro_lo_dice_con_el_codigo_de_windows(): void
+    {
+        $como = new \ReflectionMethod(ImpresionAtender::class, 'comoTermino');
+
+        $this->assertSame('el otro php terminó con 1', $como->invoke(null, 1));
+        // 0xC0000005 (leyó o escribió donde no debía), como llega en Windows, con o sin signo
+        $this->assertSame('el otro php se cerró de golpe (0xC0000005)', $como->invoke(null, -1073741819));
+        $this->assertSame('el otro php se cerró de golpe (0xC0000005)', $como->invoke(null, 3221225477));
     }
 }
