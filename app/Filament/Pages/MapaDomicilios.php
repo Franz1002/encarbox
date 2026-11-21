@@ -677,6 +677,8 @@ class MapaDomicilios extends Page
             ->modalSubmitActionLabel('Confirmar pago')
             // Un poco más ancha que la de cobrar: las tres opciones de día entran en una sola línea
             ->modalWidth(MaxWidth::Large)
+            // En el celular va más apretada, para llegar a "Confirmar pago" sin deslizar (css/mapa-domicilios.css)
+            ->extraModalWindowAttributes(['class' => 'me-dom-ventana-pago'])
             ->color('success')
             ->visible(fn (): bool => Permisos::puede(Permisos::COBRAR))
             ->mountUsing(function (Form $form, array $arguments, Action $action): void {
@@ -818,7 +820,8 @@ class MapaDomicilios extends Page
 
         return new HtmlString(
             ComprobantePago::esImagen($paquete)
-                ? "<a href=\"{$url}\" target=\"_blank\" rel=\"noopener\" class=\"me-dom-vista\"><img src=\"{$url}\" alt=\"Comprobante de pago\"></a><span class=\"me-dom-vista-pie\">{$pie} Tócalo para verlo en grande.</span>"
+                // En una caja: en el celular, el pie va al lado de la foto (una captura es alta y angosta) y no debajo
+                ? "<div class=\"me-dom-vista-caja\"><a href=\"{$url}\" target=\"_blank\" rel=\"noopener\" class=\"me-dom-vista\"><img src=\"{$url}\" alt=\"Comprobante de pago\"></a><span class=\"me-dom-vista-pie\">{$pie} Tócalo para verlo en grande.</span></div>"
                 : "<a href=\"{$url}\" target=\"_blank\" rel=\"noopener\" class=\"me-dom-vista-enlace\">Abrir el comprobante</a><span class=\"me-dom-vista-pie\">{$pie}</span>"
         );
     }
@@ -980,6 +983,16 @@ class MapaDomicilios extends Page
             $digitos = '591' . $digitos;
         }
 
+        // El cobro que espera el pago: si el sistema se lo puede enviar por su cuenta o, con el envío automático
+        // encendido, qué se lo impide (el cliente no escribió en las últimas 24 horas, pidió la baja, falta el QR).
+        // Así la ficha lo dice de entrada, y no recién al tocar "Enviar cobro". Son pocos paquetes a la vez
+        $cobroPendiente = $cobra && $estado === 'esperando_pago' && ! $porConfirmar;
+        $impedimento = $cobroPendiente && CobroWhatsapp::activo() ? CobroWhatsapp::impedimento($p) : null;
+        // A mano se puede cuando hay a quién escribirle y un QR que mandarle (se mira solo si hace falta decirlo)
+        $aMano = $impedimento !== null && $digitos !== '' && QrCobro::existe() && ! QrCobro::vencido();
+        // Si el cobro ya se le envió, lo que el sistema no puede es mandarlo otra vez: no es algo que falte hacer
+        $yaEnviado = (bool) ($envio['enviado'] ?? false);
+
         return [
             'id' => $p->id,
             'codigo' => $p->codigo,
@@ -1045,7 +1058,12 @@ class MapaDomicilios extends Page
             'envio' => $envio['texto'] ?? null,
             'envio_alerta' => $envio['alerta'] ?? false,
             'cobro_enviado' => $envio['enviado'] ?? false,
-            'cobro_auto' => $cobra && $estado === 'esperando_pago' && ! $porConfirmar && CobroWhatsapp::activo(),
+            'cobro_auto' => $cobroPendiente && CobroWhatsapp::activo() && $impedimento === null,
+            'cobro_auto_falta' => match (true) {
+                $impedimento === null => null,
+                $yaEnviado => $impedimento . ' El sistema no puede enviárselo otra vez' . ($aMano ? ': si hace falta, envíaselo a mano.' : '.'),
+                default => $impedimento . ' El sistema no puede enviarle el cobro' . ($aMano ? ': envíaselo a mano.' : '.'),
+            },
             // El comprobante que envió el cliente por WhatsApp
             'comprobante' => ComprobantePago::texto($p),
             'comprobante_url' => $cobra ? ComprobantePago::url($p) : null,
