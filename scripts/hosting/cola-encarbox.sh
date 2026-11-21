@@ -9,7 +9,7 @@
 #
 # En la carpeta de inicio deja, como siempre:
 #   cola-encarbox.ultima   la hora de la última vuelta: así se comprueba que la tarea programada está corriendo
-#   cola-encarbox.log      lo que dijo la cola
+#   cola-encarbox.log      lo que dijo la cola (pasado 1 MB, queda solo lo último: no crece sin fin)
 #
 # Hasta el 21 de noviembre de 2026 el guion estaba solo en la carpeta de inicio del hosting. No lleva ninguna clave.
 # Las variables ENCARBOX_… solo existen para las pruebas automáticas (tests/Feature/GuionesHostingTest.php).
@@ -29,4 +29,12 @@ cd "$SISTEMA" || exit 1
 # Deja anotada la hora de cada vuelta: así se comprueba que la tarea programada está corriendo
 TZ=America/La_Paz date '+%d/%m/%Y %H:%M:%S' > "$CASA/cola-encarbox.ultima"
 
-exec "$PHP" artisan queue:work --stop-when-empty --max-time=50 >> "$CASA/cola-encarbox.log" 2>&1
+# El registro no crece sin fin: pasado 1 MB se queda con lo último (unos 200 KB), desde un renglón entero (el
+# primero, que puede venir cortado, se descarta). Se arma aparte y se cambia de una vez. Si algo de esto falla,
+# el registro queda como estaba y la cola se atiende igual
+REGISTRO="$CASA/cola-encarbox.log"
+if [ -f "$REGISTRO" ] && [ "$(( $(wc -c < "$REGISTRO") ))" -gt 1048576 ]; then
+    tail -c 204800 "$REGISTRO" | tail -n +2 > "$REGISTRO.corto" && mv -f "$REGISTRO.corto" "$REGISTRO"
+fi
+
+exec "$PHP" artisan queue:work --stop-when-empty --max-time=50 >> "$REGISTRO" 2>&1
