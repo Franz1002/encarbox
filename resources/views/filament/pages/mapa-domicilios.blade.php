@@ -123,6 +123,9 @@
                         {{-- Cobro por adelantado: cobrar, confirmar el pago --}}
                         <p class="me-dom-cobro" :class="{ alerta: actual.cobro_alerta }" x-show="actual.cobro" x-text="actual.cobro"></p>
                         <p class="me-dom-envio" :class="{ alerta: actual.envio_alerta }" x-show="actual.envio" x-text="actual.envio"></p>
+                        {{-- Por qué el sistema no le puede enviar este cobro (el cliente no escribió en 24 horas, pidió la baja,
+                             falta el QR): se dice aquí, y "Enviar cobro" no se ofrece. Antes se sabía recién al tocarlo --}}
+                        <p class="me-dom-envio" x-show="actual.cobro_auto_falta" x-text="actual.cobro_auto_falta"></p>
                         <p class="me-dom-comprobante" x-show="actual.comprobante" x-text="actual.comprobante"></p>
                         {{-- Entregado: dónde se dejó y a qué distancia de la ubicación del cliente (en el mapa, el rombo) --}}
                         <p class="me-dom-lugar" :class="{ alerta: actual.lugar && actual.lugar.lejos }" x-show="actual.lugar" x-text="actual.lugar ? actual.lugar.frase : ''"></p>
@@ -175,7 +178,7 @@
                         <div class="me-dom-acciones">
                             {{-- El sistema envía el cobro por WhatsApp; "a mano" abre WhatsApp con el texto listo --}}
                             <button type="button" x-show="actual.cobro_auto" x-bind:disabled="enviando" x-on:click="enviarCobro(actual.id)" x-text="actual.cobro_enviado ? 'Reenviar cobro' : 'Enviar cobro'"></button>
-                            <a x-show="actual.cobro_whatsapp" :href="actual.cobro_whatsapp" target="_blank" rel="noopener" x-on:click="cobroAMano(actual.id)" x-text="actual.cobro_auto ? 'Enviar a mano' : 'Enviar cobro por WhatsApp'"></a>
+                            <a x-show="actual.cobro_whatsapp" :href="actual.cobro_whatsapp" target="_blank" rel="noopener" x-on:click="cobroAMano(actual.id)" x-text="actual.cobro_auto ? 'Enviar a mano' : (actual.cobro_auto_falta ? 'Enviar cobro a mano' : 'Enviar cobro por WhatsApp')"></a>
                             <a x-show="actual.qr" :href="actual.qr" target="_blank" rel="noopener">Ver QR</a>
                             <a x-show="actual.comprobante_url" :href="actual.comprobante_url" target="_blank" rel="noopener">Ver comprobante</a>
                             <a x-show="actual.llamar" :href="actual.llamar">Llamar</a>

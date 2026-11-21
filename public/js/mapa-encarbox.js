@@ -215,6 +215,15 @@ window.MapaEncarbox = (function () {
 
         // Cuánto está girado el mapa, en grados: 0 es el norte arriba y crece en el sentido del reloj
         function giro() { return GIRA ? map.getBearing() : 0; }
+        // Con el mapa girado, "abajo en la pantalla" no es "abajo en el mapa". Convierte un corrimiento en píxeles
+        // de pantalla en el que hay que sumarle a un punto de map.project() para que se vea así
+        function enMapa(p) {
+            p = L.point(p);
+            var g = giro();
+            if (!g) return p;
+            var r = -g * Math.PI / 180, c = Math.cos(r), sn = Math.sin(r);
+            return L.point(p.x * c - p.y * sn, p.x * sn + p.y * c);
+        }
 
         // Con el mapa girado, lo que entra en la pantalla ya no es un rectángulo derecho: se encuadra el círculo
         // que contiene a los puntos, que entra con cualquier giro. Vale para todas las páginas (usan map.fitBounds)
@@ -387,12 +396,51 @@ window.MapaEncarbox = (function () {
         function etiquetaZona(p, html, clase, color) {
             return L.marker(p, {
                 icon: L.divIcon({ className: 'me-icono', iconSize: [0, 0], html: '<span class="me-anillo ' + (clase || '') + '"' + (color ? ' style="--c:' + color + '"' : '') + '><i></i>' + html + '</span>' }),
-                interactive: false, keyboard: false, pane: 'etiquetas'
+                // Por encima de los nombres de barrios y lugares, que van en el mismo panel y les escribían encima
+                interactive: false, keyboard: false, pane: 'etiquetas', zIndexOffset: 10000
             });
         }
         function textoFuera() { return zonas.fuera === 'sin_cobertura' ? 'sin cobertura' : 'a coordinar'; }
+
+        // Los letreros de los anillos, del más chico al más grande, y el de "más lejos": { casa: un punto de su anillo
+        // (de ahí sale a cuántos píxeles de la oficina le toca), marca }
+        var letreros = [], letreroFuera = null;
+        // ¿Se pisan dos cajas? Cada una es su centro y su tamaño, en píxeles de la pantalla
+        function sePisan(a, b) {
+            return Math.abs(a.x - b.x) < (a.ancho + b.ancho) / 2 && Math.abs(a.y - b.y) < (a.alto + b.alto) / 2;
+        }
+        // Con el mapa alejado (o con muchos tramos) los anillos quedan tan cerca que sus letreros se pisaban entre
+        // ellos y con el de la oficina. Cada letrero va sobre su anillo si entra; si no, baja lo justo para no pisar
+        // a los de adentro: alejado del todo, quedan en fila, como una lista.
+        // Van justo debajo de la oficina en la pantalla, y el de "más lejos" justo arriba, y no en un rumbo del
+        // mapa: centrados con la oficina entran también en el mapa angosto del celular (iban un poco de costado, y
+        // ahí el borde los cortaba), y con el mapa girado siguen uno debajo del otro
+        function acomodarLetreros(e) {
+            if (!letreros.length) return;
+            // En un acercamiento animado se acomodan de entrada para el acercamiento al que va: llegan a su lugar
+            // con la animación, y no de un salto cuando termina
+            var z = e && e.type === 'zoomanim' ? e.zoom : map.getZoom();
+            var ofi = map.project(L.latLng(OFI.lat, OFI.lng), z);
+            // A cuántos píxeles de la oficina queda su anillo (no cambia con el giro)
+            function radio(l) { return map.project(l.casa, z).distanceTo(ofi); }
+            // Lo deja a (x, y) píxeles de la oficina en la pantalla: x a la derecha, y hacia abajo
+            function poner(l, x, y) { l.marca.setLatLng(map.unproject(ofi.add(enMapa([x, y])), z)); }
+            // El punto de la oficina con su letrero ("ENCARBOX"), que queda a su derecha
+            var puestos = [{ x: 46, y: 0, ancho: 128, alto: 30 }];
+            letreros.forEach(function (l) {
+                var el = l.marca.getElement(), caja = el && el.firstChild;
+                var c = { x: 0, y: radio(l), ancho: (caja && caja.offsetWidth) || 190, alto: ((caja && caja.offsetHeight) || 24) + 3 };
+                for (var paso = 0; paso < 150 && puestos.some(function (o) { return sePisan(c, o); }); paso++) c.y += 2;
+                poner(l, c.x, c.y);
+                puestos.push(c);
+            });
+            if (letreroFuera) poner(letreroFuera, 0, -radio(letreroFuera));
+        }
+
         function dibujarZonas() {
             capaZonas.clearLayers();
+            letreros = [];
+            letreroFuera = null;
             var an = zonas.anillos;
             if (!an.length) return;
             var circ = an.map(function (a) { return circulo(a.km * 1000); });
@@ -410,15 +458,21 @@ window.MapaEncarbox = (function () {
                         ? 'Hasta <b>' + nfNum.format(a.calle) + ' km</b> por calle · <b>' + bs(a.bs) + '</b>'
                         : 'Hasta <b>' + bs(a.bs) + '</b> aprox.')
                     : 'Hasta <b>' + nfNum.format(a.km) + ' km</b> · <b>' + bs(a.bs) + '</b>';
-                etiquetaZona(destino(OFI.lat, OFI.lng, 200, a.km * 1000), texto, '', T.z[i]).addTo(capaZonas);
+                var casa = L.latLng(destino(OFI.lat, OFI.lng, 180, a.km * 1000));
+                letreros.push({ casa: casa, marca: etiquetaZona(casa, texto, '', T.z[i]).addTo(capaZonas) });
             });
             var ult = an[an.length - 1].km;
             var afuera = zonas.cobertura !== null
                 ? 'Más de <b>' + nfNum.format(zonas.cobertura) + ' km por calle</b> · ' + textoFuera()
                 : 'Más de <b>' + nfNum.format(ult) + ' km</b> · ' + textoFuera();
             // Arriba del último anillo: abajo están los letreros de los anillos, y con el mapa alejado se pisaban
-            etiquetaZona(destino(OFI.lat, OFI.lng, 20, ult * 1000 + 1100), afuera, 'fuera').addTo(capaZonas);
+            var lejos = L.latLng(destino(OFI.lat, OFI.lng, 0, ult * 1000 + 1100));
+            letreroFuera = { casa: lejos, marca: etiquetaZona(lejos, afuera, 'fuera').addTo(capaZonas) };
+            // Recién con el mapa ya ubicado se puede medir en la pantalla
+            map.whenReady(acomodarLetreros);
         }
+        // Al acercar o alejar cambia cuánto lugar hay entre un anillo y otro; al girar, dónde queda "abajo" en el mapa
+        map.on('zoomanim zoom rotate', acomodarLetreros);
         function anillos(lista, fuera, cobertura) {
             zonas.anillos = normalizarAnillos(lista);
             zonas.fuera = fuera === 'sin_cobertura' ? 'sin_cobertura' : 'coordinar';
@@ -1102,15 +1156,8 @@ window.MapaEncarbox = (function () {
             // El giro: cuánto está girado (grados, 0 = norte arriba) y volver al norte
             giro: giro,
             alNorte: alNorte,
-            // Con el mapa girado, "abajo en la pantalla" no es "abajo en el mapa". Convierte un corrimiento en
-            // píxeles de pantalla en el que hay que sumarle a un punto de map.project() para que se vea así
-            enMapa: function (p) {
-                p = L.point(p);
-                var g = giro();
-                if (!g) return p;
-                var r = -g * Math.PI / 180, c = Math.cos(r), sn = Math.sin(r);
-                return L.point(p.x * c - p.y * sn, p.x * sn + p.y * c);
-            },
+            // Un corrimiento en píxeles de la pantalla, pasado al mapa (cuenta el giro): mira enMapa, arriba
+            enMapa: enMapa,
             colores: function () { return T; },
             alCambiarTema: function (fn) { alTema.push(fn); },
             mostrarDistritos: function (si) {

@@ -209,9 +209,19 @@
 .me-dom-vista img { display: block; max-width: 100%; max-height: 18rem; width: auto; height: auto; border-radius: 0.25rem; }
 .me-dom-vista-enlace { font-weight: 600; color: rgb(var(--primary-600)); text-decoration: underline; }
 .me-dom-vista-pie { display: block; margin-top: 0.375rem; font-size: 0.8125rem; color: rgb(var(--gray-500)); }
-/* En el celular, más bajo para que el botón de confirmar quede a la vista */
+/* En el celular, "Confirmar pago" va más apretada, para llegar al botón sin deslizar (o deslizando poco, con la
+   foto del comprobante): menos margen adentro y entre los campos, con lo que "Monto que tiene que haber llegado
+   por QR" entra en un renglón, y el pie de la foto a su lado, que una captura de celular es alta y angosta */
 @media (max-width: 480px) {
-  .me-dom-vista img { max-height: 13rem; }
+  .me-dom-ventana-pago .fi-modal-header { padding: 1rem 1rem 0; }
+  .me-dom-ventana-pago .fi-modal-content { padding: 1rem; }
+  .me-dom-ventana-pago .fi-modal-footer { padding: 0 1rem 1rem; }
+  .me-dom-ventana-pago .fi-fo-component-ctn { gap: 1rem; }
+  .me-dom-vista img { max-height: 10rem; }
+  .me-dom-vista-caja { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.375rem 0.75rem; }
+  .me-dom-vista-caja .me-dom-vista { flex: none; }
+  /* Si la foto es ancha y no le deja lugar, el pie baja */
+  .me-dom-vista-caja .me-dom-vista-pie { flex: 1 1 7rem; margin-top: 0; }
 }
 
 /* Asignar repartidor: en la ficha (uno) y arriba de la lista (varios a la vez) */

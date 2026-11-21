@@ -245,6 +245,7 @@ final class Recojos
             'envio_alerta' => false,
             'cobro_enviado' => false,
             'cobro_auto' => false,
+            'cobro_auto_falta' => null,
             'comprobante' => null,
             'comprobante_url' => null,
             'ver' => null,
