@@ -124,6 +124,17 @@ class MiRuta extends MapaDomicilios
             // La hora de salida la ve el cliente en el seguimiento de la web ("En camino desde las 10:15")
             ->update(['domicilio_estado' => 'en_ruta', 'domicilio_en_ruta_at' => now()]);
 
+        // Un segundo toque, u otra pantalla que ya los sacó: no es "Saliste a ruta con 0 paquetes"
+        if ($cantidad === 0) {
+            Notification::make()
+                ->title('No había paquetes por salir')
+                ->body('Los tuyos ya están en ruta, o tu lista cambió.')
+                ->warning()
+                ->send();
+
+            return 0;
+        }
+
         Notification::make()
             ->title($cantidad === 1 ? 'Saliste a ruta con 1 paquete' : "Saliste a ruta con {$cantidad} paquetes")
             ->success()

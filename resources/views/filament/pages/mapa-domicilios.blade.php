@@ -234,8 +234,10 @@
                     <span x-show="resumenRuta" x-text="resumenRuta"></span>
                     <span class="me-dom-nota" x-show="rutaMezclada">Esta ruta junta los paquetes de todos. Para ver la de un repartidor, elígelo en el filtro de arriba. La lista para firmar sale separada: una por repartidor.</span>
                     <div class="me-dom-tramos">
+                        {{-- "Abrir la ruta en Google Maps" sale del sistema: abre en otra pestaña. Como el enlace lo pone Alpine, el target
+                             también (mira la nota de "Lista para firmar", más abajo) --}}
                         <template x-for="t in tramos" :key="t.url">
-                            <x-filament::button tag="a" size="sm" color="gray" icon="heroicon-m-map" target="_blank" rel="noopener" x-bind:href="t.url">
+                            <x-filament::button tag="a" size="sm" color="gray" icon="heroicon-m-map" rel="noopener" x-bind:href="t.url" x-bind:target="'_blank'">
                                 <span x-text="t.etiqueta"></span>
                             </x-filament::button>
                         </template>

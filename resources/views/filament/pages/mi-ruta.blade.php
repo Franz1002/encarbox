@@ -140,13 +140,16 @@
                         </div>
 
                         <div class="mr-contacto">
-                            <x-filament::button tag="a" size="sm" color="gray" icon="heroicon-m-map" target="_blank" rel="noopener" x-show="actual.llegar" x-bind:href="actual.llegar">
+                            {{-- Los enlaces que salen del sistema (Google Maps, WhatsApp) abren en otra pestaña. El enlace lo pone Alpine,
+                                 y el botón de Filament solo escribe target="_blank" si lo recibe desde PHP: por eso el target también va
+                                 con x-bind. Sin eso, en la computadora reemplazaban el panel --}}
+                            <x-filament::button tag="a" size="sm" color="gray" icon="heroicon-m-map" rel="noopener" x-show="actual.llegar" x-bind:href="actual.llegar" x-bind:target="'_blank'">
                                 Cómo llegar
                             </x-filament::button>
                             <x-filament::button tag="a" size="sm" color="gray" icon="heroicon-m-phone" x-show="actual.llamar" x-bind:href="actual.llamar">
                                 Llamar
                             </x-filament::button>
-                            <x-filament::button tag="a" size="sm" color="gray" icon="heroicon-m-chat-bubble-left-right" target="_blank" rel="noopener" x-show="actual.whatsapp" x-bind:href="actual.whatsapp">
+                            <x-filament::button tag="a" size="sm" color="gray" icon="heroicon-m-chat-bubble-left-right" rel="noopener" x-show="actual.whatsapp" x-bind:href="actual.whatsapp" x-bind:target="'_blank'">
                                 WhatsApp
                             </x-filament::button>
                             {{-- Un problema con el paquete (llegó dañado, abierto…): lo ve la oficina en Incidencias. También ya entregado --}}
@@ -173,7 +176,7 @@
                 <span class="me-dom-sub" x-text="esHoy ? 'Ruta de hoy' : 'Ruta de ese día'"></span>
                 <div class="me-dom-tramos">
                     <template x-for="t in tramos" :key="t.url">
-                        <x-filament::button tag="a" size="sm" color="gray" icon="heroicon-m-map" target="_blank" rel="noopener" x-bind:href="t.url">
+                        <x-filament::button tag="a" size="sm" color="gray" icon="heroicon-m-map" rel="noopener" x-bind:href="t.url" x-bind:target="'_blank'">
                             <span x-text="t.etiqueta"></span>
                         </x-filament::button>
                     </template>
