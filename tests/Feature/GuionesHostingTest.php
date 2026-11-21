@@ -42,13 +42,18 @@ class GuionesHostingTest extends TestCase
         File::ensureDirectoryExists($this->casa);
 
         // php de mentira: anota desde dónde y cómo lo llamaron (y lo que le llegó por la entrada, si no lleva
-        // argumentos), y falla en el paso que se le pida
+        // argumentos), y falla en el paso que se le pida (con 1, o con SALE_CON). El comando que revisa el sitio
+        // dice un renglón, como el de verdad: el que se le pida en SITIO_DICE
         File::put($this->carpeta . '/bin/php', <<<'BASH'
             #!/usr/bin/env bash
             printf '%s|%s\n' "$PWD" "$*" >> "$PRUEBA/php.log"
-            echo "php de mentira: $*"
+            if [ "$*" = "artisan sitio:revisar" ]; then
+                echo "${SITIO_DICE:-El sitio responde bien: https://encarbox.test/up}"
+            else
+                echo "php de mentira: $*"
+            fi
             if [ $# -eq 0 ]; then cat > "$PRUEBA/php.entrada"; fi
-            case " $* " in *" ${FALLA_EN:-ningun-paso} "*) echo "fallo de prueba" >&2; exit 1 ;; esac
+            case " $* " in *" ${FALLA_EN:-ningun-paso} "*) echo "fallo de prueba" >&2; exit "${SALE_CON:-1}" ;; esac
             exit 0
             BASH);
         chmod($this->carpeta . '/bin/php', 0755);
@@ -121,9 +126,9 @@ class GuionesHostingTest extends TestCase
 
     /**
      * Un GitHub de mentira (origen.git) con dos versiones del sistema, "primero" y "segundo", y el hosting clonado en
-     * la primera. $cambio deja tocar los archivos de la segunda antes de guardarla.
+     * la primera. $cambio deja tocar los archivos de la segunda antes de guardarla, y $alEmpezar, los de la primera.
      */
-    private function sistemaConGit(?callable $cambio = null): void
+    private function sistemaConGit(?callable $cambio = null, ?callable $alEmpezar = null): void
     {
         $origen = $this->carpeta . '/origen.git';
         $autor = $this->carpeta . '/autor';
@@ -137,6 +142,9 @@ class GuionesHostingTest extends TestCase
             File::copy(base_path('scripts/hosting/' . $guion), $autor . '/scripts/hosting/' . $guion);
         }
         File::put($autor . '/artisan', "<?php // el de mentira\n");
+        if ($alEmpezar) {
+            $alEmpezar($autor);
+        }
         $this->git($autor, 'add', '.');
         $this->git($autor, 'commit', '--quiet', '-m', 'primero');
         $this->git($autor, 'push', '--quiet', 'origin', 'main');
@@ -153,13 +161,17 @@ class GuionesHostingTest extends TestCase
         $this->git($autor, 'push', '--quiet', 'origin', 'main');
     }
 
-    private const PASOS = [
+    /** Lo que hace el lanzador por su cuenta cuando el sistema no trae los guiones: lo de siempre, hasta el 21 de noviembre. */
+    private const PASOS_DE_ANTES = [
         '/usr/local/bin/composer2 install --no-dev --optimize-autoloader --no-interaction --no-scripts',
         'artisan package:discover --ansi',
         'artisan filament:upgrade',
         'artisan migrate --force',
         'artisan optimize',
     ];
+
+    /** Los pasos del guion de actualizar: al final comprueba que el sitio responde. */
+    private const PASOS = [...self::PASOS_DE_ANTES, 'artisan sitio:revisar'];
 
     // ── actualizar ───────────────────────────────────────────────────────────────────────────
 
@@ -171,23 +183,103 @@ class GuionesHostingTest extends TestCase
 
         $this->assertTrue($corrida->successful(), $corrida->errorOutput());
         $this->assertMatchesRegularExpression('/^== Antes: [0-9a-f]+ primero$/m', $corrida->output());
-        $this->assertMatchesRegularExpression('/^== Ahora: [0-9a-f]+ segundo$/m', $corrida->output());
         $this->assertFileExists($this->sistema . '/nuevo.txt');
         $this->assertSame(self::PASOS, $this->llamadas());
         $this->assertStringNotContainsString('sigo con el nuevo', $corrida->output());
 
-        // Ya al día, corre los pasos igual (sirve para repetir una migración que falló)
+        // Al terminar: dónde quedó, qué entró y que el sitio responde. Es lo último que se ve
+        $this->assertMatchesRegularExpression(
+            '/^== Ahora: ([0-9a-f]+) segundo\n== Entró 1 cambio:\n   \1 segundo\n== El sitio responde bien: https:\/\/encarbox\.test\/up\n\z/m',
+            $corrida->output(),
+        );
+        $this->assertStringNotContainsString('OJO', $corrida->output());
+
+        // Ya al día, corre los pasos igual (sirve para repetir una migración que falló), y lo dice
         File::delete($this->carpeta . '/php.log');
         $otra = $this->correr(['/bin/bash', $this->sistema . '/scripts/hosting/actualizar-encarbox.sh']);
 
         $this->assertTrue($otra->successful(), $otra->errorOutput());
         $this->assertMatchesRegularExpression('/^== Antes: [0-9a-f]+ segundo$/m', $otra->output());
         $this->assertSame(self::PASOS, $this->llamadas());
+        $this->assertStringContainsString("== No entró ningún cambio: ya estaba al día\n== El sitio responde bien", $otra->output());
+        $this->assertStringNotContainsString('Entr', str_replace('No entró ningún cambio', '', $otra->output()));
+    }
+
+    public function test_actualizar_dice_todos_los_cambios_que_entraron(): void
+    {
+        // Tres commits nuevos de una vez (dos funciones y una nota): los dice todos, el más nuevo primero
+        $this->sistemaConGit(function (string $autor): void {
+            $this->git($autor, 'add', '.');
+            $this->git($autor, 'commit', '--quiet', '-m', 'feat: una función');
+            File::put($autor . '/otro.txt', "más\n");
+            $this->git($autor, 'add', '.');
+            $this->git($autor, 'commit', '--quiet', '-m', 'docs: una nota');
+            File::put($autor . '/tercero.txt', "y más\n");
+        });
+
+        $corrida = $this->correr(['/bin/bash', $this->sistema . '/scripts/hosting/actualizar-encarbox.sh']);
+
+        $this->assertTrue($corrida->successful(), $corrida->errorOutput());
+        $this->assertMatchesRegularExpression(
+            '/^== Entraron 3 cambios:\n   [0-9a-f]+ segundo\n   [0-9a-f]+ docs: una nota\n   [0-9a-f]+ feat: una función\n== El sitio responde bien/m',
+            $corrida->output(),
+        );
+    }
+
+    public function test_con_muchos_cambios_dice_los_ultimos_veinte_y_cuantos_mas(): void
+    {
+        // El hosting sin actualizar hace rato: 23 cambios de una vez
+        $this->sistemaConGit(function (string $autor): void {
+            for ($n = 1; $n <= 22; $n++) {
+                File::put($autor . '/nuevo.txt', "cambio {$n}\n");
+                $this->git($autor, 'add', '.');
+                $this->git($autor, 'commit', '--quiet', '-m', sprintf('cambio %02d', $n));
+            }
+            File::put($autor . '/nuevo.txt', "lo último\n");
+        });
+
+        $corrida = $this->correr(['/bin/bash', $this->sistema . '/scripts/hosting/actualizar-encarbox.sh']);
+
+        $this->assertTrue($corrida->successful(), $corrida->errorOutput());
+        $this->assertStringContainsString("== Entraron 23 cambios:\n", $corrida->output());
+        // Los 20 más nuevos (segundo, y del 22 al 4), y los que no se listan, contados
+        $this->assertSame(20, preg_match_all('/^   [0-9a-f]+ (segundo|cambio \d\d)$/m', $corrida->output()));
+        $this->assertMatchesRegularExpression('/^   [0-9a-f]+ cambio 04\n   … y 3 más\n== El sitio responde bien/m', $corrida->output());
+        $this->assertStringNotContainsString('cambio 03', $corrida->output());
+    }
+
+    public function test_actualizar_cuenta_una_rama_unida_como_un_solo_cambio(): void
+    {
+        // Una rama con dos commits, unida con un commit de unión (como se unió la V2 a main): lo que entró a la
+        // rama del hosting es la unión, no cada commit de adentro
+        $this->sistemaConGit(function (string $autor): void {
+            $this->git($autor, 'stash', '--quiet', '--include-untracked');
+            $this->git($autor, 'checkout', '--quiet', '-b', 'una-funcion');
+            File::put($autor . '/a.txt', "a\n");
+            $this->git($autor, 'add', '.');
+            $this->git($autor, 'commit', '--quiet', '-m', 'adentro: uno');
+            File::put($autor . '/b.txt', "b\n");
+            $this->git($autor, 'add', '.');
+            $this->git($autor, 'commit', '--quiet', '-m', 'adentro: dos');
+            $this->git($autor, 'checkout', '--quiet', 'main');
+            $this->git($autor, 'merge', '--quiet', '--no-ff', '-m', 'Unión de una-funcion', 'una-funcion');
+            $this->git($autor, 'stash', 'pop', '--quiet');
+        });
+
+        $corrida = $this->correr(['/bin/bash', $this->sistema . '/scripts/hosting/actualizar-encarbox.sh']);
+
+        $this->assertTrue($corrida->successful(), $corrida->errorOutput());
+        $this->assertFileExists($this->sistema . '/b.txt');
+        $this->assertMatchesRegularExpression(
+            '/^== Entraron 2 cambios:\n   [0-9a-f]+ segundo\n   [0-9a-f]+ Unión de una-funcion\n== El sitio responde bien/m',
+            $corrida->output(),
+        );
+        $this->assertStringNotContainsString('adentro:', $corrida->output());
     }
 
     public function test_si_lo_que_baja_trae_otro_guion_de_actualizar_sigue_con_ese(): void
     {
-        // La versión nueva suma un paso al final: tiene que valer desde esta misma actualización
+        // La versión nueva suma un paso: tiene que valer desde esta misma actualización
         $this->sistemaConGit(function (string $autor): void {
             $guion = $autor . '/scripts/hosting/actualizar-encarbox.sh';
             $nuevo = str_replace("    php artisan optimize\n", "    php artisan optimize\n    php artisan paso-nuevo\n", File::get($guion), $veces);
@@ -199,10 +291,41 @@ class GuionesHostingTest extends TestCase
 
         $this->assertTrue($corrida->successful(), $corrida->errorOutput());
         $this->assertStringContainsString('== El guion de actualizar cambió: sigo con el nuevo', $corrida->output());
-        // Cada paso una sola vez, y el nuevo al final
-        $this->assertSame([...self::PASOS, 'artisan paso-nuevo'], $this->llamadas());
+        // Cada paso una sola vez, y el nuevo en su lugar
+        $this->assertSame([...self::PASOS_DE_ANTES, 'artisan paso-nuevo', 'artisan sitio:revisar'], $this->llamadas());
         $this->assertMatchesRegularExpression('/^== Ahora: [0-9a-f]+ segundo$/m', $corrida->output());
         $this->assertSame(1, substr_count($corrida->output(), '== Antes:'));
+        // El guion nuevo sabe desde dónde se actualizó: se lo pasa el que bajó lo nuevo
+        $this->assertMatchesRegularExpression('/^== Entró 1 cambio:\n   [0-9a-f]+ segundo$/m', $corrida->output());
+    }
+
+    public function test_el_guion_del_hosting_de_hoy_sigue_con_el_nuevo_y_dice_que_entro(): void
+    {
+        // El paso de verdad: en el hosting corre el guion del 21 de noviembre (tests/Fixtures), que al bajar el
+        // nuevo lo llama sin decirle desde dónde se actualizó. El nuevo lo saca de lo que recuerda git (ORIG_HEAD)
+        $deHoy = File::get(base_path('tests/Fixtures/actualizar-encarbox-21-nov.sh'));
+        $nuevo = File::get(base_path('scripts/hosting/actualizar-encarbox.sh'));
+        $this->assertStringContainsString('exec bash "$yo" --ya-bajado' . "\n", $deHoy);
+        $this->assertStringNotContainsString('sitio:revisar', $deHoy);
+
+        $this->sistemaConGit(
+            cambio: fn (string $autor) => File::put($autor . '/scripts/hosting/actualizar-encarbox.sh', $nuevo),
+            alEmpezar: fn (string $autor) => File::put($autor . '/scripts/hosting/actualizar-encarbox.sh', $deHoy),
+        );
+        $this->assertSame($deHoy, File::get($this->sistema . '/scripts/hosting/actualizar-encarbox.sh'));
+
+        $corrida = $this->correr(['/bin/bash', $this->sistema . '/scripts/hosting/actualizar-encarbox.sh']);
+
+        $this->assertTrue($corrida->successful(), $corrida->output() . $corrida->errorOutput());
+        $this->assertSame($nuevo, File::get($this->sistema . '/scripts/hosting/actualizar-encarbox.sh'));
+        $this->assertMatchesRegularExpression('/^== Antes: [0-9a-f]+ primero$/m', $corrida->output());
+        $this->assertStringContainsString('== El guion de actualizar cambió: sigo con el nuevo', $corrida->output());
+        // Cada paso una sola vez, y los del guion nuevo valen desde esta misma actualización
+        $this->assertSame(self::PASOS, $this->llamadas());
+        $this->assertMatchesRegularExpression(
+            '/^== Ahora: ([0-9a-f]+) segundo\n== Entró 1 cambio:\n   \1 segundo\n== El sitio responde bien: https:\/\/encarbox\.test\/up\n\z/m',
+            $corrida->output(),
+        );
     }
 
     public function test_si_un_paso_falla_actualizar_se_detiene_ahi(): void
@@ -214,6 +337,53 @@ class GuionesHostingTest extends TestCase
         $this->assertFalse($corrida->successful());
         $this->assertSame(array_slice(self::PASOS, 0, 4), $this->llamadas());
         $this->assertStringNotContainsString('== Ahora:', $corrida->output());
+        $this->assertStringNotContainsString('El sitio', $corrida->output());
+    }
+
+    public function test_actualizar_avisa_si_el_sitio_no_quedo_respondiendo(): void
+    {
+        $this->sistemaConGit();
+        $primero = substr($this->git($this->sistema, 'rev-parse', 'HEAD'), 0, 7);
+
+        $corrida = $this->correr(['/bin/bash', $this->sistema . '/scripts/hosting/actualizar-encarbox.sh'], [
+            'FALLA_EN' => 'sitio:revisar',
+            'SITIO_DICE' => 'El sitio no responde bien: respondió 500 en https://encarbox.test/up, en los 3 intentos.',
+        ]);
+
+        // La actualización se hizo entera, pero termina mal y lo dice bien claro, con el commit de antes
+        $this->assertSame(1, $corrida->exitCode());
+        $this->assertSame(self::PASOS, $this->llamadas());
+        $this->assertMatchesRegularExpression('/^== Ahora: [0-9a-f]+ segundo$/m', $corrida->output());
+        $this->assertStringEndsWith(
+            "== El sitio no responde bien: respondió 500 en https://encarbox.test/up, en los 3 intentos.\n"
+            . "== OJO: el sitio no quedó respondiendo bien después de actualizar.\n"
+            . "   Ábrelo en el navegador y pásale a Claude todo lo de arriba.\n"
+            . "   Antes de actualizar estaba en {$primero}.\n",
+            $corrida->output(),
+        );
+        // No propone ningún comando para volver atrás: eso se decide viendo qué pasó
+        $this->assertStringNotContainsString('git reset', $corrida->output());
+        $this->assertStringNotContainsString('git checkout', $corrida->output());
+    }
+
+    public function test_si_no_puede_comprobar_el_sitio_lo_dice_sin_dar_la_actualizacion_por_mala(): void
+    {
+        $this->sistemaConGit();
+
+        // El comando termina con 2: desde el hosting no se pudo llegar al sitio (no dice que esté caído)
+        $corrida = $this->correr(['/bin/bash', $this->sistema . '/scripts/hosting/actualizar-encarbox.sh'], [
+            'FALLA_EN' => 'sitio:revisar',
+            'SALE_CON' => '2',
+            'SITIO_DICE' => 'No se pudo llegar al sitio desde aquí (https://encarbox.test/up): tardó demasiado en responder (cURL error 28).',
+        ]);
+
+        $this->assertTrue($corrida->successful(), $corrida->errorOutput());
+        $this->assertStringEndsWith(
+            "== No se pudo llegar al sitio desde aquí (https://encarbox.test/up): tardó demasiado en responder (cURL error 28).\n"
+            . "   No se pudo comprobar desde el hosting: abre el sitio en el navegador para ver que anda.\n",
+            $corrida->output(),
+        );
+        $this->assertStringNotContainsString('OJO', $corrida->output());
     }
 
     // ── la cola ──────────────────────────────────────────────────────────────────────────────
@@ -231,6 +401,43 @@ class GuionesHostingTest extends TestCase
         $this->assertMatchesRegularExpression('#^\d{2}/\d{2}/\d{4} \d{2}:\d{2}:\d{2}\n$#', File::get($this->casa . '/cola-encarbox.ultima'));
         $this->assertStringContainsString('queue:work', File::get($this->casa . '/cola-encarbox.log'));
         $this->assertSame('', $corrida->output());
+    }
+
+    public function test_el_registro_de_la_cola_no_crece_sin_fin(): void
+    {
+        $this->sistemaSuelto();
+        $registro = $this->casa . '/cola-encarbox.log';
+        $cola = ['/bin/sh', $this->sistema . '/scripts/hosting/cola-encarbox.sh'];
+
+        // Un registro chico queda entero, con lo de esta vuelta al final
+        File::put($registro, "uno\ndos\ntres\n");
+        $this->assertTrue($this->correr($cola, ['HOME' => false], desde: '/')->successful());
+        $this->assertSame("uno\ndos\ntres\nphp de mentira: artisan queue:work --stop-when-empty --max-time=50\n", File::get($registro));
+
+        // Pasado 1 MB (aquí, casi 2), queda lo último: unos 200 KB, desde un renglón entero
+        $renglones = '';
+        for ($n = 1; $n <= 30000; $n++) {
+            $renglones .= sprintf("renglon %05d %s\n", $n, str_repeat('x', 50));
+        }
+        File::put($registro, $renglones);
+        $this->assertGreaterThan(1048576, strlen($renglones));
+
+        $corrida = $this->correr($cola, ['HOME' => false], desde: '/');
+
+        $this->assertTrue($corrida->successful(), $corrida->errorOutput());
+        clearstatcache();
+        $this->assertLessThan(210000, filesize($registro));
+        $this->assertGreaterThan(190000, filesize($registro));
+        $quedo = File::lines($registro)->filter()->values();
+        // El primero está entero (el que venía cortado se descartó) y no falta ninguno hasta el último
+        $this->assertMatchesRegularExpression('/^renglon \d{5} x{50}$/', $quedo->first());
+        $primero = (int) substr($quedo->first(), 8, 5);
+        $this->assertSame(sprintf('renglon %05d %s', $primero + 1, str_repeat('x', 50)), $quedo->get(1));
+        $this->assertSame('renglon 30000 ' . str_repeat('x', 50), $quedo->get($quedo->count() - 2));
+        $this->assertSame(30000 - $primero + 2, $quedo->count());
+        // Y lo de esta vuelta va al final, en el registro ya acortado
+        $this->assertSame('php de mentira: artisan queue:work --stop-when-empty --max-time=50', $quedo->last());
+        $this->assertFileDoesNotExist($registro . '.corto');
     }
 
     // ── las claves de WhatsApp ───────────────────────────────────────────────────────────────
@@ -440,7 +647,8 @@ class GuionesHostingTest extends TestCase
 
         $this->assertTrue($otra->successful(), $otra->errorOutput());
         $this->assertStringContainsString('== Antes: ' . substr($sinGuiones, 0, 7), $otra->output());
-        $this->assertSame(self::PASOS, $this->llamadas());
+        // Lo de siempre, por su cuenta: el paso que revisa el sitio es del guion del repositorio
+        $this->assertSame(self::PASOS_DE_ANTES, $this->llamadas());
         $this->assertFileExists($this->sistema . '/scripts/hosting/actualizar-encarbox.sh');
     }
 }
