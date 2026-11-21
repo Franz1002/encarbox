@@ -345,6 +345,52 @@ class GuionesHostingTest extends TestCase
         $this->assertTrue($otra->successful(), $otra->errorOutput());
         $this->assertStringNotContainsString('el de antes quedó', $otra->output());
         $this->assertCount(2, File::files($this->casa . '/guiones-antes'));
+
+        // El comando para volver no se muestra como un paso más (el 21 de noviembre se corrió después de instalar)
+        $this->assertStringNotContainsString('cp -p', $corrida->output());
+        $this->assertStringContainsString('Si todo anda, no hay que hacer nada más.', $corrida->output());
+    }
+
+    public function test_si_se_vuelve_a_los_de_antes_el_instalador_no_los_guarda_dos_veces(): void
+    {
+        $this->sistemaSuelto();
+        File::put($this->casa . '/actualizar-encarbox.sh', "#!/bin/bash\necho actualizar de antes\n");
+        File::put($this->casa . '/cola-encarbox.sh', "#!/bin/sh\necho cola de antes\n");
+        $instalar = ['/bin/bash', $this->sistema . '/scripts/hosting/instalar-guiones.sh'];
+        $this->assertTrue($this->correr($instalar)->successful());
+
+        // Se vuelve a los de antes (cp -p ~/guiones-antes/*.sh ~/) y se instala de nuevo, como pasó en el hosting
+        File::copy($this->casa . '/guiones-antes/actualizar-encarbox.sh', $this->casa . '/actualizar-encarbox.sh');
+        File::copy($this->casa . '/guiones-antes/cola-encarbox.sh', $this->casa . '/cola-encarbox.sh');
+
+        $otra = $this->correr($instalar);
+
+        $this->assertTrue($otra->successful(), $otra->errorOutput());
+        $this->assertStringContainsString('cola-encarbox.sh: el de antes ya estaba guardado en ~/guiones-antes/cola-encarbox.sh', $otra->output());
+        $this->assertStringNotContainsString('el de antes quedó', $otra->output());
+        $this->assertCount(2, File::files($this->casa . '/guiones-antes'));
+        $this->assertStringContainsString('Lanzador de Encarbox', File::get($this->casa . '/cola-encarbox.sh'));
+
+        // Uno distinto del guardado (alguien lo cambió en el hosting) sí se guarda, aparte y con la fecha
+        File::put($this->casa . '/cola-encarbox.sh', "#!/bin/sh\necho cola cambiada a mano\n");
+
+        $tercera = $this->correr($instalar);
+
+        $this->assertTrue($tercera->successful(), $tercera->errorOutput());
+        $this->assertMatchesRegularExpression('#cola-encarbox\.sh: el de antes quedó en ~/guiones-antes/cola-encarbox\.sh\.\d{8}-\d{6}#', $tercera->output());
+        $this->assertCount(3, File::files($this->casa . '/guiones-antes'));
+        $this->assertSame("#!/bin/sh\necho cola de antes\n", File::get($this->casa . '/guiones-antes/cola-encarbox.sh'));
+
+        // Y ese, si vuelve a aparecer, tampoco se guarda dos veces: se compara con todos los guardados
+        File::put($this->casa . '/cola-encarbox.sh', "#!/bin/sh\necho cola cambiada a mano\n");
+
+        $cuarta = $this->correr($instalar);
+
+        $this->assertTrue($cuarta->successful(), $cuarta->errorOutput());
+        $this->assertMatchesRegularExpression('#cola-encarbox\.sh: el de antes ya estaba guardado en ~/guiones-antes/cola-encarbox\.sh\.\d{8}-\d{6}#', $cuarta->output());
+        $this->assertStringNotContainsString('el de antes quedó', $cuarta->output());
+        $this->assertCount(3, File::files($this->casa . '/guiones-antes'));
+        $this->assertStringContainsString('Lanzador de Encarbox', File::get($this->casa . '/cola-encarbox.sh'));
     }
 
     public function test_sin_el_guion_del_repositorio_la_cola_se_atiende_igual(): void

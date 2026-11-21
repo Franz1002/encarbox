@@ -12,8 +12,9 @@
 # Uso, en el hosting, una sola vez (o de nuevo, el día que haya que armar el hosting otra vez):
 #     bash ~/domains/encarbox.org/sistema/scripts/hosting/instalar-guiones.sh
 #
-# Lo que había antes se guarda en ~/guiones-antes/, y al final dice cómo volver. Se puede correr más de una vez:
-# un lanzador que ya está no se vuelve a guardar. No toca el .env ni pide ninguna clave.
+# Lo que había antes se guarda en ~/guiones-antes/. Si un día hubiera que volver a eso: cp -p ~/guiones-antes/*.sh ~/
+# Se puede correr más de una vez: un lanzador que ya está no se vuelve a guardar, ni un guion igual a uno ya guardado.
+# No toca el .env ni pide ninguna clave.
 #
 # Si el sistema está en una versión que todavía no trae los guiones (una vuelta atrás a antes del 21 de noviembre),
 # los lanzadores de actualizar y de la cola hacen lo de siempre por su cuenta: la cola nunca se queda sin atender.
@@ -91,13 +92,27 @@ for guion in actualizar-encarbox.sh cola-encarbox.sh whatsapp-claves.sh; do
     if [ -f "$destino" ]; then
         permisos=$(stat -c '%a' "$destino")
 
-        # Lo que había, si no es ya un lanzador, se guarda: con eso se puede volver
+        # Lo que había, si no es ya un lanzador, se guarda: con eso se puede volver. Si es igual a uno que ya está
+        # guardado (se volvió a los de antes y se instala de nuevo), no se guarda otra vez; si es otro, va con la fecha
         if ! grep -q "$MARCA" "$destino"; then
             mkdir -p "$ANTES"
-            copia="$ANTES/$guion"
-            [ -e "$copia" ] && copia="$copia.$(date '+%Y%m%d-%H%M%S')"
-            cp -p "$destino" "$copia"
-            echo "  $guion: el de antes quedó en ~${copia#"$CASA"}"
+            guardado=""
+
+            for copia in "$ANTES/$guion" "$ANTES/$guion".*; do
+                if [ -f "$copia" ] && cmp -s "$destino" "$copia"; then
+                    guardado=$copia
+                    break
+                fi
+            done
+
+            if [ -n "$guardado" ]; then
+                echo "  $guion: el de antes ya estaba guardado en ~${guardado#"$CASA"}"
+            else
+                copia="$ANTES/$guion"
+                [ -e "$copia" ] && copia="$copia.$(date '+%Y%m%d-%H%M%S')"
+                cp -p "$destino" "$copia"
+                echo "  $guion: el de antes quedó en ~${copia#"$CASA"}"
+            fi
         fi
     fi
 
@@ -113,6 +128,10 @@ echo
 echo "Listo. Para comprobarlo:"
 echo "  ~/actualizar-encarbox.sh        tiene que actualizar como siempre"
 echo "  cat ~/cola-encarbox.ultima      en un minuto, tiene que decir la hora de ahora"
+# El comando para volver no se muestra como un paso más: el 21 de noviembre de 2026, escrito al lado de los otros,
+# se corrió después de instalar y deshizo la instalación
 if [ -d "$ANTES" ]; then
-    echo "Para volver a los de antes:  cp -p ~/guiones-antes/*.sh ~/"
+    echo
+    echo "Los de antes quedaron guardados en ~/guiones-antes/, por si un día hubiera que volver a ellos."
+    echo "Si todo anda, no hay que hacer nada más."
 fi
