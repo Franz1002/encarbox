@@ -336,6 +336,8 @@ window.miRuta = function (cfg) {
         },
 
         async salir() {
+            // Un segundo toque llega antes de que el botón se apague: no vuelve a pedir la salida ni abre el mapa dos veces
+            if (this.saliendo) return;
             this.saliendo = true;
             try {
                 await this.$wire.salirARuta();
