@@ -175,7 +175,8 @@
         // sonaron en este mismo equipo como aviso al celular
         if (porSonar.length) {
             anotar(SONADOS, ids(porSonar));
-            if (porSonar.some(function (aviso) { return !(aviso.alCelular && conAvisosAlCelular); })) {
+            // Sin sonido si la persona lo apagó en Mi cuenta (datos.sonido): igual sale flotando
+            if (datos.sonido !== false && porSonar.some(function (aviso) { return !(aviso.alCelular && conAvisosAlCelular); })) {
                 sonar();
                 vibrar();
             }

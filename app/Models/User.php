@@ -55,6 +55,7 @@ class User extends Authenticatable implements FilamentUser
             'superusuario' => 'boolean',
             // Lo que marcó la última vez al registrar (App\Support\OpcionesRegistro)
             'opciones_registro' => 'array',
+            'preferencias_avisos' => 'array',
         ];
     }
 

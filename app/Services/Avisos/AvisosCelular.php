@@ -12,6 +12,7 @@ use App\Support\Domicilio;
 use App\Support\EstadoDomicilio;
 use App\Support\Navegador;
 use App\Support\Permisos;
+use App\Support\PreferenciasAvisos;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
@@ -139,11 +140,20 @@ final class AvisosCelular
             && ($cobro === null || $cobro <= $llego);
     }
 
-    /** Los equipos con avisos de quienes cobran hoy (una cuenta desactivada, o que pasó a repartidor, no recibe). */
-    public static function equiposDeQuienesCobran(): Collection
+    /**
+     * Los equipos con avisos de quienes cobran hoy (una cuenta desactivada, o que pasó a repartidor, no recibe). Con
+     * $tipo, solo de quienes quieren ese aviso en el celular (Mi cuenta, PreferenciasAvisos).
+     */
+    public static function equiposDeQuienesCobran(?string $tipo = null): Collection
     {
+        $usuarios = Permisos::quienesPueden(Permisos::COBRAR)->get();
+
+        if ($tipo !== null) {
+            $usuarios = PreferenciasAvisos::filtrar($usuarios, 'celular', $tipo);
+        }
+
         return SuscripcionAvisos::query()
-            ->whereIn('user_id', Permisos::quienesPueden(Permisos::COBRAR)->select('users.id'))
+            ->whereIn('user_id', $usuarios->modelKeys())
             ->get();
     }
 

@@ -28,3 +28,19 @@
 .eb-av__este { font-weight: 400; color: var(--eb-text-muted); }
 .eb-av__detalle { font-size: 0.8125rem; color: var(--eb-text-muted); overflow-wrap: anywhere; }
 .eb-av__error { color: var(--eb-danger); }
+
+/* "Qué avisos quieres" (resources/views/filament/cuenta/preferencias-avisos.blade.php): una fila por grupo y una
+   columna por lugar (campana, celular), con casillas grandes para tocar en el celular */
+.eb-pa { display: grid; gap: 0.75rem; font-size: 0.875rem; color: var(--eb-text); }
+.eb-pa p { margin: 0; }
+.eb-pa__tabla { width: 100%; border-collapse: collapse; }
+.eb-pa__tabla th, .eb-pa__tabla td { padding: 0.5rem 0.25rem; border-bottom: 1px solid var(--eb-border); vertical-align: middle; }
+.eb-pa__tabla thead th { font-size: 0.75rem; font-weight: 600; color: var(--eb-text-muted); text-align: center; border-bottom-width: 0; padding-top: 0; }
+.eb-pa__tabla tbody th { text-align: left; font-weight: 400; }
+.eb-pa__tabla td { text-align: center; width: 4.5rem; }
+.eb-pa__nombre { display: block; font-weight: 600; }
+.eb-pa__que { display: block; font-size: 0.8125rem; color: var(--eb-text-muted); }
+.eb-pa__sonido .eb-pa__que { display: inline; }
+.eb-pa__casilla { width: 1.25rem; height: 1.25rem; accent-color: var(--eb-accent); cursor: pointer; }
+.eb-pa__no { color: var(--eb-text-muted); }
+.eb-pa__sonido { display: flex; align-items: flex-start; gap: 0.625rem; cursor: pointer; }

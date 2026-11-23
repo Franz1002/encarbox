@@ -5,6 +5,10 @@ namespace App\Filament\Pages\Auth;
 use App\Filament\Resources\UserResource;
 use App\Models\SuscripcionAvisos;
 use App\Services\Avisos\AvisosCelular;
+use App\Services\Avisos\AvisosImpresora;
+use App\Services\Avisos\AvisosPanel;
+use App\Support\Permisos;
+use App\Support\PreferenciasAvisos;
 use App\Support\Pantalla;
 use App\Support\Telefono;
 use Filament\Forms\Components\Placeholder;
@@ -27,6 +31,21 @@ class MiCuenta extends EditProfile
 {
     /** La dirección queda en español, como las demás: /admin/mi-cuenta */
     protected static ?string $slug = 'mi-cuenta';
+
+    /**
+     * Qué avisos quiere esta persona (App\Support\PreferenciasAvisos), con las casillas de "Qué avisos quieres": se
+     * guardan al tocarlas, sin botón.
+     *
+     * @var array{campana: array<string, bool>, celular: array<string, bool>, sonido: bool}
+     */
+    public array $preferencias = [];
+
+    public function mount(): void
+    {
+        parent::mount();
+
+        $this->preferencias = PreferenciasAvisos::de($this->getUser());
+    }
 
     public static function getLabel(): string
     {
@@ -82,6 +101,16 @@ class MiCuenta extends EditProfile
                             ]),
                     ]),
 
+                // Qué avisos quiere (desde el 23 de noviembre): por grupos, la campana y el celular por separado, y si la
+                // campana suena. Solo quienes tienen campana (administradores y caja)
+                Section::make('Qué avisos quieres')
+                    ->compact()
+                    ->visible(fn (): bool => AvisosPanel::puedeVer($this->getUser()))
+                    ->schema([
+                        View::make('filament.cuenta.preferencias-avisos')
+                            ->viewData(fn (): array => ['grupos' => $this->gruposQueVe(), 'celular' => AvisosCelular::puedeRecibir($this->getUser())]),
+                    ]),
+
                 Section::make('Cambiar contraseña')
                     ->compact()
                     ->schema([
@@ -130,6 +159,49 @@ class MiCuenta extends EditProfile
                     ])
                     ->columns(['sm' => 3]),
             ]);
+    }
+
+    /**
+     * Los grupos de avisos que le pueden llegar a esta persona, con su nombre y qué trae cada uno: los de domicilios a
+     * quien cobra, los mensajes a quien atiende Conversaciones y los de la impresora a quien la ve.
+     *
+     * @return array<string, array{nombre: string, que: string, alCelular: bool}>
+     */
+    private function gruposQueVe(): array
+    {
+        $usuario = $this->getUser();
+
+        return array_filter([
+            'domicilios' => Permisos::puede(Permisos::COBRAR, $usuario)
+                ? ['nombre' => 'Domicilios y cobros', 'que' => 'Pedidos de entrega, comprobantes, cobros por vencer y vencidos.', 'alCelular' => true]
+                : null,
+            'mensajes' => Permisos::puede(Permisos::CONVERSACIONES, $usuario)
+                ? ['nombre' => 'Mensajes de clientes', 'que' => 'Lo que escriben los clientes y el sistema no atiende solo.', 'alCelular' => false]
+                : null,
+            'impresora' => AvisosImpresora::puedeVer($usuario)
+                ? ['nombre' => 'Impresora', 'que' => 'Desconectada, trabada o un ticket que no salió.', 'alCelular' => false]
+                : null,
+        ]);
+    }
+
+    /**
+     * Una casilla de "Qué avisos quieres": se guarda en el momento. Solo lo de esta persona, y solo las casillas que
+     * existen (lo que llegue armado a mano desde el navegador se ignora).
+     */
+    public function updatedPreferencias(): void
+    {
+        $usuario = $this->getUser();
+
+        if (! AvisosPanel::puedeVer($usuario)) {
+            $this->preferencias = PreferenciasAvisos::de($usuario);
+
+            return;
+        }
+
+        PreferenciasAvisos::guardar($usuario, $this->preferencias);
+        $this->preferencias = PreferenciasAvisos::de($usuario->refresh());
+
+        Notification::make()->success()->title('Guardado')->duration(2500)->send();
     }
 
     /** "Quitar" en la lista de equipos con avisos: uno que ya no se usa (o que se perdió). Solo los propios. */
