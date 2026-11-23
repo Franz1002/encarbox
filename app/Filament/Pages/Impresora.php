@@ -73,6 +73,8 @@ class Impresora extends Page
             'caida' => AvisosImpresora::caida(),
             'conectada' => ColaImpresion::oficinaConectada(),
             'laPc' => ColaImpresion::laPc(),
+            // Lo que Windows ve en la impresora con la PC conectada: la cola trabada, sin conexión, sin papel…
+            'windows' => ColaImpresion::problemaDeWindows(),
             'cortes' => ColaImpresion::cortesDeHoy(),
             'diasAnteriores' => ColaImpresion::cortesDeDiasAnteriores(),
             'noSalieron' => $pendientes->whereIn('estado', Impresion::NO_SALIERON)->sortByDesc('id')->values(),

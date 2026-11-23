@@ -39,6 +39,12 @@
                         que no tiene la térmica y corre ahí «quitar-impresora-al-encender.bat».
                     </p>
                 @endif
+                @if ($windows)
+                    {{-- La PC pregunta bien, pero Windows dice que la impresora no anda (lo mira la ventana de la oficina) --}}
+                    <p class="im-alerta">
+                        <strong>{{ $windows['titulo'] }}</strong> (desde {{ preg_replace('/^a /', '', $cuando($windows['desde'])) }}). {{ $windows['texto'] }}
+                    </p>
+                @endif
                 @if ($laPc['claveMala'] && ! $conectada)
                     <p class="im-alerta">
                         {{ $laPc['claveMala']['pc'] ? 'La PC «' . $laPc['claveMala']['pc'] . '»' : 'Una PC que nunca se conectó con la clave del sistema' }} pregunta con una clave que no es la del sistema

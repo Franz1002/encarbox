@@ -29,7 +29,8 @@ class ImpresionController extends Controller
         // Recién con la respuesta armada: si el sistema falla (la PC recibe un error), no figura conectada en el panel. Con
         // lo que cuenta la PC (ImpresionAtender::paraElSistema): su nombre, su impresora y por qué hubo un corte
         ColaImpresion::anotarConsulta(array_filter(
-            $request->only(['pc', 'impresora', 'primera', 'silencio', 'fallos', 'motivo']),
+            // y, desde el 23 de noviembre, cómo ve Windows la impresora (los w_…: ImpresionAtender::windowsParaElSistema)
+            $request->only(['pc', 'impresora', 'primera', 'silencio', 'fallos', 'motivo', 'w_existe', 'w_sinconexion', 'w_problema', 'w_trabajos', 'w_espera', 'w_edad']),
             fn ($valor): bool => is_scalar($valor),
         ));
 
