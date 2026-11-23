@@ -105,6 +105,8 @@ class MapaDomicilios extends Page
                 'repartidores' => $activos->map(fn ($nombre, $id) => ['id' => (int) $id, 'nombre' => $nombre])->values()->all(),
                 // La lista de entregas en PDF, para imprimir y hacer firmar. La página le agrega el día y el repartidor
                 'lista' => route('filament.admin.domicilios.lista-entregas'),
+                // La misma lista en Excel, para revisar o archivar: solo quien ve los domicilios de todos (no en Mi ruta)
+                'lista_excel' => Permisos::puede(Permisos::VER_DOMICILIOS) ? route('filament.admin.domicilios.lista-entregas-excel') : null,
                 // Desde cuántas horas sin pago se avisa que un cobro está por vencer
                 'horas_aviso' => CobroDomicilio::HORAS_PARA_AVISAR,
                 // Ubicación en vivo de quien está en ruta: cada cuánto la manda Mi ruta, desde cuándo se ve

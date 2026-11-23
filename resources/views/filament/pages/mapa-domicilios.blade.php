@@ -249,6 +249,10 @@
                         <x-filament::button tag="a" size="sm" color="gray" icon="heroicon-m-clipboard-document-check" rel="noopener" x-show="porEntregar.length" x-bind:href="urlLista" x-bind:target="'_blank'">
                             Lista para firmar
                         </x-filament::button>
+                        {{-- La misma lista en Excel, una hoja por repartidor: se descarga, no abre otra pestaña --}}
+                        <x-filament::button tag="a" size="sm" color="gray" icon="heroicon-m-table-cells" x-show="porEntregar.length && urlListaExcel" x-bind:href="urlListaExcel">
+                            Excel
+                        </x-filament::button>
                     </div>
                 </div>
 
