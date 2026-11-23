@@ -105,6 +105,12 @@ window.mapaDomicilios = function (cfg) {
             return cfg.lista + '?fecha=' + encodeURIComponent(this.fecha)
                 + (this.repartidor !== '' ? '&repartidor=' + encodeURIComponent(this.repartidor) : '');
         },
+        // La misma lista en Excel, con el mismo día y repartidor. Null si esta persona no la puede bajar
+        get urlListaExcel() {
+            if (!cfg.lista_excel) return null;
+            return cfg.lista_excel + '?fecha=' + encodeURIComponent(this.fecha)
+                + (this.repartidor !== '' ? '&repartidor=' + encodeURIComponent(this.repartidor) : '');
+        },
         // Por entregar que todavía no tienen repartidor
         get sinAsignar() {
             return this.visibles.filter(function (p) { return p.estado === 'programado' && p.repartidor_id === null; });

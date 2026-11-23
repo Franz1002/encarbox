@@ -11,6 +11,7 @@ use App\Http\Controllers\ComprobanteRemitenteController;
 use App\Http\Controllers\EtiquetasCasillerosController;
 use App\Http\Controllers\IncidenciaFotoController;
 use App\Http\Controllers\ListaEntregasController;
+use App\Http\Controllers\ListaEntregasExcelController;
 use App\Http\Controllers\QrCobroController;
 use App\Http\Controllers\SesionController;
 use App\Http\Controllers\CargaMapaController;
@@ -118,6 +119,8 @@ class AdminPanelProvider extends PanelProvider
                 // La lista de entregas de un día, para imprimir y hacer firmar a quien recibe
                 Route::get('domicilios/lista-entregas', ListaEntregasController::class)
                     ->name('domicilios.lista-entregas');
+                Route::get('domicilios/lista-entregas/excel', ListaEntregasExcelController::class)
+                    ->name('domicilios.lista-entregas-excel');
                 // Las fotos de una incidencia (un paquete dañado, abierto…): fuera de la carpeta pública
                 Route::get('incidencias/{incidencia}/fotos/{foto}', IncidenciaFotoController::class)
                     ->whereNumber(['incidencia', 'foto'])
