@@ -10,7 +10,6 @@ use App\Filament\Pages\EntregaPaquete;
 use App\Filament\Pages\MapaDomicilios;
 use App\Filament\Pages\MiRuta;
 use App\Filament\Pages\QrDeCobro;
-use App\Filament\Pages\ReportePorFecha;
 use App\Filament\Pages\UsoMapas;
 use App\Filament\Pages\ZonasDomicilio;
 use App\Filament\Resources\CierreCajaResource;
@@ -47,7 +46,6 @@ class AccesoPorRolTest extends TestCase
             'Conversaciones' => [fn () => Conversaciones::getUrl(), 200, 200, 403],
             'Cierre de caja' => [fn () => CierreCajaResource::getUrl('index'), 200, 200, 403],
             'Libro de caja' => [fn () => MovimientoResource::getUrl('index'), 200, 200, 403],
-            'Reporte por fecha' => [fn () => ReportePorFecha::getUrl(), 200, 200, 403],
             'Zonas y precios' => [fn () => ZonasDomicilio::getUrl(), 200, 200, 403],
             'QR de cobro' => [fn () => QrDeCobro::getUrl(), 200, 200, 403],
             'Uso de mapas' => [fn () => UsoMapas::getUrl(), 200, 200, 403],

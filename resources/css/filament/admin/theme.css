@@ -320,7 +320,7 @@ input:checked + label.fi-btn:is(.fi-btn-color-primary, .fi-btn-color-warning, .f
     padding: 0.2rem 0.65rem;
 }
 
-/* Campos, líneas y listas flotantes de las páginas propias (Entregar paquete, Reporte antiguo).
+/* Campos, líneas y listas flotantes de las páginas propias (Entregar paquete).
    Van con variables para que sirvan en el tema claro y en el oscuro. */
 .eb-campo {
     --tw-ring-color: var(--eb-border-strong);
