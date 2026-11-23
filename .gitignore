@@ -24,3 +24,6 @@ Homestead.yaml
 Thumbs.db
 backup-antes-telefonos.sql
 backup-*.sql
+
+# La demo en el hosting: hPanel puso el subdominio en public_html/demo, que es un acceso directo a la copia de la demo
+/public/demo
