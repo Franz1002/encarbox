@@ -57,8 +57,8 @@
                         con internet, y que la ventana «Impresora de Encarbox» esté abierta (puede estar minimizada, abajo en la
                         barra de tareas; su última línea dice qué pasa). Si no está, ábrela con doble clic en «impresora-encarbox.bat».
                         Si está abierta y esto sigue así: si su título empieza con «Seleccionar», aprieta Esc en ella; si no,
-                        ciérrala con la X y ábrela de nuevo. Y si la PC se suspende sola, deja de responder: en Windows,
-                        Configuración → Sistema → Energía, «Suspender» en «Nunca» con la PC enchufada.
+                        ciérrala con la X y ábrela de nuevo. Y si la PC se suspende sola, deja de responder: «instalar-impresora-al-encender.bat» lo evita
+                        (con la PC enchufada), o a mano, en Windows, Configuración → Sistema → Energía, «Suspender» en «Nunca».
                     </p>
                 @elseif (! $estado['abierta'] && $estado['estado'] !== 'conectada')
                     <p class="im-estado__ayuda">La oficina está cerrada: que esté apagada es lo normal. Lo que se pida imprimir espera y sale al abrir.</p>

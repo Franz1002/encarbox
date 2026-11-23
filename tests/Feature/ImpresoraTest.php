@@ -782,4 +782,41 @@ class ImpresoraTest extends TestCase
 
         $this->assertStringNotContainsString('FFI::', file_get_contents(app_path('Console/Commands/ImpresionAtender.php')));
     }
+
+    public function test_el_instalador_hace_que_la_pc_no_se_suspenda_y_quitar_la_deja_como_estaba(): void
+    {
+        // 23 de noviembre: con la PC de la oficina suspendida, la ventana deja de preguntar y nada se imprime. Aquí no hay
+        // Windows: se revisa lo que se puede sin correrlo
+        $guion = file_get_contents(base_path('scripts/oficina/no-suspender.ps1'));
+        $instalar = file_get_contents(base_path('instalar-impresora-al-encender.bat'));
+        $quitar = file_get_contents(base_path('quitar-impresora-al-encender.bat'));
+
+        // Windows PowerShell lee el archivo con la página de códigos de la PC: sin acentos
+        $this->assertMatchesRegularExpression('/^[\x09\x0A\x0D\x20-\x7E]*$/', $guion);
+
+        // Solo lo de enchufada (AC), y suspender e hibernar
+        $this->assertStringContainsString('powercfg /setacvalueindex SCHEME_CURRENT SUB_SLEEP', $guion);
+        $this->assertStringNotContainsString('setdcvalueindex', $guion);
+        $this->assertStringContainsString("@('STANDBYIDLE', 'HIBERNATEIDLE')", $guion);
+
+        // Lo de antes se guarda una sola vez: correr el instalador de nuevo no pisa lo que había con el "nunca"
+        $this->assertStringContainsString("if (-not (Test-Path -LiteralPath \$Archivo)) {\n            (\$antes", $guion);
+        // Y se comprueba leyéndolo otra vez
+        $this->assertStringContainsString('if ((Leer $a) -ne 0)', $guion);
+
+        // Los dos .bat lo llaman con el mismo archivo, y van con fin de línea de Windows
+        $llamada = 'powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%%~dp0scripts\\oficina\\no-suspender.ps1" -Accion %s -Archivo "%%~dp0storage\\app\\suspender-antes.txt"' . "\r\n";
+        $this->assertStringContainsString(sprintf($llamada, 'apagar'), $instalar);
+        $this->assertStringContainsString(sprintf($llamada, 'volver'), $quitar);
+        foreach ([$instalar, $quitar] as $bat) {
+            $this->assertSame(substr_count($bat, "\n"), substr_count($bat, "\r\n"));
+        }
+
+        // Si no puede, el instalador lo dice y no corta: el acceso directo y la pausa por clic ya quedaron
+        $this->assertLessThan(strpos($instalar, 'Listo, para la cuenta'), strpos($instalar, '-Accion apagar'));
+        $this->assertStringContainsString("if errorlevel 1 (\r\n    echo Puedes hacerlo a mano:", $instalar);
+
+        // Lo guardado no va a git
+        $this->assertStringContainsString("*\n", file_get_contents(storage_path('app/.gitignore')));
+    }
 }
