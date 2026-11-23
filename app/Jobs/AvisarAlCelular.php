@@ -66,7 +66,7 @@ class AvisarAlCelular implements ShouldQueue
             AvisosPanel::avisar($this->tipo, $paquete, $this->referencia);
         }
 
-        $equipos = AvisosCelular::equiposDeQuienesCobran();
+        $equipos = AvisosCelular::equiposDeQuienesCobran($this->tipo);
 
         if ($equipos->isEmpty()) {
             return;

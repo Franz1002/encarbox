@@ -11,6 +11,7 @@ use App\Services\CobroDomicilio;
 use App\Services\WhatsApp\Conversaciones;
 use App\Support\Horario;
 use App\Support\Permisos;
+use App\Support\PreferenciasAvisos;
 use Filament\Notifications\Actions\Action;
 use Filament\Notifications\Notification as AvisoFilament;
 use Illuminate\Contracts\Cache\LockProvider;
@@ -84,7 +85,8 @@ final class AvisosPanel
                 return;
             }
 
-            $usuarios = Permisos::quienesPueden(Permisos::COBRAR)->get();
+            // Solo a quienes quieren los de domicilios en su campana (Mi cuenta, PreferenciasAvisos)
+            $usuarios = PreferenciasAvisos::filtrar(Permisos::quienesPueden(Permisos::COBRAR)->get(), 'campana', $tipo);
 
             if ($usuarios->isEmpty()) {
                 return;
@@ -117,7 +119,7 @@ final class AvisosPanel
     public static function mensaje(WhatsappMensaje $registro): void
     {
         try {
-            $usuarios = Permisos::quienesPueden(Permisos::CONVERSACIONES)->get();
+            $usuarios = PreferenciasAvisos::filtrar(Permisos::quienesPueden(Permisos::CONVERSACIONES)->get(), 'campana', 'mensaje');
             $telefono = (string) $registro->telefono;
 
             if ($usuarios->isEmpty() || $telefono === '') {
@@ -236,7 +238,7 @@ final class AvisosPanel
             // el internet o al encender la PC (antes de que su ventana se conecte), para entonces ya se apagó solo
             ->reject(fn (DatabaseNotification $n): bool => (self::aviso($n)['tipo'] ?? null) === AvisosImpresora::DESCONECTADA
                 && $n->created_at?->gt(now()->subSeconds(AvisosImpresora::SEGUNDOS_PARA_SONAR)))
-            ->map(function (DatabaseNotification $n) use ($abierto): array {
+            ->map(function (DatabaseNotification $n) use ($abierto, $usuario): array {
                 $aviso = self::aviso($n);
                 $tipo = (string) ($aviso['tipo'] ?? '');
 
@@ -250,7 +252,8 @@ final class AvisosPanel
                     'color' => $n->data['iconColor'] ?? null,
                     'url' => $aviso['url'] ?? null,
                     'creado' => $n->created_at?->toIso8601String(),
-                    'alCelular' => $abierto && in_array($tipo, AvisosCelular::TIPOS, true),
+                    // Si esta persona los apagó en el celular (Mi cuenta), ahí no le llega: la página sí suena
+                    'alCelular' => $abierto && in_array($tipo, AvisosCelular::TIPOS, true) && PreferenciasAvisos::quiere($usuario, 'celular', $tipo),
                 ];
             })
             ->values()
@@ -261,6 +264,8 @@ final class AvisosPanel
             'sinVer' => $usuario->unreadNotifications()->where('data->format', 'filament')->count(),
             'apagados' => $apagados,
             'nuevos' => $nuevos,
+            // Si esta persona quiere que la campana suene (Mi cuenta): sin sonido, lo nuevo igual sale flotando
+            'sonido' => PreferenciasAvisos::de($usuario)['sonido'],
             'ahora' => now()->toIso8601String(),
         ];
     }
@@ -304,6 +309,9 @@ final class AvisosPanel
      */
     public static function publicar(\Illuminate\Support\Collection $usuarios, string $titulo, string $cuerpo, string $icono, string $color, string $url, array $aviso): void
     {
+        // Solo a quienes quieren ese grupo de avisos en su campana (Mi cuenta, PreferenciasAvisos)
+        $usuarios = PreferenciasAvisos::filtrar($usuarios, 'campana', (string) ($aviso['tipo'] ?? ''));
+
         if ($usuarios->isNotEmpty()) {
             Notification::send($usuarios, new AvisoPanel(self::datos($titulo, $cuerpo, $icono, $color, $url, $aviso)));
         }
