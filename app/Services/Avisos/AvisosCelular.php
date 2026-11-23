@@ -2,6 +2,7 @@
 
 namespace App\Services\Avisos;
 
+use App\Support\Demo;
 use App\Filament\Pages\Casilleros;
 use App\Jobs\AvisarAlCelular;
 use App\Models\Package;
@@ -47,6 +48,12 @@ final class AvisosCelular
     /** ¿Esta persona recibe los avisos? Quienes cobran: administradores y caja, con la cuenta activa. */
     public static function puedeRecibir(?User $usuario = null): bool
     {
+        // En la demo no se activan: varias personas entran con la misma cuenta y les llegarían a todas. Lo mismo va
+        // a la campana (App\Support\Demo)
+        if (Demo::activo()) {
+            return false;
+        }
+
         return Permisos::puede(Permisos::COBRAR, $usuario);
     }
 
@@ -146,6 +153,10 @@ final class AvisosCelular
      */
     public static function equiposDeQuienesCobran(?string $tipo = null): Collection
     {
+        if (Demo::activo()) {
+            return new Collection();
+        }
+
         $usuarios = Permisos::quienesPueden(Permisos::COBRAR)->get();
 
         if ($tipo !== null) {

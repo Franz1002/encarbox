@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Filament\Resources\PackageResource;
 use App\Models\Package;
+use App\Support\Demo;
 use App\Support\NombreYApellido;
 use App\Support\Telefono;
 use Endroid\QrCode\QrCode;
@@ -44,9 +45,13 @@ class TicketTermico
     /** Con el sistema en el hosting el ticket no va a una impresora: se arma aquí y queda en espera. */
     private ?DummyPrintConnector $memoria = null;
 
+    /** En la demo, el dibujo de cada talón (PNG), para mostrarlo en la pantalla con el resto del ticket. */
+    private array $talonesDibujados = [];
+
     private function __construct()
     {
-        if (ColaImpresion::activa()) {
+        // En la demo tampoco hay impresora: el ticket se arma igual y se muestra en la pantalla (App\Support\Demo)
+        if (Demo::activo() || ColaImpresion::activa()) {
             $this->memoria = new DummyPrintConnector();
         }
 
@@ -59,6 +64,12 @@ class TicketTermico
      */
     private function terminar(string $descripcion, bool $sinVencer = false): void
     {
+        if (Demo::activo()) {
+            Demo::ticket($descripcion, $this->memoria->getData(), $this->talonesDibujados);
+
+            return;
+        }
+
         if ($this->memoria !== null) {
             ColaImpresion::encolar($descripcion, $this->memoria->getData(), $sinVencer);
         }
@@ -624,6 +635,10 @@ class TicketTermico
         try {
             $this->p->setJustification(Printer::JUSTIFY_LEFT);
             $this->p->bitImage(EscposImage::load($ruta, false));
+
+            if (Demo::activo()) {
+                $this->talonesDibujados[] = (string) file_get_contents($ruta);
+            }
         } finally {
             @unlink($ruta);
         }

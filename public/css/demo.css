@@ -1,0 +1,175 @@
+/* La demo de Encarbox (App\Support\Demo): la franja de arriba, los botones del inicio de sesión y la ventana que
+   reemplaza a WhatsApp y a las llamadas. Usa los colores del panel (--eb-…) cuando están; en el sitio, los suyos. */
+
+.eb-demo-franja {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .25rem .75rem;
+    align-items: center;
+    justify-content: center;
+    padding: .4rem 1rem;
+    background: #b45309;
+    color: #fff;
+    font-size: .85rem;
+    line-height: 1.3;
+    text-align: center;
+    position: relative;
+    z-index: 25;
+}
+
+.eb-demo-franja a {
+    color: #fff;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.eb-demo-entrar {
+    display: grid;
+    gap: .75rem;
+    margin-bottom: 1.25rem;
+    padding-bottom: 1.25rem;
+    border-bottom: 1px solid rgba(127, 127, 127, .3);
+}
+
+.eb-demo-entrar__titulo {
+    font-weight: 600;
+    font-size: .95rem;
+}
+
+.eb-demo-entrar__botones {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .5rem;
+}
+
+@media (max-width: 380px) {
+    .eb-demo-entrar__botones {
+        grid-template-columns: 1fr;
+    }
+}
+
+.eb-demo-entrar__ayuda {
+    font-size: .8rem;
+    opacity: .75;
+}
+
+.eb-demo-ventana {
+    width: min(92vw, 26rem);
+    border: 0;
+    border-radius: .75rem;
+    padding: 1.25rem;
+    background: #fff;
+    color: #1c1917;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, .35);
+}
+
+.eb-demo-ventana::backdrop {
+    background: rgba(0, 0, 0, .5);
+}
+
+/* El panel marca el tema oscuro con .dark en <html>; el sitio va siempre claro */
+.dark .eb-demo-ventana {
+    background: #292524;
+    color: #f5f5f4;
+}
+
+.eb-demo-ventana h2 {
+    margin: 0 0 .5rem;
+    font-size: 1.05rem;
+    font-weight: 700;
+}
+
+.eb-demo-ventana__nota {
+    margin: 0 0 .75rem;
+    font-size: .9rem;
+    line-height: 1.4;
+    opacity: .85;
+}
+
+.eb-demo-ventana__texto {
+    margin: 0 0 1rem;
+    padding: .75rem;
+    border-radius: .5rem;
+    background: rgba(22, 163, 74, .12);
+    white-space: pre-wrap;
+    word-break: break-word;
+    font: .9rem/1.45 system-ui, sans-serif;
+    max-height: 50vh;
+    overflow: auto;
+}
+
+.eb-demo-ventana__boton {
+    width: 100%;
+    padding: .55rem 1rem;
+    border: 0;
+    border-radius: .5rem;
+    background: #16a34a;
+    color: #fff;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+/* «Simular cliente» (App\Filament\Pages\SimularCliente) */
+.eb-sc-etiqueta {
+    display: block;
+    margin: .75rem 0 .35rem;
+    font-size: .875rem;
+    font-weight: 500;
+}
+
+.eb-sc-select,
+.eb-sc-input {
+    width: 100%;
+    min-width: 0;
+    padding: .5rem .75rem;
+    border: 1px solid rgba(127, 127, 127, .45);
+    border-radius: .5rem;
+    background: transparent;
+    color: inherit;
+    font-size: .9rem;
+}
+
+.eb-sc-select {
+    /* La lista nativa, con su flecha de siempre: el tema del panel le pone un fondo que se repetía */
+    appearance: auto;
+    background-image: none;
+}
+
+.dark .eb-sc-select option {
+    background: #1f2937;
+}
+
+.eb-sc-estado {
+    margin-top: .75rem;
+    font-size: .9rem;
+    line-height: 1.5;
+}
+
+.eb-sc-siguiente {
+    margin-top: .25rem;
+    font-weight: 600;
+}
+
+.eb-sc-enlace {
+    display: inline-block;
+    margin-top: .35rem;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.eb-sc-nota {
+    font-size: .9rem;
+}
+
+.eb-sc-botones {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem;
+}
+
+.eb-sc-fila {
+    display: flex;
+    gap: .5rem;
+    align-items: center;
+}

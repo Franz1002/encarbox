@@ -3,8 +3,10 @@
 namespace App\Services\WhatsApp;
 
 use App\Models\WhatsappMensaje;
+use App\Support\Demo;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use RuntimeException;
 
 class CloudApi
@@ -115,6 +117,11 @@ class CloudApi
      */
     public function descargarMedia(string $mediaId, int $maxBytes = 10485760): array
     {
+        // En la demo el cliente es de mentira (la pantalla «Simular cliente»): su comprobante es una imagen de ejemplo
+        if (Demo::activo()) {
+            return ['contenido' => Demo::comprobanteDeEjemplo(), 'mime' => 'image/png'];
+        }
+
         $datos = $this->http()->get($mediaId);
 
         if ($datos->failed() || !$datos->json('url')) {
@@ -205,6 +212,11 @@ class CloudApi
 
     private function subir(string $contenido, string $nombreArchivo, string $mime, string $paso): string
     {
+        // En la demo no se sube nada a Meta: el mensaje que lo usa tampoco sale
+        if (Demo::activo()) {
+            return 'demo-' . Str::lower(Str::random(16));
+        }
+
         $respuesta = $this->http()
             ->attach('file', $contenido, $nombreArchivo, ['Content-Type' => $mime])
             ->post(config('services.whatsapp.phone_number_id') . '/media', [
@@ -221,8 +233,6 @@ class CloudApi
 
     private function enviar(array $payload, ?int $packageId): array
     {
-        $respuesta = $this->http()->post(config('services.whatsapp.phone_number_id') . '/messages', $payload);
-
         $registro = [
             'package_id' => $packageId,
             'direccion' => 'saliente',
@@ -235,6 +245,18 @@ class CloudApi
                 ?? null,
             'payload' => $payload,
         ];
+
+        // En la demo nada sale a Meta: el mensaje queda en Conversaciones como entregado y se muestra en la pantalla
+        // de quien lo provocó, para ver qué le llegaría al cliente (App\Support\Demo)
+        if (Demo::activo()) {
+            $wamid = 'wamid.demo.' . Str::lower(Str::random(24));
+            WhatsappMensaje::create($registro + ['wamid' => $wamid, 'estado' => 'delivered']);
+            Demo::mostrarWhatsapp($payload);
+
+            return ['messages' => [['id' => $wamid]]];
+        }
+
+        $respuesta = $this->http()->post(config('services.whatsapp.phone_number_id') . '/messages', $payload);
 
         if ($respuesta->failed()) {
             $error = $respuesta->json('error.message') ?? $respuesta->body();

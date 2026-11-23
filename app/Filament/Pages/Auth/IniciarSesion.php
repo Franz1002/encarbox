@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Services\BitacoraCuentas;
 use App\Services\BloqueoCuentas;
 use App\Services\SesionInactiva;
+use App\Support\Demo;
 use Filament\Facades\Filament;
 use Filament\Http\Responses\Auth\Contracts\LoginResponse;
 use Filament\Notifications\Notification;
@@ -55,6 +56,33 @@ class IniciarSesion extends Login
                     ->statePath('data'),
             ),
         ];
+    }
+
+    /**
+     * La demo (App\Support\Demo): entra con la cuenta de ese rol, sin contraseña. Fuera de la demo no existe (404),
+     * aunque alguien lo llame armando el pedido a mano.
+     */
+    public function entrarComo(string $rol): ?LoginResponse
+    {
+        abort_unless(Demo::activo(), 404);
+
+        $usuario = Demo::cuenta($rol);
+
+        if ($usuario === null) {
+            Notification::make()
+                ->title('La demo todavía no tiene sus datos')
+                ->body('Falta cargarlos en el servidor con «php artisan demo:reiniciar».')
+                ->danger()
+                ->send();
+
+            return null;
+        }
+
+        Filament::auth()->login($usuario);
+        session()->regenerate();
+        Acceso::anotar('ingreso', $usuario, null, 'Demo: entró como ' . Demo::ROLES[$rol]);
+
+        return app(LoginResponse::class);
     }
 
     public function authenticate(): ?LoginResponse
