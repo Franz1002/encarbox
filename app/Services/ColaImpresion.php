@@ -81,6 +81,18 @@ class ColaImpresion
     /** Una PC que pregunta con una clave que no es la del sistema: su nombre y cuándo (nunca la clave). */
     private const CLAVE_MALA = 'impresion.clave_mala';
 
+    /** Cómo ve Windows la impresora, según la última vez que la PC de la oficina miró (ImpresionAtender::mirarWindows). */
+    private const WINDOWS = 'impresion.windows';
+
+    /**
+     * Un ticket que lleva más de esto en la cola de Windows sin salir: la térmica está apagada, sin papel o trabada.
+     * Uno normal sale en segundos.
+     */
+    public const SEGUNDOS_COLA_TRABADA = 120;
+
+    /** Lo que vio Windows vale si la PC miró hace menos de esto (mira una vez por minuto). */
+    private const SEGUNDOS_WINDOWS_VALE = 180;
+
     /** ¿Este sistema deja los tickets en espera en vez de imprimirlos él mismo? */
     public static function activa(): bool
     {
@@ -288,6 +300,7 @@ class ColaImpresion
         // Primero la nueva: si llega otra consulta a la vez, ya ve esta y no anota el mismo corte
         Cache::put(self::ULTIMA_CONSULTA, $ahora->getTimestamp(), $ahora->copy()->addDays(7));
         self::anotarPc($desdeLaPc, $antes);
+        self::anotarWindows($desdeLaPc);
 
         if ($antes !== null && $antes->gte($ahora->copy()->subSeconds(self::SEGUNDOS_SIN_NOTICIAS))) {
             return;
@@ -349,6 +362,94 @@ class ColaImpresion
         if ($nuevo !== $guardado) {
             Cache::put(self::PC, $nuevo, now()->addDays(7));
         }
+    }
+
+    /**
+     * Lo que contó la PC de cómo ve Windows la impresora (los w_…), con cuándo lo miró. Una ventana vieja, o una PC que
+     * no lo puede mirar (no es Windows, el modo de prueba), no manda nada: queda lo de antes, que vence solo.
+     */
+    private static function anotarWindows(array $desdeLaPc): void
+    {
+        if (! isset($desdeLaPc['w_existe'])) {
+            return;
+        }
+
+        $problema = (string) ($desdeLaPc['w_problema'] ?? '');
+        $visto = [
+            'existe' => (bool) (int) $desdeLaPc['w_existe'],
+            'sin_conexion' => (bool) (int) ($desdeLaPc['w_sinconexion'] ?? 0),
+            'problema' => in_array($problema, ['papel', 'tapa', 'atascada'], true) ? $problema : null,
+            'trabajos' => max(0, min(9999, (int) ($desdeLaPc['w_trabajos'] ?? 0))),
+            'espera' => max(0, min(86400 * 7, (int) ($desdeLaPc['w_espera'] ?? 0))),
+            'en' => now()->getTimestamp() - max(0, min(3600, (int) ($desdeLaPc['w_edad'] ?? 0))),
+        ];
+        $antes = (array) Cache::get(self::WINDOWS, []);
+        $codigo = self::codigoWindows($visto);
+
+        // Desde cuándo sigue el mismo problema: el aviso de la campana es uno por problema
+        $visto['codigo'] = $codigo;
+        $visto['desde'] = $codigo !== null && ($antes['codigo'] ?? null) === $codigo ? (int) ($antes['desde'] ?? $visto['en']) : $visto['en'];
+
+        Cache::put(self::WINDOWS, $visto, now()->addDay());
+    }
+
+    /** El problema, en una palabra: no_existe, sin_conexion, papel, tapa, atascada, trabada; o null si anda bien. */
+    private static function codigoWindows(array $visto): ?string
+    {
+        return match (true) {
+            ! $visto['existe'] => 'no_existe',
+            $visto['problema'] !== null => $visto['problema'],
+            $visto['trabajos'] > 0 && $visto['espera'] >= self::SEGUNDOS_COLA_TRABADA => 'trabada',
+            $visto['sin_conexion'] => 'sin_conexion',
+            default => null,
+        };
+    }
+
+    /**
+     * Lo que anda mal con la impresora según Windows, aunque la PC pregunte bien (desde el 23 de noviembre): solo con la
+     * PC conectada y lo visto en los últimos 3 minutos. Null si anda bien o no se sabe.
+     *
+     * @return array{codigo: string, desde: Carbon, titulo: string, texto: string, trabajos: int}|null
+     */
+    public static function problemaDeWindows(): ?array
+    {
+        $visto = (array) Cache::get(self::WINDOWS, []);
+
+        if (($visto['codigo'] ?? null) === null || ! self::oficinaConectada()
+            || (int) ($visto['en'] ?? 0) < now()->subSeconds(self::SEGUNDOS_WINDOWS_VALE)->getTimestamp()) {
+            return null;
+        }
+
+        $trabajos = (int) $visto['trabajos'];
+        $esperando = $trabajos === 1 ? 'Hay 1 ticket esperando' : "Hay {$trabajos} tickets esperando";
+        $minutos = max(1, intdiv((int) $visto['espera'], 60));
+        $esperando .= $trabajos > 0 ? ' en la cola de Windows' . ($trabajos === 1 ? '' : ', el más viejo') . " desde hace {$minutos} min" : '';
+        $pc = self::laPc();
+        $nombre = $pc['impresora'] ? "«{$pc['impresora']}»" : '';
+
+        [$titulo, $texto] = match ($visto['codigo']) {
+            'no_existe' => ['La impresora no está en Windows',
+                "La PC de la oficina no tiene ninguna impresora {$nombre}. Revisa en Windows (Configuración → Impresoras y escáneres) que la térmica esté instalada y compartida con ese nombre, o el nombre en IMPRESORA_TICKETS del .env de esa PC."],
+            'papel' => ['La impresora no tiene papel', 'Windows dice que la térmica se quedó sin papel. Ponle un rollo nuevo: lo que espera sale solo.'],
+            'tapa' => ['La impresora tiene la tapa abierta', 'Windows dice que la tapa de la térmica está abierta. Ciérrala bien: lo que espera sale solo.'],
+            'atascada' => ['El papel de la impresora está atascado', 'Windows dice que el papel se atascó. Abre la tapa, acomoda el rollo y ciérrala: lo que espera sale solo.'],
+            'trabada' => ['La impresora no está sacando los tickets',
+                "{$esperando}. Revisa que la térmica esté encendida, con papel y con la tapa cerrada, y su cable USB. No vuelvas a pedirlos ni los canceles en Windows: salen solos cuando la impresora responde."],
+            default => ['La impresora está sin conexión en Windows',
+                'Windows la tiene «sin conexión». Revisa que la térmica esté encendida y su cable USB. Si sigue así, en Windows abre su cola de impresión (Impresoras y escáneres → la térmica) y, en el menú Impresora, desmarca «Usar impresora sin conexión».'],
+        };
+
+        if ($visto['codigo'] !== 'trabada' && $trabajos > 0) {
+            $texto .= " {$esperando}.";
+        }
+
+        return [
+            'codigo' => (string) $visto['codigo'],
+            'desde' => self::momento($visto['desde'] ?? $visto['en']) ?? now(),
+            'titulo' => $titulo,
+            'texto' => $texto,
+            'trabajos' => $trabajos,
+        ];
     }
 
     /**

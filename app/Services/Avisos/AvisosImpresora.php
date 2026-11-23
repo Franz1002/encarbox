@@ -26,6 +26,8 @@ use Throwable;
  * Los de tickets van agrupados, como los mensajes de una conversación ("No salieron 3 tickets"), pero uno nuevo de la
  * misma racha no vuelve a sonar: cambia el aviso que la persona todavía no vio. Se apagan cuando ninguno sigue así (se
  * volvió a imprimir o se quitó, en la página "Impresora"). No van al celular.
+ * - Desde el 23 de noviembre, lo que Windows ve en la impresora con la PC conectada (WINDOWS): tickets que se quedan en
+ *   su cola más de 2 minutos, sin conexión, sin papel, la tapa abierta o atascada, o que no está instalada.
  */
 final class AvisosImpresora
 {
@@ -35,7 +37,13 @@ final class AvisosImpresora
 
     public const VENCIDO = 'ticket_vencido';
 
-    public const TIPOS = [self::DESCONECTADA, self::FALLIDO, self::VENCIDO];
+    /**
+     * La PC pregunta bien, pero Windows dice que la impresora no anda (ColaImpresion::problemaDeWindows, desde el 23 de
+     * noviembre): los tickets se quedan en su cola, está sin conexión, sin papel o no está instalada.
+     */
+    public const WINDOWS = 'impresora_windows';
+
+    public const TIPOS = [self::DESCONECTADA, self::FALLIDO, self::VENCIDO, self::WINDOWS];
 
     /** Minutos sin noticias de la PC de la oficina, con la oficina abierta, para avisar que se desconectó. */
     public const MINUTOS_PARA_AVISAR = 2;
@@ -73,6 +81,8 @@ final class AvisosImpresora
                 ColaImpresion::vencer();
                 ColaImpresion::limpiar();
             }
+
+            self::revisarWindows();
 
             if (! self::caida()) {
                 return;
@@ -117,6 +127,33 @@ final class AvisosImpresora
         } catch (Throwable $e) {
             report($e);
         }
+    }
+
+    /**
+     * Un aviso por problema que Windows ve en la impresora (el mismo problema seguido es el mismo aviso, aunque pasen
+     * horas): la referencia es desde cuándo. Se apaga solo cuando Windows deja de verlo (sigueValiendo).
+     */
+    private static function revisarWindows(): void
+    {
+        $problema = ColaImpresion::problemaDeWindows();
+
+        if ($problema === null) {
+            return;
+        }
+
+        $referencia = $problema['codigo'] . '-' . $problema['desde']->getTimestamp();
+
+        if (! Cache::add('impresion.aviso.windows.' . $referencia, true, now()->addDay())) {
+            return;
+        }
+
+        AvisosPanel::enFila('impresora-' . self::WINDOWS, function () use ($problema, $referencia): void {
+            AvisosPanel::publicar(
+                Permisos::quienesPueden(Permisos::IMPRESORA)->get(),
+                $problema['titulo'], $problema['texto'], 'heroicon-o-printer', 'danger', self::url(),
+                ['tipo' => self::WINDOWS, 'referencia' => $referencia],
+            );
+        });
     }
 
     /**
@@ -216,6 +253,12 @@ final class AvisosImpresora
             return self::caida() && $ultima->getTimestamp() === $referencia;
         }
 
+        if ($tipo === self::WINDOWS) {
+            $problema = ColaImpresion::problemaDeWindows();
+
+            return $problema !== null && $problema['codigo'] . '-' . $problema['desde']->getTimestamp() === ($aviso['referencia'] ?? null);
+        }
+
         $ids = array_map('intval', (array) ($aviso['impresiones'] ?? []));
 
         if ($ids === [] || ! in_array($tipo, [self::FALLIDO, self::VENCIDO], true)) {
@@ -287,10 +330,13 @@ final class AvisosImpresora
     public static function alertaDeLaPc(): ?string
     {
         $pc = ColaImpresion::laPc();
+        $windows = ColaImpresion::problemaDeWindows();
 
         return match (true) {
             $pc['prueba'] => 'en modo de prueba, no imprime',
             $pc['otra'] !== null => 'dos PC atienden la impresora a la vez',
+            // "La impresora no está sacando los tickets" → "la impresora no está sacando los tickets"
+            $windows !== null => Str::lcfirst($windows['titulo']),
             default => null,
         };
     }

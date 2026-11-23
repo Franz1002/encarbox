@@ -75,6 +75,26 @@ class ImpresionAtender extends Command
     /** Con el latido más viejo que esto, la otra ventana está trabada (en pausa, o colgada mandando un ticket). */
     private const SEGUNDOS_SIN_LATIDO = 120;
 
+    /**
+     * Cada cuánto se mira la impresora en Windows (scripts/oficina/estado-impresora.ps1): si existe, si está sin conexión
+     * y cuánto esperan los tickets en su cola. Windows acepta los tickets aunque la térmica esté apagada o sin papel: así
+     * el panel se entera (desde el 23 de noviembre). Después de mandar un ticket se mira antes, a los 30 segundos.
+     */
+    private const SEGUNDOS_ENTRE_MIRADAS = 60;
+
+    private const SEGUNDOS_DESPUES_DE_IMPRIMIR = 30;
+
+    /** Cuánto se espera a PowerShell al mirar la impresora: si tarda más, se deja para la próxima. */
+    private const SEGUNDOS_PARA_MIRAR = 20;
+
+    private int $proximaMirada = 0;
+
+    /** Lo último que se vio de la impresora en Windows (mirarWindows), con cuándo; null si no se pudo o no hace falta. */
+    private ?array $windows = null;
+
+    /** Para anotar en el registro una sola vez por qué no se puede mirar, y no cada minuto. */
+    private ?string $porQueNoSeMira = null;
+
     public function handle(): int
     {
         $this->url = rtrim((string) config('encarbox.impresion_url'), '/');
@@ -127,6 +147,11 @@ class ImpresionAtender extends Command
             }
 
             $this->anotarLatido();
+
+            if (! $unaVez && time() >= $this->proximaMirada) {
+                $this->proximaMirada = time() + self::SEGUNDOS_ENTRE_MIRADAS;
+                $this->mirarWindows();
+            }
 
             try {
                 $this->avisarLoImpreso();
@@ -265,6 +290,9 @@ class ImpresionAtender extends Command
         $this->guardarPorAvisar();
         $this->anotar("Impreso: {$descripcion}");
 
+        // Si la térmica no lo saca, se queda en la cola de Windows: se mira antes de lo habitual
+        $this->proximaMirada = min($this->proximaMirada, time() + self::SEGUNDOS_DESPUES_DE_IMPRIMIR);
+
         return true;
     }
 
@@ -286,6 +314,102 @@ class ImpresionAtender extends Command
             'silencio' => $this->ultimaBien !== null ? max(0, time() - $this->ultimaBien) : null,
             'fallos' => $this->fallosDesdeLaUltima,
             'motivo' => $this->motivo,
+        ] + self::windowsParaElSistema($this->windows);
+    }
+
+    /**
+     * Lo último que se vio de la impresora en Windows, para la consulta: "w_edad" son los segundos desde que se miró (la
+     * espera del ticket más viejo va con esos segundos sumados, si seguía esperando). Sin nada visto, no va nada.
+     *
+     * @return array<string, int|string>
+     */
+    public static function windowsParaElSistema(?array $visto, ?int $ahora = null): array
+    {
+        if ($visto === null) {
+            return [];
+        }
+
+        $edad = max(0, ($ahora ?? time()) - (int) $visto['en']);
+
+        return [
+            'w_existe' => (int) $visto['existe'],
+            'w_sinconexion' => (int) $visto['sinconexion'],
+            'w_problema' => (string) $visto['problema'],
+            'w_trabajos' => (int) $visto['trabajos'],
+            'w_espera' => (int) $visto['trabajos'] > 0 ? (int) $visto['espera'] + $edad : 0,
+            'w_edad' => $edad,
+        ];
+    }
+
+    /**
+     * Mira la impresora en Windows con scripts/oficina/estado-impresora.ps1 y guarda lo que vio para la próxima consulta.
+     * Solo en Windows y con una impresora de esta PC (no en el modo de prueba ni una compartida desde otra PC). Nunca
+     * frena la impresora: si no se puede mirar, lo anota una vez en el registro de esta PC y sigue.
+     */
+    private function mirarWindows(): void
+    {
+        $impresora = (string) config('encarbox.impresora_tickets');
+
+        if (PHP_OS_FAMILY !== 'Windows' || $impresora === '' || str_starts_with($impresora, 'archivo:') || str_contains($impresora, '://')) {
+            $this->windows = null;
+
+            return;
+        }
+
+        [$codigo, $dijo] = $this->correrPowershell(
+            self::comandoPowershell('estado-impresora.ps1', ['-Nombre', $impresora]),
+            storage_path('app/impresion-windows.txt'),
+            self::SEGUNDOS_PARA_MIRAR,
+        );
+
+        $visto = self::leerEstadoWindows($dijo);
+
+        if ($codigo === 0 && $visto !== null) {
+            $this->windows = $visto + ['en' => time()];
+            $this->porQueNoSeMira = null;
+
+            return;
+        }
+
+        $this->windows = null;
+        $porQue = $codigo === null ? $dijo : Str::limit(trim((string) preg_replace('/\s+/u', ' ', $dijo)) ?: self::comoTermino($codigo), 200);
+
+        if ($porQue !== $this->porQueNoSeMira) {
+            $this->porQueNoSeMira = $porQue;
+
+            try {
+                logger()->warning('Impresora: no se pudo mirar la impresora en Windows (' . $porQue . ')');
+            } catch (\Throwable) {
+                // El registro de esta PC no frena la impresora
+            }
+        }
+    }
+
+    /**
+     * Lo que contestó estado-impresora.ps1 ("clave=valor" por línea), o null si no dijo si existe la impresora.
+     *
+     * @return array{existe: bool, sinconexion: bool, problema: string, trabajos: int, espera: int}|null
+     */
+    public static function leerEstadoWindows(string $dijo): ?array
+    {
+        $datos = [];
+
+        foreach (preg_split('/\R/u', (string) preg_replace('/^\xEF\xBB\xBF/', '', $dijo)) ?: [] as $linea) {
+            if (preg_match('/^(existe|sinconexion|problema|trabajos|espera)=(.*)$/', trim($linea), $partes) === 1) {
+                $datos[$partes[1]] = trim($partes[2]);
+            }
+        }
+
+        if (! isset($datos['existe']) || ! in_array($datos['existe'], ['0', '1'], true)) {
+            return null;
+        }
+
+        return [
+            'existe' => $datos['existe'] === '1',
+            'sinconexion' => ($datos['sinconexion'] ?? '0') === '1',
+            'problema' => in_array($datos['problema'] ?? '', ['papel', 'tapa', 'atascada'], true) ? $datos['problema'] : '',
+            'trabajos' => max(0, (int) ($datos['trabajos'] ?? 0)),
+            'espera' => max(0, (int) ($datos['espera'] ?? 0)),
         ];
     }
 
@@ -435,29 +559,45 @@ class ImpresionAtender extends Command
      */
     private function apagarConPowershell(): array
     {
-        if (! function_exists('proc_open')) {
-            return [false, 'PHP no puede abrir PowerShell'];
-        }
+        [$codigo, $dijo] = $this->correrPowershell(
+            self::comandoPowershell(),
+            storage_path('app/impresion-pausa.txt'),
+            self::SEGUNDOS_POWERSHELL,
+        );
 
-        $salida = storage_path('app/impresion-pausa.txt');
+        // Sin código, no llegó a terminar: lo que vuelve es por qué
+        return $codigo === null ? [false, $dijo] : self::comoLeFue($codigo, $dijo);
+    }
+
+    /**
+     * Corre PowerShell y espera a que termine, como mucho $segundos. Lo que contesta va a un archivo y no a NUL ni a una
+     * tubería: así se sabe, y en Windows una tubería sin leer puede trabarlo.
+     *
+     * @return array{0: ?int, 1: string} el código con que terminó y lo que dijo, o null y por qué no terminó
+     */
+    private function correrPowershell(array $comando, string $salida, int $segundos): array
+    {
+        if (! function_exists('proc_open')) {
+            return [null, 'PHP no puede abrir PowerShell'];
+        }
 
         try {
             $proceso = proc_open(
-                self::comandoPowershell(),
+                $comando,
                 [0 => ['pipe', 'r'], 1 => ['file', $salida, 'w'], 2 => ['redirect', 1]],
                 $tuberias,
                 base_path(),
             );
 
             if (! is_resource($proceso)) {
-                return [false, 'no se pudo abrir PowerShell'];
+                return [null, 'no se pudo abrir PowerShell'];
             }
 
             // No le escribe nada: así no se queda esperando lo que viene por su entrada
             fclose($tuberias[0]);
 
             // Si se colgara (Windows puede dejarlo esperando con un cartel de error), la ventana no se queda esperando
-            $hasta = microtime(true) + self::SEGUNDOS_POWERSHELL;
+            $hasta = microtime(true) + $segundos;
 
             while (($estado = proc_get_status($proceso))['running'] && microtime(true) < $hasta) {
                 usleep(100_000);
@@ -471,10 +611,10 @@ class ImpresionAtender extends Command
 
             // El código de salida vale la primera vez que se lo ve terminado (proc_close ya no lo tiene)
             return $estado['running']
-                ? [false, 'PowerShell tardó más de ' . self::SEGUNDOS_POWERSHELL . ' segundos']
-                : self::comoLeFue((int) $estado['exitcode'], (string) @file_get_contents($salida));
+                ? [null, "PowerShell tardó más de {$segundos} segundos"]
+                : [(int) $estado['exitcode'], (string) @file_get_contents($salida)];
         } catch (\Throwable $e) {
-            return [false, 'PowerShell: ' . Str::limit($e->getMessage(), 300)];
+            return [null, 'PowerShell: ' . Str::limit($e->getMessage(), 300)];
         } finally {
             @unlink($salida);
         }
@@ -484,7 +624,7 @@ class ImpresionAtender extends Command
      * El PowerShell de Windows (el 5.1, que viene con Windows 10 y 11), sin el perfil de la cuenta ni preguntas, y con el
      * guion aunque Windows no deje correr guiones (lo normal en una PC de casa u oficina): el permiso es solo para este.
      */
-    private static function comandoPowershell(): array
+    private static function comandoPowershell(string $guion = 'apagar-pausa-por-clic.ps1', array $argumentos = []): array
     {
         $powershell = rtrim((string) (getenv('SystemRoot') ?: 'C:\Windows'), '\\') . '\System32\WindowsPowerShell\v1.0\powershell.exe';
 
@@ -495,7 +635,8 @@ class ImpresionAtender extends Command
             '-ExecutionPolicy',
             'Bypass',
             '-File',
-            str_replace('/', DIRECTORY_SEPARATOR, base_path('scripts/oficina/apagar-pausa-por-clic.ps1')),
+            str_replace('/', DIRECTORY_SEPARATOR, base_path('scripts/oficina/' . $guion)),
+            ...$argumentos,
         ];
     }
 
