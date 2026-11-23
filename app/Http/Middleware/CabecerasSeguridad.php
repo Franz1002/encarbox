@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\Demo;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -36,6 +37,11 @@ class CabecerasSeguridad
         $cabeceras = $respuesta->headers;
         $cabeceras->set('X-Content-Type-Options', 'nosniff');
         $cabeceras->set('Referrer-Policy', 'strict-origin-when-cross-origin');
+
+        // La demo (demo.encarbox.org) no va a los buscadores: el sitio de verdad es encarbox.org
+        if (Demo::activo()) {
+            $cabeceras->set('X-Robots-Tag', 'noindex, nofollow');
+        }
 
         // Sin HTTPS (la laptop o la oficina con artisan serve) el navegador la ignoraría
         if ($request->isSecure()) {

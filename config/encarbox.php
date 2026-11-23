@@ -1,6 +1,12 @@
 <?php
 
 return [
+    // La demo (desde el 24 de noviembre, a pedido de Franz: para capacitar y para su currículum). Solo en una copia
+    // aparte, como demo.encarbox.org, con su propia base: nunca en el sistema de verdad. Con DEMO=true nada sale a
+    // clientes de verdad: los WhatsApp y los tickets se muestran en la pantalla, se entra con un botón por rol y
+    // hay una pantalla para hacer de cliente (App\Support\Demo). Mira "Demo" en CLAUDE.md.
+    'demo' => (bool) env('DEMO', false),
+
     // V1: apagado. En la V2 se enciende cuando la API oficial de WhatsApp esté lista.
     'whatsapp_enabled' => env('WHATSAPP_ENABLED', false),
 

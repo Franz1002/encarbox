@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Demo;
 use App\Services\BitacoraCuentas;
 use Database\Factories\UserFactory;
 use Filament\Models\Contracts\FilamentUser;
@@ -73,6 +74,13 @@ class User extends Authenticatable implements FilamentUser
             if ($quien !== null && ($usuario->isDirty('superusuario') || ($usuario->getOriginal('superusuario') && ! $quien->is($usuario)))) {
                 throw new AuthorizationException('La cuenta del superusuario solo la cambia él mismo.');
             }
+
+            // En la demo, las cuentas de cada rol las usan todos los que entran: desde el panel no se cambian
+            // (su contraseña, su correo, si está activa). Desde la consola sí (demo:reiniciar)
+            if ($quien !== null && Demo::activo() && Demo::esCuentaDemo($usuario)
+                && $usuario->isDirty(['name', 'email', 'password', 'activo', 'celular'])) {
+                throw new AuthorizationException('En la demo las cuentas no se cambian: las usan todos los que entran.');
+            }
         });
 
         // Lo que cambió de la cuenta queda en la bitácora, venga de donde venga (Usuarios, Mi cuenta, un comando)
@@ -88,6 +96,11 @@ class User extends Authenticatable implements FilamentUser
     /** ¿Esta cuenta es de un superusuario que no es quien está mirando? Entonces no la puede cambiar. */
     public function protegidaPara(?User $quien): bool
     {
+        // En la demo, nadie cambia las cuentas de cada rol, ni la suya (App\Support\Demo)
+        if (Demo::activo() && Demo::esCuentaDemo($this)) {
+            return true;
+        }
+
         return (bool) $this->superusuario && ! ($quien?->is($this) ?? false);
     }
 

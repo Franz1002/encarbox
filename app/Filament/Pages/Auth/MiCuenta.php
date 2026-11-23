@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages\Auth;
 
+use App\Support\Demo;
 use App\Filament\Resources\UserResource;
 use App\Models\SuscripcionAvisos;
 use App\Services\Avisos\AvisosCelular;
@@ -113,6 +114,8 @@ class MiCuenta extends EditProfile
 
                 Section::make('Cambiar contraseña')
                     ->compact()
+                    // En la demo, la cuenta la usan todos los que entran con ese botón (App\Support\Demo)
+                    ->visible(fn (): bool => ! $this->esDemo())
                     ->schema([
                         TextInput::make('actual')
                             ->label('Contraseña actual')
@@ -225,6 +228,9 @@ class MiCuenta extends EditProfile
 
     public function save(): void
     {
+        // Lo mismo que esconde la sección, por si el pedido llega igual
+        abort_if($this->esDemo(), 403);
+
         parent::save();
 
         // El formulario queda en blanco después de guardar (los otros dos campos los limpia la página base)
@@ -234,6 +240,10 @@ class MiCuenta extends EditProfile
     /** Aquí solo se cambia la contraseña: no hay nada que cancelar. */
     protected function getFormActions(): array
     {
+        if ($this->esDemo()) {
+            return [];
+        }
+
         return [
             $this->getSaveFormAction()->label('Cambiar contraseña'),
         ];
@@ -245,6 +255,12 @@ class MiCuenta extends EditProfile
             ->success()
             ->title('Contraseña cambiada')
             ->body('La próxima vez que inicies sesión, entra con la nueva.');
+    }
+
+    /** ¿Es una de las cuentas de la demo? Su contraseña no se cambia: la usan todos los que entran. */
+    private function esDemo(): bool
+    {
+        return Demo::activo() && Demo::esCuentaDemo($this->getUser());
     }
 
     private function rol(): string

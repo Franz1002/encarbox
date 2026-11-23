@@ -83,9 +83,16 @@
 
     {{-- Marca que hay JavaScript antes de pintar, para que el menú del celular no parpadee --}}
     <script>document.documentElement.classList.add('js');</script>
+    {{-- La demo (App\Support\Demo): sin buscadores, y los enlaces a WhatsApp no salen --}}
+    @if (\App\Support\Demo::activo())
+        @include('demo.head')
+    @endif
     <script type="application/ld+json">{!! json_encode($ficha, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) !!}</script>
 </head>
 <body>
+    @if (\App\Support\Demo::activo())
+        <div class="eb-demo-franja" role="note"><span><strong>Demo</strong> con datos inventados. El sistema está en <a href="{{ url('/admin') }}">el panel</a>.</span></div>
+    @endif
     <a class="saltar" href="#contenido">Saltar al contenido</a>
 
     <header class="cabecera">

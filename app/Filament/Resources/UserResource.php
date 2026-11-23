@@ -203,11 +203,11 @@ class UserResource extends Resource
             ->label(fn (User $record) => $record->activo ? 'Desactivar' : 'Activar')
             ->icon(fn (User $record) => $record->activo ? 'heroicon-o-lock-closed' : 'heroicon-o-lock-open')
             ->color('gray')
-            ->visible(fn (User $record) => $record->id !== auth()->id() && ! $record->superusuario)
+            ->visible(fn (User $record) => $record->id !== auth()->id() && ! $record->superusuario && ! $record->protegidaPara(auth()->user()))
             ->requiresConfirmation()
             ->action(function (User $record): void {
                 // Lo mismo que esconde el botón, por si el pedido llega igual
-                if ($record->id === auth()->id() || $record->superusuario) {
+                if ($record->id === auth()->id() || $record->superusuario || $record->protegidaPara(auth()->user())) {
                     return;
                 }
 

@@ -6,6 +6,7 @@ use App\Filament\Pages\Auth\IniciarSesion;
 use App\Filament\Pages\Auth\MiCuenta;
 use App\Http\Controllers\AvisosController;
 use App\Http\Controllers\CampanaController;
+use App\Http\Controllers\DemoTicketController;
 use App\Http\Controllers\ComprobanteController;
 use App\Http\Controllers\ComprobanteRemitenteController;
 use App\Http\Controllers\EtiquetasCasillerosController;
@@ -19,6 +20,7 @@ use App\Http\Controllers\UbicacionController;
 use App\Http\Middleware\CerrarSesionInactiva;
 use App\Services\Avisos\AvisosPanel;
 use App\Services\EstadoRespaldo;
+use App\Support\Demo;
 use App\Support\Permisos;
 use Filament\Enums\ThemeMode;
 use Filament\Http\Middleware\Authenticate;
@@ -105,7 +107,26 @@ class AdminPanelProvider extends PanelProvider
                     ? view('filament.aviso-respaldo', ['aviso' => $aviso])->render()
                     : '',
             )
+            // La demo (App\Support\Demo): la franja de arriba, los botones para entrar por rol y lo que muestra en la
+            // pantalla en vez de abrir WhatsApp o llamar (public/js/demo.js). Fuera de la demo no agrega nada
+            ->renderHook(
+                PanelsRenderHook::HEAD_END,
+                fn (): string => Demo::activo() ? view('demo.head')->render() : '',
+            )
+            ->renderHook(
+                PanelsRenderHook::BODY_START,
+                fn (): string => Demo::activo() ? view('demo.franja')->render() : '',
+            )
+            ->renderHook(
+                PanelsRenderHook::AUTH_LOGIN_FORM_BEFORE,
+                fn (): string => Demo::activo() ? view('demo.entrar')->render() : '',
+                scopes: IniciarSesion::class,
+            )
             ->authenticatedRoutes(function (): void {
+                // La demo: el ticket que habría salido en la térmica, como en el papel
+                Route::get('demo/tickets/{ticket}', DemoTicketController::class)
+                    ->where('ticket', '[a-z0-9]{16}')
+                    ->name('demo.ticket');
                 // El QR de cobro no está en la carpeta pública: solo lo ve quien inició sesión
                 Route::get('qr-cobro/imagen', QrCobroController::class)->name('qr-cobro.imagen');
                 // El comprobante de pago que envió el cliente por WhatsApp
