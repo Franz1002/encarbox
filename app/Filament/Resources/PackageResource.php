@@ -26,6 +26,7 @@ use App\Support\Telefono;
 use App\Support\VistaPaquetes;
 use Filament\Actions\StaticAction;
 use Filament\Forms;
+use Filament\Forms\Components\Actions\Action as FormAction;
 use Filament\Forms\Form;
 use Filament\Forms\Get;
 use Filament\Navigation\NavigationItem;
@@ -75,7 +76,7 @@ class PackageResource extends Resource
         $automatico = $registro && $automatico;
         $casillero = static::campoCasillero($registro, $automatico);
 
-        return array_values(array_filter([
+        $campos = array_values(array_filter([
             // Con mayúscula al empezar cada nombre (App\Support\Mayusculas): se corrige al salir del campo y, al
             // registrar, también al guardar. En Editar solo si se toca el campo: guardar otro dato no cambia el nombre
             // de antes (la bitácora lo anotaría como si la persona lo hubiera cambiado)
@@ -111,7 +112,8 @@ class PackageResource extends Resource
                 ->numeric()
                 ->minValue(1)
                 ->default(1)
-                ->live(onBlur: true, condition: $automatico)
+                // Al registrar, también para el título del paquete ("2 bultos"), que se ve aunque "Más datos" esté cerrado
+                ->live(onBlur: true, condition: $automatico || $registro)
                 ->required(),
 
             $automatico ? null : $casillero,
@@ -148,10 +150,12 @@ class PackageResource extends Resource
                 ])
                 ->default('buen_estado')
                 ->inline()
+                ->live(condition: $registro)
                 ->required(),
 
             Forms\Components\Toggle::make('fragil')
-                ->label('Frágil'),
+                ->label('Frágil')
+                ->live(condition: $registro),
 
             Forms\Components\Toggle::make('contiene_valores')
                 ->label('Contiene valores (dinero, joyas, documentos)')
@@ -185,6 +189,134 @@ class PackageResource extends Resource
                 ->columns(2)
                 ->columnSpanFull(),
         ]));
+
+        if (! $registro) {
+            return $campos;
+        }
+
+        // Al registrar (25 de noviembre, a pedido de Franz: con 35 paquetes el formulario era largo), a la vista solo lo
+        // de todos los paquetes: el destinatario, su celular, qué es, la tarifa con su casillero y si paga el remitente.
+        // Lo que casi nunca cambia va en "Más datos", cerrado y con sus valores de siempre; lo que se cambia ahí se ve
+        // igual en el título del paquete ("2 bultos · Frágil"). Si algo de adentro tiene un error, Filament lo abre solo
+        $aparte = ['bultos', 'estado_recepcion', 'fragil', 'contiene_valores', 'valor_declarado'];
+        $esencial = [];
+        $mas = [];
+
+        foreach ($campos as $campo) {
+            if ($campo instanceof Forms\Components\Section) {
+                // El carnet y las observaciones, que ya iban en su sección cerrada
+                $mas = [...$mas, ...$campo->getChildComponents()];
+            } elseif (in_array($campo->getName(), $aparte, true)) {
+                $mas[] = $campo;
+            } else {
+                $esencial[] = $campo;
+            }
+        }
+
+        return [
+            ...$esencial,
+            Forms\Components\Section::make('Más datos')
+                ->description('Bultos, cómo llegó, frágil, valores, carnet y observaciones')
+                ->collapsed()
+                ->compact()
+                ->schema($mas)
+                ->columns(2)
+                ->columnSpanFull(),
+        ];
+    }
+
+    /**
+     * «Enviar el aviso otra vez» (25 de noviembre, a pedido de Franz): el aviso de WhatsApp al destinatario, con sus
+     * botones («Retiro en oficina», «Quiero domicilio»), de nuevo. Sobre todo después de corregir su celular en
+     * Editar, que también lo ofrece al guardar (EditPackage). Con la confirmación antes, porque cada aviso tiene costo.
+     * Solo con la API de WhatsApp encendida y con el paquete en la oficina.
+     */
+    public static function accionAvisoOtraVez(): Tables\Actions\Action
+    {
+        return Tables\Actions\Action::make('aviso_otra_vez')
+            ->label('Enviar el aviso otra vez')
+            ->icon('heroicon-o-chat-bubble-left-ellipsis')
+            ->color('gray')
+            ->visible(fn (Package $record): bool => static::puedeAvisarOtraVez($record))
+            ->requiresConfirmation()
+            ->modalIcon('heroicon-o-chat-bubble-left-ellipsis')
+            ->modalHeading('Enviar el aviso otra vez')
+            ->modalDescription(fn (Package $record): string => 'Le llega a ' . $record->destinatario_nombre . ', al '
+                . Telefono::corto($record->destinatario_telefono) . ', el aviso de su paquete ' . $record->codigo
+                . ' con sus botones para elegir cómo recibirlo. Revisa que el celular esté bien: cada aviso tiene costo.')
+            ->modalSubmitActionLabel('Enviar por WhatsApp')
+            ->action(fn (Package $record) => static::enviarAvisoOtraVez($record));
+    }
+
+    /** ¿Se le puede volver a enviar el aviso? El paquete en la oficina, con celular, y quien lo pide registra paquetes. */
+    public static function puedeAvisarOtraVez(Package $paquete): bool
+    {
+        return (bool) config('encarbox.whatsapp_api_enabled')
+            && $paquete->estado === 'pendiente'
+            && filled($paquete->destinatario_telefono)
+            && Permisos::puede(Permisos::REGISTRAR);
+    }
+
+    /** Envía el aviso y dice cómo le fue (si no salió, por qué y qué hacer). */
+    public static function enviarAvisoOtraVez(Package $paquete): void
+    {
+        // Lo mismo que esconde el botón, por si el pedido llega igual
+        abort_unless(static::puedeAvisarOtraVez($paquete), 403);
+
+        $envio = app(AvisosWhatsapp::class)->enviarAviso($paquete);
+
+        if ($envio['enviado']) {
+            Notification::make()
+                ->title('Aviso enviado')
+                ->body(e($paquete->destinatario_nombre . ' · ' . Telefono::corto($paquete->destinatario_telefono)))
+                ->success()
+                ->send();
+
+            return;
+        }
+
+        Notification::make()
+            ->title('No se pudo enviar el aviso')
+            ->body(e($envio['motivo'] . ' Puedes escribirle a mano desde el WhatsApp de la oficina.'))
+            ->warning()
+            ->persistent()
+            ->send();
+    }
+
+    /**
+     * El título de cada paquete del registro: «Paquete 3 de 35 · María Fernández · B4 · 2 bultos · Frágil». El número
+     * dice cuántos van; lo de "Más datos" que no es lo de siempre se ve aunque esa sección esté cerrada.
+     */
+    public static function tituloDelPaquete(array $estado, string $uuid, Forms\Components\Repeater $component, $livewire, bool $automatico): string
+    {
+        $uuids = array_keys((array) $component->getState());
+        $total = count($uuids);
+        $numero = array_search($uuid, $uuids, true);
+        $partes = [$total > 1 && $numero !== false ? 'Paquete ' . ($numero + 1) . ' de ' . $total : 'Paquete'];
+
+        $nombre = $automatico ? CasillerosDelRegistro::titulo($uuid, $estado, $livewire) : ($estado['destinatario_nombre'] ?? null);
+        $partes[] = filled($nombre) ? $nombre : null;
+
+        $bultos = (int) ($estado['bultos'] ?? 1);
+        $partes[] = $bultos > 1 ? "{$bultos} bultos" : null;
+        $partes[] = ! empty($estado['fragil']) ? 'Frágil' : null;
+        $partes[] = ($estado['estado_recepcion'] ?? 'buen_estado') !== 'buen_estado'
+            ? (self::ESTADOS_RECEPCION[$estado['estado_recepcion']] ?? null)
+            : null;
+        $partes[] = ! empty($estado['contiene_valores']) ? 'Con valores' : null;
+
+        return implode(' · ', array_filter($partes, fn ($p): bool => filled($p)));
+    }
+
+    /** Cuántos paquetes y bultos lleva el recibo que se está registrando: «35 paquetes · 38 bultos». */
+    public static function cuentaDelRegistro(mixed $paquetes): string
+    {
+        $paquetes = array_filter(is_array($paquetes) ? $paquetes : [], 'is_array');
+        $cuantos = count($paquetes);
+        $bultos = array_sum(array_map(fn (array $p): int => max(1, (int) ($p['bultos'] ?? 1)), $paquetes));
+
+        return ($cuantos === 1 ? '1 paquete' : "{$cuantos} paquetes")
+            . ($bultos !== $cuantos ? " · {$bultos} bultos" : '');
     }
 
     /**
@@ -329,6 +461,8 @@ class PackageResource extends Resource
                 Forms\Components\Section::make('Paquetes')
                     ->icon('heroicon-o-cube')
                     ->visibleOn('create')
+                    // Cuántos van, a la vista arriba (y en la barra de abajo: CreatePackage::getFormActions)
+                    ->description(fn (Get $get): string => self::cuentaDelRegistro($get('paquetes')))
                     ->schema([
                         Forms\Components\Repeater::make('paquetes')
                             ->hiddenLabel()
@@ -337,10 +471,28 @@ class PackageResource extends Resource
                             ->defaultItems(1)
                             ->minItems(1)
                             ->addActionLabel('+ Agregar otro paquete')
-                            // Con el casillero automático, también dónde va: "María Fernández · B4"
-                            ->itemLabel(fn (array $state, string $uuid, $livewire): ?string => $automatico
-                                ? CasillerosDelRegistro::titulo($uuid, $state, $livewire)
-                                : ($state['destinatario_nombre'] ?? null))
+                            // Numerado, para saber cuántos van; con el casillero automático, también dónde va
+                            ->itemLabel(fn (array $state, string $uuid, $livewire, Forms\Components\Repeater $component): string => self::tituloDelPaquete($state, $uuid, $component, $livewire, $automatico))
+                            // Agregar rápido: el nuevo trae la tarifa del anterior (casi siempre es la misma) y la página
+                            // pliega los anteriores y lleva el cursor a su nombre (public/js/registro.js)
+                            ->addAction(fn (FormAction $action): FormAction => $action->after(function (Forms\Components\Repeater $component, $livewire): void {
+                                $items = (array) $component->getState();
+                                $claves = array_keys($items);
+
+                                if (count($claves) >= 2) {
+                                    $nuevo = $claves[count($claves) - 1];
+                                    $anterior = $items[$claves[count($claves) - 2]] ?? [];
+
+                                    if (filled($anterior['costo_almacenaje'] ?? null)) {
+                                        $items[$nuevo]['costo_almacenaje'] = $anterior['costo_almacenaje'];
+                                        $component->state($items);
+                                        CasillerosDelRegistro::olvidar($livewire);
+                                    }
+                                }
+
+                                $livewire->dispatch('registro-paquete-agregado');
+                            }))
+                            ->extraAttributes(['class' => 'eb-registro-paquetes'])
                             ->collapsible(),
                     ]),
 
@@ -857,6 +1009,8 @@ class PackageResource extends Resource
                         ->icon('heroicon-o-clipboard-document-list')
                         ->url(fn (Package $record): string => route('filament.admin.paquete.comprobante-remitente', ['paquete' => $record->id]))
                         ->openUrlInNewTab(),
+
+                    static::accionAvisoOtraVez(),
 
                     // Solo con la API oficial de WhatsApp encendida. Al registrar sale solo; esto es para reenviarlo.
                     Tables\Actions\Action::make('enviar_comprobante')

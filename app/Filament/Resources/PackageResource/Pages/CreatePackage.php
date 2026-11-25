@@ -14,6 +14,7 @@ use App\Services\TicketTermico;
 use App\Support\CasillerosDelRegistro;
 use App\Support\OpcionesRegistro;
 use App\Support\Permisos;
+use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
@@ -237,6 +238,28 @@ class CreatePackage extends CreateRecord
 
             Notification::make()->title("{$codigo} vuelve a tener lugar")->success()->send();
         }
+    }
+
+    /**
+     * Abajo: registrar (dice cuántos), agregar otro paquete (el mismo botón de la lista, que trae la tarifa del anterior)
+     * y, como siempre, registrar y empezar otro recibo, y cancelar.
+     */
+    protected function getFormActions(): array
+    {
+        return [
+            $this->getCreateFormAction()->label(function (): string {
+                $cuantos = count(array_filter((array) ($this->data['paquetes'] ?? []), 'is_array'));
+
+                return $cuantos > 1 ? "Registrar {$cuantos} paquetes" : 'Registrar el paquete';
+            }),
+            Action::make('agregarPaquete')
+                ->label('Agregar paquete')
+                ->icon('heroicon-o-plus')
+                ->color('gray')
+                ->alpineClickHandler("\$wire.mountFormComponentAction('data.paquetes', 'add')"),
+            ...(static::canCreateAnother() ? [$this->getCreateAnotherFormAction()->label('Registrar y empezar otro recibo')->extraAttributes(['class' => 'eb-registro-secundario'])] : []),
+            $this->getCancelFormAction()->extraAttributes(['class' => 'eb-registro-secundario']),
+        ];
     }
 
     protected function getCreatedNotificationTitle(): ?string

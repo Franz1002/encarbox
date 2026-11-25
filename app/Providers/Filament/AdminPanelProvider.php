@@ -117,6 +117,16 @@ class AdminPanelProvider extends PanelProvider
                 PanelsRenderHook::BODY_START,
                 fn (): string => Demo::activo() ? view('demo.franja')->render() : '',
             )
+            // Registrar paquetes: los colores de cada paquete, la barra fija de abajo, "agregar rápido" y que no se pierda
+            // lo escrito mientras el servidor responde (también en Editar, que corrige las mayúsculas igual)
+            ->renderHook(
+                PanelsRenderHook::HEAD_END,
+                fn (): string => view('filament.paquetes.registro-head')->render(),
+                scopes: [
+                    \App\Filament\Resources\PackageResource\Pages\CreatePackage::class,
+                    \App\Filament\Resources\PackageResource\Pages\EditPackage::class,
+                ],
+            )
             ->renderHook(
                 PanelsRenderHook::AUTH_LOGIN_FORM_BEFORE,
                 fn (): string => Demo::activo() ? view('demo.entrar')->render() : '',
