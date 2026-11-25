@@ -11,15 +11,9 @@ use Illuminate\Support\Collection;
 
 class ResumenNegocio
 {
-    /** Ingresos del libro de caja en el período, por tipo y por método. */
+    /** Ingresos del libro de caja en el período, por tipo y por método (las correcciones, en el día del cobro). */
     public static function ingresos(Carbon $desde, Carbon $hasta): array
     {
-        $filas = Movimiento::query()
-            ->entreFechas($desde->toDateString(), $hasta->toDateString())
-            ->selectRaw('tipo, metodo, COUNT(*) as n, SUM(monto) as total')
-            ->groupBy('tipo', 'metodo')
-            ->get();
-
         $r = [
             'total' => 0.0,
             'efectivo' => 0.0,
@@ -31,33 +25,97 @@ class ResumenNegocio
             'ajuste' => 0.0,
         ];
 
-        foreach ($filas as $fila) {
-            $monto = round((float) $fila->total, 2);
+        foreach (self::movimientosDelPeriodo($desde, $hasta) as $m) {
+            $monto = (float) $m['monto'];
 
             $r['total'] += $monto;
-            $r['n'] += (int) $fila->n;
+            $r['n']++;
 
-            if (isset($r[$fila->tipo])) {
-                $r[$fila->tipo] += $monto;
+            if (isset($r[$m['tipo']])) {
+                $r[$m['tipo']] += $monto;
             }
 
-            if (in_array($fila->metodo, ['efectivo', 'qr'], true)) {
-                $r[$fila->metodo] += $monto;
+            if (in_array($m['metodo'], ['efectivo', 'qr'], true)) {
+                $r[$m['metodo']] += $monto;
             }
         }
 
         return array_map(fn($valor) => is_float($valor) ? round($valor, 2) : $valor, $r);
     }
 
-    /** Ingresos por día y tipo: dia => filas. */
+    /** Ingresos por día y tipo: dia => filas (tipo, total). Las correcciones, en el día del cobro. */
     public static function ingresosPorDia(Carbon $desde, Carbon $hasta): Collection
     {
-        return Movimiento::query()
-            ->entreFechas($desde->toDateString(), $hasta->toDateString())
-            ->selectRaw('DATE(fecha) as dia, tipo, SUM(monto) as total')
-            ->groupBy('dia', 'tipo')
-            ->get()
-            ->groupBy('dia');
+        return self::movimientosDelPeriodo($desde, $hasta)
+            ->groupBy('dia')
+            ->map(fn (Collection $delDia) => $delDia->groupBy('tipo')
+                ->map(fn (Collection $filas, string $tipo) => ['tipo' => $tipo, 'total' => round((float) $filas->sum('monto'), 2)])
+                ->values());
+    }
+
+    /**
+     * Los movimientos del libro de caja que el «Resumen del negocio» cuenta en el período, con el día en que cuentan.
+     *
+     * Una corrección (un ajuste de un paquete) cuenta en el día del cobro que corrige, el último de ese paquete hasta
+     * el ajuste, y no en el día en que se hizo (25 de noviembre, a pedido de Franz). Así, un cobro anotado en efectivo
+     * que fue por QR y se corrige con «Ajustar cobro» queda bien en su día, y la anulación de los cobros de un registro
+     * borrado (el del 24 de noviembre, anulado el 25) deja en cero el día de esos cobros sin restarle al día siguiente.
+     * El libro de caja, el cierre y el informe del contador no cambian: ahí cada ajuste va con su fecha de verdad.
+     * Los paquetes se buscan por su código, que el movimiento guarda aunque el paquete se haya borrado. Un ajuste sin
+     * código, o sin un cobro de su paquete antes, cuenta en su propio día.
+     *
+     * @return Collection<int, array{tipo: string, metodo: ?string, monto: float, user_id: ?int, dia: string}>
+     */
+    private static function movimientosDelPeriodo(Carbon $desde, Carbon $hasta): Collection
+    {
+        $inicio = $desde->copy()->startOfDay();
+        $fin = $hasta->copy()->endOfDay();
+        $fila = fn (Movimiento $m, $dia): array => [
+            'tipo' => (string) $m->tipo,
+            'metodo' => $m->metodo,
+            'monto' => (float) $m->monto,
+            'user_id' => $m->user_id,
+            'dia' => Carbon::parse($dia)->toDateString(),
+        ];
+        $esCorreccion = fn ($q) => $q->where('tipo', 'ajuste')->whereNotNull('codigo')->where('codigo', '!=', '');
+
+        // Lo que no es una corrección de un paquete: en su día, como siempre
+        $filas = Movimiento::query()
+            ->whereBetween('fecha', [$inicio, $fin])
+            ->whereNot($esCorreccion)
+            ->get(['tipo', 'metodo', 'monto', 'user_id', 'fecha'])
+            ->map(fn (Movimiento $m) => $fila($m, $m->fecha));
+
+        // Las correcciones: una nunca es anterior al cobro que corrige, así que en el período solo pueden caer las
+        // hechas desde su primer día
+        $correcciones = Movimiento::query()
+            ->where($esCorreccion)
+            ->where('fecha', '>=', $inicio)
+            ->orderBy('fecha')
+            ->get(['tipo', 'metodo', 'monto', 'user_id', 'fecha', 'codigo']);
+
+        if ($correcciones->isEmpty()) {
+            return $filas->values();
+        }
+
+        $cobros = Movimiento::query()
+            ->where('tipo', '!=', 'ajuste')
+            ->whereIn('codigo', $correcciones->pluck('codigo')->unique()->values())
+            ->where('fecha', '<=', $correcciones->max('fecha'))
+            ->orderBy('fecha')
+            ->get(['codigo', 'fecha'])
+            ->groupBy('codigo');
+
+        foreach ($correcciones as $ajuste) {
+            $cobro = $cobros->get($ajuste->codigo)?->filter(fn (Movimiento $c) => $c->fecha->lte($ajuste->fecha))->last();
+            $dia = $cobro?->fecha ?? $ajuste->fecha;
+
+            if ($dia->betweenIncluded($inicio, $fin)) {
+                $filas->push($fila($ajuste, $dia));
+            }
+        }
+
+        return $filas->values();
     }
 
     public static function recibidosPorDia(Carbon $desde, Carbon $hasta): Collection
@@ -152,12 +210,10 @@ class ResumenNegocio
         $d = $desde->toDateString();
         $h = $hasta->toDateString();
 
-        $cobros = Movimiento::query()
-            ->entreFechas($d, $h)
-            ->selectRaw('user_id, SUM(monto) as total')
+        // Lo cobrado, con las correcciones en el día del cobro, como en los ingresos
+        $cobros = self::movimientosDelPeriodo($desde, $hasta)
             ->groupBy('user_id')
-            ->get()
-            ->keyBy('user_id');
+            ->map(fn (Collection $filas) => (object) ['total' => $filas->sum('monto')]);
 
         $registrados = Package::query()
             ->entreFechas($d, $h)
