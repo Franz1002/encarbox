@@ -4,16 +4,23 @@ namespace Tests\Feature;
 
 use App\Filament\Resources\PackageResource\Pages\CreatePackage;
 use App\Filament\Resources\PackageResource\Pages\EditPackage;
+use App\Filament\Resources\PackageResource\Pages\ListPackages;
 use App\Models\Package;
+use App\Services\WhatsApp\AvisosWhatsapp;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
+use Mockery\MockInterface;
 use Tests\TestCase;
 
 /**
  * El formulario de registro (20 de noviembre, a pedido de Franz): sin el interruptor de domicilio, que estaba en vano
  * (el domicilio lo pide el destinatario por WhatsApp), y con las mayúsculas del nombre y de la descripción corregidas
  * solas (App\Support\Mayusculas).
+ *
+ * Y desde el 25 de noviembre, más fácil con muchos paquetes: cada uno numerado («Paquete 3 de 35»), la cuenta arriba,
+ * lo que casi no se usa en «Más datos», la tarifa del anterior al agregar otro; y el aviso de WhatsApp se puede enviar
+ * otra vez, sobre todo después de corregir el celular en Editar.
  */
 class RegistroPaqueteTest extends TestCase
 {
@@ -141,5 +148,155 @@ class RegistroPaqueteTest extends TestCase
             ->assertHasNoFormErrors();
 
         $this->assertSame('Ana Quispe', $paquete->fresh()->destinatario_nombre);
+    }
+
+    public function test_cada_paquete_va_numerado_y_arriba_esta_la_cuenta(): void
+    {
+        $this->actingAs($this->usuario('cajero'));
+
+        [$pagina] = $this->formulario([
+            $this->paqueteDelFormulario('María Fernández', '70000001', ['fragil' => true]),
+            $this->paqueteDelFormulario('Juan Pérez', '70000002', ['bultos' => 3]),
+            $this->paqueteDelFormulario('Ana Quispe', '70000003'),
+        ]);
+
+        $pagina->assertSee('Paquete 1 de 3 · María Fernández')
+            ->assertSee('Frágil')
+            ->assertSee('Paquete 2 de 3 · Juan Pérez · 3 bultos')
+            ->assertSee('Paquete 3 de 3 · Ana Quispe')
+            ->assertSee('3 paquetes · 5 bultos')
+            // Lo que casi no se usa va aparte, plegado
+            ->assertSee('Más datos')
+            ->assertSee('Registrar 3 paquetes')
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $this->assertSame(3, Package::query()->count());
+        $this->assertSame([true, false, false], Package::query()->orderBy('id')->get()->map(fn (Package $p): bool => (bool) $p->fragil)->all());
+    }
+
+    public function test_registrar_y_editar_cargan_lo_que_cuida_lo_escrito(): void
+    {
+        // public/js/registro.js: la barra, agregar rápido y que no se pierda lo escrito mientras el servidor responde
+        // (al salir del nombre, Livewire reemplazaba los datos y borraba lo que se iba escribiendo en el celular)
+        $this->actingAs($this->usuario('admin'));
+        $paquete = $this->paquete(['ubicacion' => 'B4']);
+
+        $this->get(CreatePackage::getUrl())->assertOk()->assertSee('js/registro.js')->assertSee('css/registro.css');
+        $this->get(EditPackage::getUrl(['record' => $paquete]))->assertOk()->assertSee('js/registro.js');
+        $this->get(ListPackages::getUrl())->assertOk()->assertDontSee('js/registro.js');
+    }
+
+    public function test_agregar_otro_paquete_trae_la_tarifa_del_anterior(): void
+    {
+        $this->actingAs($this->usuario('cajero'));
+
+        $pagina = Livewire::test(CreatePackage::class);
+        $primero = array_key_first($pagina->get('data.paquetes'));
+
+        // Sin ventana, la acción corre al montarla: ahí avisa a la página que pliegue y lleve el cursor al nuevo
+        $pagina->set("data.paquetes.{$primero}.costo_almacenaje", 5)
+            ->call('mountFormComponentAction', 'data.paquetes', 'add')
+            ->assertDispatched('registro-paquete-agregado');
+
+        $claves = array_keys($pagina->get('data.paquetes'));
+        $this->assertCount(2, $claves);
+        $this->assertEquals(5, $pagina->get("data.paquetes.{$claves[1]}.costo_almacenaje"));
+        // Lo demás viene vacío: es otro destinatario
+        $this->assertNull($pagina->get("data.paquetes.{$claves[1]}.destinatario_nombre"));
+    }
+
+    private function conAvisos(): MockInterface
+    {
+        config(['encarbox.whatsapp_api_enabled' => true]);
+
+        return $this->mock(AvisosWhatsapp::class);
+    }
+
+    public function test_el_aviso_se_puede_enviar_otra_vez_desde_paquetes(): void
+    {
+        $this->actingAs($this->usuario('cajero'));
+        $paquete = $this->paquete(['destinatario_telefono' => '70000001']);
+        $this->conAvisos()->shouldReceive('enviarAviso')->once()
+            ->withArgs(fn (Package $p): bool => $p->is($paquete))
+            ->andReturn(['enviado' => true, 'motivo' => null]);
+
+        Livewire::test(ListPackages::class)
+            ->assertTableActionVisible('aviso_otra_vez', $paquete)
+            ->callTableAction('aviso_otra_vez', $paquete)
+            ->assertNotified('Aviso enviado');
+    }
+
+    public function test_si_el_aviso_no_sale_dice_por_que(): void
+    {
+        $this->actingAs($this->usuario('cajero'));
+        $paquete = $this->paquete(['destinatario_telefono' => '70000001']);
+        $this->conAvisos()->shouldReceive('enviarAviso')->once()
+            ->andReturn(['enviado' => false, 'motivo' => 'El destinatario pidió no recibir mensajes por este WhatsApp.']);
+
+        Livewire::test(ListPackages::class)
+            ->callTableAction('aviso_otra_vez', $paquete)
+            ->assertNotified('No se pudo enviar el aviso');
+    }
+
+    public function test_el_aviso_otra_vez_no_esta_para_un_entregado_ni_sin_whatsapp(): void
+    {
+        $this->actingAs($this->usuario('admin'));
+        $entregado = $this->paquete(['destinatario_telefono' => '70000001'], ['estado' => 'entregado']);
+        $espera = $this->paquete(['destinatario_telefono' => '70000002']);
+        $this->conAvisos()->shouldNotReceive('enviarAviso');
+
+        Livewire::test(ListPackages::class)->assertTableActionHidden('aviso_otra_vez', $entregado);
+
+        config(['encarbox.whatsapp_api_enabled' => false]);
+        Livewire::test(ListPackages::class)->assertTableActionHidden('aviso_otra_vez', $espera);
+    }
+
+    public function test_al_corregir_el_celular_en_editar_se_ofrece_el_aviso_al_numero_nuevo(): void
+    {
+        $this->actingAs($this->usuario('admin'));
+        $paquete = $this->paquete(['destinatario_telefono' => '70000001', 'ubicacion' => 'B4']);
+        $this->conAvisos()->shouldReceive('enviarAviso')->once()
+            ->withArgs(fn (Package $p): bool => $p->is($paquete) && $p->destinatario_telefono === '+59170000005')
+            ->andReturn(['enviado' => true, 'motivo' => null]);
+
+        $pagina = Livewire::test(EditPackage::class, ['record' => $paquete->getRouteKey()])
+            ->fillForm(['destinatario_telefono' => '70000005'])
+            ->call('save')
+            ->assertHasNoFormErrors()
+            ->assertNotified('Cambiaste el celular del destinatario');
+
+        // El aviso no sale solo: recién con el botón
+        $pagina->dispatch('aviso-al-numero-nuevo')->assertNotified('Aviso enviado');
+    }
+
+    public function test_guardar_sin_cambiar_el_celular_no_ofrece_el_aviso(): void
+    {
+        $this->actingAs($this->usuario('admin'));
+        $paquete = $this->paquete(['destinatario_telefono' => '70000001', 'ubicacion' => 'B4']);
+        $this->conAvisos()->shouldNotReceive('enviarAviso');
+
+        // El mismo número escrito de otra forma es el mismo
+        Livewire::test(EditPackage::class, ['record' => $paquete->getRouteKey()])
+            ->fillForm(['destinatario_telefono' => '+591 7000 0001', 'costo_almacenaje' => 5])
+            ->call('save')
+            ->assertHasNoFormErrors()
+            ->assertNotNotified('Cambiaste el celular del destinatario');
+    }
+
+    public function test_el_repartidor_no_puede_mandar_el_aviso_otra_vez(): void
+    {
+        $this->actingAs($this->usuario('repartidor'));
+        $paquete = $this->paquete(['destinatario_telefono' => '70000001']);
+        $this->conAvisos()->shouldNotReceive('enviarAviso');
+
+        $this->assertFalse(\App\Filament\Resources\PackageResource::puedeAvisarOtraVez($paquete));
+
+        try {
+            \App\Filament\Resources\PackageResource::enviarAvisoOtraVez($paquete);
+            $this->fail('El repartidor pudo enviar el aviso');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            $this->assertSame(403, $e->getStatusCode());
+        }
     }
 }

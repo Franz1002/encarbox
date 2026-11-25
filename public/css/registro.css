@@ -1,0 +1,60 @@
+/* Registrar paquetes (PackageResource\Pages\CreatePackage), desde el 25 de noviembre: con 30 o 40 paquetes en un
+   recibo, cada uno con un color al costado, alternado, para no perderse; su título dice el número («Paquete 3 de 35»).
+   Usa los colores del panel, así sigue el tema claro y el oscuro. */
+
+.eb-registro-paquetes .fi-fo-repeater-item {
+    border-left: 4px solid var(--eb-accent);
+}
+
+.eb-registro-paquetes .fi-fo-repeater-item:nth-child(even) {
+    border-left-color: rgb(var(--info-500));
+}
+
+.eb-registro-paquetes .fi-fo-repeater-item-header {
+    background: var(--eb-accent-soft);
+    border-top-right-radius: 0.75rem;
+}
+
+.eb-registro-paquetes .fi-fo-repeater-item:nth-child(even) .fi-fo-repeater-item-header {
+    background: rgba(var(--info-500), 0.1);
+}
+
+.eb-registro-paquetes .fi-fo-repeater-item.fi-collapsed .fi-fo-repeater-item-header {
+    border-bottom-right-radius: 0.75rem;
+}
+
+.eb-registro-paquetes .fi-fo-repeater-item-header-label {
+    font-weight: 600;
+}
+
+/* Los botones de abajo ("Registrar 35 paquetes", "Agregar paquete") quedan siempre a la vista, pegados al pie de la
+   pantalla, mientras se llena la lista: no hay que bajar hasta el final para agregar otro. Al llegar al final quedan en
+   su lugar. Lo hace el navegador (sticky), sin JavaScript. No es el "sticky" de Filament ($formActionsAreSticky): ese
+   los suelta cuando queda menos de una pantalla por bajar, y con 3 o 4 paquetes quedaban fuera de la vista. */
+.fi-form-actions {
+    position: sticky;
+    bottom: 1rem;
+    z-index: 10;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--eb-border);
+    border-radius: 0.75rem;
+    background: var(--eb-surface);
+    box-shadow: 0 6px 20px rgba(var(--gray-950), 0.14);
+}
+
+/* En el celular va encima de la barra de abajo de la app (no detrás) y de borde a borde. Pegada al pie lleva solo lo
+   de cada rato, registrar y agregar: "Registrar y empezar otro recibo" y "Cancelar" aparecen al llegar al final del
+   formulario (la marca eb-registro-barra-pegada la pone public/js/registro.js) */
+@media (max-width: 1023px) {
+    .fi-form-actions {
+        bottom: calc(var(--eb-barra-alto, 0px) + env(safe-area-inset-bottom));
+        margin: 0 -1rem;
+        padding: 0.625rem 1rem;
+        border-width: 1px 0 0;
+        border-radius: 0;
+    }
+
+    .eb-registro-barra-pegada .fi-form-actions .eb-registro-secundario {
+        display: none;
+    }
+}
