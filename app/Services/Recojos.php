@@ -203,7 +203,7 @@ final class Recojos
             'llamar' => $vendedor->telefono ? 'tel:' . $vendedor->telefono : null,
             'whatsapp' => $whatsapp !== null ? 'https://wa.me/' . $whatsapp : null,
             'direccion' => $vendedor->direccion,
-            'nota' => $recojo->nota,
+            'nota' => PedirRecojo::paraQuienVa($recojo),
             'lat' => $ubicado ? (float) $vendedor->lat : null,
             'lng' => $ubicado ? (float) $vendedor->lng : null,
             'km' => $ubicado && $oficina ? round(Ruta::km([$oficina['lat'], $oficina['lng']], [(float) $vendedor->lat, (float) $vendedor->lng]), 2) : null,

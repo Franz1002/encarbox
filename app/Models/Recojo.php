@@ -9,6 +9,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * Un recojo: ir a buscar los paquetes de un vendedor un día, con quién va (App\Services\Recojos). Sale como parada
  * en Mi ruta, en la misma ruta que las entregas. "pendiente" hasta que quien va toca "Recogido"; "cancelado" si
  * se suspende. Un vendedor tiene como mucho uno pendiente.
+ *
+ * Desde el 27 de noviembre también lo puede pedir el vendedor desde su enlace (App\Services\PedirRecojo): entonces
+ * lleva cuándo lo pidió (pedido_at), en qué horario (franja) y cuántos paquetes son, y queda sin repartidor hasta que
+ * la oficina elige quién va.
  */
 class Recojo extends Model
 {
@@ -21,6 +25,9 @@ class Recojo extends Model
         return [
             'fecha' => 'date',
             'recogido_at' => 'datetime',
+            // «Pedir recojo» desde el enlace del vendedor (App\Services\PedirRecojo): no van en $fillable, se guardan con forceFill
+            'pedido_at' => 'datetime',
+            'paquetes' => 'integer',
         ];
     }
 

@@ -6,6 +6,7 @@ use App\Models\Acceso;
 use App\Models\Vendedor;
 use App\Services\EnlaceVendedor;
 use App\Services\PedidosVendedor;
+use App\Services\PedirRecojo;
 use App\Services\ResumenDelMes;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -49,6 +50,9 @@ class VendedorController extends Controller
             'resumen' => EnlaceVendedor::resumen($paquetes),
             // Arriba, lo que anota antes de traerlo (App\Services\PedidosVendedor)
             'pedidos' => PedidosVendedor::delVendedor($vendedor),
+            // Pedir que pasen por sus pedidos, o cómo va el que pidió (App\Services\PedirRecojo)
+            'recojo' => PedirRecojo::paraSuPagina($vendedor),
+            'diasRecojo' => PedirRecojo::dias(),
             // Abajo, este mes y el anterior: lo que nos dejó cada mes y cómo va (App\Services\ResumenDelMes)
             'meses' => ResumenDelMes::paraSuPagina($vendedor),
         ]));

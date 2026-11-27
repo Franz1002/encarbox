@@ -1,6 +1,7 @@
 {{--
     La página privada de un vendedor (VendedorController, App\Services\EnlaceVendedor): sus paquetes de los últimos
-    30 días con el número, el destinatario, el estado y la fecha, sin montos ni celulares. Abajo, su resumen por mes
+    30 días con el número, el destinatario, el estado y la fecha, sin montos ni celulares. Arriba, sus pedidos por traer
+    y, desde el 27 de noviembre, el recojo que pide desde aquí (parciales/recojo-vendedor.blade.php). Abajo, su resumen por mes
     (App\Services\ResumenDelMes): este mes y el anterior, con el único monto de la página, lo que pagó él al
     dejarlos. Con un enlace que no existe ($vendedor null), se explica cómo pedir el suyo. Estilos en
     public/css/vendedor.css.
@@ -49,6 +50,7 @@
     @push('guiones')
         <script src="{{ $v('js/celular-pais.js') }}" defer></script>
         <script src="{{ $v('js/pedidos-vendedor.js') }}" defer></script>
+        <script src="{{ $v('js/recojo-vendedor.js') }}" defer></script>
     @endpush
 @endif
 
@@ -197,6 +199,9 @@
             </div>
         </div>
     </section>
+
+    {{-- Pedir que pasen por sus pedidos (App\Services\PedirRecojo, 27 de noviembre) --}}
+    @include('publico.parciales.recojo-vendedor', ['pedidosAnotados' => $listaPedidos->count()])
 
     <section class="seccion ven-cuerpo">
         <div class="contenedor">

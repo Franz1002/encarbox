@@ -71,6 +71,17 @@ Route::controller(\App\Http\Controllers\PedidosVendedorController::class)->prefi
     });
 });
 
+// «Pedir recojo» desde su página (RecojoVendedorController, App\Services\PedirRecojo). Con su propio límite de pedidos
+// (el nombre al final: si no, se sumarían con los de la página y los de sus pedidos)
+Route::controller(\App\Http\Controllers\RecojoVendedorController::class)
+    ->prefix('/v/{enlace}/recojo')
+    ->where(['enlace' => '[A-Za-z0-9]{20}'])
+    ->middleware('throttle:10,1,recojo-vendedor')
+    ->group(function () {
+        Route::post('/', 'pedir')->name('vendedor.recojo.pedir');
+        Route::post('/cancelar', 'cancelar')->name('vendedor.recojo.cancelar');
+    });
+
 Route::get('/ticket/{package}', function (Package $package) {
     // El ticket lleva los datos del destinatario: lo abre quien registra (administradores y caja), con la cuenta activa
     abort_unless(Permisos::puede(Permisos::REGISTRAR), 403);
