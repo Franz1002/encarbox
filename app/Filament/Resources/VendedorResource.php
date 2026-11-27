@@ -109,6 +109,8 @@ class VendedorResource extends Resource
                     'paquetes as por_avisar' => fn (Builder $q) => PlazoCustodia::porAvisar($q),
                     // Los pedidos que anotó en su página y todavía no trae (App\Services\PedidosVendedor)
                     'pedidos as por_traer' => fn (Builder $q) => PedidosVendedor::porTraer($q),
+                    // En cuántos celulares activó los avisos de su página (App\Services\Avisos\AvisosVendedor)
+                    'suscripcionesAvisos as con_avisos',
                 ])
                 ->withMax('paquetes as ultimo_paquete', 'created_at'))
             ->defaultSort('ultimo_paquete', 'desc')
@@ -164,8 +166,17 @@ class VendedorResource extends Resource
                     ->state(fn (Vendedor $record): string => EnlaceVendedor::enviado($record) ?? 'Todavía no se le envió')
                     ->color(fn (Vendedor $record): string => $record->enlace_enviado_at !== null ? 'gray' : 'warning')
                     ->icon(fn (Vendedor $record): ?string => $record->enlace_enviado_at !== null ? 'heroicon-m-check' : null)
-                    // Debajo, si usa la app de su página (27 de noviembre): «Usa la app · la abrió hoy»
-                    ->description(fn (Vendedor $record): ?string => EnlaceVendedor::app($record))
+                    // Debajo, si usa la app de su página (27 de noviembre): «Usa la app · la abrió hoy», y si activó los
+                    // avisos en su celular: «· recibe avisos»
+                    ->description(function (Vendedor $record): ?string {
+                        $app = EnlaceVendedor::app($record);
+
+                        if ((int) $record->con_avisos === 0) {
+                            return $app;
+                        }
+
+                        return $app !== null ? $app . ' · recibe avisos' : 'Recibe avisos en su celular';
+                    })
                     ->wrap()
                     ->sortable()
                     ->visibleFrom('md'),
@@ -178,6 +189,11 @@ class VendedorResource extends Resource
                     ->query(fn (Builder $query): Builder => $query->where(fn (Builder $q) => $q
                         ->whereNotNull('app_abierta_at')
                         ->orWhereNotNull('app_instalada_at'))),
+                // Los que activaron los avisos de su página en su celular (App\Services\Avisos\AvisosVendedor)
+                Tables\Filters\Filter::make('con_avisos')
+                    ->label('Reciben avisos')
+                    ->toggle()
+                    ->query(fn (Builder $query): Builder => $query->whereHas('suscripcionesAvisos')),
             ])
             // En el celular, los dos botones de la fila van solo con su ícono (eb-accion-corta, en css/app-movil.css):
             // con su texto, la fila no entraba en la pantalla

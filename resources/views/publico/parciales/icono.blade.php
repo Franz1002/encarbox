@@ -99,6 +99,11 @@
                 <path d="M4 20.5h16"/>
                 <path d="M6.5 20.5v-6h3v6M10.5 20.5V8.5h3v12M14.5 20.5v-9h3v9"/>
                 @break
+            {{-- Una campanita: los avisos en el celular del vendedor --}}
+            @case('campana')
+                <path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15l1.5-2z"/>
+                <path d="M10 20.5a2 2 0 0 0 4 0"/>
+                @break
             {{-- Una lupa: el buscador --}}
             @case('buscar')
                 <circle cx="10.5" cy="10.5" r="6"/>

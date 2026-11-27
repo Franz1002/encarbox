@@ -6,6 +6,7 @@ use App\Filament\Resources\PackageResource;
 use App\Models\Package;
 use App\Models\Vendedor;
 use App\Services\AvisoDestinatario;
+use App\Services\Avisos\AvisosVendedor;
 use App\Services\Casilleros;
 use App\Services\CobroDomicilio;
 use App\Services\ComprobanteRemitente;
@@ -609,6 +610,9 @@ class CreatePackage extends CreateRecord
         } catch (\Throwable $e) {
             report($e);
         }
+
+        // «Recibimos sus paquetes», en el celular del vendedor, si activó los avisos de su página: uno por recibo
+        AvisosVendedor::alRegistrar($this->record);
     }
 
     /**
