@@ -1,0 +1,71 @@
+/* Vendedores → Etiquetas en blanco (App\Filament\Pages\EtiquetasVendedores). La etiqueta misma tiene sus estilos en
+   resources/views/pdf/parciales/etiqueta-vendedor-estilo.blade.php, los mismos del PDF */
+
+.eb-etv {
+    display: grid;
+    gap: 1.5rem;
+    max-width: 48rem;
+}
+
+/* La etiqueta, agrandada (mide 60 × 30 mm), sobre el fondo como una hoja de papel */
+.eb-etv-muestra {
+    --eb-etv-escala: 1.5;
+    width: calc(60mm * var(--eb-etv-escala));
+    height: calc(30mm * var(--eb-etv-escala));
+    max-width: 100%;
+    border-radius: 0.5rem;
+    box-shadow: 0 0 0 1px var(--eb-border-strong), 0 2px 6px var(--eb-track);
+    overflow: hidden;
+}
+
+.eb-etv-escala {
+    width: 60mm;
+    height: 30mm;
+    transform: scale(var(--eb-etv-escala));
+    transform-origin: top left;
+}
+
+@media (max-width: 480px) {
+    .eb-etv-muestra {
+        --eb-etv-escala: 1.2;
+    }
+}
+
+/* Un botón por hoja, con cuántas salen y su medida debajo */
+.eb-etv-papeles {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-auto-flow: column;
+    grid-template-rows: auto auto;
+    column-gap: 0.75rem;
+    row-gap: 0.35rem;
+}
+
+.eb-etv-detalle {
+    margin: 0;
+    font-size: 0.8125rem;
+    text-align: center;
+    color: var(--eb-text-muted);
+}
+
+@media (max-width: 640px) {
+    .eb-etv-papeles {
+        grid-template-columns: minmax(0, 1fr);
+        grid-auto-flow: row;
+        grid-template-rows: none;
+    }
+
+    .eb-etv-detalle {
+        margin-bottom: 0.6rem;
+    }
+}
+
+.eb-etv-pasos {
+    margin: 0;
+    padding-left: 1.25rem;
+    list-style: decimal;
+    display: grid;
+    gap: 0.5rem;
+    font-size: 0.9375rem;
+    line-height: 1.45;
+}
