@@ -87,9 +87,9 @@
 @if ($vendedor)
     @push('cabeza')
         <link rel="stylesheet" href="{{ $v('css/celular-pais.css') }}">
-        {{-- Su página como una app en el celular (27 de noviembre): el manifiesto, que abre en su enlace --}}
+        {{-- Su página como una app en el celular (27 de noviembre): el manifiesto, que abre en su enlace, y su nombre debajo del ícono --}}
         <link rel="manifest" href="{{ route('vendedor.manifiesto', ['enlace' => $vendedor->enlace]) }}">
-        <meta name="apple-mobile-web-app-title" content="Encarbox">
+        <meta name="apple-mobile-web-app-title" content="{{ EnlaceVendedor::nombreDeLaApp($vendedor)['corto'] }}">
         <script>
             // Android avisa cuando su página se puede instalar: se guarda para el aviso de arriba (js/vendedor-instalar.js).
             // Solo en un celular: en la computadora, Chrome la ofrece a su modo
