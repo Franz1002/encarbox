@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Models\WhatsappMensaje;
 use App\Notifications\AvisoPanel;
 use App\Services\CobroDomicilio;
+use App\Services\SolicitudesVendedor;
 use App\Services\WhatsApp\Conversaciones;
 use App\Support\Horario;
 use App\Support\Permisos;
@@ -44,7 +45,7 @@ final class AvisosPanel
      * Los de un paquete son los mismos del celular (AvisosCelular::TIPOS); "mensaje" y los de la impresora
      * (AvisosImpresora::TIPOS) son solo de la campana.
      */
-    public const TIPOS = ['pedido', 'otra_vez', 'comprobante', 'por_vencer', 'vencido', 'mensaje', 'impresora', 'ticket_fallido', 'ticket_vencido'];
+    public const TIPOS = ['pedido', 'otra_vez', 'comprobante', 'por_vencer', 'vencido', 'mensaje', 'impresora', 'ticket_fallido', 'ticket_vencido', SolicitudesVendedor::AVISO];
 
     /** Días que se guardan en la campana: después se borran solos. */
     public const DIAS = 30;
@@ -190,6 +191,11 @@ final class AvisosPanel
 
             if (in_array($tipo, AvisosImpresora::TIPOS, true)) {
                 return ! AvisosImpresora::sigueValiendo($aviso, $n);
+            }
+
+            // Una solicitud de vendedor: se apaga cuando alguien la aprueba o la rechaza
+            if ($tipo === SolicitudesVendedor::AVISO) {
+                return ! SolicitudesVendedor::sigueValiendo($aviso);
             }
 
             $paquete = $paquetes->get((int) ($aviso['paquete'] ?? 0));

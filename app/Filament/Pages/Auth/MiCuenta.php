@@ -184,6 +184,9 @@ class MiCuenta extends EditProfile
             'impresora' => AvisosImpresora::puedeVer($usuario)
                 ? ['nombre' => 'Impresora', 'que' => 'Desconectada, trabada o un ticket que no salió.', 'alCelular' => false]
                 : null,
+            'vendedores' => Permisos::puede(Permisos::REGISTRAR, $usuario)
+                ? ['nombre' => 'Vendedores nuevos', 'que' => 'Quien pide ser vendedor desde el sitio web.', 'alCelular' => false]
+                : null,
         ]);
     }
 
