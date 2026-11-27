@@ -44,6 +44,22 @@ Route::get('/v/{enlace}', [VendedorController::class, 'pagina'])
     ->middleware('throttle:30,1')
     ->name('vendedor');
 
+// Los pedidos que el vendedor anota en su página antes de traerlos (PedidosVendedorController). Con su propio límite de
+// pedidos (el nombre al final: si no, se sumarían con los de la página), y uno más corto para el Excel
+$enlaceVendedor = ['enlace' => '[A-Za-z0-9]{20}', 'pedido' => '[0-9]+'];
+Route::controller(\App\Http\Controllers\PedidosVendedorController::class)->prefix('/v/{enlace}/pedidos')->group(function () use ($enlaceVendedor) {
+    Route::get('/plantilla', 'plantilla')->where($enlaceVendedor)->middleware('throttle:10,1,pedidos-plantilla')->name('vendedor.pedidos.plantilla');
+    Route::post('/excel', 'excel')->where($enlaceVendedor)->middleware('throttle:10,1,pedidos-excel')->name('vendedor.pedidos.excel');
+
+    Route::middleware('throttle:60,1,pedidos')->group(function () use ($enlaceVendedor) {
+        Route::post('/', 'agregar')->where($enlaceVendedor)->name('vendedor.pedidos.agregar');
+        Route::post('/lista', 'lista')->where($enlaceVendedor)->name('vendedor.pedidos.lista');
+        Route::delete('/', 'quitarTodos')->where($enlaceVendedor)->name('vendedor.pedidos.quitar-todos');
+        Route::post('/{pedido}', 'editar')->where($enlaceVendedor)->name('vendedor.pedidos.editar');
+        Route::delete('/{pedido}', 'quitar')->where($enlaceVendedor)->name('vendedor.pedidos.quitar');
+    });
+});
+
 Route::get('/ticket/{package}', function (Package $package) {
     // El ticket lleva los datos del destinatario: lo abre quien registra (administradores y caja), con la cuenta activa
     abort_unless(Permisos::puede(Permisos::REGISTRAR), 403);

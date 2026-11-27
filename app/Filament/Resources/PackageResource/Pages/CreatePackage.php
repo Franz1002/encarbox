@@ -10,14 +10,21 @@ use App\Services\Casilleros;
 use App\Services\CobroDomicilio;
 use App\Services\ComprobanteRemitente;
 use App\Services\PagoRemitente;
+use App\Services\PedidosVendedor;
 use App\Services\TicketTermico;
 use App\Support\CasillerosDelRegistro;
 use App\Support\OpcionesRegistro;
 use App\Support\Permisos;
+use App\Support\Telefono;
 use Filament\Actions\Action;
+use Filament\Forms;
+use Filament\Forms\Components\Actions\Action as FormAction;
+use Filament\Forms\Components\Repeater;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Str;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\On;
@@ -146,10 +153,17 @@ class CreatePackage extends CreateRecord
             $primero = null;
             $metodoPago = $data['pago_remitente_metodo'] ?? null;
 
+            // Las claves de cada paquete en la pantalla (lo guardado viene en orden, sin ellas): un error va en su paquete
+            $claves = array_keys(array_filter((array) ($this->data['paquetes'] ?? []), 'is_array'));
+
             foreach (array_values($data['paquetes']) as $orden => $datosPaquete) {
                 if (($casilleros[$orden] ?? null) !== null) {
                     $datosPaquete['ubicacion'] = $casilleros[$orden];
                 }
+
+                // No es una columna: el pedido que el vendedor anotó en su página, si se trajo de ahí
+                $pedido = (int) ($datosPaquete['pedido_id'] ?? 0);
+                unset($datosPaquete['pedido_id']);
 
                 // No es una columna: dice si el remitente paga el almacenaje de este paquete ahora
                 $pagaRemitente = (bool) ($datosPaquete['pago_remitente'] ?? false);
@@ -176,6 +190,12 @@ class CreatePackage extends CreateRecord
                 // guarda, el registro tampoco
                 if ($pagaRemitente) {
                     PagoRemitente::cobrar($paquete, $metodoPago);
+                }
+
+                // El pedido queda unido a su paquete, en la misma transacción: si otra persona ya lo registró, no se guarda
+                // nada y se dice en ese paquete (App\Services\PedidosVendedor::registrar)
+                if ($pedido > 0) {
+                    PedidosVendedor::registrar($pedido, $paquete, 'data.paquetes.' . ($claves[$orden] ?? $orden) . '.destinatario_nombre');
                 }
             }
 
@@ -238,6 +258,255 @@ class CreatePackage extends CreateRecord
 
             Notification::make()->title("{$codigo} vuelve a tener lugar")->success()->send();
         }
+    }
+
+    /**
+     * Arriba: los pedidos que un vendedor anotó en su página (App\Services\PedidosVendedor) y un Excel con la lista de
+     * paquetes. Los dos llenan la lista del registro, con lo demás de cada paquete en sus valores de siempre: se revisa,
+     * se quitan los que no llegaron y se registra como siempre.
+     */
+    protected function getHeaderActions(): array
+    {
+        $vendedores = PedidosVendedor::vendedoresConPedidos();
+
+        return [
+            Action::make('traerPedidos')
+                ->label('Traer pedidos de un vendedor')
+                ->icon('heroicon-o-inbox-arrow-down')
+                ->badge($vendedores !== [] ? (string) count($vendedores) : null)
+                ->visible($vendedores !== [])
+                ->modalHeading('Traer los pedidos que anotó un vendedor')
+                ->modalDescription('Los vendedores anotan en su enlace los pedidos que van a traer. Elige el vendedor que está en el mostrador: sus pedidos pasan a la lista y él queda como remitente. Revisa cada paquete y quita los que no trajo.')
+                ->modalSubmitActionLabel('Traer sus pedidos')
+                ->form([
+                    Forms\Components\Select::make('vendedor')
+                        ->label('Vendedor')
+                        ->options(fn (): array => PedidosVendedor::vendedoresConPedidos())
+                        // El del celular del remitente, si ya se escribió; si hay uno solo, ese
+                        ->default(fn (): ?int => PedidosVendedor::vendedorConPedidos($this->data['remitente_telefono'] ?? null)?->getKey()
+                            ?? (count($vendedores) === 1 ? array_key_first($vendedores) : null))
+                        ->searchable()
+                        ->required()
+                        ->validationMessages(['required' => 'Elige el vendedor.']),
+                ])
+                ->action(fn (array $data) => $this->traerPedidos((int) $data['vendedor'])),
+
+            Action::make('subirExcel')
+                ->label('Subir Excel')
+                ->icon('heroicon-o-arrow-up-tray')
+                ->color('gray')
+                ->modalHeading('Subir un Excel con los paquetes')
+                ->modalDescription('Una fila por paquete, con el nombre del destinatario, su celular y qué es (la plantilla que bajan los vendedores en su enlace, u otro Excel con esas columnas). Los paquetes pasan a la lista; el remitente lo escribes tú.')
+                ->modalSubmitActionLabel('Pasarlos a la lista')
+                ->form([
+                    Forms\Components\FileUpload::make('archivo')
+                        ->label('Excel o CSV')
+                        ->helperText('Hasta ' . PedidosVendedor::FILAS_EXCEL . ' filas y 1 MB.')
+                        ->storeFiles(false)
+                        ->required()
+                        // Esta revisión va primero, para que el aviso salga en claro y en español
+                        ->rule(fn (): \Closure => function (string $attribute, mixed $value, \Closure $fail): void {
+                            if ($value instanceof UploadedFile && ! in_array(strtolower($value->getClientOriginalExtension()), ['xlsx', 'xls', 'csv'], true)) {
+                                $fail('Sube un archivo de Excel (.xlsx o .xls) o un .csv.');
+                            }
+                        })
+                        ->maxSize(PedidosVendedor::KB_EXCEL),
+                ])
+                ->action(fn (array $data) => $this->subirExcel($data['archivo'] ?? null)),
+        ];
+    }
+
+    /**
+     * «Traer sus 12 pedidos», al lado del celular del remitente (PackageResource::form): si ese celular es de un vendedor
+     * con pedidos anotados que todavía no están en la lista. Lleva el vendedor que mostraba: un segundo toque con la
+     * pantalla vieja no trae los de otro.
+     */
+    public static function accionTraerDelRemitente(?string $telefono, mixed $pagina): ?FormAction
+    {
+        if (! $pagina instanceof self) {
+            return null;
+        }
+
+        $vendedor = PedidosVendedor::vendedorConPedidos($telefono);
+
+        if ($vendedor === null) {
+            return null;
+        }
+
+        $enLaLista = $pagina->pedidosEnLaLista();
+        $faltan = collect(PedidosVendedor::paraElRegistro($vendedor))->reject(fn (array $p): bool => in_array($p['pedido_id'], $enLaLista, true))->count();
+
+        if ($faltan === 0) {
+            return null;
+        }
+
+        return FormAction::make('traerDelRemitente')
+            ->label($faltan === 1 ? 'Traer su pedido anotado' : "Traer sus {$faltan} pedidos anotados")
+            ->icon('heroicon-m-inbox-arrow-down')
+            ->color('primary')
+            ->arguments(['vendedor' => $vendedor->getKey()])
+            ->action(function (array $arguments, $livewire): void {
+                if ($livewire instanceof self) {
+                    $livewire->traerPedidos((int) ($arguments['vendedor'] ?? 0));
+                }
+            });
+    }
+
+    /** Los pedidos de un vendedor, a la lista; él queda como remitente. */
+    protected function traerPedidos(int $vendedorId): void
+    {
+        abort_unless(static::getResource()::canCreate(), 403);
+
+        $vendedor = \App\Models\Vendedor::query()->find($vendedorId);
+        $pedidos = $vendedor !== null ? PedidosVendedor::paraElRegistro($vendedor) : [];
+
+        if ($pedidos === []) {
+            Notification::make()->title('Ese vendedor ya no tiene pedidos por traer')->warning()->send();
+
+            return;
+        }
+
+        // El remitente es el vendedor. Si había otro escrito y ya hay paquetes en la lista, se avisa
+        $antes = Telefono::normalizar($this->data['remitente_telefono'] ?? null);
+        $otroRemitente = $antes !== null && $antes !== $vendedor->telefono && $this->pedidosEnLaLista() === [] && $this->paquetesConAlgo() !== [];
+        $this->data['remitente_nombre'] = $vendedor->nombre;
+        $this->data['remitente_telefono'] = Telefono::corto($vendedor->telefono);
+
+        $agregados = $this->ponerPaquetes($pedidos);
+
+        Notification::make()
+            ->title($agregados === 1 ? 'Se trajo 1 pedido de ' . $vendedor->nombre : "Se trajeron {$agregados} pedidos de {$vendedor->nombre}")
+            ->body(($agregados === 0 ? 'Ya estaban todos en la lista. ' : '')
+                . 'Revisa cada paquete con el que trajo: quita los que no llegaron y cambia la tarifa de los más grandes.'
+                . ($otroRemitente ? ' Ojo: el remitente cambió a ' . $vendedor->nombre . '.' : ''))
+            ->success()
+            ->duration(12000)
+            ->send();
+    }
+
+    /** Un Excel con los paquetes, a la lista. Lo que no se pudo leer se dice, fila por fila. */
+    protected function subirExcel(mixed $archivo): void
+    {
+        abort_unless(static::getResource()::canCreate(), 403);
+
+        if (! $archivo instanceof UploadedFile) {
+            Notification::make()->title('Elige el archivo de Excel')->warning()->send();
+
+            return;
+        }
+
+        try {
+            $filas = PedidosVendedor::leerExcel($archivo->getRealPath(), $archivo->getClientOriginalExtension());
+        } catch (\RuntimeException $e) {
+            Notification::make()->title('No se pudo leer el archivo')->body($e->getMessage())->danger()->send();
+
+            return;
+        }
+
+        $paquetes = [];
+        $errores = [];
+
+        foreach ($filas as $fila) {
+            $error = $fila['error'] ?? null;
+            $datos = [];
+
+            if ($error === null) {
+                [$faltas, $datos] = PedidosVendedor::revisar($fila['nombre'], $fila['celular'], $fila['que_es']);
+                $error = $faltas !== [] ? implode(' ', $faltas) : null;
+            }
+
+            if ($error !== null) {
+                $errores[] = $fila['donde'] . ': ' . $error;
+
+                continue;
+            }
+
+            $paquetes[] = [
+                'destinatario_nombre' => $datos['destinatario_nombre'],
+                'destinatario_telefono' => Telefono::corto($datos['destinatario_telefono']),
+                'descripcion' => $datos['descripcion'],
+            ];
+        }
+
+        $agregados = $paquetes !== [] ? $this->ponerPaquetes($paquetes) : 0;
+        $aviso = Notification::make()
+            ->title($agregados === 1 ? 'Se pasó 1 paquete a la lista' : "Se pasaron {$agregados} paquetes a la lista");
+
+        if ($errores !== []) {
+            $aviso->body((count($errores) === 1 ? 'No se pudo leer 1 fila: ' : 'No se pudieron leer ' . count($errores) . ' filas: ')
+                . implode(' · ', array_slice($errores, 0, 8)) . (count($errores) > 8 ? ' …' : '') . (count($errores) === 1 ? ' Agrégalo a mano.' : ' Agrégalos a mano.'))
+                ->warning()
+                ->persistent();
+        } else {
+            $aviso->body('Escribe el remitente y revisa cada paquete antes de registrar.')->success()->duration(12000);
+        }
+
+        $aviso->send();
+    }
+
+    /**
+     * Pone esos paquetes al final de la lista, con lo demás de cada uno en sus valores de siempre (la tarifa, el
+     * casillero automático). Los paquetes vacíos de la lista (el primero, sin nada escrito) se van; un pedido que ya
+     * está en la lista no se repite. Devuelve cuántos agregó.
+     *
+     * @param  array<int, array<string, mixed>>  $nuevos
+     */
+    protected function ponerPaquetes(array $nuevos): int
+    {
+        /** @var Repeater|null $lista */
+        $lista = $this->form->getComponent(fn ($c): bool => $c instanceof Repeater && $c->getName() === 'paquetes');
+
+        if ($lista === null) {
+            return 0;
+        }
+
+        $items = $this->paquetesConAlgo();
+        $ya = $this->pedidosEnLaLista();
+        $agregados = 0;
+
+        foreach ($nuevos as $datos) {
+            if (isset($datos['pedido_id']) && in_array((int) $datos['pedido_id'], $ya, true)) {
+                continue;
+            }
+
+            $uuid = $lista->generateUuid() ?? (string) Str::uuid();
+            $items[$uuid] = [];
+            $lista->state($items);
+            $contenedor = $lista->getChildComponentContainer($uuid);
+            $contenedor->fill();
+            $items[$uuid] = array_merge((array) $contenedor->getRawState(), $datos);
+            $agregados++;
+        }
+
+        // Siempre queda al menos un paquete en la lista
+        if ($items === []) {
+            return 0;
+        }
+
+        $lista->state($items);
+        CasillerosDelRegistro::olvidar($this);
+        $this->dispatch('registro-pedidos-traidos');
+
+        // «Traer sus 2 pedidos anotados», al lado del celular, se armó antes en este mismo pedido al servidor (Filament
+        // lo guarda): se arma de nuevo, para que la pantalla no lo siga ofreciendo
+        $this->form->getComponent(fn ($c): bool => $c instanceof Forms\Components\TextInput && $c->getName() === 'remitente_telefono')
+            ?->cacheHintActions();
+
+        return $agregados;
+    }
+
+    /** Los paquetes de la lista que tienen algo escrito (o vienen de un pedido). */
+    private function paquetesConAlgo(): array
+    {
+        return array_filter((array) ($this->data['paquetes'] ?? []), fn ($p): bool => is_array($p) && (
+            filled($p['destinatario_nombre'] ?? null) || filled($p['destinatario_telefono'] ?? null)
+            || filled($p['descripcion'] ?? null) || filled($p['pedido_id'] ?? null)));
+    }
+
+    /** @return array<int, int> los pedidos que ya están en la lista */
+    protected function pedidosEnLaLista(): array
+    {
+        return array_values(array_map('intval', array_filter(array_column(array_filter((array) ($this->data['paquetes'] ?? []), 'is_array'), 'pedido_id'))));
     }
 
     /**

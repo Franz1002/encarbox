@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Acceso;
 use App\Models\Vendedor;
 use App\Services\EnlaceVendedor;
+use App\Services\PedidosVendedor;
 use App\Services\ResumenDelMes;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -40,11 +41,14 @@ class VendedorController extends Controller
         }
 
         $paquetes = EnlaceVendedor::paquetes($vendedor);
+        PedidosVendedor::olvidarViejosAVeces();
 
         return $this->privada(response()->view('publico.vendedor', [
             'vendedor' => $vendedor,
             'paquetes' => $paquetes,
             'resumen' => EnlaceVendedor::resumen($paquetes),
+            // Arriba, lo que anota antes de traerlo (App\Services\PedidosVendedor)
+            'pedidos' => PedidosVendedor::delVendedor($vendedor),
             // Abajo, este mes y el anterior: lo que nos dejó cada mes y cómo va (App\Services\ResumenDelMes)
             'meses' => ResumenDelMes::paraSuPagina($vendedor),
         ]));

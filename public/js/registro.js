@@ -49,6 +49,22 @@
         }, 30);
     });
 
+    // «Traer pedidos de un vendedor» y «Subir Excel» (CreatePackage): con muchos paquetes de una vez, todos plegados, para
+    // revisarlos por su título («Paquete 3 de 30 · María Fernández») y quitar los que no llegaron
+    window.addEventListener('registro-pedidos-traidos', function () {
+        setTimeout(function () {
+            try {
+                window.dispatchEvent(new CustomEvent('repeater-collapse', { detail: LISTA }));
+
+                var lista = document.querySelector('.eb-registro-paquetes');
+
+                if (lista) {
+                    lista.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }
+            } catch (e) { /* el formulario sigue como siempre */ }
+        }, 30);
+    });
+
     var esperando = false;
 
     function revisarBarra() {

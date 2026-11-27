@@ -79,6 +79,10 @@ class PackageResource extends Resource
         $casillero = static::campoCasillero($registro, $automatico);
 
         $campos = array_values(array_filter([
+            // El pedido que el vendedor anotó en su página, si se trajo de ahí (App\Services\PedidosVendedor): al guardar
+            // queda unido a su paquete
+            $registro ? Forms\Components\Hidden::make('pedido_id') : null,
+
             // Con mayúscula al empezar cada nombre (App\Support\Mayusculas): se corrige al salir del campo y, al
             // registrar, también al guardar. En Editar solo si se toca el campo: guardar otro dato no cambia el nombre
             // de antes (la bitácora lo anotaría como si la persona lo hubiera cambiado)
@@ -450,6 +454,11 @@ class PackageResource extends Resource
                             ->tel()
                             ->required()
                             ->rule(Telefono::regla())
+                            // Al registrar, un vendedor que anotó sus pedidos en su página: «Traer sus 12 pedidos», al lado
+                            ->live(onBlur: true, condition: $pagina instanceof Pages\CreatePackage)
+                            ->hintAction(fn (?string $state, string $operation, $livewire): ?FormAction => $operation === 'create'
+                                ? Pages\CreatePackage::accionTraerDelRemitente($state, $livewire)
+                                : null)
                             ->helperText('Bolivia: 8 dígitos (71234567). Otro país: +código y número'),
                         Forms\Components\Checkbox::make('remitente_confirmo_whatsapp')
                             ->label('El remitente ya nos escribió por WhatsApp (últimas 24h)')

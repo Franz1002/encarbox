@@ -31,6 +31,7 @@
             <li><strong>Al seguir un paquete en este sitio:</strong> la conexión (dirección IP) y el tipo de equipo de cada consulta, para evitar que alguien adivine números de paquete.</li>
             <li><strong>De negocios clientes:</strong> los datos de contacto del negocio y los de los destinatarios de sus pedidos.</li>
             <li><strong>Si pide ser vendedor en este sitio:</strong> su nombre, el de su tienda, su celular, qué vende, el enlace de su página y su zona, y la conexión desde donde lo envió. Si no la aprobamos, se borran 30 días después de revisarla.</li>
+            <li><strong>Si es vendedor y anota sus pedidos en su enlace:</strong> el nombre de cada cliente, su celular y qué es el paquete. Se guardan hasta que nos trae el paquete y, si no lo trae, se borran a los 30 días. Al anotarlos, usted confirma que su cliente está de acuerdo en que le avisemos por WhatsApp.</li>
         </ul>
 
         <h2>3. Para qué los usamos</h2>
