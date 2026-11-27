@@ -7,6 +7,8 @@
  *   últimos 30 días. En Android, recién cuando el navegador avisa que se puede instalar (beforeinstallprompt, que la
  *   página guarda en window.ebInstalarVendedor apenas llega): «Instalar» abre la ventana del navegador. En iPhone el
  *   navegador no ofrece instalar: el aviso explica el paso de Compartir.
+ * - Le cuenta al sistema cuando la instala y cada vez que la abre desde el ícono (contar), para ver en Vendedores quién
+ *   usa la app.
  */
 (function () {
     'use strict';
@@ -30,7 +32,47 @@
     var celular = iphone || /Android|Mobile/i.test(agente);
     var comoApp = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
 
-    if (!celular || comoApp || enPausa()) {
+    /**
+     * Le cuenta al sistema que la instaló o que la abrió desde el ícono (VendedorController::app), para ver en Vendedores
+     * quién usa la app. Con sendBeacon, que llega aunque la página se cierre enseguida. Si falla, no pasa nada.
+     */
+    function contar(evento) {
+        var url = aviso.getAttribute('data-app');
+
+        if (!url || !window.FormData) {
+            return;
+        }
+
+        try {
+            var datos = new FormData();
+            datos.append('_token', aviso.getAttribute('data-token') || '');
+            datos.append('evento', evento);
+
+            if (navigator.sendBeacon && navigator.sendBeacon(url, datos)) {
+                return;
+            }
+
+            if (window.fetch) {
+                fetch(url, { method: 'POST', body: datos, credentials: 'same-origin', keepalive: true }).catch(function () {});
+            }
+        } catch (e) {
+            // Sin esto la página anda igual
+        }
+    }
+
+    // La instaló: con el aviso de arriba o desde el menú del navegador
+    window.addEventListener('appinstalled', function () {
+        contar('instalada');
+    });
+
+    // Abierta desde el ícono, como app: lo cuenta y el aviso de instalar no hace falta
+    if (comoApp) {
+        contar('abierta');
+
+        return;
+    }
+
+    if (!celular || enPausa()) {
         return;
     }
 

@@ -164,9 +164,20 @@ class VendedorResource extends Resource
                     ->state(fn (Vendedor $record): string => EnlaceVendedor::enviado($record) ?? 'Todavía no se le envió')
                     ->color(fn (Vendedor $record): string => $record->enlace_enviado_at !== null ? 'gray' : 'warning')
                     ->icon(fn (Vendedor $record): ?string => $record->enlace_enviado_at !== null ? 'heroicon-m-check' : null)
+                    // Debajo, si usa la app de su página (27 de noviembre): «Usa la app · la abrió hoy»
+                    ->description(fn (Vendedor $record): ?string => EnlaceVendedor::app($record))
                     ->wrap()
                     ->sortable()
                     ->visibleFrom('md'),
+            ])
+            ->filters([
+                // Los que instalaron su página en el celular o la abren desde el ícono (EnlaceVendedor::app)
+                Tables\Filters\Filter::make('usa_app')
+                    ->label('Usan la app')
+                    ->toggle()
+                    ->query(fn (Builder $query): Builder => $query->where(fn (Builder $q) => $q
+                        ->whereNotNull('app_abierta_at')
+                        ->orWhereNotNull('app_instalada_at'))),
             ])
             // En el celular, los dos botones de la fila van solo con su ícono (eb-accion-corta, en css/app-movil.css):
             // con su texto, la fila no entraba en la pantalla

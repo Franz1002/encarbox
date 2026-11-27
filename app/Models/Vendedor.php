@@ -28,6 +28,9 @@ class Vendedor extends Model
     {
         return [
             'enlace_enviado_at' => 'datetime',
+            // Quién usa la app de su página (EnlaceVendedor::app): los anota la ruta vendedor.app, no un formulario
+            'app_instalada_at' => 'datetime',
+            'app_abierta_at' => 'datetime',
             // Dónde se le recoge (App\Services\Recojos): se guarda una sola vez y no es obligatoria
             'lat' => 'decimal:7',
             'lng' => 'decimal:7',
