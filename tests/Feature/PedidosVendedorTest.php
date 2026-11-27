@@ -90,7 +90,7 @@ class PedidosVendedorTest extends TestCase
             ->assertStatus(422)
             ->assertJson(['errores' => [
                 'nombre' => 'Falta el nombre del destinatario.',
-                'celular' => 'El celular no es válido: 8 dígitos (71234567).',
+                'celular' => 'El celular no es válido: en Bolivia, 8 dígitos (71234567); de otro país, con su código (+54…).',
                 'que_es' => 'Falta qué es.',
             ]]);
 

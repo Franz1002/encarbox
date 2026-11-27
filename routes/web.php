@@ -44,6 +44,13 @@ Route::get('/v/{enlace}', [VendedorController::class, 'pagina'])
     ->middleware('throttle:30,1')
     ->name('vendedor');
 
+// La lista de países del botón al lado de cada campo de celular (App\Support\Telefono::paises, public/js/celular-pais.js):
+// nombres y códigos, sin datos de nadie. Se pide una vez y el navegador la guarda un día
+Route::get('/celular/paises', function () {
+    return response()->json(\App\Support\Telefono::paises())
+        ->header('Cache-Control', 'public, max-age=86400');
+})->middleware('throttle:30,1,paises')->name('celular.paises');
+
 // Los pedidos que el vendedor anota en su página antes de traerlos (PedidosVendedorController). Con su propio límite de
 // pedidos (el nombre al final: si no, se sumarían con los de la página), y uno más corto para el Excel
 $enlaceVendedor = ['enlace' => '[A-Za-z0-9]{20}', 'pedido' => '[0-9]+'];

@@ -93,13 +93,15 @@ class PackageResource extends Resource
                 ->afterStateUpdated(fn (?string $state, Forms\Set $set) => $set('destinatario_nombre', Mayusculas::nombre($state)))
                 ->dehydrateStateUsing(fn (?string $state): ?string => $registro ? Mayusculas::nombre($state) : $state),
 
-            Forms\Components\TextInput::make('destinatario_telefono')
+            // Con el país a la izquierda (Telefono::conPais): Bolivia si va sin código. En Editar se ve como lo dice el
+            // personal (los 8 dígitos, o «+54 9 11…»); se guarda igual (+591…), así guardar sin tocarlo no cambia nada
+            Telefono::conPais(Forms\Components\TextInput::make('destinatario_telefono'))
                 ->label('Celular del destinatario')
-                ->tel()
                 ->required()
                 ->rule(Telefono::regla())
                 ->live(onBlur: true, condition: $automatico)
-                ->helperText('Bolivia: 8 dígitos (71234567). Otro país: +código y número'),
+                ->formatStateUsing(fn (?string $state): ?string => filled($state) ? Telefono::corto($state) : $state)
+                ->helperText(Telefono::AYUDA),
 
             // Con mayúscula al empezar y al empezar cada parte después de «;», que es el talón de un bulto (igual que el
             // nombre: en Editar, solo si se toca)
@@ -449,17 +451,17 @@ class PackageResource extends Resource
                         Forms\Components\TextInput::make('remitente_nombre')
                             ->label('Nombre')
                             ->required(),
-                        Forms\Components\TextInput::make('remitente_telefono')
+                        Telefono::conPais(Forms\Components\TextInput::make('remitente_telefono'))
                             ->label('Celular')
-                            ->tel()
                             ->required()
+                            ->formatStateUsing(fn (?string $state): ?string => filled($state) ? Telefono::corto($state) : $state)
                             ->rule(Telefono::regla())
                             // Al registrar, un vendedor que anotó sus pedidos en su página: «Traer sus 12 pedidos», al lado
                             ->live(onBlur: true, condition: $pagina instanceof Pages\CreatePackage)
                             ->hintAction(fn (?string $state, string $operation, $livewire): ?FormAction => $operation === 'create'
                                 ? Pages\CreatePackage::accionTraerDelRemitente($state, $livewire)
                                 : null)
-                            ->helperText('Bolivia: 8 dígitos (71234567). Otro país: +código y número'),
+                            ->helperText(Telefono::AYUDA),
                         Forms\Components\Checkbox::make('remitente_confirmo_whatsapp')
                             ->label('El remitente ya nos escribió por WhatsApp (últimas 24h)')
                             ->helperText('Márcalo solo si el remitente te contactó primero por WhatsApp')

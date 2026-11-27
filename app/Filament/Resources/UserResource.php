@@ -76,9 +76,8 @@ class UserResource extends Resource
 
                     // Cada cuenta, su propio número (17 de noviembre). Se guarda como en los paquetes (+591…) y se
                     // muestra con los 8 dígitos. Se compara ya normalizado: "70000001" y "+591 7000 0001" son el mismo
-                    Forms\Components\TextInput::make('celular')
+                    Telefono::conPais(Forms\Components\TextInput::make('celular'))
                         ->label('Celular')
-                        ->tel()
                         ->required()
                         ->maxLength(20)
                         ->formatStateUsing(fn (?string $state): ?string => filled($state) ? Telefono::corto($state) : null)

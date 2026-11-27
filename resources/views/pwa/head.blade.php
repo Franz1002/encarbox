@@ -17,6 +17,9 @@
 <link rel="stylesheet" href="{{ $v('css/paquetes.css') }}">
 {{-- Las fotos de las incidencias: en su detalle y en el del paquete --}}
 <link rel="stylesheet" href="{{ $v('css/incidencias.css') }}">
+{{-- El país al lado de cada campo de celular (App\Support\Telefono::conPais): el botón y la lista --}}
+<link rel="stylesheet" href="{{ $v('css/celular-pais.css') }}">
+<script src="{{ $v('js/celular-pais.js') }}" defer></script>
 <script>
     // En el celular el menú lateral arranca cerrado: para moverse está la barra de abajo.
     // (El panel recuerda si quedó abierto; sin esto, la primera vez tapa toda la pantalla.)
