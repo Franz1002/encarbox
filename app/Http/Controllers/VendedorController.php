@@ -61,7 +61,8 @@ class VendedorController extends Controller
 
     /**
      * Su página como una app en el celular (27 de noviembre, a pedido de Franz): el manifiesto que lee el navegador para
-     * instalarla. Abre en su enlace y solo dentro de él (scope), con el nombre «Encarbox» y el ícono del cubo. Lleva el
+     * instalarla. Abre en su enlace y solo dentro de él (scope), con su nombre (EnlaceVendedor::nombreDeLaApp) y el ícono
+     * del cubo. Lleva el
      * enlace, así que va como la página: sin guardarse y sin buscadores. Un enlace que no existe se anota, como en la
      * página: no sirve para probar enlaces sin que quede en el registro.
      */
@@ -78,11 +79,12 @@ class VendedorController extends Controller
         }
 
         $inicio = $vendedor->url();
+        $nombre = EnlaceVendedor::nombreDeLaApp($vendedor);
 
         $respuesta = response()->json([
             'id' => $inicio,
-            'name' => 'Encarbox',
-            'short_name' => 'Encarbox',
+            'name' => $nombre['nombre'],
+            'short_name' => $nombre['corto'],
             'description' => 'Sus paquetes en Encarbox: cómo van, sus pedidos por traer y sus recojos.',
             'lang' => 'es',
             'dir' => 'ltr',

@@ -16,7 +16,7 @@ class VendedorAppTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_el_manifiesto_abre_en_su_enlace_con_el_nombre_encarbox(): void
+    public function test_el_manifiesto_abre_en_su_enlace_con_su_nombre(): void
     {
         $vendedor = Vendedor::anotar('70000099', 'Tienda Sol');
 
@@ -28,8 +28,9 @@ class VendedorAppTest extends TestCase
         $this->assertStringContainsString('no-store', (string) $respuesta->headers->get('Cache-Control'));
 
         $manifiesto = $respuesta->json();
-        $this->assertSame('Encarbox', $manifiesto['name']);
-        $this->assertSame('Encarbox', $manifiesto['short_name']);
+        // Su nombre: entero en la ventana de instalar, y corto debajo del ícono
+        $this->assertSame('Tienda Sol · Encarbox', $manifiesto['name']);
+        $this->assertSame('Tienda Sol', $manifiesto['short_name']);
         // Abre en su página y solo dentro de ella: el panel y el sitio quedan afuera
         $this->assertSame($vendedor->url(), $manifiesto['start_url']);
         $this->assertSame($vendedor->url(), $manifiesto['scope']);
@@ -40,11 +41,24 @@ class VendedorAppTest extends TestCase
         foreach ($manifiesto['icons'] as $icono) {
             $this->assertFileExists(public_path(parse_url($icono['src'], PHP_URL_PATH)));
         }
-        // Sin el nombre del vendedor ni nada de sus paquetes: lo de adentro lo dice la página
-        $this->assertStringNotContainsString('Tienda Sol', (string) $respuesta->getContent());
-
         // Pedirlo no es abrir la página: no va al registro de accesos
         $this->assertSame(0, Acceso::count());
+    }
+
+    public function test_el_nombre_debajo_del_icono_va_corto_palabra_por_palabra(): void
+    {
+        $nombre = fn (string $nombre) => EnlaceVendedor::nombreDeLaApp(new Vendedor(['nombre' => $nombre]));
+
+        // Hasta 12 letras, palabra por palabra: una tienda queda entera y una persona, con su primer nombre
+        $this->assertSame(['nombre' => 'Tienda Sol · Encarbox', 'corto' => 'Tienda Sol'], $nombre('Tienda Sol'));
+        $this->assertSame(['nombre' => 'María Fernández · Encarbox', 'corto' => 'María'], $nombre('María Fernández'));
+        $this->assertSame('Ana Paz', $nombre('Ana Paz Rojas')['corto']);
+        $this->assertSame('Moda Bella', $nombre('  Moda   Bella  ')['corto']);
+        // Una primera palabra que sola no entra va entera: Android la corta con puntos
+        $this->assertSame('Distribuidora', $nombre('Distribuidora Andina')['corto']);
+        // Sin un nombre que sirva, «Encarbox»
+        $this->assertSame(['nombre' => 'Encarbox', 'corto' => 'Encarbox'], $nombre('Sin nombre'));
+        $this->assertSame(['nombre' => 'Encarbox', 'corto' => 'Encarbox'], $nombre(''));
     }
 
     public function test_un_enlace_que_no_existe_no_tiene_manifiesto_y_se_anota(): void
@@ -63,6 +77,8 @@ class VendedorAppTest extends TestCase
         $this->assertStringContainsString('<link rel="manifest" href="' . route('vendedor.manifiesto', ['enlace' => $vendedor->enlace]) . '">', $html);
         $this->assertStringContainsString("addEventListener('beforeinstallprompt'", $html);
         $this->assertStringContainsString('js/vendedor-instalar.js', $html);
+        // En iPhone, el nombre debajo del ícono sale de aquí
+        $this->assertStringContainsString('<meta name="apple-mobile-web-app-title" content="Tienda Sol">', $html);
 
         // El aviso va escondido (lo muestra el guion, solo en un celular), con el service worker y su alcance, /v/
         $this->assertMatchesRegularExpression('#<section class="ven-instalar" data-instalar hidden[^>]*data-sw="' . preg_quote(asset('sw-vendedor.js'), '#') . '" data-alcance="' . preg_quote(url('/v'), '#') . '/"#', $html);

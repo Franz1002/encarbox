@@ -102,6 +102,39 @@ final class EnlaceVendedor
         ];
     }
 
+    /** Hasta cuántas letras entran debajo del ícono, en la pantalla de inicio de un celular. */
+    public const LETRAS_ICONO = 12;
+
+    /**
+     * El nombre de su página instalada como una app (27 de noviembre, lo eligió Franz): el suyo, como lo tenemos anotado.
+     * Debajo del ícono, corto, palabra por palabra hasta donde entra: «Tienda Sol» queda entero y «María Fernández»
+     * queda «María». Si la primera palabra sola no entra, va entera y Android la corta con puntos. En la ventana de
+     * instalar y en la lista de apps, entero: «Tienda Sol · Encarbox». Sin un nombre que sirva, «Encarbox».
+     *
+     * @return array{nombre: string, corto: string}
+     */
+    public static function nombreDeLaApp(Vendedor $vendedor): array
+    {
+        $nombre = trim((string) preg_replace('/\s+/u', ' ', (string) $vendedor->nombre));
+
+        if ($nombre === '' || $nombre === 'Sin nombre') {
+            return ['nombre' => 'Encarbox', 'corto' => 'Encarbox'];
+        }
+
+        $palabras = explode(' ', $nombre);
+        $corto = array_shift($palabras);
+
+        foreach ($palabras as $palabra) {
+            if (mb_strlen($corto . ' ' . $palabra) > self::LETRAS_ICONO) {
+                break;
+            }
+
+            $corto .= ' ' . $palabra;
+        }
+
+        return ['nombre' => $nombre . ' · Encarbox', 'corto' => $corto];
+    }
+
     /** Lo que se le escribe al enviarle el enlace, de "usted". */
     public static function mensaje(Vendedor $vendedor): string
     {
