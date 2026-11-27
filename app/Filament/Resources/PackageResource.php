@@ -21,6 +21,8 @@ use App\Support\Domicilio;
 use App\Support\LugarDeEntrega;
 use App\Support\Mayusculas;
 use App\Support\OpcionesRegistro;
+use App\Services\PlazoCustodia;
+use App\Support\AccionAvisoPlazo;
 use App\Support\Permisos;
 use App\Support\Telefono;
 use App\Support\VistaPaquetes;
@@ -667,6 +669,21 @@ class PackageResource extends Resource
                         ->color(fn (Package $record): ?string => PaquetesSinRecoger::falta($record) ? 'danger' : null)
                         ->columnSpanFull()
                         ->visible(fn (Package $record): bool => $record->recordatorio_at !== null || PaquetesSinRecoger::falta($record)),
+                    // El aviso de los 30 días al remitente (App\Services\PlazoCustodia) y, 15 días después, el abandono
+                    \Filament\Infolists\Components\TextEntry::make('aviso_plazo')
+                        ->label('Aviso al remitente (' . PlazoCustodia::dias() . ' días)')
+                        ->state(fn (Package $record): ?string => collect([
+                            PlazoCustodia::avisado($record, conHora: true)
+                                ? PlazoCustodia::avisado($record, conHora: true) . ($record->avisoVendedorPor ? ' (' . $record->avisoVendedorPor->name . ')' : '')
+                                : (PlazoCustodia::faltaAvisar($record) ? 'Todavía no se le avisó' : null),
+                            PlazoCustodia::textoAbandono($record),
+                            $record->estado === 'abandonado' && $record->abandonado_at
+                                ? 'Se dio por abandonado el ' . PlazoCustodia::fecha($record->abandonado_at)
+                                : null,
+                        ])->filter()->implode('. ') ?: null)
+                        ->color(fn (Package $record): ?string => PlazoCustodia::faltaAvisar($record) ? 'danger' : null)
+                        ->columnSpanFull()
+                        ->visible(fn (Package $record): bool => $record->aviso_vendedor_at !== null || PlazoCustodia::faltaAvisar($record)),
                 ])->columns(2),
 
             \Filament\Infolists\Components\Section::make('Entrega')
@@ -888,12 +905,14 @@ class PackageResource extends Resource
                     ])
                     ->visible($en(VistaPaquetes::TODOS)),
 
+                // Los que cumplieron el plazo de custodia (App\Services\PlazoCustodia), contados como los 7 días: en Retiro
+                // en oficina, los que tienen «Avisar al remitente» o ya se le avisó. Lo enciende también el botón de arriba
                 Tables\Filters\Filter::make('vencidos')
-                    ->label("Más de {$plazo} días sin retirar")
+                    ->label("{$plazo} días o más")
                     ->toggle()
                     ->query(fn ($query) => $query
                         ->where('estado', 'pendiente')
-                        ->where('created_at', '<', now()->subDays($plazo)->startOfDay()))
+                        ->where('created_at', '<', PlazoCustodia::limite()))
                     ->visible($en(VistaPaquetes::TODOS, VistaPaquetes::OFICINA, VistaPaquetes::DOMICILIO)),
 
                 // Los que ya cumplieron los 7 días del recordatorio (App\Services\PaquetesSinRecoger), se les haya
@@ -967,6 +986,9 @@ class PackageResource extends Resource
                     ->url(fn (Package $record): string => EntregaPaquete::getUrl(['paquete' => $record->id])),
 
                 static::accionEscribirle(),
+
+                // Cumplió los 30 días: un mensaje al remitente con todos sus paquetes así (App\Services\PlazoCustodia)
+                AccionAvisoPlazo::paraPaquete(),
 
                 // El resto va en un menú: en fila, seis acciones no entraban en la pantalla
                 Tables\Actions\ActionGroup::make([
@@ -1244,6 +1266,35 @@ class PackageResource extends Resource
                                 ->send();
                         }),
 
+                    // 15 días después del aviso de los 30 días al remitente, si nadie lo recogió (App\Services\PlazoCustodia).
+                    // Solo el administrador, con un «¿Seguro?», y queda en la bitácora. Nada pasa solo
+                    Tables\Actions\Action::make('dar_por_abandonado')
+                        ->label('Dar por abandonado')
+                        ->icon('heroicon-m-archive-box-x-mark')
+                        ->color('danger')
+                        ->visible(fn (Package $record): bool => Permisos::esAdmin() && PlazoCustodia::puedeAbandonarse($record))
+                        ->authorize(fn (): bool => Permisos::esAdmin())
+                        ->requiresConfirmation()
+                        ->modalHeading(fn (Package $record): string => 'Dar por abandonado ' . $record->codigo)
+                        ->modalDescription(fn (Package $record): string => 'Para ' . trim((string) $record->destinatario_nombre)
+                            . ', de ' . trim((string) $record->remitente_nombre) . '. Lleva ' . $record->diasAlmacenaje() . ' días en la oficina. '
+                            . (PlazoCustodia::avisado($record) ?? '') . ' y nadie lo recogió. '
+                            . 'Deja de esperar, libera su casillero y queda en la bitácora. Si después alguien viene por él, se puede volver a «Pendiente» en «Editar».')
+                        ->modalSubmitActionLabel('Dar por abandonado')
+                        ->action(function (Package $record): void {
+                            if (! PlazoCustodia::darPorAbandonado($record, auth()->user())) {
+                                Notification::make()
+                                    ->title('Ya no se puede dar por abandonado')
+                                    ->body('Ya no espera en la oficina: se entregó, pasó a domicilio o alguien ya lo cambió.')
+                                    ->warning()
+                                    ->send();
+
+                                return;
+                            }
+
+                            Notification::make()->title('Paquete dado por abandonado')->body($record->codigo . ' ya no espera en la oficina.')->success()->send();
+                        }),
+
                     Tables\Actions\EditAction::make()
                         ->visible(fn() => auth()->user()?->hasRole('admin')),
                 ])
@@ -1343,9 +1394,29 @@ class PackageResource extends Resource
     protected static function celularYRecordatorio(Package $paquete): string|HtmlString
     {
         $celular = Telefono::corto($paquete->destinatario_telefono);
-        $escrito = $paquete->estado === 'pendiente' ? PaquetesSinRecoger::escrito($paquete) : null;
+        $lineas = static::seguimiento($paquete);
 
-        return $escrito !== null ? new HtmlString(e($celular) . '<br>' . e($escrito)) : $celular;
+        return $lineas !== [] ? new HtmlString(collect([$celular, ...$lineas])->map(fn (string $l): string => e($l))->implode('<br>')) : $celular;
+    }
+
+    /**
+     * Lo que se hizo con un paquete que espera: si ya se le escribió a los 7 días (PaquetesSinRecoger), si ya se le avisó
+     * al remitente a los 30 (PlazoCustodia) y desde cuándo se puede dar por abandonado. Debajo del celular, en la tabla
+     * y en la tarjeta.
+     *
+     * @return list<string>
+     */
+    protected static function seguimiento(Package $paquete): array
+    {
+        if ($paquete->estado !== 'pendiente') {
+            return [];
+        }
+
+        return array_values(array_filter([
+            PaquetesSinRecoger::escrito($paquete),
+            PlazoCustodia::avisado($paquete),
+            PlazoCustodia::textoAbandono($paquete),
+        ]));
     }
 
     /**
@@ -1456,8 +1527,9 @@ class PackageResource extends Resource
                 : null,
             'paquete' => collect([$paquete->descripcion, static::remitente($paquete)])->filter()->implode(' · '),
             'avisos' => static::avisos($paquete),
-            // Como en la tabla, debajo del celular: si ya se le escribió a los 7 días sin recoger
-            'escrito' => $paquete->estado === 'pendiente' ? PaquetesSinRecoger::escrito($paquete) : null,
+            // Como en la tabla, debajo del celular: si ya se le escribió a los 7 días sin recoger, si ya se le avisó al
+            // remitente a los 30 y desde cuándo se puede dar por abandonado
+            'escrito' => implode(' · ', static::seguimiento($paquete)) ?: null,
         ];
     }
 
@@ -1637,7 +1709,7 @@ class PackageResource extends Resource
     {
         $vencidos = static::getModel()::query()
             ->where('estado', 'pendiente')
-            ->where('created_at', '<', now()->subDays((int) config('encarbox.sitio.plazo_custodia_dias', 30))->startOfDay())
+            ->where('created_at', '<', PlazoCustodia::limite())
             ->count();
 
         return $vencidos > 0 ? (string) $vencidos : null;
@@ -1650,6 +1722,6 @@ class PackageResource extends Resource
 
     public static function getNavigationBadgeTooltip(): ?string
     {
-        return 'Paquetes con más de ' . (int) config('encarbox.sitio.plazo_custodia_dias', 30) . ' días sin retirar';
+        return 'Paquetes con ' . PlazoCustodia::dias() . ' días o más sin retirar';
     }
 }

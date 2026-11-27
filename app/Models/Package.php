@@ -85,6 +85,10 @@ class Package extends Model
         // Cuándo se marcó "No estaba" (y quién, en domicilio_no_estaba_por), para el reporte de domicilios.
         // Tampoco está en $fillable: lo anota MapaDomicilios::noEstaba
         'domicilio_no_estaba_at' => 'datetime',
+        // El aviso de los 30 días al remitente y, 15 días después, darlo por abandonado (App\Services\PlazoCustodia).
+        // Tampoco están en $fillable: los anota ese servicio
+        'aviso_vendedor_at' => 'datetime',
+        'abandonado_at' => 'datetime',
     ];
 
     protected static function boot()
@@ -129,6 +133,12 @@ class Package extends Model
     public function recordatorioPor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'recordatorio_por');
+    }
+
+    /** Quién le avisó al remitente que el paquete cumplió el plazo de custodia (App\Services\PlazoCustodia). */
+    public function avisoVendedorPor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'aviso_vendedor_por');
     }
 
     /** Los problemas anotados con este paquete (App\Services\Incidencias), el más nuevo primero. */

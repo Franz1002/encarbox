@@ -28,11 +28,15 @@ final class EnlaceVendedor
     /** Desde cuántos días en la oficina se le sugiere al vendedor que se lo recuerde a su cliente. */
     public const DIAS_PARA_RECORDAR = 7;
 
-    /** Sus paquetes de los últimos 30 días, los más nuevos primero. */
+    /**
+     * Sus paquetes de los últimos 30 días, los más nuevos primero, y además los que todavía esperan aunque sean más
+     * viejos (desde el 27 de noviembre): justo cuando cumplen el plazo de custodia es cuando más le importan.
+     */
     public static function paquetes(Vendedor $vendedor): Collection
     {
         return $vendedor->paquetes()
-            ->where('created_at', '>=', now()->subDays(self::DIAS)->startOfDay())
+            ->where(fn ($q) => $q->where('created_at', '>=', now()->subDays(self::DIAS)->startOfDay())
+                ->orWhere('estado', 'pendiente'))
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->limit(self::MAXIMO)
@@ -70,6 +74,12 @@ final class EnlaceVendedor
         }
 
         $dias = $p->diasAlmacenaje();
+
+        // Cumplió el plazo de custodia y ya se le avisó (App\Services\PlazoCustodia): hasta cuándo se lo guardamos
+        if ($p->aviso_vendedor_at !== null && ($hasta = PlazoCustodia::abandonableDesde($p)) !== null) {
+            return ['Cumplió el plazo de custodia', "Lleva {$dias} días. Si nadie lo recoge hasta el "
+                . self::fecha($hasta->copy()->subDay()) . ', se considera abandonado.', 'aviso'];
+        }
 
         return $dias >= self::DIAS_PARA_RECORDAR
             ? ['En la oficina', "Lleva {$dias} días: puede recordarle a su cliente que lo recoja.", 'aviso']

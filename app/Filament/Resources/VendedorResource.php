@@ -6,8 +6,10 @@ use App\Filament\Resources\VendedorResource\Pages;
 use App\Models\Bitacora;
 use App\Models\Vendedor;
 use App\Services\EnlaceVendedor;
+use App\Services\PlazoCustodia;
 use App\Services\Recojos;
 use App\Services\ResumenDelMes;
+use App\Support\AccionAvisoPlazo;
 use App\Support\Permisos;
 use App\Support\Telefono;
 use Filament\Actions\StaticAction;
@@ -51,6 +53,24 @@ class VendedorResource extends Resource
         return Permisos::puede(Permisos::REGISTRAR);
     }
 
+    /** En rojo: a cuántos vendedores falta avisarles que sus paquetes cumplieron los 30 días. */
+    public static function getNavigationBadge(): ?string
+    {
+        $avisos = PlazoCustodia::vendedoresPorAvisar();
+
+        return $avisos > 0 ? (string) $avisos : null;
+    }
+
+    public static function getNavigationBadgeColor(): ?string
+    {
+        return 'danger';
+    }
+
+    public static function getNavigationBadgeTooltip(): ?string
+    {
+        return 'Vendedores a los que falta avisar que sus paquetes cumplieron ' . PlazoCustodia::dias() . ' días';
+    }
+
     public static function canCreate(): bool
     {
         return false;
@@ -83,6 +103,8 @@ class VendedorResource extends Resource
                 ->withCount([
                     'paquetes as recientes' => fn (Builder $q) => $q->where('created_at', '>=', $desde),
                     'paquetes as en_oficina' => fn (Builder $q) => $q->where('estado', 'pendiente')->where('domicilio', false),
+                    // Los que cumplieron los 30 días y falta avisarle (App\Services\PlazoCustodia)
+                    'paquetes as por_avisar' => fn (Builder $q) => PlazoCustodia::porAvisar($q),
                 ])
                 ->withMax('paquetes as ultimo_paquete', 'created_at'))
             ->defaultSort('ultimo_paquete', 'desc')
@@ -90,7 +112,10 @@ class VendedorResource extends Resource
             ->columns([
                 Tables\Columns\TextColumn::make('nombre')
                     ->label('Vendedor')
-                    ->description(fn (Vendedor $record): string => Telefono::corto($record->telefono))
+                    ->description(fn (Vendedor $record): string => Telefono::corto($record->telefono)
+                        . ((int) $record->por_avisar > 0
+                            ? ' · ' . ((int) $record->por_avisar === 1 ? '1 paquete cumplió ' : (int) $record->por_avisar . ' paquetes cumplieron ') . PlazoCustodia::dias() . ' días'
+                            : ''))
                     ->weight(FontWeight::Medium)
                     ->wrap()
                     ->searchable(['nombre', 'telefono']),
@@ -134,6 +159,12 @@ class VendedorResource extends Resource
             // En el celular, los dos botones de la fila van solo con su ícono (eb-accion-corta, en css/app-movil.css):
             // con su texto, la fila no entraba en la pantalla
             ->actions([
+                // Sus paquetes cumplieron los 30 días: el mismo aviso que en Paquetes, con todos juntos
+                AccionAvisoPlazo::paraVendedor()
+                    ->icon('heroicon-m-bell-alert')
+                    ->color('danger')
+                    ->extraAttributes(['class' => 'eb-accion-corta']),
+
                 static::accionRecojo()->extraAttributes(['class' => 'eb-accion-corta']),
 
                 // A la vista mientras no se le envió; después, "Enviar otra vez" va en los tres puntos
