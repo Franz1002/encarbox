@@ -28,7 +28,7 @@ Haz primero la 1 y después la 2. Ninguna toca el sistema.
 
 **Ya verificado:**
 
-8. En el menú de la izquierda, «Sitemaps»: escribe `sitemap.xml` y toca «Enviar». Tiene que decir «Correcto», con 9 páginas.
+8. En el menú de la izquierda, «Sitemaps»: escribe la dirección entera, `https://encarbox.org/sitemap.xml`, y toca «Enviar». Tiene que decir «Correcto», con 9 páginas descubiertas. Con solo `sitemap.xml` dice «Dirección de sitemap no válida»: en una propiedad de tipo Dominio va la dirección entera (le pasó a Franz el 27 de noviembre). Ya enviado, no hace falta enviarlo de nuevo: Google lo vuelve a leer solo.
 9. Arriba, en el buscador de Search Console («Inspeccionar cualquier URL»), escribe `https://encarbox.org` y, cuando cargue, toca «Solicitar indexación».
 
 En unos días, «Rendimiento» empieza a mostrar con qué búsquedas apareció el sitio y cuántas personas entraron.
@@ -57,7 +57,7 @@ La demo (`demo.encarbox.org`) entra en la misma propiedad, pero Google no la gua
 ## Lo que ya hace el sistema
 
 - `https://encarbox.org/robots.txt` le dice a Google qué no mirar: el panel, la página privada de cada vendedor y la de cada paquete. Al final dice dónde está el mapa del sitio.
-- `https://encarbox.org/sitemap.xml` es el mapa del sitio: las 9 páginas públicas, con la fecha de su último cambio.
+- `https://encarbox.org/sitemap.xml` es el mapa del sitio: las 9 páginas públicas, con la fecha de su último cambio. Edge puede mostrarlo sin las fechas (lo traduce y lo cambia): para verlo tal cual, `view-source:https://encarbox.org/sitemap.xml`.
 - Cada página tiene su título y su descripción para Google, con las búsquedas de la gente: encomiendas, entrega a domicilio, tiendas en línea y guardar productos.
 - Debajo del título de cada página va una línea con esas mismas palabras («Encomiendas, almacenaje y entregas a domicilio en Cochabamba»).
 - Por dentro, la ficha del negocio: la dirección, el horario, el teléfono, la ubicación, los servicios con su precio desde y el nombre del sitio. Para revisarla: https://search.google.com/test/rich-results con `https://encarbox.org`. Tiene que decir que encontró una «Empresa local».
