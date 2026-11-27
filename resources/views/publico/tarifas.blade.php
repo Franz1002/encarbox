@@ -1,7 +1,7 @@
 @extends('publico.layout')
 
-@section('titulo', 'Tarifas | Encarbox')
-@section('descripcion', 'Tarifas de Encarbox en Cochabamba: custodia desde Bs 3 según el tamaño del paquete y entrega a domicilio desde Bs 18.')
+@section('titulo', 'Tarifas de almacenaje y entrega a domicilio | Encarbox')
+@section('descripcion', 'Cuánto cuesta guardar una encomienda en Cochabamba: desde Bs ' . collect(config('encarbox.sitio.tarifas'))->min('bs') . ' cada ' . config('encarbox.periodo_dias') . ' días, según el tamaño. Entrega a domicilio desde Bs ' . config('encarbox.sitio.domicilio_desde_bs') . '. Quien deja el paquete no paga.')
 
 @section('contenido')
 @php
@@ -14,7 +14,7 @@
 
 <section class="cabeza">
     <div class="contenedor">
-        <h1>Tarifas</h1>
+        <h1>Tarifas <span class="cabeza__sub">Almacenaje de encomiendas y entrega a domicilio en Cochabamba</span></h1>
         <p>Quien deja el paquete no paga nada. Paga quien lo recibe, y solo por lo que usa.</p>
     </div>
 </section>

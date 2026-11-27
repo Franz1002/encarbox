@@ -1,7 +1,7 @@
 @extends('publico.layout')
 
-@section('titulo', 'Cómo llegar | Encarbox')
-@section('descripcion', 'La oficina de Encarbox está en la calle Colombia #235, entre Baptista y España, a dos cuadras del Correo de Cochabamba.')
+@section('titulo', 'Cómo llegar a Encarbox, calle Colombia #235, Cochabamba')
+@section('descripcion', 'La oficina de encomiendas de Encarbox está en la calle Colombia #235, entre Baptista y España, a dos cuadras del Correo de Cochabamba.')
 
 @section('contenido')
 @php
@@ -12,7 +12,7 @@
 <section class="cabeza cabeza--video">
     <div class="contenedor mitades mitades--video">
         <div>
-            <h1>Cómo llegar</h1>
+            <h1>Cómo llegar <span class="cabeza__sub">A nuestra oficina de encomiendas, en el centro de Cochabamba</span></h1>
             <p>{{ $s['direccion'] }}, Cochabamba. A dos cuadras del Correo.</p>
 
             <ol class="camino">

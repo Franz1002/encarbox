@@ -1,7 +1,7 @@
 @extends('publico.layout')
 
-@section('titulo', 'Servicios | Encarbox')
-@section('descripcion', 'Custodia de paquetes con retiro en oficina, entrega a domicilio y recojo sin costo para vendedores en Cochabamba.')
+@section('titulo', 'Encomiendas, almacenaje y entregas en Cochabamba | Encarbox')
+@section('descripcion', 'Custodia de encomiendas con retiro en oficina, entrega de paquetes a domicilio y almacén de productos para tiendas en línea en Cochabamba.')
 
 @section('contenido')
 @php
@@ -16,7 +16,7 @@
 
 <section class="cabeza">
     <div class="contenedor">
-        <h1>Servicios</h1>
+        <h1>Servicios <span class="cabeza__sub">Encomiendas, almacenaje y entregas a domicilio en Cochabamba</span></h1>
         <p>Guardamos, avisamos y entregamos. Elige lo que necesitas; se combinan entre sí.</p>
     </div>
 </section>

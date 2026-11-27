@@ -1,7 +1,7 @@
 @extends('publico.layout')
 
-@section('titulo', 'Para vendedores | Encarbox')
-@section('descripcion', 'Recojo sin costo, aviso por WhatsApp a cada cliente y entrega en oficina o a domicilio para quienes venden por internet en Cochabamba.')
+@section('titulo', 'Entregas y almacén para tiendas en línea | Encarbox')
+@section('descripcion', '¿Vendes por Facebook, Instagram o TikTok en Cochabamba? Guardamos tus productos, avisamos a cada cliente por WhatsApp y entregamos en oficina o a domicilio.')
 
 @push('cabeza')
     <link rel="stylesheet" href="{{ asset('css/solicitud-vendedor.css') . '?v=' . filemtime(public_path('css/solicitud-vendedor.css')) }}">
@@ -24,7 +24,7 @@
 <section class="cabeza cabeza--video">
     <div class="contenedor mitades">
         <div>
-            <h1>Tú vendes. Nosotros entregamos.</h1>
+            <h1>Tú vendes. Nosotros entregamos. <span class="cabeza__sub">Entregas y almacén para tiendas en línea en Cochabamba</span></h1>
             <p>
                 Si vendes por Facebook, TikTok, Instagram o WhatsApp, cada pedido te quita horas:
                 coordinar, salir, esperar al cliente. Déjanos esa parte.
