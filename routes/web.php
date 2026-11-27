@@ -55,6 +55,13 @@ Route::get('/v/{enlace}/manifiesto', [VendedorController::class, 'manifiesto'])
     ->middleware('throttle:30,1,manifiesto-vendedor')
     ->name('vendedor.manifiesto');
 
+// Su página avisa cuando la instala y cuando la abre desde el ícono (public/js/vendedor-instalar.js), para ver en
+// Vendedores quién usa la app. Con su propio límite, aparte de las visitas
+Route::post('/v/{enlace}/app', [VendedorController::class, 'app'])
+    ->where('enlace', '[A-Za-z0-9]{20}')
+    ->middleware('throttle:20,1,app-vendedor')
+    ->name('vendedor.app');
+
 // La lista de países del botón al lado de cada campo de celular (App\Support\Telefono::paises, public/js/celular-pais.js):
 // nombres y códigos, sin datos de nadie. Se pide una vez y el navegador la guarda un día
 Route::get('/celular/paises', function () {

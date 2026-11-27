@@ -2,10 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Resources\VendedorResource\Pages\ListVendedores;
 use App\Models\Acceso;
 use App\Models\Vendedor;
 use App\Services\EnlaceVendedor;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Livewire\Livewire;
 use Tests\TestCase;
 
 /**
@@ -15,6 +18,13 @@ use Tests\TestCase;
 class VendedorAppTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+
+        parent::tearDown();
+    }
 
     public function test_el_manifiesto_abre_en_su_enlace_con_su_nombre(): void
     {
@@ -101,6 +111,84 @@ class VendedorAppTest extends TestCase
         $this->assertStringContainsString("pedido.mode !== 'navigate' || pedido.method !== 'GET'", $guion);
         // Sin conexión, el aviso de «usted»
         $this->assertStringContainsString('No pudimos abrir su página. Revise los datos o el Wi-Fi de su celular', $guion);
+    }
+
+    /** Quién usa la app de su página (27 de noviembre): la página avisa al instalarla y al abrirla desde el ícono. */
+    public function test_la_pagina_cuenta_cuando_la_instala_y_cuando_la_abre(): void
+    {
+        Carbon::setTestNow('2026-11-27 10:00:00');
+        $vendedor = Vendedor::anotar('70000099', 'Tienda Sol');
+        $ruta = route('vendedor.app', ['enlace' => $vendedor->enlace]);
+
+        // La página sabe adónde avisar
+        $this->assertStringContainsString('data-app="' . $ruta . '"', (string) $this->get('/v/' . $vendedor->enlace)->getContent());
+        $this->assertNull(EnlaceVendedor::app($vendedor->fresh()));
+
+        $this->post($ruta, ['evento' => 'instalada'])->assertNoContent();
+        $this->assertTrue($vendedor->fresh()->app_instalada_at->eq(now()));
+        $this->assertSame('Instaló la app hoy', EnlaceVendedor::app($vendedor->fresh()));
+
+        // Al otro día la abre desde el ícono
+        Carbon::setTestNow('2026-11-28 09:00:00');
+        $this->post($ruta, ['evento' => 'abierta'])->assertNoContent();
+        $this->assertSame('Usa la app · la abrió hoy', EnlaceVendedor::app($vendedor->fresh()));
+
+        // Abrirla de nuevo enseguida no escribe otra vez; pasados 10 minutos, sí
+        Carbon::setTestNow('2026-11-28 09:05:00');
+        $this->post($ruta, ['evento' => 'abierta'])->assertNoContent();
+        $this->assertSame('2026-11-28 09:00:00', $vendedor->fresh()->app_abierta_at->format('Y-m-d H:i:s'));
+        Carbon::setTestNow('2026-11-28 09:11:00');
+        $this->post($ruta, ['evento' => 'abierta'])->assertNoContent();
+        $this->assertSame('2026-11-28 09:11:00', $vendedor->fresh()->app_abierta_at->format('Y-m-d H:i:s'));
+
+        Carbon::setTestNow('2026-11-29 12:00:00');
+        $this->assertSame('Usa la app · la abrió ayer', EnlaceVendedor::app($vendedor->fresh()));
+        Carbon::setTestNow('2026-12-02 12:00:00');
+        $this->assertSame('Usa la app · la abrió el 28 de noviembre', EnlaceVendedor::app($vendedor->fresh()));
+
+        // Ni la visita ni esto van al registro de accesos como algo aparte
+        $this->assertSame(0, Acceso::query()->where('tipo', '!=', 'vendedor')->count());
+
+        // Algo que no es ni una cosa ni la otra
+        $this->post($ruta, ['evento' => 'borrar'])->assertStatus(422);
+    }
+
+    public function test_el_personal_que_la_prueba_con_su_sesion_no_cuenta(): void
+    {
+        $vendedor = Vendedor::anotar('70000099', 'Tienda Sol');
+        $this->actingAs($this->usuario('admin'));
+
+        $this->post(route('vendedor.app', ['enlace' => $vendedor->enlace]), ['evento' => 'instalada'])->assertNoContent();
+        $this->post(route('vendedor.app', ['enlace' => $vendedor->enlace]), ['evento' => 'abierta'])->assertNoContent();
+
+        $vendedor->refresh();
+        $this->assertNull($vendedor->app_instalada_at);
+        $this->assertNull($vendedor->app_abierta_at);
+    }
+
+    public function test_un_enlace_que_no_existe_no_cuenta_y_se_anota(): void
+    {
+        $this->post('/v/' . str_repeat('C', 20) . '/app', ['evento' => 'abierta'])->assertNotFound();
+
+        $this->assertSame('vendedor_fallido', Acceso::sole()->tipo);
+    }
+
+    public function test_en_vendedores_se_ve_quien_usa_la_app(): void
+    {
+        Carbon::setTestNow('2026-11-28 10:00:00');
+        $usa = Vendedor::anotar('70000099', 'Tienda Sol');
+        $usa->forceFill(['app_instalada_at' => now()->subDay(), 'app_abierta_at' => now()])->save();
+        $instalo = Vendedor::anotar('70000098', 'Moda Bella');
+        $instalo->forceFill(['app_instalada_at' => Carbon::parse('2026-11-25 15:00')])->save();
+        $no = Vendedor::anotar('70000097', 'Casa Rosa');
+        $this->actingAs($this->usuario('cajero'));
+
+        Livewire::test(ListVendedores::class)
+            ->assertCanSeeTableRecords([$usa, $instalo, $no])
+            ->assertSee(['Usa la app · la abrió hoy', 'Instaló la app el 25 de noviembre'])
+            ->filterTable('usa_app')
+            ->assertCanSeeTableRecords([$usa, $instalo])
+            ->assertCanNotSeeTableRecords([$no]);
     }
 
     public function test_el_mensaje_del_enlace_cuenta_que_se_puede_instalar(): void

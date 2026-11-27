@@ -184,6 +184,29 @@ final class EnlaceVendedor
         return filled($quien) ? "Se lo envió {$quien} {$fecha}" : "Se le envió {$fecha}";
     }
 
+    /**
+     * Si usa la app de su página, para Vendedores (27 de noviembre): «Usa la app · la abrió hoy», o «Instaló la app el
+     * 27 de noviembre» si todavía no la abrió desde el ícono. Null si no la usa (o no se sabe: de antes no se anotaba).
+     */
+    public static function app(Vendedor $vendedor): ?string
+    {
+        $dia = function ($cuando): string {
+            $cuando = Carbon::parse($cuando);
+
+            return match (true) {
+                $cuando->isToday() => 'hoy',
+                $cuando->isYesterday() => 'ayer',
+                default => 'el ' . self::fecha($cuando),
+            };
+        };
+
+        if ($vendedor->app_abierta_at !== null) {
+            return 'Usa la app · la abrió ' . $dia($vendedor->app_abierta_at);
+        }
+
+        return $vendedor->app_instalada_at !== null ? 'Instaló la app ' . $dia($vendedor->app_instalada_at) : null;
+    }
+
     /** "18 de noviembre", y con el año cuando no es el de ahora. */
     public static function fecha(CarbonInterface $fecha): string
     {

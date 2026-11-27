@@ -106,6 +106,42 @@ class VendedorController extends Controller
         return $respuesta;
     }
 
+    /**
+     * Quién usa la app de su página (27 de noviembre, a pedido de Franz): la página avisa cuando el navegador la instala
+     * («instalada») y cuando se abre desde el ícono («abierta»), y queda la última vez de cada una (EnlaceVendedor::app).
+     * Una vez cada 10 minutos, como las visitas: abrirla y volver a abrirla no escribe de nuevo. El personal que la prueba
+     * con su sesión del panel no cuenta. No va al registro de accesos: la visita ya se anota al abrir la página.
+     */
+    public function app(Request $request, string $enlace): Response
+    {
+        $vendedor = Vendedor::query()->where('enlace', $enlace)->first();
+
+        if ($vendedor === null) {
+            if (! auth()->check()) {
+                Acceso::anotar('vendedor_fallido');
+            }
+
+            abort(404);
+        }
+
+        $columna = match ($request->input('evento')) {
+            'instalada' => 'app_instalada_at',
+            'abierta' => 'app_abierta_at',
+            default => abort(422),
+        };
+
+        if (! auth()->check()) {
+            Vendedor::query()
+                ->whereKey($vendedor->getKey())
+                ->where(fn ($q) => $q->whereNull($columna)->orWhere($columna, '<', now()->subMinutes(self::MINUTOS_ENTRE_VISITAS)))
+                // Sin tocar updated_at: no es un cambio del vendedor
+                ->toBase()
+                ->update([$columna => now()]);
+        }
+
+        return response()->noContent();
+    }
+
     /** Lo de un vendedor no queda guardado en el navegador ni en un buscador. */
     private function privada(Response $respuesta): Response
     {
