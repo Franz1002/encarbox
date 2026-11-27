@@ -7,6 +7,7 @@ use App\Filament\Resources\PackageResource;
 use App\Jobs\CalcularRutaCalle;
 use App\Models\Package;
 use App\Models\Recojo;
+use App\Services\Avisos\AvisosVendedor;
 use App\Services\CobroDomicilio;
 use App\Services\ComprobantePago;
 use App\Services\DevolucionDomicilio;
@@ -353,6 +354,9 @@ class MapaDomicilios extends Page
         ])->save();
 
         logger()->info('Domicilio: el cliente no estaba', ['paquete' => $paquete->id, 'usuario' => auth()->id()]);
+
+        // Al vendedor que lo dejó, si activó los avisos de su página, para que pueda avisarle a su cliente
+        AvisosVendedor::alNoEstar($paquete);
 
         // Vuelve a su casillero: su lugar lo esperó mientras iba en ruta (casilleros, 19 de noviembre)
         $casillero = \App\Services\Casilleros::normalizar($paquete->ubicacion);

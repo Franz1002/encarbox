@@ -101,6 +101,20 @@
             });
         </script>
     @endpush
+    {{-- La campanita de los avisos en su celular (parciales/avisos-vendedor.blade.php): escondida hasta que el guion
+         sabe que el navegador puede recibirlos. En la demo no: varias personas abren la página del mismo vendedor --}}
+    @unless (\App\Support\Demo::activo())
+        @push('cabecera_privada')
+            <button type="button" class="cabecera__avisos" data-avisos-boton hidden aria-haspopup="dialog" aria-label="Avisos en este celular">
+                @include('publico.parciales.icono', ['nombre' => 'campana'])
+                <span class="cabecera__avisos-punto" aria-hidden="true"></span>
+            </button>
+        @endpush
+        @push('guiones')
+            <script>window.EncarboxAvisosVendedor = @json(\App\Services\Avisos\AvisosVendedor::paraLaPagina($vendedor));</script>
+            <script src="{{ $v('js/vendedor-avisos.js') }}" defer></script>
+        @endpush
+    @endunless
     @push('guiones')
         <script src="{{ $v('js/celular-pais.js') }}" defer></script>
         <script src="{{ $v('js/pedidos-vendedor.js') }}" defer></script>
@@ -127,6 +141,10 @@
 @else
     {{-- «Tenga su página a mano»: instalarla como una app, solo en el celular (escondido hasta que se puede) --}}
     @include('publico.parciales.instalar-vendedor')
+    {{-- «¿Le avisamos en este celular?» y la ventana de la campanita: los avisos de su página en su celular --}}
+    @unless (\App\Support\Demo::activo())
+        @include('publico.parciales.avisos-vendedor')
+    @endunless
 
     {{-- Arriba, corto: quién es y sus tres cuentas --}}
     <section class="cabeza ven-cabeza">

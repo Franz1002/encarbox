@@ -6,7 +6,14 @@
  * Solo, si el celular se queda sin conexión al abrirla, muestra un aviso de «usted» en vez del error del navegador.
  * El aviso va escrito aquí y no en un archivo guardado: el service worker del panel borra los guardados que no son
  * suyos, y en un mismo celular pueden estar los dos.
+ *
+ * Desde el mismo 27 de noviembre muestra también los avisos de su página (App\Services\Avisos\AvisosVendedor): llegan
+ * cifrados, aunque la página esté cerrada, y al tocarlos abren su página. Nunca abren nada fuera de /v/.
  */
+const ICONO = '/img/pwa/icono-192.png';
+// El cubo en blanco, para la barra de arriba de Android (como los avisos del panel)
+const INSIGNIA = '/img/pwa/insignia-96.png';
+
 const SIN_CONEXION = `<!DOCTYPE html>
 <html lang="es">
 <head>
@@ -60,4 +67,63 @@ self.addEventListener('fetch', (evento) => {
         status: 503,
         headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
     })));
+});
+
+// Un aviso de su página: el servidor lo manda con su título, su texto, a dónde lleva y una etiqueta (con la misma
+// etiqueta, el nuevo reemplaza al anterior)
+self.addEventListener('push', (evento) => {
+    let datos = {};
+
+    try {
+        datos = evento.data ? evento.data.json() : {};
+    } catch (e) {
+        datos = { cuerpo: evento.data ? evento.data.text() : '' };
+    }
+
+    const etiqueta = typeof datos.etiqueta === 'string' && datos.etiqueta !== '' ? datos.etiqueta : undefined;
+
+    evento.waitUntil(self.registration.showNotification(datos.titulo || 'Encarbox', {
+        body: datos.cuerpo || '',
+        icon: ICONO,
+        badge: INSIGNIA,
+        tag: etiqueta,
+        renotify: etiqueta !== undefined,
+        lang: 'es',
+        data: { url: typeof datos.url === 'string' ? datos.url : '/v/' },
+    }));
+});
+
+// Al tocar el aviso: si su página ya está abierta, se usa esa ventana; si no, se abre. Solo direcciones de su página
+// (/v/…) de este mismo sitio
+self.addEventListener('notificationclick', (evento) => {
+    evento.notification.close();
+
+    const destino = new URL((evento.notification.data && evento.notification.data.url) || '/v/', self.location.origin);
+
+    if (destino.origin !== self.location.origin || !destino.pathname.startsWith('/v/')) {
+        return;
+    }
+
+    evento.waitUntil((async () => {
+        const ventanas = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+        const misma = ventanas.find((v) => new URL(v.url).pathname === destino.pathname);
+
+        if (misma) {
+            try {
+                await misma.focus();
+            } catch (e) { /* el navegador no dejó traerla al frente */ }
+
+            if (misma.url !== destino.href && 'navigate' in misma) {
+                try {
+                    await misma.navigate(destino.href);
+                } catch (e) { /* una ventana que este service worker no controla: queda como está, ya al frente */ }
+            }
+
+            return;
+        }
+
+        if (self.clients.openWindow) {
+            await self.clients.openWindow(destino.href);
+        }
+    })());
 });

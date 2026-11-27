@@ -1631,8 +1631,236 @@ html:not(.js) .solo-js {
     }
 }
 
+/* ---------- Los avisos en su celular (public/js/vendedor-avisos.js) ---------- */
+
+/* La campanita de la cabecera, al lado de WhatsApp; con un punto verde si los avisos están activados */
+.cabecera__avisos {
+    position: relative;
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    margin-left: auto;
+    border: 1px solid var(--azul-linea);
+    border-radius: 999px;
+    background: transparent;
+    color: #fff;
+    cursor: pointer;
+}
+
+.cabecera__avisos[hidden] {
+    display: none;
+}
+
+.cabecera__avisos:hover {
+    background: var(--azul-2);
+}
+
+.cabecera__avisos + .cabecera__whatsapp {
+    margin-left: 0;
+}
+
+.cabecera__avisos-punto {
+    position: absolute;
+    top: 7px;
+    right: 8px;
+    width: 9px;
+    height: 9px;
+    border: 2px solid var(--azul);
+    border-radius: 50%;
+    background: var(--verde);
+    opacity: 0;
+}
+
+.cabecera__avisos--activo .cabecera__avisos-punto {
+    opacity: 1;
+}
+
+/* Con la campanita, el logo y los dos botones siguen en una fila en un celular angosto */
+.cabecera--privada .cabecera__fila:has(.cabecera__avisos:not([hidden])) {
+    gap: 10px;
+}
+
+/* El aviso de arriba: el mismo de «Tenga su página a mano», con la campanita en lugar del ícono */
+.ven-avisos-oferta__icono {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 11px;
+    background: var(--azul);
+    color: var(--verde);
+}
+
+/* La ventana de la campanita: centrada en la computadora, como una hoja desde abajo en el celular */
+.ven-avisos {
+    width: min(30rem, calc(100vw - 32px));
+    max-height: calc(100dvh - 32px);
+    padding: 22px 22px 20px;
+    border: 0;
+    border-radius: var(--radio);
+    background: var(--blanco);
+    color: var(--tinta);
+    box-shadow: 0 24px 60px rgba(0, 17, 71, 0.28);
+    overflow: auto;
+}
+
+.ven-avisos::backdrop {
+    background: rgba(0, 17, 71, 0.55);
+}
+
+.ven-avisos [hidden] {
+    display: none !important;
+}
+
+.ven-avisos p {
+    margin: 0 0 10px;
+    line-height: 1.5;
+}
+
+.ven-avisos__cabeza {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.ven-avisos__titulo {
+    margin: 0;
+    font-size: 1.25rem;
+    line-height: 1.25;
+}
+
+.ven-avisos__cerrar {
+    flex: none;
+    width: 40px;
+    height: 40px;
+    margin: -6px -8px 0 0;
+    border: 0;
+    border-radius: 999px;
+    background: var(--papel);
+    color: var(--tinta);
+    font-size: 1.6rem;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.ven-avisos__lista {
+    margin: 0 0 12px;
+    padding-left: 1.2rem;
+    line-height: 1.6;
+}
+
+.ven-avisos__nota {
+    color: var(--tinta-2);
+    font-size: 0.92rem;
+}
+
+.ven-avisos__boton {
+    width: 100%;
+    justify-content: center;
+    margin-top: 6px;
+}
+
+.ven-avisos__tipos {
+    display: grid;
+    gap: 8px;
+    margin: 0 0 12px;
+    padding: 0;
+    border: 0;
+}
+
+.ven-avisos__tipo {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 12px 14px;
+    border: 1px solid var(--linea);
+    border-radius: 14px;
+    cursor: pointer;
+}
+
+.ven-avisos__tipo:has(input:checked) {
+    border-color: var(--verde-tinta);
+    background: #e4faf2;
+}
+
+.ven-avisos__tipo input {
+    flex: none;
+    width: 22px;
+    height: 22px;
+    margin: 1px 0 0;
+    accent-color: var(--verde-tinta);
+}
+
+.ven-avisos__tipo span {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+}
+
+.ven-avisos__tipo small {
+    color: var(--tinta-2);
+    font-size: 0.88rem;
+    line-height: 1.4;
+}
+
+.ven-avisos__quitar {
+    min-height: 42px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--tinta-2);
+    font: inherit;
+    font-size: 0.95rem;
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+}
+
+.ven-avisos__quitar:hover {
+    color: var(--tinta);
+}
+
+.ven-avisos__mensaje {
+    margin: 10px 0 0 !important;
+    color: var(--verde-tinta);
+    font-weight: 700;
+}
+
+.ven-avisos__mensaje:empty {
+    display: none;
+}
+
+.ven-avisos__mensaje--error {
+    color: #b42318;
+}
+
+@media (max-width: 760px) {
+    .ven-avisos {
+        width: 100%;
+        max-width: none;
+        max-height: 88dvh;
+        margin: auto 0 0;
+        padding-bottom: calc(20px + env(safe-area-inset-bottom));
+        border-radius: var(--radio) var(--radio) 0 0;
+    }
+}
+
+@media (max-width: 420px) {
+    .cabecera__avisos {
+        width: 38px;
+        height: 38px;
+    }
+}
+
 @media print {
     .ven-instalar,
+    .cabecera__avisos,
     .ven-pedidos,
     .ven-recojo,
     .ven-dudas,

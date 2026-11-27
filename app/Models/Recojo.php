@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Avisos\AvisosVendedor;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -29,6 +30,22 @@ class Recojo extends Model
             'pedido_at' => 'datetime',
             'paquetes' => 'integer',
         ];
+    }
+
+    /**
+     * Con alguien ya elegido para ir, al vendedor le llega «Su recojo está confirmado» en su celular, si activó los
+     * avisos de su página (App\Services\Avisos\AvisosVendedor): al elegir quién va, y otra vez si cambia quién, el
+     * día o el horario. Desde aquí y no desde cada pantalla, porque se elige en Vendedores y en el Mapa de domicilios.
+     */
+    protected static function booted(): void
+    {
+        static::saved(function (Recojo $recojo) {
+            // Uno nuevo no trae el estado (lo pone la base): es «pendiente»
+            if ($recojo->repartidor_id !== null && ($recojo->estado ?? 'pendiente') === 'pendiente'
+                && ($recojo->wasRecentlyCreated || $recojo->wasChanged(['repartidor_id', 'fecha', 'franja']))) {
+                AvisosVendedor::alConfirmarRecojo($recojo);
+            }
+        });
     }
 
     public function vendedor(): BelongsTo

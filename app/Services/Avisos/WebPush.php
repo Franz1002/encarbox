@@ -4,6 +4,7 @@ namespace App\Services\Avisos;
 
 use App\Models\Ajuste;
 use App\Models\SuscripcionAvisos;
+use App\Models\SuscripcionVendedor;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -128,14 +129,15 @@ final class WebPush
     }
 
     /**
-     * Manda un aviso a un equipo. $tema: con el mismo tema, el servicio reemplaza el aviso que todavía no entregó
-     * (por ejemplo, "por vencer" y después "vencido" del mismo paquete, con el celular apagado).
+     * Manda un aviso a un equipo: de alguien del personal o de un vendedor (AvisosVendedor). $tema: con el mismo tema,
+     * el servicio reemplaza el aviso que todavía no entregó (por ejemplo, "por vencer" y después "vencido" del mismo
+     * paquete, con el celular apagado).
      *
-     * @param  array<string, mixed>  $datos  lo que lee el service worker (public/sw.js): titulo, cuerpo, url, etiqueta
+     * @param  array<string, mixed>  $datos  lo que lee el service worker (public/sw.js o sw-vendedor.js): titulo, cuerpo, url, etiqueta
      * @return array{resultado: string, estado: ?int, detalle: ?string} resultado: "ok", "ya_no_existe" (el navegador
      *                                                                  quitó los avisos: hay que borrar la suscripción) o "error"
      */
-    public static function enviar(SuscripcionAvisos $suscripcion, array $datos, ?string $tema = null): array
+    public static function enviar(SuscripcionAvisos|SuscripcionVendedor $suscripcion, array $datos, ?string $tema = null): array
     {
         if (! self::servicioPermitido((string) $suscripcion->endpoint)) {
             return ['resultado' => 'ya_no_existe', 'estado' => null, 'detalle' => 'La dirección no es de un servicio de avisos.'];

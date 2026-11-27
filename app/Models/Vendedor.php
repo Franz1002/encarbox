@@ -61,6 +61,12 @@ class Vendedor extends Model
         return $this->hasMany(PedidoVendedor::class);
     }
 
+    /** Los celulares donde activó los avisos de su página (App\Services\Avisos\AvisosVendedor). */
+    public function suscripcionesAvisos(): HasMany
+    {
+        return $this->hasMany(SuscripcionVendedor::class);
+    }
+
     public function recojos(): HasMany
     {
         return $this->hasMany(Recojo::class);
@@ -114,7 +120,8 @@ class Vendedor extends Model
 
     /**
      * Un enlace nuevo: el de antes deja de funcionar, también el del QR de los comprobantes ya impresos. Hay que
-     * volver a enviárselo, así que se borra que ya se le envió.
+     * volver a enviárselo, así que se borra que ya se le envió. Y los celulares con los avisos de su página dejan de
+     * recibirlos: quien tenga el enlace de antes ya no es él (los vuelve a activar con el nuevo).
      */
     public function cambiarEnlace(): void
     {
@@ -123,6 +130,8 @@ class Vendedor extends Model
             'enlace_enviado_at' => null,
             'enlace_enviado_por' => null,
         ])->save();
+
+        $this->suscripcionesAvisos()->delete();
     }
 
     /** 20 letras y números al azar: nadie llega a la página de un vendedor probando enlaces. */

@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Models\Movimiento;
 use App\Models\Package;
+use App\Services\Avisos\AvisosVendedor;
 use App\Services\Casilleros;
 use App\Services\CobroDomicilio;
 use App\Services\DevolucionDomicilio;
@@ -616,6 +617,9 @@ class EntregaPaquete extends Page
 
             return;
         }
+
+        // Al vendedor que lo dejó, si activó los avisos de su página: «Entregamos su paquete…»
+        AvisosVendedor::alEntregar($paquete);
 
         $montos = array_filter([
             $total > 0 ? 'Cobrado al destinatario: Bs ' . number_format($total, 2) : null,

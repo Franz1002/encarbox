@@ -62,6 +62,17 @@ Route::post('/v/{enlace}/app', [VendedorController::class, 'app'])
     ->middleware('throttle:20,1,app-vendedor')
     ->name('vendedor.app');
 
+// Los avisos en el celular del vendedor (AvisosVendedorController, App\Services\Avisos\AvisosVendedor): activarlos,
+// elegir cuáles y quitarlos, desde la campanita de su página. Con su propio límite, aparte de las visitas
+Route::controller(\App\Http\Controllers\AvisosVendedorController::class)
+    ->prefix('/v/{enlace}/avisos')
+    ->where(['enlace' => '[A-Za-z0-9]{20}'])
+    ->middleware('throttle:20,1,avisos-vendedor')
+    ->group(function () {
+        Route::post('/', 'guardar')->name('vendedor.avisos');
+        Route::post('/quitar', 'quitar')->name('vendedor.avisos.quitar');
+    });
+
 // La lista de países del botón al lado de cada campo de celular (App\Support\Telefono::paises, public/js/celular-pais.js):
 // nombres y códigos, sin datos de nadie. Se pide una vez y el navegador la guarda un día
 Route::get('/celular/paises', function () {

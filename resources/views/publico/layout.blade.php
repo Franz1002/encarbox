@@ -143,7 +143,9 @@
             </a>
 
             @if ($privada)
-                {{-- Una página privada: solo WhatsApp, sin el menú del sitio --}}
+                {{-- Una página privada: solo WhatsApp, sin el menú del sitio (y lo que agregue la página, como la
+                     campanita de los avisos del vendedor) --}}
+                @stack('cabecera_privada')
                 <a class="boton boton--chico cabecera__whatsapp" href="https://wa.me/{{ $s['whatsapp'] }}{{ $whatsappTexto !== '' ? '?text=' . rawurlencode($whatsappTexto) : '' }}" target="_blank" rel="noopener">
                     @include('publico.parciales.icono', ['nombre' => 'whatsapp'])
                     WhatsApp
