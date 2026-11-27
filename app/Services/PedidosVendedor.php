@@ -51,8 +51,12 @@ final class PedidosVendedor
     /** El largo de cada dato, el mismo que admite el registro. */
     public const LARGO = 120;
 
-    /** Un celular dentro de un texto: los 8 dígitos de Bolivia (con o sin +591, con espacios o guiones) u otro país con +. */
-    private const CELULAR = '/(?<![\d+])(?:(?:\+?591[\s.\-]?)?[67](?:[\s.\-]?\d){7}|\+\d(?:[\s.\-]?\d){7,14})(?!\d)/u';
+    /**
+     * Un celular dentro de un texto: los 8 dígitos de Bolivia, que empiezan con 5, 6 o 7 (con o sin +591, con espacios o
+     * guiones), u otro país con +. Si de verdad existe lo dice después Telefono::normalizar (en Bolivia, los 57 sí;
+     * los 58, todavía no).
+     */
+    private const CELULAR = '/(?<![\d+])(?:(?:\+?591[\s.\-]?)?[5-7](?:[\s.\-]?\d){7}|\+\d(?:[\s.\-]?\d){7,14})(?!\d)/u';
 
     /** Lo que separa un dato de otro en un renglón (sin el espacio solo: el nombre lleva espacios). */
     private const SEPARADOR = '/\s*(?:[,;|\/\t]|\s[-–—]\s|:)\s*/u';
@@ -112,7 +116,7 @@ final class PedidosVendedor
         if ($celular === '') {
             $errores['celular'] = 'Falta el celular.';
         } elseif ($telefono === null) {
-            $errores['celular'] = 'El celular no es válido: 8 dígitos (71234567).';
+            $errores['celular'] = 'El celular no es válido: en Bolivia, 8 dígitos (71234567); de otro país, con su código (+54…).';
         }
 
         if ($queEs === '') {
@@ -522,7 +526,7 @@ final class PedidosVendedor
             [''],
             ['Un pedido por fila, desde la fila 2. No cambie los títulos de la fila 1.'],
             ['Nombre del destinatario: el nombre de su cliente, como dice en su carnet.'],
-            ['Celular: el de su cliente, 8 dígitos (71234567). Le avisamos por WhatsApp cuando llega.'],
+            ['Celular: el de su cliente, 8 dígitos (71234567). Si es de otro país, con su código: +54 9 11 2345 6789. Le avisamos por WhatsApp cuando llega.'],
             ['Qué es: lo que lleva el paquete (camisa, zapatos, celular).'],
             [''],
             ['Ejemplo (en la hoja «Pedidos», sin esta fila de ejemplo):'],

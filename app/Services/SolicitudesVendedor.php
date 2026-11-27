@@ -47,7 +47,7 @@ final class SolicitudesVendedor
             'tienda' => ['required', 'string', 'max:120'],
             'telefono' => ['required', 'string', 'max:30', function (string $campo, mixed $valor, \Closure $falla): void {
                 if (Telefono::normalizar((string) $valor) === null) {
-                    $falla('Escribe tu celular de WhatsApp: 8 dígitos (71234567).');
+                    $falla('Escribe tu celular de WhatsApp: en Bolivia, 8 dígitos (71234567); de otro país, elige el país a la izquierda.');
                 }
             }],
             'que_vende' => ['required', 'string', 'max:200'],

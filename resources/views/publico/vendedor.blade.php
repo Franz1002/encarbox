@@ -43,7 +43,11 @@
 @endpush
 
 @if ($vendedor)
+    @push('cabeza')
+        <link rel="stylesheet" href="{{ $v('css/celular-pais.css') }}">
+    @endpush
     @push('guiones')
+        <script src="{{ $v('js/celular-pais.js') }}" defer></script>
         <script src="{{ $v('js/pedidos-vendedor.js') }}" defer></script>
     @endpush
 @endif
@@ -119,8 +123,12 @@
                     </div>
                     <div class="ven-ped-campo ven-ped-campo--celular">
                         <label for="ped-celular">Celular</label>
-                        <input id="ped-celular" name="celular" type="tel" inputmode="tel" maxlength="20" autocomplete="off" enterkeyhint="next"
-                            value="{{ old('celular') }}" placeholder="8 dígitos" aria-describedby="ped-error-celular">
+                        {{-- Con el país a la izquierda (public/js/celular-pais.js): Bolivia si va sin código --}}
+                        <span class="eb-celular" data-celular-grupo>
+                            {!! \App\Support\Telefono::botonPais(old('celular')) !!}
+                            <input id="ped-celular" name="celular" type="tel" inputmode="tel" maxlength="20" autocomplete="off" enterkeyhint="next" data-celular
+                                value="{{ old('celular') }}" placeholder="8 dígitos" aria-describedby="ped-error-celular">
+                        </span>
                         <p class="ven-ped-error" id="ped-error-celular" data-error="celular">{{ $errPedidos->first('celular') }}</p>
                     </div>
                     <div class="ven-ped-campo">

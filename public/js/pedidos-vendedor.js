@@ -316,6 +316,12 @@
             alDia(r.datos.cuantos);
             avisar('Anotado: ' + r.datos.pedido.nombre + ', ' + r.datos.pedido.que_es + '.');
             camposUno.forEach(function (input) { input.value = ''; });
+
+            // El país vuelve a Bolivia, como el campo vacío
+            if (window.EncarboxCelular) {
+                window.EncarboxCelular.sincronizar(camposUno[1]);
+            }
+
             camposUno[0].focus();
         });
     });
@@ -492,6 +498,11 @@
             input.autocomplete = 'off';
             inputs[campo] = input;
             formEdicion.appendChild(input);
+
+            // El celular, con su país a la izquierda (public/js/celular-pais.js)
+            if (campo === 'celular' && window.EncarboxCelular) {
+                window.EncarboxCelular.envolver(input);
+            }
         });
 
         var error = document.createElement('p');

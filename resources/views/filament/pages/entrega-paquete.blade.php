@@ -431,13 +431,21 @@
                         <p class="eb-eyebrow mb-2">Confirma el celular del destinatario para entregar</p>
                         {{-- En celulares angostos el botón va debajo del campo y a todo el ancho: es el toque principal de la pantalla --}}
                         <div class="flex gap-2 eb-entrega-fila">
-                            <input
-                                type="text"
-                                wire:model="telefonoVerificacion"
-                                wire:keydown.enter="confirmarEntrega"
-                                placeholder="Celular del destinatario"
-                                class="fi-input flex-1 rounded-lg border-0 ring-1 eb-campo px-4 py-3 focus:ring-2 focus:ring-success-500 transition"
-                            >
+                            {{-- Con el país a la izquierda (public/js/celular-pais.js): Bolivia si va sin código --}}
+                            <span class="eb-celular flex-1" data-celular-grupo>
+                                {!! \App\Support\Telefono::botonPais($telefonoVerificacion) !!}
+                                <input
+                                    type="text"
+                                    inputmode="tel"
+                                    autocomplete="off"
+                                    data-celular
+                                    wire:model="telefonoVerificacion"
+                                    wire:keydown.enter="confirmarEntrega"
+                                    placeholder="Celular del destinatario"
+                                    aria-label="Celular del destinatario"
+                                    class="fi-input w-full rounded-lg border-0 ring-1 eb-campo px-4 py-3 focus:ring-2 focus:ring-success-500 transition"
+                                >
+                            </span>
                             <x-filament::button wire:click="confirmarEntrega" color="success" size="lg" icon="heroicon-o-check-circle">
                                 Confirmar entrega
                             </x-filament::button>

@@ -1,0 +1,199 @@
+/*
+ * El país de cada celular (public/js/celular-pais.js, App\Support\Telefono::botonPais): el botón con la bandera y el
+ * código, al lado del número, y la lista de países. Va en el panel (con sus temas claro y oscuro) y en el sitio.
+ */
+
+/* El botón: en el panel va en el prefijo del campo de Filament; en el sitio, dentro de .eb-celular */
+.eb-pais {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 32px;
+    margin: 0 0 0 -4px;
+    padding: 3px 6px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 0.9rem;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.eb-pais:hover {
+    background: rgba(127, 127, 127, 0.14);
+}
+
+.eb-pais:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 1px;
+}
+
+.eb-pais__bandera {
+    font-size: 1.15rem;
+    line-height: 1;
+}
+
+.eb-pais__flecha {
+    width: 14px;
+    height: 14px;
+    opacity: 0.7;
+}
+
+/* En el sitio y en los campos armados a mano: el botón dentro del campo, a la izquierda */
+.eb-celular {
+    position: relative;
+    display: block;
+    min-width: 0;
+}
+
+.eb-celular > .eb-pais {
+    position: absolute;
+    top: 50%;
+    left: 10px;
+    z-index: 1;
+    transform: translateY(-50%);
+}
+
+.eb-celular > input[data-celular] {
+    width: 100%;
+    padding-left: 6.4rem !important;
+}
+
+/* ---------- La lista ---------- */
+
+.eb-pais-lista {
+    --pl-fondo: #fff;
+    --pl-texto: #0b1b4d;
+    --pl-suave: #5b6478;
+    --pl-linea: #dbe3f3;
+    --pl-activo: #e9eefa;
+    position: fixed;
+    z-index: 70;
+    display: flex;
+    flex-direction: column;
+    max-height: 360px;
+    overflow: hidden;
+    border: 1px solid var(--pl-linea);
+    border-radius: 12px;
+    background: var(--pl-fondo);
+    color: var(--pl-texto);
+    box-shadow: 0 18px 40px -16px rgba(0, 17, 71, 0.45);
+    font-family: inherit;
+    font-size: 0.95rem;
+}
+
+.dark .eb-pais-lista {
+    --pl-fondo: #18181b;
+    --pl-texto: #f4f4f5;
+    --pl-suave: #a1a1aa;
+    --pl-linea: #3f3f46;
+    --pl-activo: #27272a;
+    box-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.7);
+}
+
+.eb-pais-lista[hidden] {
+    display: none;
+}
+
+.eb-pais-lista__buscar {
+    flex: none;
+    margin: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--pl-linea);
+    border-radius: 8px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+}
+
+.eb-pais-lista__buscar:focus {
+    outline: 2px solid var(--pl-suave);
+    outline-offset: 0;
+}
+
+.eb-pais-lista__opciones {
+    flex: 1 1 auto;
+    min-height: 0;
+    margin: 0;
+    padding: 0 6px 8px;
+    overflow-y: auto;
+    list-style: none;
+    overscroll-behavior: contain;
+}
+
+.eb-pais-lista__opciones:focus {
+    outline: none;
+}
+
+.eb-pais-lista__opciones li {
+    display: grid;
+    grid-template-columns: 1.6em minmax(0, 1fr) auto;
+    gap: 10px;
+    align-items: center;
+    min-height: 40px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+.eb-pais-lista__opciones li[hidden] {
+    display: none;
+}
+
+.eb-pais-lista__opciones li:hover,
+.eb-pais-lista__opciones li.eb-pais-lista__activo {
+    background: var(--pl-activo);
+}
+
+.eb-pais-lista__opciones li[aria-selected="true"] {
+    font-weight: 700;
+}
+
+/* Una raya después de Bolivia y sus vecinos: lo de abajo va por nombre */
+.eb-pais-lista__opciones li.eb-pais-lista__ultimo-vecino {
+    margin-bottom: 6px;
+    box-shadow: 0 7px 0 -6px var(--pl-linea);
+}
+
+.eb-pais-lista__bandera {
+    font-size: 1.2rem;
+    line-height: 1;
+}
+
+.eb-pais-lista__nombre {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.eb-pais-lista__codigo {
+    color: var(--pl-suave);
+    font-variant-numeric: tabular-nums;
+}
+
+.eb-pais-lista__vacio {
+    margin: 0;
+    padding: 6px 16px 16px;
+    color: var(--pl-suave);
+}
+
+/* En el celular, una hoja desde abajo, a todo el ancho */
+.eb-pais-lista--hoja {
+    top: auto !important;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: auto;
+    max-height: min(70vh, 520px) !important;
+    border-width: 1px 0 0;
+    border-radius: 16px 16px 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+}
+
+.eb-pais-lista--hoja .eb-pais-lista__opciones li {
+    min-height: 46px;
+}

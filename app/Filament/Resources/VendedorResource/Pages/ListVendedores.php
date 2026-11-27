@@ -42,16 +42,15 @@ class ListVendedores extends ListRecords
                         ->required()
                         ->maxLength(120)
                         ->validationMessages(['required' => 'Escribe su nombre o el de su tienda.', 'max' => 'Puede tener hasta 120 letras.']),
-                    Forms\Components\TextInput::make('telefono')
+                    Telefono::conPais(Forms\Components\TextInput::make('telefono'))
                         ->label('Celular de WhatsApp')
-                        ->tel()
                         ->placeholder('71234567')
                         ->required()
                         ->rule(fn (): \Closure => function (string $atributo, mixed $valor, \Closure $falla): void {
                             $telefono = Telefono::normalizar((string) $valor);
 
                             if ($telefono === null) {
-                                $falla('Escribe un celular válido: 8 dígitos (71234567). Otro país: + y el código.');
+                                $falla('Escribe un celular válido: en Bolivia, 8 dígitos (71234567). De otro país, elige el país a la izquierda.');
 
                                 return;
                             }

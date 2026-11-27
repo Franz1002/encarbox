@@ -5,6 +5,11 @@
 
 @push('cabeza')
     <link rel="stylesheet" href="{{ asset('css/solicitud-vendedor.css') . '?v=' . filemtime(public_path('css/solicitud-vendedor.css')) }}">
+    <link rel="stylesheet" href="{{ asset('css/celular-pais.css') . '?v=' . filemtime(public_path('css/celular-pais.css')) }}">
+@endpush
+
+@push('guiones')
+    <script src="{{ asset('js/celular-pais.js') . '?v=' . filemtime(public_path('js/celular-pais.js')) }}" defer></script>
 @endpush
 
 @section('contenido')
@@ -146,8 +151,12 @@
                 <div class="sol-form__par">
                     <div class="{{ $campo('telefono') }}">
                         <label for="sol-telefono">Tu celular de WhatsApp</label>
-                        <input id="sol-telefono" name="telefono" type="tel" inputmode="tel" value="{{ old('telefono') }}" maxlength="30" placeholder="8 dígitos" autocomplete="tel" required
-                               @if ($errores->has('telefono')) aria-invalid="true" aria-describedby="sol-telefono-error" @endif>
+                        {{-- Con el país a la izquierda (public/js/celular-pais.js): Bolivia si va sin código --}}
+                        <span class="eb-celular" data-celular-grupo>
+                            {!! \App\Support\Telefono::botonPais(old('telefono')) !!}
+                            <input id="sol-telefono" name="telefono" type="tel" inputmode="tel" value="{{ old('telefono') }}" maxlength="30" placeholder="8 dígitos" autocomplete="tel" required data-celular
+                                   @if ($errores->has('telefono')) aria-invalid="true" aria-describedby="sol-telefono-error" @endif>
+                        </span>
                         @if ($errores->has('telefono'))<p class="sol-campo__error" id="sol-telefono-error">{{ $errores->first('telefono') }}</p>@endif
                     </div>
                     <div class="{{ $campo('que_vende') }}">
