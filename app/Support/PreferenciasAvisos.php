@@ -25,6 +25,8 @@ final class PreferenciasAvisos
         'domicilios' => ['pedido', 'otra_vez', 'comprobante', 'por_vencer', 'vencido'],
         'mensajes' => ['mensaje'],
         'impresora' => ['impresora', 'ticket_fallido', 'ticket_vencido', 'impresora_windows'],
+        // Desde el 27 de noviembre: alguien pidió ser vendedor desde el sitio (App\Services\SolicitudesVendedor)
+        'vendedores' => ['solicitud_vendedor'],
     ];
 
     /** Los grupos que también pueden ir al celular. */

@@ -30,6 +30,7 @@
             <li><strong>Por WhatsApp:</strong> los mensajes que usted nos envía y el estado de los mensajes que le enviamos (enviado, entregado, leído).</li>
             <li><strong>Al seguir un paquete en este sitio:</strong> la conexión (dirección IP) y el tipo de equipo de cada consulta, para evitar que alguien adivine números de paquete.</li>
             <li><strong>De negocios clientes:</strong> los datos de contacto del negocio y los de los destinatarios de sus pedidos.</li>
+            <li><strong>Si pide ser vendedor en este sitio:</strong> su nombre, el de su tienda, su celular, qué vende, el enlace de su página y su zona, y la conexión desde donde lo envió. Si no la aprobamos, se borran 30 días después de revisarla.</li>
         </ul>
 
         <h2>3. Para qué los usamos</h2>

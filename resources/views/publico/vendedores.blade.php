@@ -3,6 +3,10 @@
 @section('titulo', 'Para vendedores | Encarbox')
 @section('descripcion', 'Recojo sin costo, aviso por WhatsApp a cada cliente y entrega en oficina o a domicilio para quienes venden por internet en Cochabamba.')
 
+@push('cabeza')
+    <link rel="stylesheet" href="{{ asset('css/solicitud-vendedor.css') . '?v=' . filemtime(public_path('css/solicitud-vendedor.css')) }}">
+@endpush
+
 @section('contenido')
 @php
     $s = config('encarbox.sitio');
@@ -25,7 +29,7 @@
                     @include('publico.parciales.icono', ['nombre' => 'whatsapp'])
                     Pedir un recojo
                 </a>
-                <a class="boton boton--borde" href="{{ route('tarifas') }}">Ver tarifas</a>
+                <a class="boton boton--borde" href="#quiero-ser-vendedor">Quiero ser vendedor</a>
             </div>
         </div>
         <figure class="foto foto--cabeza">
@@ -85,6 +89,107 @@
                 <p>Tu cliente recibe su aviso al momento y decide cómo recibir. No tiene que perseguirte por WhatsApp.</p>
             </article>
         </div>
+    </div>
+</section>
+
+
+{{-- «Quiero ser vendedor» (App\Services\SolicitudesVendedor, 27 de noviembre): queda como solicitud; el personal le
+     escribe para verificarlo y, al aprobarla, le envía su enlace privado --}}
+@php
+    $enviada = session('solicitud_enviada');
+    $errores = $errors->getBag('solicitud');
+    $campo = fn (string $nombre) => $errores->has($nombre) ? 'sol-campo sol-campo--error' : 'sol-campo';
+@endphp
+<section class="seccion sol" id="quiero-ser-vendedor">
+    <div class="contenedor sol__fila">
+        <div class="sol__texto" data-aparece>
+            <h2>Quiero ser vendedor</h2>
+            <p>Déjanos tus datos y te escribimos por WhatsApp para conocerte. Cuando confirmemos tu cuenta, te enviamos tu enlace privado:</p>
+            <ul class="sol__lista">
+                <li>Anotas los pedidos que nos vas a dejar: uno por uno, pegando tu lista o subiendo un Excel.</li>
+                <li>Ves cómo va cada paquete: en la oficina, en camino o entregado.</li>
+                <li>Tu resumen de cada mes, sin pedirlo.</li>
+            </ul>
+            <p class="sol__nota">No pedimos fotos de tu carnet: te lo pedimos en persona la primera vez que traigas tus paquetes.</p>
+        </div>
+
+        @if ($enviada)
+            <div class="sol-form sol-listo" role="status" tabindex="-1" data-aparece>
+                @include('publico.parciales.icono', ['nombre' => 'mensaje'])
+                <h3>¡Gracias{{ $enviada['nombre'] ? ', ' . $enviada['nombre'] : '' }}!</h3>
+                <p>Recibimos tu solicitud. Te escribiremos{{ $enviada['telefono'] ? ' al ' . $enviada['telefono'] : '' }} por WhatsApp para confirmar tus datos, en nuestro horario de atención.</p>
+                <p>Si te urge, escríbenos tú: <a class="enlace" href="https://wa.me/{{ $s['whatsapp'] }}?text={{ rawurlencode('Hola, acabo de enviar mi solicitud para ser vendedor.') }}" target="_blank" rel="noopener">WhatsApp</a>.</p>
+            </div>
+        @else
+            <form class="sol-form" method="post" action="{{ route('vendedores.solicitud') }}" novalidate data-aparece>
+                @csrf
+
+                @if ($errores->has('general'))
+                    <p class="sol-form__error" role="alert">{{ $errores->first('general') }}</p>
+                @endif
+
+                <div class="sol-form__par">
+                    <div class="{{ $campo('nombre') }}">
+                        <label for="sol-nombre">Tu nombre</label>
+                        <input id="sol-nombre" name="nombre" type="text" value="{{ old('nombre') }}" maxlength="120" autocomplete="name" required
+                               @if ($errores->has('nombre')) aria-invalid="true" aria-describedby="sol-nombre-error" @endif>
+                        @if ($errores->has('nombre'))<p class="sol-campo__error" id="sol-nombre-error">{{ $errores->first('nombre') }}</p>@endif
+                    </div>
+                    <div class="{{ $campo('tienda') }}">
+                        <label for="sol-tienda">Tu tienda o página</label>
+                        <input id="sol-tienda" name="tienda" type="text" value="{{ old('tienda') }}" maxlength="120" autocomplete="organization" required
+                               @if ($errores->has('tienda')) aria-invalid="true" aria-describedby="sol-tienda-error" @endif>
+                        @if ($errores->has('tienda'))<p class="sol-campo__error" id="sol-tienda-error">{{ $errores->first('tienda') }}</p>@endif
+                    </div>
+                </div>
+
+                <div class="sol-form__par">
+                    <div class="{{ $campo('telefono') }}">
+                        <label for="sol-telefono">Tu celular de WhatsApp</label>
+                        <input id="sol-telefono" name="telefono" type="tel" inputmode="tel" value="{{ old('telefono') }}" maxlength="30" placeholder="8 dígitos" autocomplete="tel" required
+                               @if ($errores->has('telefono')) aria-invalid="true" aria-describedby="sol-telefono-error" @endif>
+                        @if ($errores->has('telefono'))<p class="sol-campo__error" id="sol-telefono-error">{{ $errores->first('telefono') }}</p>@endif
+                    </div>
+                    <div class="{{ $campo('que_vende') }}">
+                        <label for="sol-que">¿Qué vendes?</label>
+                        <input id="sol-que" name="que_vende" type="text" value="{{ old('que_vende') }}" maxlength="200" placeholder="Ropa, cosméticos, accesorios…" required
+                               @if ($errores->has('que_vende')) aria-invalid="true" aria-describedby="sol-que-error" @endif>
+                        @if ($errores->has('que_vende'))<p class="sol-campo__error" id="sol-que-error">{{ $errores->first('que_vende') }}</p>@endif
+                    </div>
+                </div>
+
+                <div class="{{ $campo('red_social') }}">
+                    <label for="sol-red">Enlace de tu página <span>(opcional)</span></label>
+                    <input id="sol-red" name="red_social" type="url" inputmode="url" value="{{ old('red_social') }}" maxlength="255" placeholder="facebook.com/tutienda" autocomplete="url"
+                           aria-describedby="sol-red-ayuda{{ $errores->has('red_social') ? ' sol-red-error' : '' }}"
+                           @if ($errores->has('red_social')) aria-invalid="true" @endif>
+                    <p class="sol-campo__ayuda" id="sol-red-ayuda">De Facebook, Instagram o TikTok. Nos ayuda a conocerte antes de llamarte.</p>
+                    @if ($errores->has('red_social'))<p class="sol-campo__error" id="sol-red-error">{{ $errores->first('red_social') }}</p>@endif
+                </div>
+
+                <div class="{{ $campo('zona') }}">
+                    <label for="sol-zona">Tu zona <span>(opcional)</span></label>
+                    <input id="sol-zona" name="zona" type="text" value="{{ old('zona') }}" maxlength="120" placeholder="Barrio desde donde envías">
+                </div>
+
+                {{-- Para robots: una persona no lo ve ni lo llena --}}
+                <div class="sol-form__trampa" aria-hidden="true">
+                    <label for="sol-sitio">No llenes este campo</label>
+                    <input id="sol-sitio" name="sitio_web" type="text" tabindex="-1" autocomplete="off">
+                </div>
+
+                <div class="{{ $campo('acepto') }} sol-campo--casilla">
+                    <label>
+                        <input name="acepto" type="checkbox" value="1" @checked(old('acepto')) required
+                               @if ($errores->has('acepto')) aria-invalid="true" aria-describedby="sol-acepto-error" @endif>
+                        <span>Acepto los <a class="enlace" href="{{ route('terminos') }}" target="_blank">términos</a> y la <a class="enlace" href="{{ route('privacidad') }}" target="_blank">política de privacidad</a>.</span>
+                    </label>
+                    @if ($errores->has('acepto'))<p class="sol-campo__error" id="sol-acepto-error">{{ $errores->first('acepto') }}</p>@endif
+                </div>
+
+                <button class="boton sol-form__boton" type="submit">Enviar mi solicitud</button>
+            </form>
+        @endif
     </div>
 </section>
 

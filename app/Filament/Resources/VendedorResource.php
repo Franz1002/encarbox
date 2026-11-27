@@ -266,7 +266,7 @@ class VendedorResource extends Resource
             ->recordUrl(null)
             ->searchPlaceholder('Nombre o celular…')
             ->emptyStateHeading('Todavía no hay vendedores')
-            ->emptyStateDescription('Se anotan solos al registrar sus paquetes.')
+            ->emptyStateDescription('Se anotan solos al registrar sus paquetes, o con «Nuevo vendedor».')
             ->emptyStateIcon('heroicon-o-building-storefront');
     }
 

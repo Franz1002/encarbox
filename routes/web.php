@@ -14,6 +14,10 @@ Route::view('/', 'publico.inicio')->name('inicio');
 // Las páginas del sitio público. Solo muestran información: no leen datos de clientes
 Route::view('/servicios', 'publico.servicios')->name('servicios');
 Route::view('/vendedores', 'publico.vendedores')->name('vendedores');
+// «Quiero ser vendedor» (App\Services\SolicitudesVendedor): queda como solicitud, que el personal verifica y aprueba
+Route::post('/vendedores/solicitud', [\App\Http\Controllers\SolicitudVendedorController::class, 'guardar'])
+    ->middleware('throttle:5,60')
+    ->name('vendedores.solicitud');
 Route::view('/como-funciona', 'publico.como-funciona')->name('como-funciona');
 Route::view('/tarifas', 'publico.tarifas')->name('tarifas');
 Route::view('/como-llegar', 'publico.como-llegar')->name('como-llegar');
