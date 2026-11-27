@@ -155,6 +155,18 @@
     </div>
 </section>
 
+@if ($e['clave'] === 'entregado')
+    <section class="seccion seg-resena">
+        <div class="contenedor">
+            @include('publico.parciales.resena-google', [
+                'id' => 'seguimiento',
+                'titulo' => '¿Cómo le fue con su paquete?',
+                'texto' => 'Si quedó contento con el servicio, déjenos su reseña en Google. Toma un minuto y nos ayuda mucho.',
+            ])
+        </div>
+    </section>
+@endif
+
 <section class="seccion seccion--papel seg-dudas">
     <div class="contenedor seg-dudas__fila">
         <div>

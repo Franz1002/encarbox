@@ -256,6 +256,12 @@
                         <p class="ven-nota">Se muestran sus {{ EnlaceVendedor::MAXIMO }} paquetes más nuevos.</p>
                     @endif
                 @endif
+
+                @include('publico.parciales.resena-google', [
+                    'id' => 'vendedor',
+                    'titulo' => '¿Le gusta nuestro servicio?',
+                    'texto' => 'Su reseña en Google ayuda a que más tiendas nos encuentren. Toma un minuto.',
+                ])
             </div>
         </section>
 
