@@ -155,7 +155,8 @@
     </div>
 </section>
 
-@if ($e['clave'] === 'entregado')
+{{-- Ya entregado: su reseña en Google (parciales/resena-google.blade.php) --}}
+@if ($e['clave'] === 'entregado' && filled(config('encarbox.sitio.resenas_google')) && ! \App\Support\Demo::activo())
     <section class="seccion seg-resena">
         <div class="contenedor">
             @include('publico.parciales.resena-google', [

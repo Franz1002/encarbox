@@ -854,7 +854,7 @@
     padding-top: 8px;
 }
 
-/* ---------- MUESTRA: el pedido de reseña en Google (parciales/resena-google.blade.php) ---------- */
+/* ---------- «Dejar mi reseña en Google» (parciales/resena-google.blade.php): el seguimiento y la página del vendedor ---------- */
 
 .resena {
     max-width: 34rem;
@@ -887,4 +887,11 @@
 
 .seg-resena {
     padding-block: 0 clamp(32px, 5vw, 56px);
+}
+
+@media print {
+    .resena,
+    .seg-resena {
+        display: none !important;
+    }
 }
