@@ -1,7 +1,7 @@
 @extends('publico.layout')
 
-@section('titulo', 'Cómo funciona | Encarbox')
-@section('descripcion', 'El recorrido de un paquete en Encarbox: registro con ticket, aviso por WhatsApp, retiro en oficina o entrega a domicilio con pago por QR.')
+@section('titulo', 'Cómo dejar y recoger una encomienda | Encarbox Cochabamba')
+@section('descripcion', 'Así funciona Encarbox: deje su encomienda en la oficina, avisamos por WhatsApp y el destinatario la recoge o la recibe a domicilio en Cochabamba.')
 
 @section('contenido')
 @php
@@ -16,7 +16,7 @@
 
 <section class="cabeza">
     <div class="contenedor">
-        <h1>Cómo funciona</h1>
+        <h1>Cómo funciona <span class="cabeza__sub">Dejar, guardar y recoger una encomienda en Cochabamba</span></h1>
         <p>Sigue un paquete desde que llega a la oficina hasta que lo recibe su dueño.</p>
     </div>
 </section>

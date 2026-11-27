@@ -11,6 +11,10 @@ use App\Http\Controllers\WhatsappWebhookController;
 
 // Sitio público
 Route::view('/', 'publico.inicio')->name('inicio');
+// Para los buscadores (BuscadoresController): qué no mirar y el mapa del sitio. Antes, robots.txt era un archivo fijo de
+// public/; un archivo ahí taparía esta ruta (el servidor lo sirve primero)
+Route::get('/robots.txt', [\App\Http\Controllers\BuscadoresController::class, 'robots'])->name('robots');
+Route::get('/sitemap.xml', [\App\Http\Controllers\BuscadoresController::class, 'sitemap'])->name('sitemap');
 // Las páginas del sitio público. Solo muestran información: no leen datos de clientes
 Route::view('/servicios', 'publico.servicios')->name('servicios');
 Route::view('/vendedores', 'publico.vendedores')->name('vendedores');

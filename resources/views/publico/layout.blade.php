@@ -12,8 +12,10 @@
         $v = fn (string $archivo) => asset($archivo) . '?v=' . filemtime(public_path($archivo));
 
 
-        $titulo = $s['nombre'] . ' | Logística, almacenamiento y entrega de paquetes en Cochabamba';
-        $descripcion = 'Custodia de encomiendas, almacenamiento de productos y entrega de pedidos a domicilio en Cochabamba. ' . $s['direccion'] . '.';
+        // Lo que muestra Google del inicio, con lo que busca la gente (27 de noviembre, a pedido de Franz): encomiendas,
+        // entrega a domicilio, tiendas en línea y guardar productos. Cada página tiene el suyo (@section)
+        $titulo = $s['nombre'] . ': encomiendas y entregas a domicilio en Cochabamba';
+        $descripcion = 'Guardamos encomiendas y paquetes en Cochabamba, con retiro en oficina o entrega a domicilio. Almacén y entregas para tiendas en línea. Calle Colombia #235.';
 
         // El menú: una página por tema (nombre de la ruta => texto)
         $menu = [
@@ -26,15 +28,34 @@
             'seguimiento' => 'Seguir mi paquete',
         ];
 
-        // Datos del negocio para los buscadores (Google muestra con esto la ficha del local)
+        // Datos del negocio para los buscadores (Google muestra con esto la ficha del local). Desde el 27 de noviembre,
+        // también los servicios con su precio desde, la ciudad donde trabaja y, en el inicio, el nombre del sitio
+        $precioDesde = fn (string $nombre, string $detalle, int|float|null $bs): array => array_filter([
+            '@type' => 'Offer',
+            'itemOffered' => ['@type' => 'Service', 'name' => $nombre, 'description' => $detalle],
+            'priceSpecification' => $bs !== null ? ['@type' => 'PriceSpecification', 'minPrice' => $bs, 'priceCurrency' => 'BOB'] : null,
+        ]);
         $ficha = array_filter([
             '@context' => 'https://schema.org',
             '@type' => 'LocalBusiness',
+            '@id' => route('inicio') . '#negocio',
             'name' => $s['nombre'],
             'description' => $descripcion,
             'url' => route('inicio'),
             'image' => asset('img/sitio/compartir.jpg'),
+            'logo' => asset('img/pwa/icono-512.png'),
             'telephone' => '+' . $s['whatsapp'],
+            'areaServed' => ['@type' => 'City', 'name' => 'Cochabamba'],
+            'priceRange' => 'Desde Bs ' . collect($s['tarifas'] ?? [])->min('bs'),
+            'hasOfferCatalog' => [
+                '@type' => 'OfferCatalog',
+                'name' => 'Servicios de ' . $s['nombre'],
+                'itemListElement' => [
+                    $precioDesde('Custodia y almacenaje de encomiendas', 'Guardamos el paquete hasta que lo recojan, por cada ' . config('encarbox.periodo_dias') . ' días según el tamaño.', collect($s['tarifas'] ?? [])->min('bs')),
+                    $precioDesde('Entrega a domicilio en Cochabamba', 'Llevamos el paquete a la puerta del cliente, con el almacenaje incluido.', $s['domicilio_desde_bs']),
+                    $precioDesde('Recojo y entregas para tiendas en línea', 'Recogemos los pedidos de los vendedores (sin costo desde ' . $s['recojo_gratis_desde'] . ' pedidos) y avisamos a cada cliente por WhatsApp.', null),
+                ],
+            ],
             'address' => [
                 '@type' => 'PostalAddress',
                 'streetAddress' => $s['direccion'],
@@ -54,6 +75,10 @@
             ], $s['horarios'] ?? []) ?: null,
             'sameAs' => array_values($redes) ?: null,
         ]);
+
+        // El nombre del sitio, para el inicio. Va aquí y no en la etiqueta de abajo: fuera de @php, Blade toma
+        // «@context» como una instrucción suya y rompe el texto
+        $sitioWeb = ['@context' => 'https://schema.org', '@type' => 'WebSite', 'name' => $s['nombre'], 'url' => route('inicio')];
     @endphp
 
     <title>@yield('titulo', $titulo)</title>
@@ -87,7 +112,15 @@
     @if (\App\Support\Demo::activo())
         @include('demo.head')
     @endif
-    <script type="application/ld+json">{!! json_encode($ficha, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) !!}</script>
+    {{-- La ficha del negocio, solo en las páginas públicas (las del mapa del sitio): el seguimiento de un paquete y la
+         página de un vendedor son privados, no van a Google y no muestran montos --}}
+    @if (request()->routeIs(array_keys(\App\Http\Controllers\BuscadoresController::PAGINAS)))
+        <script type="application/ld+json">{!! json_encode($ficha, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG) !!}</script>
+    @endif
+    {{-- En el inicio, el nombre del sitio: Google lo muestra arriba de cada resultado («Encarbox») --}}
+    @if (request()->routeIs('inicio'))
+        <script type="application/ld+json">{!! json_encode($sitioWeb, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG) !!}</script>
+    @endif
 </head>
 <body>
     @if (\App\Support\Demo::activo())

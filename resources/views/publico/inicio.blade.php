@@ -21,7 +21,7 @@
         <div class="portada__texto">
             <p class="portada__lugar">
                 @include('publico.parciales.icono', ['nombre' => 'pin'])
-                Cochabamba, Bolivia
+                Encomiendas y entregas en Cochabamba
             </p>
             <h1>
                 <span class="portada__frase">Tú vendes,</span>
