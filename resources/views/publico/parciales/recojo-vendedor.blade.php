@@ -24,7 +24,7 @@
     $abierto = $errRecojo->hasAny(['fecha', 'franja', 'paquetes', 'ubicacion', 'enlace_mapa', 'direccion', 'nota']);
 @endphp
 
-<section class="seccion ven-recojo" id="recojo">
+<section class="seccion ven-recojo ven-panel" id="recojo" role="tabpanel" aria-labelledby="pestana-recojo" data-seccion="recojo">
     <div class="contenedor">
         <h2 class="ven-subtitulo">Recojo de sus pedidos</h2>
 

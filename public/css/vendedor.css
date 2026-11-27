@@ -1,8 +1,9 @@
 /*
  * La página privada de un vendedor (resources/views/publico/vendedor.blade.php), sobre sitio.css y
  * sitio-paginas.css, con sus mismas variables. Lo propio: las tres cuentas sobre el azul (en la oficina, a
- * domicilio, entregados) y la lista de paquetes, una fila por paquete, con el número en la letra del ticket y el
- * estado en una pastilla de color. Sin montos ni celulares.
+ * domicilio, entregados) y la lista de paquetes, con el número en la letra del ticket y el estado en una pastilla de
+ * color. Sin montos ni celulares. Desde el 27 de noviembre, como una app: cuatro pestañas (abajo en el celular) y cada
+ * paquete en una tarjeta («Como una app», más abajo).
  */
 
 /* ---------- Arriba, sobre el azul ---------- */
@@ -1059,15 +1060,6 @@ html:not(.js) .solo-js {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
-    .ven-paquete {
-        grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(170px, auto);
-        align-items: start;
-        gap: 24px;
-    }
-
-    .ven-paquete__fecha {
-        text-align: right;
-    }
 }
 
 @media (max-width: 520px) {
@@ -1084,10 +1076,490 @@ html:not(.js) .solo-js {
     }
 }
 
+/* ---------- Como una app (27 de noviembre): la cabeza corta, las pestañas y las tarjetas ---------- */
+
+/* La cabeza, corta: el nombre a la izquierda y las tres cuentas a la derecha (en el celular, debajo) */
+.ven-cabeza:has(.ven-cabeza__fila) {
+    padding-block: clamp(20px, 3.5vw, 34px);
+}
+
+.ven-cabeza__fila {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px 40px;
+}
+
+.ven-cabeza__antes {
+    margin: 0 0 4px;
+    color: var(--verde);
+    font-size: 0.88rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.ven-cabeza__quien h1 {
+    max-width: 24ch;
+    font-size: clamp(1.6rem, 4.2vw, 2.4rem);
+}
+
+.ven-cabeza__fila .ven-cuentas {
+    flex: 0 1 420px;
+    margin-top: 0;
+    border-top: 0;
+}
+
+.ven-cabeza__fila .ven-cuenta {
+    padding-top: 2px;
+}
+
+.ven-cabeza__fila .ven-cuenta dd {
+    font-size: clamp(1.6rem, 4vw, 2.2rem);
+}
+
+.ven-cabeza__fila .ven-cuenta dt {
+    font-size: 0.88rem;
+}
+
+/* Las pestañas: en la computadora, una fila arriba que queda a la vista al bajar */
+.ven-pestanas {
+    position: sticky;
+    top: calc(var(--cabecera) + 1px);
+    z-index: 20;
+    background: var(--blanco);
+    border-bottom: 1px solid var(--linea);
+}
+
+.ven-pestanas__fila {
+    display: flex;
+    gap: 4px;
+}
+
+.ven-pestana {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 56px;
+    padding: 0 18px;
+    color: var(--tinta-2);
+    font-weight: 700;
+    text-decoration: none;
+    border-bottom: 3px solid transparent;
+}
+
+.ven-pestana:hover {
+    color: var(--tinta);
+}
+
+.ven-pestana .icono {
+    width: 21px;
+    height: 21px;
+    flex: none;
+}
+
+.ven-pestana[aria-selected="true"] {
+    color: var(--tinta);
+    border-bottom-color: var(--verde-tinta);
+}
+
+.ven-pestana[aria-selected="true"] .icono {
+    color: var(--verde-tinta);
+}
+
+/* Cuántos hay: una pastilla chica al lado del texto */
+.ven-pestana__numero {
+    display: inline-grid;
+    place-items: center;
+    min-width: 22px;
+    height: 22px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--verde-tinta);
+    color: #fff;
+    font-size: 0.78rem;
+    font-weight: 800;
+    line-height: 1;
+}
+
+.ven-pestana__numero[hidden] {
+    display: none;
+}
+
+/* Un recojo por hacer: un punto */
+.ven-pestana__punto {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--verde-tinta);
+}
+
+/* Lo de cada pestaña, sobre un fondo gris claro: las tarjetas van en blanco */
+.ven-paneles {
+    background: var(--papel);
+}
+
+.ven-paneles > .ven-panel {
+    padding-block: clamp(24px, 4vw, 44px);
+    background: transparent;
+    scroll-margin-top: calc(var(--cabecera) + 70px);
+}
+
+/* Con el guion, una pestaña a la vez; sin él, todas, una debajo de la otra */
+.ven-paneles--pestanas > .ven-panel:not(.ven-panel--activa) {
+    display: none;
+}
+
+.ven-paneles--pestanas > .ven-panel + .ven-panel {
+    border-top: 0;
+}
+
+.ven-paneles:not(.ven-paneles--pestanas) > .ven-panel + .ven-panel {
+    border-top: 1px solid var(--linea);
+}
+
+/* Mis paquetes: los filtros y el buscador */
+.ven-filtros {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 20px;
+    margin-bottom: 20px;
+}
+
+.ven-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.ven-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 40px;
+    padding: 0 14px;
+    border: 1px solid var(--linea);
+    border-radius: 999px;
+    background: var(--blanco);
+    color: var(--tinta);
+    font: inherit;
+    font-size: 0.95rem;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.ven-chip:hover {
+    border-color: var(--tinta-2);
+}
+
+.ven-chip[aria-pressed="true"] {
+    border-color: var(--tinta);
+    background: var(--tinta);
+    color: #fff;
+}
+
+.ven-chip[hidden] {
+    display: none;
+}
+
+.ven-chip__numero {
+    color: var(--tinta-2);
+    font-weight: 600;
+}
+
+.ven-chip[aria-pressed="true"] .ven-chip__numero {
+    color: var(--claro);
+}
+
+.ven-buscar {
+    position: relative;
+    display: block;
+    flex: 0 1 320px;
+    min-width: 0;
+}
+
+.ven-buscar .icono {
+    position: absolute;
+    top: 50%;
+    left: 13px;
+    width: 19px;
+    height: 19px;
+    color: var(--tinta-2);
+    transform: translateY(-50%);
+    pointer-events: none;
+}
+
+.ven-buscar input {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding: 8px 14px 8px 40px;
+    border: 1px solid var(--linea);
+    border-radius: 12px;
+    background: var(--blanco);
+    color: var(--tinta);
+    font: inherit;
+}
+
+.ven-buscar input::placeholder {
+    color: var(--tinta-2);
+}
+
+.ven-buscar input:focus {
+    border-color: var(--tinta);
+    outline: 2px solid var(--tinta);
+    outline-offset: 1px;
+}
+
+/* Por entregar y Entregados: un título chico con cuántos */
+.ven-grupo + .ven-grupo {
+    margin-top: 28px;
+}
+
+.ven-grupo[hidden] {
+    display: none;
+}
+
+.ven-grupo__titulo {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin: 0 0 12px;
+    color: var(--tinta-2);
+    font-size: 0.85rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.ven-grupo__titulo span {
+    font-weight: 600;
+    letter-spacing: 0;
+}
+
+/* Cada paquete, una tarjeta con una franja del color de su estado */
+.ven-paneles .ven-lista {
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 12px;
+    margin: 0;
+    border-top: 0;
+}
+
+.ven-paneles .ven-paquete {
+    align-content: start;
+    gap: 10px;
+    padding: 14px 16px 14px 18px;
+    border: 1px solid var(--linea);
+    border-left: 5px solid #b9c6e6;
+    border-radius: 14px;
+    background: var(--blanco);
+}
+
+.ven-paquete[hidden] {
+    display: none;
+}
+
+.ven-paquete--camino {
+    border-left-color: var(--verde) !important;
+}
+
+.ven-paquete--entregado {
+    border-left-color: var(--verde-tinta) !important;
+}
+
+.ven-paquete--aviso {
+    border-left-color: #e0a23a !important;
+}
+
+.ven-paneles .ven-paquete__quien {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 2px 12px;
+}
+
+.ven-paneles .ven-paquete__fecha {
+    font-size: 0.85rem;
+}
+
+.ven-sin-resultados {
+    margin: 0;
+    padding: 24px;
+    border: 1px dashed var(--linea);
+    border-radius: 14px;
+    background: var(--blanco);
+    color: var(--tinta-2);
+    text-align: center;
+}
+
+.ven-sin-resultados[hidden] {
+    display: none;
+}
+
+.ven-paneles .ven-vacio {
+    padding: 24px;
+    border-radius: 14px;
+    background: var(--blanco);
+}
+
+/* Mi mes: las tarjetas en blanco */
+.ven-paneles .ven-mes {
+    background: var(--blanco);
+}
+
+.ven-paneles .ven-meses__nota:last-child {
+    margin-bottom: 0;
+}
+
+/* Abajo, corto: a quién escribirle */
+.ven-dudas {
+    padding-block: 22px;
+    border-top: 1px solid var(--linea);
+}
+
+.ven-dudas p {
+    margin: 0;
+    font-size: 0.95rem;
+}
+
+.ven-dudas strong {
+    color: var(--tinta);
+}
+
+/* En el celular: la cabecera no queda fija (el espacio es para las pestañas) y las pestañas van en una barra fija
+   abajo, como en una app, con el ícono arriba y el texto debajo */
+@media (max-width: 760px) {
+    .cabecera--privada {
+        position: relative;
+    }
+
+    .ven-cabeza__fila .ven-cuentas {
+        flex-basis: 100%;
+    }
+
+    .ven-pestanas {
+        position: fixed;
+        top: auto;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        z-index: 40;
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+        border-top: 1px solid var(--linea);
+        border-bottom: 0;
+        box-shadow: 0 -6px 18px rgba(0, 17, 71, 0.08);
+    }
+
+    /* La barra, de borde a borde */
+    .ven-pestanas .contenedor {
+        width: 100%;
+    }
+
+    .ven-pestanas__fila {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 0;
+    }
+
+    .ven-pestana {
+        flex-direction: column;
+        justify-content: center;
+        gap: 3px;
+        min-height: 62px;
+        padding: 6px 2px 7px;
+        font-size: 0.74rem;
+        line-height: 1.15;
+        text-align: center;
+        border-top: 3px solid transparent;
+        border-bottom: 0;
+    }
+
+    .ven-pestana[aria-selected="true"] {
+        border-top-color: var(--verde-tinta);
+        color: var(--verde-tinta);
+    }
+
+    .ven-pestana .icono {
+        width: 24px;
+        height: 24px;
+    }
+
+    /* El número y el punto, arriba a la derecha del ícono */
+    .ven-pestana__numero,
+    .ven-pestana__punto {
+        position: absolute;
+        top: 6px;
+        left: calc(50% + 6px);
+    }
+
+    .ven-pestana__numero {
+        min-width: 19px;
+        height: 19px;
+        padding: 0 5px;
+        font-size: 0.7rem;
+        box-shadow: 0 0 0 2px var(--blanco);
+    }
+
+    .ven-pestana__punto {
+        top: 8px;
+        left: calc(50% + 9px);
+        box-shadow: 0 0 0 2px var(--blanco);
+    }
+
+    /* Lo de abajo de la página no queda debajo de la barra */
+    body:has(.ven-pestanas) {
+        padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+    }
+
+    .ven-paneles > .ven-panel {
+        scroll-margin-top: 12px;
+    }
+
+    .ven-filtros {
+        margin-bottom: 16px;
+    }
+
+    /* Los filtros, en una fila que se desliza de costado; el buscador, debajo a todo el ancho */
+    .ven-chips {
+        flex-wrap: nowrap;
+        width: calc(100% + 2 * var(--margen));
+        margin-inline: calc(-1 * var(--margen));
+        padding-inline: var(--margen);
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+
+    .ven-chips::-webkit-scrollbar {
+        display: none;
+    }
+
+    .ven-buscar {
+        flex: 1 1 100%;
+    }
+
+    .ven-paneles .ven-lista {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 10px;
+    }
+}
+
 @media print {
     .ven-pedidos,
     .ven-recojo,
-    .ven-dudas {
-        display: none;
+    .ven-dudas,
+    .ven-pestanas,
+    .ven-filtros {
+        display: none !important;
+    }
+
+    /* Al imprimir, sus paquetes, aunque esté en otra pestaña */
+    .ven-paneles--pestanas > #paquetes {
+        display: block !important;
     }
 }

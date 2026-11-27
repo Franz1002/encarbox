@@ -11,6 +11,13 @@
         // ?v= cambia cuando cambia el archivo, así el navegador no muestra una versión vieja
         $v = fn (string $archivo) => asset($archivo) . '?v=' . filemtime(public_path($archivo));
 
+        // Una página privada (la de un vendedor: @section('privada')) va con la cabecera y el pie simples: el logo y
+        // WhatsApp arriba, y abajo un pie corto. Sin el menú del sitio ni el botón flotante, que son para clientes nuevos
+        // (27 de noviembre, a pedido de Franz). Con @section('whatsapp_texto'), el botón abre el mensaje ya escrito
+        $privada = trim($__env->yieldContent('privada')) !== '';
+        // @section('…', '…') guarda el texto ya escapado para HTML: aquí va en un enlace, así que se lo vuelve a texto
+        $whatsappTexto = html_entity_decode(trim($__env->yieldContent('whatsapp_texto')), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
 
         // Lo que muestra Google del inicio, con lo que busca la gente (27 de noviembre, a pedido de Franz): encomiendas,
         // entrega a domicilio, tiendas en línea y guardar productos. Cada página tiene el suyo (@section)
@@ -128,29 +135,37 @@
     @endif
     <a class="saltar" href="#contenido">Saltar al contenido</a>
 
-    <header class="cabecera">
+    <header class="cabecera @if ($privada) cabecera--privada @endif">
         <div class="contenedor cabecera__fila">
             <a class="marca" href="{{ route('inicio') }}" aria-label="{{ $s['nombre'] }}, ir al inicio">
                 <img src="{{ $v('img/sitio/isotipo.webp') }}" alt="" width="40" height="40">
                 <span>Encarbox</span>
             </a>
 
-            <button class="cabecera__boton-menu" type="button" aria-expanded="false" aria-controls="menu" data-menu-boton>
-                <span class="cabecera__rayas" aria-hidden="true"></span>
-                <span class="solo-lectores">Menú</span>
-            </button>
-
-            <nav class="menu" id="menu" aria-label="Principal" data-menu>
-                <ul>
-                    @foreach ($menu as $id => $texto)
-                        <li><a href="{{ route($id) }}" @if (request()->routeIs($id, $id . '.*')) aria-current="page" @endif>{{ $texto }}</a></li>
-                    @endforeach
-                </ul>
-                <a class="boton boton--chico" href="https://wa.me/{{ $s['whatsapp'] }}" target="_blank" rel="noopener">
+            @if ($privada)
+                {{-- Una página privada: solo WhatsApp, sin el menú del sitio --}}
+                <a class="boton boton--chico cabecera__whatsapp" href="https://wa.me/{{ $s['whatsapp'] }}{{ $whatsappTexto !== '' ? '?text=' . rawurlencode($whatsappTexto) : '' }}" target="_blank" rel="noopener">
                     @include('publico.parciales.icono', ['nombre' => 'whatsapp'])
                     WhatsApp
                 </a>
-            </nav>
+            @else
+                <button class="cabecera__boton-menu" type="button" aria-expanded="false" aria-controls="menu" data-menu-boton>
+                    <span class="cabecera__rayas" aria-hidden="true"></span>
+                    <span class="solo-lectores">Menú</span>
+                </button>
+
+                <nav class="menu" id="menu" aria-label="Principal" data-menu>
+                    <ul>
+                        @foreach ($menu as $id => $texto)
+                            <li><a href="{{ route($id) }}" @if (request()->routeIs($id, $id . '.*')) aria-current="page" @endif>{{ $texto }}</a></li>
+                        @endforeach
+                    </ul>
+                    <a class="boton boton--chico" href="https://wa.me/{{ $s['whatsapp'] }}" target="_blank" rel="noopener">
+                        @include('publico.parciales.icono', ['nombre' => 'whatsapp'])
+                        WhatsApp
+                    </a>
+                </nav>
+            @endif
         </div>
     </header>
 
@@ -158,6 +173,22 @@
         @yield('contenido')
     </main>
 
+    @if ($privada)
+    {{-- El pie corto de una página privada: dónde y cuándo, WhatsApp y lo legal --}}
+    <footer class="pie pie--simple">
+        <div class="contenedor pie__simple">
+            <p>{{ $s['direccion'] }}, Cochabamba · @foreach ($s['horarios'] as $h){{ $h['dias'] }}, {{ $h['horas'] }}@if (! $loop->last) · @endif @endforeach</p>
+            <p>
+                @foreach ($s['telefonos'] as $tel)
+                    <a href="https://wa.me/591{{ $tel }}" target="_blank" rel="noopener">WhatsApp {{ $tel }}</a> ·
+                @endforeach
+                @if (Route::has('terminos')) <a href="{{ route('terminos') }}">Términos</a> · @endif
+                @if (Route::has('privacidad')) <a href="{{ route('privacidad') }}">Privacidad</a> · @endif
+                © {{ date('Y') }} {{ $s['nombre'] }}
+            </p>
+        </div>
+    </footer>
+    @else
     <footer class="pie">
         <div class="contenedor pie__columnas">
             <div class="pie__marca">
@@ -219,8 +250,11 @@
             @endif
         </div>
     </footer>
+    @endif
 
-    @include('publico.parciales.redes')
+    @unless ($privada)
+        @include('publico.parciales.redes')
+    @endunless
 
     {{-- Si el archivo no llega a cargar, se quita la marca "js" y el menú del celular queda a la vista --}}
     <script src="{{ $v('js/sitio.js') }}" defer onerror="document.documentElement.classList.remove('js')"></script>

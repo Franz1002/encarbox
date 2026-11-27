@@ -1,10 +1,14 @@
 {{--
-    La página privada de un vendedor (VendedorController, App\Services\EnlaceVendedor): sus paquetes de los últimos
-    30 días con el número, el destinatario, el estado y la fecha, sin montos ni celulares. Arriba, sus pedidos por traer
-    y, desde el 27 de noviembre, el recojo que pide desde aquí (parciales/recojo-vendedor.blade.php). Abajo, su resumen por mes
-    (App\Services\ResumenDelMes): este mes y el anterior, con el único monto de la página, lo que pagó él al
-    dejarlos. Con un enlace que no existe ($vendedor null), se explica cómo pedir el suyo. Estilos en
-    public/css/vendedor.css.
+    La página privada de un vendedor (VendedorController, App\Services\EnlaceVendedor). Desde el 27 de noviembre, a pedido
+    de Franz, ordenada como una app: arriba su nombre y sus tres cuentas, y cuatro pestañas, una a la vista por vez
+    (public/js/vendedor-pagina.js; en el celular, en una barra fija abajo):
+    - «Mis paquetes»: los de los últimos 30 días, con el número, el destinatario, el estado y la fecha, sin montos ni
+      celulares; con filtros y un buscador.
+    - «Pedidos»: los que anota antes de traerlos (App\Services\PedidosVendedor).
+    - «Recojo»: el que pide desde aquí (parciales/recojo-vendedor.blade.php).
+    - «Mi mes»: su resumen por mes (App\Services\ResumenDelMes), con el único monto de la página, lo que pagó él al dejarlos.
+    Sin JavaScript se ven las cuatro, una debajo de la otra. Con un enlace que no existe ($vendedor null), se explica cómo
+    pedir el suyo. Estilos en public/css/vendedor.css.
 --}}
 @extends('publico.layout')
 
@@ -21,14 +25,45 @@
         $pendientes = $paquetes->where('estado', '!=', 'entregado')->values();
         $entregados = $paquetes->where('estado', 'entregado')->values();
         $grupos = array_filter([
-            'Por entregar' => $pendientes,
-            'Entregados' => $entregados,
-        ], fn ($grupo) => $grupo->isNotEmpty());
+            'por-entregar' => ['titulo' => 'Por entregar', 'paquetes' => $pendientes],
+            'entregados' => ['titulo' => 'Entregados', 'paquetes' => $entregados],
+        ], fn ($grupo) => $grupo['paquetes']->isNotEmpty());
         $consulta = rawurlencode('Hola, soy ' . $vendedor->nombre . '. Consulto por mis paquetes.');
         $cuentas = [
             ['numero' => $resumen['oficina'], 'texto' => 'en la oficina'],
             ['numero' => $resumen['domicilio'], 'texto' => 'a domicilio'],
             ['numero' => $resumen['entregados'], 'texto' => $resumen['entregados'] === 1 ? 'entregado' : 'entregados'],
+        ];
+
+        // Los filtros de «Mis paquetes», con las mismas cuentas de arriba (EnlaceVendedor::resumen). Lo que pasó el plazo
+        // de custodia va solo en «Todos».
+        $filtroDe = fn ($p) => match (true) {
+            $p->estado === 'pendiente' && ! $p->domicilio => 'oficina',
+            $p->estado === 'pendiente' => 'domicilio',
+            $p->estado === 'entregado' => 'entregado',
+            default => 'otro',
+        };
+        $filtros = [
+            'todos' => ['texto' => 'Todos', 'numero' => $paquetes->count()],
+            'oficina' => ['texto' => 'En la oficina', 'numero' => $resumen['oficina']],
+            'domicilio' => ['texto' => 'A domicilio', 'numero' => $resumen['domicilio']],
+            'entregado' => ['texto' => 'Entregados', 'numero' => $resumen['entregados']],
+        ];
+        // Lo que encuentra el buscador: el nombre y el número, en minúsculas y sin acentos (el guion busca igual)
+        $paraBuscar = fn ($p) => \Illuminate\Support\Str::lower(\Illuminate\Support\Str::ascii($p->destinatario_nombre . ' ' . $p->codigo));
+
+        // Las pestañas. El número de «Mis paquetes» es lo que todavía no se entregó; el de «Pedidos», los anotados (el
+        // guion lo pone al día al anotar o quitar uno); «Recojo» lleva un punto mientras haya uno por hacer.
+        $hayRecojo = $recojo['pendiente'] !== null;
+        $porEntregar = $pendientes->where('estado', 'pendiente')->count();
+        $pestanas = [
+            'paquetes' => ['texto' => 'Mis paquetes', 'icono' => 'caja', 'numero' => $porEntregar, 'punto' => false,
+                'ayuda' => $porEntregar > 0 ? ($porEntregar === 1 ? '1 por entregar' : $porEntregar . ' por entregar') : null],
+            'pedidos' => ['texto' => 'Pedidos', 'icono' => 'lista', 'numero' => $pedidos->count(), 'punto' => false,
+                'ayuda' => null],
+            'recojo' => ['texto' => 'Recojo', 'icono' => 'camion', 'numero' => null, 'punto' => $hayRecojo,
+                'ayuda' => $hayRecojo ? 'Tiene un recojo pedido' : null],
+            'mes' => ['texto' => 'Mi mes', 'icono' => 'grafico', 'numero' => null, 'punto' => false, 'ayuda' => null],
         ];
     }
 
@@ -37,6 +72,12 @@
 
 @section('titulo', $vendedor ? 'Paquetes de ' . $vendedor->nombre . ' | Encarbox' : 'Enlace no encontrado | Encarbox')
 @section('descripcion', 'Los paquetes que un vendedor dejó en Encarbox y cómo va cada uno.')
+
+{{-- Una página privada: arriba solo el logo y WhatsApp, y abajo un pie corto (publico/layout.blade.php) --}}
+@section('privada', '1')
+@if ($vendedor)
+    @section('whatsapp_texto', 'Hola, soy ' . $vendedor->nombre . '. Consulto por mis paquetes.')
+@endif
 
 @push('cabeza')
     <meta name="robots" content="noindex, nofollow">
@@ -51,6 +92,7 @@
         <script src="{{ $v('js/celular-pais.js') }}" defer></script>
         <script src="{{ $v('js/pedidos-vendedor.js') }}" defer></script>
         <script src="{{ $v('js/recojo-vendedor.js') }}" defer></script>
+        <script src="{{ $v('js/vendedor-pagina.js') }}" defer></script>
     @endpush
 @endif
 
@@ -69,10 +111,13 @@
         </div>
     </section>
 @else
+    {{-- Arriba, corto: quién es y sus tres cuentas --}}
     <section class="cabeza ven-cabeza">
-        <div class="contenedor">
-            <h1>{{ $vendedor->nombre }}</h1>
-            <p>Los paquetes que nos dejó en los últimos {{ EnlaceVendedor::DIAS }} días y cómo va cada uno. Cada vez que abre esta página, está al día.</p>
+        <div class="contenedor ven-cabeza__fila">
+            <div class="ven-cabeza__quien">
+                <p class="ven-cabeza__antes">Su página en Encarbox</p>
+                <h1>{{ $vendedor->nombre }}</h1>
+            </div>
 
             <dl class="ven-cuentas">
                 @foreach ($cuentas as $cuenta)
@@ -86,167 +131,221 @@
     </section>
 
     {{--
-        Los pedidos que anota antes de traerlos (App\Services\PedidosVendedor, 27 de noviembre): uno por uno, pegando una
-        lista o subiendo un Excel. Lo mueve public/js/pedidos-vendedor.js sin recargar la página; sin JavaScript, cada
-        formulario igual guarda y la página vuelve con lo que pasó.
+        Las pestañas (27 de noviembre, a pedido de Franz: la página era larga). Se ve una parte a la vez; en el celular
+        van en una barra fija abajo, como una app, y en la computadora, arriba. Son enlaces a cada parte: sin JavaScript
+        se ven todas, una debajo de la otra, y el enlace lleva a cada una (public/js/vendedor-pagina.js).
     --}}
-    @php
-        $enlace = $vendedor->enlace;
-        $errPedidos = $errors->getBag('pedidos');
-        $avisoPedidos = session('pedidos_aviso');
-        $listaPedidos = $pedidos->map(fn ($p) => \App\Services\PedidosVendedor::paraLaPagina($p));
-    @endphp
-    <section class="seccion ven-pedidos" id="pedidos" data-pedidos
-        data-token="{{ csrf_token() }}"
-        data-base="{{ route('vendedor.pedidos.agregar', ['enlace' => $enlace]) }}"
-        data-maximo="{{ \App\Services\PedidosVendedor::MAXIMO }}">
+    <nav class="ven-pestanas" aria-label="Secciones de su página" data-pestanas>
         <div class="contenedor">
-            <div class="ven-pedidos__cabeza">
-                <h2 class="ven-subtitulo">Pedidos por traer <span data-cuantos>{{ $listaPedidos->count() }}</span></h2>
-                <p>Anote aquí los pedidos que nos va a traer: el nombre de su cliente, su celular y qué es. Cuando los deje en la oficina ya están escritos, y se registran más rápido y sin errores.</p>
-            </div>
-
-            <div class="ven-ped-formas" role="tablist" aria-label="Cómo anotarlos">
-                <button type="button" role="tab" id="ped-tab-uno" aria-controls="ped-uno" aria-selected="true" class="ven-ped-forma" data-forma="uno">Uno por uno</button>
-                <button type="button" role="tab" id="ped-tab-lista" aria-controls="ped-lista" aria-selected="false" tabindex="-1" class="ven-ped-forma" data-forma="lista">Pegar una lista</button>
-                <button type="button" role="tab" id="ped-tab-excel" aria-controls="ped-excel" aria-selected="false" tabindex="-1" class="ven-ped-forma" data-forma="excel">Subir Excel</button>
-            </div>
-
-            <div class="ven-ped-panel">
-                {{-- Uno por uno: Enter en el último campo lo agrega y el cursor vuelve al nombre --}}
-                <form id="ped-uno" role="tabpanel" aria-labelledby="ped-tab-uno" class="ven-ped-uno" method="post"
-                    action="{{ route('vendedor.pedidos.agregar', ['enlace' => $enlace]) }}" novalidate data-panel="uno">
-                    @csrf
-                    <div class="ven-ped-campo">
-                        <label for="ped-nombre">Nombre del destinatario</label>
-                        <input id="ped-nombre" name="nombre" type="text" maxlength="120" autocomplete="off" autocapitalize="words" enterkeyhint="next"
-                            value="{{ old('nombre') }}" placeholder="María Fernández" aria-describedby="ped-error-nombre">
-                        <p class="ven-ped-error" id="ped-error-nombre" data-error="nombre">{{ $errPedidos->first('nombre') }}</p>
-                    </div>
-                    <div class="ven-ped-campo ven-ped-campo--celular">
-                        <label for="ped-celular">Celular</label>
-                        {{-- Con el país a la izquierda (public/js/celular-pais.js): Bolivia si va sin código --}}
-                        <span class="eb-celular" data-celular-grupo>
-                            {!! \App\Support\Telefono::botonPais(old('celular')) !!}
-                            <input id="ped-celular" name="celular" type="tel" inputmode="tel" maxlength="20" autocomplete="off" enterkeyhint="next" data-celular
-                                value="{{ old('celular') }}" placeholder="8 dígitos" aria-describedby="ped-error-celular">
-                        </span>
-                        <p class="ven-ped-error" id="ped-error-celular" data-error="celular">{{ $errPedidos->first('celular') }}</p>
-                    </div>
-                    <div class="ven-ped-campo">
-                        <label for="ped-que">Qué es</label>
-                        <input id="ped-que" name="que_es" type="text" maxlength="120" autocomplete="off" enterkeyhint="done"
-                            value="{{ old('que_es') }}" placeholder="Caja de zapatos" aria-describedby="ped-error-que">
-                        <p class="ven-ped-error" id="ped-error-que" data-error="que_es">{{ $errPedidos->first('que_es') }}</p>
-                    </div>
-                    <button type="submit" class="boton ven-ped-agregar">Agregar</button>
-                </form>
-
-                {{-- Pegar una lista: lo que no se pudo anotar se queda en el cuadro, con lo que le falta --}}
-                <form id="ped-lista" role="tabpanel" aria-labelledby="ped-tab-lista" class="ven-ped-lista-form" method="post"
-                    action="{{ route('vendedor.pedidos.lista', ['enlace' => $enlace]) }}" hidden data-panel="lista">
-                    @csrf
-                    <label for="ped-texto">Pegue su lista: un pedido por renglón, con el nombre, el celular y qué es.</label>
-                    <textarea id="ped-texto" name="texto" rows="7" spellcheck="false"
-                        placeholder="María Fernández, 7890 1234, Caja de zapatos&#10;Juan Pérez - 6543 2109 - Polera talla M">{{ old('texto') }}</textarea>
-                    <p class="ven-ped-ayuda">Puede copiarla de Excel o de WhatsApp, como la tenga: también sirven el nombre, el celular y qué es en renglones seguidos.</p>
-                    <div class="ven-ped-fila">
-                        <button type="submit" class="boton">Agregar estos pedidos</button>
-                        <span class="ven-ped-contador" data-contador aria-live="polite"></span>
-                    </div>
-                </form>
-
-                {{-- Subir Excel: con la plantilla o con su propio Excel (una columna para cada dato) --}}
-                <form id="ped-excel" role="tabpanel" aria-labelledby="ped-tab-excel" class="ven-ped-excel" method="post"
-                    action="{{ route('vendedor.pedidos.excel', ['enlace' => $enlace]) }}" enctype="multipart/form-data" hidden data-panel="excel">
-                    @csrf
-                    <ol class="ven-ped-pasos">
-                        <li><a href="{{ route('vendedor.pedidos.plantilla', ['enlace' => $enlace]) }}" download>Descargue la plantilla</a>, o use su propio Excel con una columna para el nombre, otra para el celular y otra para qué es.</li>
-                        <li>Anote un pedido por fila.</li>
-                        <li>Súbalo aquí. Puede subir hasta {{ \App\Services\PedidosVendedor::FILAS_EXCEL }} pedidos.</li>
-                    </ol>
-                    <div class="ven-ped-fila">
-                        <label class="ven-ped-archivo">
-                            <input type="file" name="archivo" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" data-archivo>
-                            <span data-archivo-nombre>Elegir el archivo</span>
-                        </label>
-                        <button type="submit" class="boton" data-subir>Subir Excel</button>
-                    </div>
-                </form>
-
-                <p class="ven-ped-error ven-ped-error--general" data-error="general" role="alert">{{ $errPedidos->first('general') }}</p>
-                <div class="ven-ped-resultado" data-resultado aria-live="polite" @if (! $avisoPedidos) hidden @endif>{{ $avisoPedidos }}</div>
-            </div>
-
-            <ol class="ven-ped-lista" data-lista aria-label="Pedidos por traer">
-                @foreach ($listaPedidos as $pedido)
-                    @include('publico.parciales.pedido-vendedor', ['pedido' => $pedido, 'enlace' => $enlace])
+            <div class="ven-pestanas__fila" role="tablist">
+                @foreach ($pestanas as $id => $pestana)
+                    <a class="ven-pestana" href="#{{ $id }}" id="pestana-{{ $id }}" role="tab" aria-controls="{{ $id }}" data-pestana="{{ $id }}"
+                        @if ($pestana['ayuda']) aria-describedby="pestana-{{ $id }}-ayuda" @endif>
+                        @include('publico.parciales.icono', ['nombre' => $pestana['icono']])
+                        <span class="ven-pestana__texto">{{ $pestana['texto'] }}</span>
+                        @if ($pestana['numero'] !== null)
+                            <span class="ven-pestana__numero" @if ($id === 'pedidos') data-cuantos-pedidos @endif @if ($pestana['numero'] === 0) hidden @endif>{{ $pestana['numero'] }}</span>
+                        @endif
+                        @if ($pestana['punto'])
+                            <span class="ven-pestana__punto" aria-hidden="true"></span>
+                        @endif
+                        @if ($pestana['ayuda'])
+                            <span class="solo-lectores" id="pestana-{{ $id }}-ayuda">{{ $pestana['ayuda'] }}</span>
+                        @endif
+                    </a>
                 @endforeach
-            </ol>
-            <template data-plantilla>
-                @include('publico.parciales.pedido-vendedor', ['pedido' => null, 'enlace' => $enlace])
-            </template>
-
-            <p class="ven-ped-vacio" data-vacio @if ($listaPedidos->isNotEmpty()) hidden @endif>Todavía no anotó pedidos. Los que anote aparecen aquí.</p>
-
-            <div class="ven-ped-pie">
-                <p>Al traerlos, dígale al personal que ya los anotó: los encuentra por su celular. Lo que no nos traiga en {{ \App\Services\PedidosVendedor::DIAS }} días se borra solo.</p>
-                <form method="post" action="{{ route('vendedor.pedidos.quitar-todos', ['enlace' => $enlace]) }}" data-quitar-todos @if ($listaPedidos->isEmpty()) hidden @endif>
-                    @csrf
-                    @method('DELETE')
-                    <button type="submit" class="ven-ped__boton ven-ped__boton--quitar">Quitar todos</button>
-                </form>
             </div>
         </div>
-    </section>
+    </nav>
 
-    {{-- Pedir que pasen por sus pedidos (App\Services\PedirRecojo, 27 de noviembre) --}}
-    @include('publico.parciales.recojo-vendedor', ['pedidosAnotados' => $listaPedidos->count()])
+    <div class="ven-paneles" data-paneles>
+        {{-- Mis paquetes: con filtros y un buscador; sin JavaScript, las dos listas enteras --}}
+        <section class="seccion ven-cuerpo ven-panel" id="paquetes" role="tabpanel" aria-labelledby="pestana-paquetes" data-seccion="paquetes">
+            <div class="contenedor">
+                <h2 class="ven-subtitulo ven-panel__titulo">Mis paquetes</h2>
 
-    <section class="seccion ven-cuerpo">
-        <div class="contenedor">
-            @forelse ($grupos as $titulo => $grupo)
-                <h2 class="ven-subtitulo">{{ $titulo }} <span>{{ $grupo->count() }}</span></h2>
+                @if ($paquetes->isEmpty())
+                    <div class="ven-vacio">
+                        <p>No nos dejó paquetes en los últimos {{ EnlaceVendedor::DIAS }} días. Cuando nos deje uno, aparece aquí.</p>
+                    </div>
+                @else
+                    <div class="ven-filtros solo-js" data-filtros>
+                        <div class="ven-chips" role="group" aria-label="Mostrar">
+                            @foreach ($filtros as $clave => $filtro)
+                                <button type="button" class="ven-chip" data-filtro="{{ $clave }}" aria-pressed="{{ $clave === 'todos' ? 'true' : 'false' }}"
+                                    @if ($clave !== 'todos' && $filtro['numero'] === 0) hidden @endif>
+                                    {{ $filtro['texto'] }} <span class="ven-chip__numero">{{ $filtro['numero'] }}</span>
+                                </button>
+                            @endforeach
+                        </div>
+                        <label class="ven-buscar">
+                            @include('publico.parciales.icono', ['nombre' => 'buscar'])
+                            <span class="solo-lectores">Buscar un paquete</span>
+                            <input type="search" placeholder="Buscar por nombre o número" autocomplete="off" enterkeyhint="search" data-buscar>
+                        </label>
+                    </div>
 
-                <ol class="ven-lista">
-                    @foreach ($grupo as $paquete)
-                        @php [$estado, $detalle, $tono] = EnlaceVendedor::estado($paquete); @endphp
-                        <li class="ven-paquete">
-                            <div class="ven-paquete__quien">
-                                <span class="ven-paquete__nombre">{{ $paquete->destinatario_nombre }}</span>
-                                <span class="ven-paquete__codigo">{{ $paquete->codigo }}</span>
-                            </div>
-                            <div class="ven-paquete__estado">
-                                <span class="ven-estado ven-estado--{{ $tono }}">
-                                    @if ($iconos[$tono])
-                                        @include('publico.parciales.icono', ['nombre' => $iconos[$tono]])
-                                    @else
-                                        <span class="ven-estado__signo" aria-hidden="true">!</span>
-                                    @endif
-                                    {{ $estado }}
-                                </span>
-                                <span class="ven-paquete__detalle">{{ $detalle }}</span>
-                            </div>
-                            <p class="ven-paquete__fecha">Recibido el {{ EnlaceVendedor::fecha($paquete->created_at) }}</p>
-                        </li>
+                    @foreach ($grupos as $clave => $grupo)
+                        <div class="ven-grupo" data-grupo="{{ $clave }}">
+                            <h3 class="ven-grupo__titulo">{{ $grupo['titulo'] }} <span>{{ $grupo['paquetes']->count() }}</span></h3>
+
+                            <ol class="ven-lista">
+                                @foreach ($grupo['paquetes'] as $paquete)
+                                    @php [$estado, $detalle, $tono] = EnlaceVendedor::estado($paquete); @endphp
+                                    <li class="ven-paquete ven-paquete--{{ $tono }}" data-filtro="{{ $filtroDe($paquete) }}" data-texto="{{ $paraBuscar($paquete) }}">
+                                        <div class="ven-paquete__quien">
+                                            <span class="ven-paquete__nombre">{{ $paquete->destinatario_nombre }}</span>
+                                            <span class="ven-paquete__codigo">{{ $paquete->codigo }}</span>
+                                        </div>
+                                        <div class="ven-paquete__estado">
+                                            <span class="ven-estado ven-estado--{{ $tono }}">
+                                                @if ($iconos[$tono])
+                                                    @include('publico.parciales.icono', ['nombre' => $iconos[$tono]])
+                                                @else
+                                                    <span class="ven-estado__signo" aria-hidden="true">!</span>
+                                                @endif
+                                                {{ $estado }}
+                                            </span>
+                                            <span class="ven-paquete__detalle">{{ $detalle }}</span>
+                                        </div>
+                                        <p class="ven-paquete__fecha">Recibido el {{ EnlaceVendedor::fecha($paquete->created_at) }}</p>
+                                    </li>
+                                @endforeach
+                            </ol>
+                        </div>
+                    @endforeach
+
+                    <p class="ven-sin-resultados" data-sin-resultados hidden>Ningún paquete coincide. Pruebe con otro nombre o número.</p>
+
+                    @if ($paquetes->count() >= EnlaceVendedor::MAXIMO)
+                        <p class="ven-nota">Se muestran sus {{ EnlaceVendedor::MAXIMO }} paquetes más nuevos.</p>
+                    @endif
+                @endif
+            </div>
+        </section>
+
+        {{--
+            Los pedidos que anota antes de traerlos (App\Services\PedidosVendedor, 27 de noviembre): uno por uno, pegando una
+            lista o subiendo un Excel. Lo mueve public/js/pedidos-vendedor.js sin recargar la página; sin JavaScript, cada
+            formulario igual guarda y la página vuelve con lo que pasó.
+        --}}
+        @php
+            $enlace = $vendedor->enlace;
+            $errPedidos = $errors->getBag('pedidos');
+            $avisoPedidos = session('pedidos_aviso');
+            $listaPedidos = $pedidos->map(fn ($p) => \App\Services\PedidosVendedor::paraLaPagina($p));
+        @endphp
+        <section class="seccion ven-pedidos ven-panel" id="pedidos" role="tabpanel" aria-labelledby="pestana-pedidos" data-seccion="pedidos" data-pedidos
+            data-token="{{ csrf_token() }}"
+            data-base="{{ route('vendedor.pedidos.agregar', ['enlace' => $enlace]) }}"
+            data-maximo="{{ \App\Services\PedidosVendedor::MAXIMO }}">
+            <div class="contenedor">
+                <div class="ven-pedidos__cabeza">
+                    <h2 class="ven-subtitulo">Pedidos por traer <span data-cuantos>{{ $listaPedidos->count() }}</span></h2>
+                    <p>Anote aquí los pedidos que nos va a traer: el nombre de su cliente, su celular y qué es. Cuando los deje en la oficina ya están escritos, y se registran más rápido y sin errores.</p>
+                </div>
+
+                <div class="ven-ped-formas" role="tablist" aria-label="Cómo anotarlos">
+                    <button type="button" role="tab" id="ped-tab-uno" aria-controls="ped-uno" aria-selected="true" class="ven-ped-forma" data-forma="uno">Uno por uno</button>
+                    <button type="button" role="tab" id="ped-tab-lista" aria-controls="ped-lista" aria-selected="false" tabindex="-1" class="ven-ped-forma" data-forma="lista">Pegar una lista</button>
+                    <button type="button" role="tab" id="ped-tab-excel" aria-controls="ped-excel" aria-selected="false" tabindex="-1" class="ven-ped-forma" data-forma="excel">Subir Excel</button>
+                </div>
+
+                <div class="ven-ped-panel">
+                    {{-- Uno por uno: Enter en el último campo lo agrega y el cursor vuelve al nombre --}}
+                    <form id="ped-uno" role="tabpanel" aria-labelledby="ped-tab-uno" class="ven-ped-uno" method="post"
+                        action="{{ route('vendedor.pedidos.agregar', ['enlace' => $enlace]) }}" novalidate data-panel="uno">
+                        @csrf
+                        <div class="ven-ped-campo">
+                            <label for="ped-nombre">Nombre del destinatario</label>
+                            <input id="ped-nombre" name="nombre" type="text" maxlength="120" autocomplete="off" autocapitalize="words" enterkeyhint="next"
+                                value="{{ old('nombre') }}" placeholder="María Fernández" aria-describedby="ped-error-nombre">
+                            <p class="ven-ped-error" id="ped-error-nombre" data-error="nombre">{{ $errPedidos->first('nombre') }}</p>
+                        </div>
+                        <div class="ven-ped-campo ven-ped-campo--celular">
+                            <label for="ped-celular">Celular</label>
+                            {{-- Con el país a la izquierda (public/js/celular-pais.js): Bolivia si va sin código --}}
+                            <span class="eb-celular" data-celular-grupo>
+                                {!! \App\Support\Telefono::botonPais(old('celular')) !!}
+                                <input id="ped-celular" name="celular" type="tel" inputmode="tel" maxlength="20" autocomplete="off" enterkeyhint="next" data-celular
+                                    value="{{ old('celular') }}" placeholder="8 dígitos" aria-describedby="ped-error-celular">
+                            </span>
+                            <p class="ven-ped-error" id="ped-error-celular" data-error="celular">{{ $errPedidos->first('celular') }}</p>
+                        </div>
+                        <div class="ven-ped-campo">
+                            <label for="ped-que">Qué es</label>
+                            <input id="ped-que" name="que_es" type="text" maxlength="120" autocomplete="off" enterkeyhint="done"
+                                value="{{ old('que_es') }}" placeholder="Caja de zapatos" aria-describedby="ped-error-que">
+                            <p class="ven-ped-error" id="ped-error-que" data-error="que_es">{{ $errPedidos->first('que_es') }}</p>
+                        </div>
+                        <button type="submit" class="boton ven-ped-agregar">Agregar</button>
+                    </form>
+
+                    {{-- Pegar una lista: lo que no se pudo anotar se queda en el cuadro, con lo que le falta --}}
+                    <form id="ped-lista" role="tabpanel" aria-labelledby="ped-tab-lista" class="ven-ped-lista-form" method="post"
+                        action="{{ route('vendedor.pedidos.lista', ['enlace' => $enlace]) }}" hidden data-panel="lista">
+                        @csrf
+                        <label for="ped-texto">Pegue su lista: un pedido por renglón, con el nombre, el celular y qué es.</label>
+                        <textarea id="ped-texto" name="texto" rows="7" spellcheck="false"
+                            placeholder="María Fernández, 7890 1234, Caja de zapatos&#10;Juan Pérez - 6543 2109 - Polera talla M">{{ old('texto') }}</textarea>
+                        <p class="ven-ped-ayuda">Puede copiarla de Excel o de WhatsApp, como la tenga: también sirven el nombre, el celular y qué es en renglones seguidos.</p>
+                        <div class="ven-ped-fila">
+                            <button type="submit" class="boton">Agregar estos pedidos</button>
+                            <span class="ven-ped-contador" data-contador aria-live="polite"></span>
+                        </div>
+                    </form>
+
+                    {{-- Subir Excel: con la plantilla o con su propio Excel (una columna para cada dato) --}}
+                    <form id="ped-excel" role="tabpanel" aria-labelledby="ped-tab-excel" class="ven-ped-excel" method="post"
+                        action="{{ route('vendedor.pedidos.excel', ['enlace' => $enlace]) }}" enctype="multipart/form-data" hidden data-panel="excel">
+                        @csrf
+                        <ol class="ven-ped-pasos">
+                            <li><a href="{{ route('vendedor.pedidos.plantilla', ['enlace' => $enlace]) }}" download>Descargue la plantilla</a>, o use su propio Excel con una columna para el nombre, otra para el celular y otra para qué es.</li>
+                            <li>Anote un pedido por fila.</li>
+                            <li>Súbalo aquí. Puede subir hasta {{ \App\Services\PedidosVendedor::FILAS_EXCEL }} pedidos.</li>
+                        </ol>
+                        <div class="ven-ped-fila">
+                            <label class="ven-ped-archivo">
+                                <input type="file" name="archivo" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" data-archivo>
+                                <span data-archivo-nombre>Elegir el archivo</span>
+                            </label>
+                            <button type="submit" class="boton" data-subir>Subir Excel</button>
+                        </div>
+                    </form>
+
+                    <p class="ven-ped-error ven-ped-error--general" data-error="general" role="alert">{{ $errPedidos->first('general') }}</p>
+                    <div class="ven-ped-resultado" data-resultado aria-live="polite" @if (! $avisoPedidos) hidden @endif>{{ $avisoPedidos }}</div>
+                </div>
+
+                <ol class="ven-ped-lista" data-lista aria-label="Pedidos por traer">
+                    @foreach ($listaPedidos as $pedido)
+                        @include('publico.parciales.pedido-vendedor', ['pedido' => $pedido, 'enlace' => $enlace])
                     @endforeach
                 </ol>
-            @empty
-                <div class="ven-vacio">
-                    <h2 class="ven-subtitulo">Todavía no hay paquetes</h2>
-                    <p>No nos dejó paquetes en los últimos {{ EnlaceVendedor::DIAS }} días. Cuando nos deje uno, aparece aquí.</p>
+                <template data-plantilla>
+                    @include('publico.parciales.pedido-vendedor', ['pedido' => null, 'enlace' => $enlace])
+                </template>
+
+                <p class="ven-ped-vacio" data-vacio @if ($listaPedidos->isNotEmpty()) hidden @endif>Todavía no anotó pedidos. Los que anote aparecen aquí.</p>
+
+                <div class="ven-ped-pie">
+                    <p>Al traerlos, dígale al personal que ya los anotó: los encuentra por su celular. Lo que no nos traiga en {{ \App\Services\PedidosVendedor::DIAS }} días se borra solo.</p>
+                    <form method="post" action="{{ route('vendedor.pedidos.quitar-todos', ['enlace' => $enlace]) }}" data-quitar-todos @if ($listaPedidos->isEmpty()) hidden @endif>
+                        @csrf
+                        @method('DELETE')
+                        <button type="submit" class="ven-ped__boton ven-ped__boton--quitar">Quitar todos</button>
+                    </form>
                 </div>
-            @endforelse
+            </div>
+        </section>
 
-            @if ($paquetes->count() >= EnlaceVendedor::MAXIMO)
-                <p class="ven-nota">Se muestran sus {{ EnlaceVendedor::MAXIMO }} paquetes más nuevos.</p>
-            @endif
-        </div>
-    </section>
+        {{-- Pedir que pasen por sus pedidos (App\Services\PedirRecojo, 27 de noviembre) --}}
+        @include('publico.parciales.recojo-vendedor', ['pedidosAnotados' => $listaPedidos->count()])
 
-    @if ($meses !== [])
-        <section class="seccion ven-meses">
+        {{-- Mi mes: lo que nos dejó este mes y el anterior, y cómo va (App\Services\ResumenDelMes) --}}
+        <section class="seccion ven-meses ven-panel" id="mes" role="tabpanel" aria-labelledby="pestana-mes" data-seccion="mes">
             <div class="contenedor">
+                @if ($meses !== [])
                 <h2 class="ven-subtitulo">Resumen por mes</h2>
                 <p class="ven-meses__nota">Los paquetes que nos dejó cada mes y cómo van ahora.</p>
 
@@ -310,16 +409,18 @@
                         </article>
                     @endforeach
                 </div>
+                @else
+                    <h2 class="ven-subtitulo ven-panel__titulo">Mi mes</h2>
+                    <p class="ven-meses__nota">Cuando nos deje paquetes, aquí verá cuántos nos dejó cada mes y cómo van.</p>
+                @endif
             </div>
         </section>
-    @endif
+    </div>
 
-    <section class="seccion seccion--papel ven-dudas">
+    {{-- Abajo de todo, corto: a quién escribirle y que el enlace es solo suyo --}}
+    <section class="ven-dudas">
         <div class="contenedor ven-dudas__fila">
-            <div>
-                <h2 class="ven-subtitulo">¿Alguna duda?</h2>
-                <p>Escríbanos por WhatsApp. Este enlace es solo para usted: si cree que alguien más lo tiene, avísenos y le damos uno nuevo.</p>
-            </div>
+            <p><strong>¿Alguna duda?</strong> Escríbanos por WhatsApp. Este enlace es solo para usted: si cree que alguien más lo tiene, avísenos y le damos uno nuevo.</p>
             <div class="ven-dudas__acciones">
                 @foreach ($s['telefonos'] as $tel)
                     <a class="boton boton--oscuro boton--chico" href="https://wa.me/591{{ $tel }}?text={{ $consulta }}" target="_blank" rel="noopener">

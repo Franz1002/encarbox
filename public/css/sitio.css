@@ -1240,6 +1240,48 @@ h3 {
     font-size: 0.88rem;
 }
 
+/* El pie corto de una página privada (la de un vendedor: @section('privada') en layout.blade.php) */
+.pie--simple {
+    padding-top: 22px;
+    padding-bottom: 22px;
+    font-size: 0.88rem;
+}
+
+.pie__simple {
+    display: grid;
+    gap: 6px;
+}
+
+.pie__simple p {
+    margin: 0;
+}
+
+.pie__simple a {
+    color: inherit;
+}
+
+/* La cabecera de una página privada: el logo y WhatsApp siempre en una fila, también en un celular angosto (360 px) */
+.cabecera--privada .cabecera__fila {
+    flex-wrap: nowrap;
+}
+
+@media (max-width: 420px) {
+    .cabecera--privada .marca {
+        gap: 8px;
+        font-size: 1rem;
+    }
+
+    .cabecera--privada .marca img {
+        width: 34px;
+        height: 34px;
+    }
+
+    .cabecera--privada .cabecera__whatsapp {
+        flex: none;
+        padding-inline: 14px;
+    }
+}
+
 /* ---------- Redes sociales, siempre a la vista ---------- */
 
 /* En celulares y tabletas van en una barra abajo, con el nombre de cada red:

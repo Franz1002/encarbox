@@ -210,10 +210,50 @@ class VendedoresTest extends TestCase
         $this->assertMatchesRegularExpression('#<dt>entregado</dt>\s*<dd>1</dd>#', $html);
 
         // Lo entregado va solo en su grupo, abajo
-        [$porEntregar, $entregados] = explode('ven-subtitulo">Entregados', $html, 2);
+        [$porEntregar, $entregados] = explode('data-grupo="entregados"', $html, 2);
         $this->assertStringNotContainsString($entregado->codigo, $porEntregar);
         $this->assertStringContainsString($noEstaba->codigo, $porEntregar);
         $this->assertStringContainsString($entregado->codigo, $entregados);
+    }
+
+    /**
+     * Desde el 27 de noviembre, a pedido de Franz (la página era larga, como una de publicidad): ordenada como una app, con
+     * cuatro pestañas, los filtros de «Mis paquetes» y una cabecera simple, sin el menú del sitio.
+     */
+    public function test_la_pagina_va_en_pestanas_con_la_cabecera_simple(): void
+    {
+        $vendedor = Vendedor::anotar('70000099', "Tienda D'Sol");
+        $this->deTiendaSol(['destinatario_nombre' => 'Ana Rojas']);
+        $this->deTiendaSol(['destinatario_nombre' => 'José Pérez'], ['domicilio' => true, 'domicilio_estado' => 'programado', 'domicilio_pagado_at' => now()]);
+        $entregado = $this->deTiendaSol(['destinatario_nombre' => 'Rosa Quispe'], ['estado' => 'entregado', 'fecha_entrega' => now()]);
+
+        $html = (string) $this->get('/v/' . $vendedor->enlace)->assertOk()->getContent();
+
+        // Las cuatro pestañas, cada una con su parte de la página, en el mismo orden
+        foreach (['paquetes', 'pedidos', 'recojo', 'mes'] as $id) {
+            $this->assertStringContainsString('href="#' . $id . '" id="pestana-' . $id . '"', $html);
+            $this->assertMatchesRegularExpression('#id="' . $id . '" role="tabpanel"[^>]*data-seccion="' . $id . '"#', $html);
+        }
+        $this->assertMatchesRegularExpression('#Mis paquetes.*Pedidos.*Recojo.*Mi mes#s', $html);
+        $this->assertStringContainsString('js/vendedor-pagina.js', $html);
+
+        // En «Mis paquetes», los filtros con sus cuentas y cada paquete con su filtro y lo que encuentra el buscador
+        $this->assertMatchesRegularExpression('#data-filtro="oficina"[^>]*>\s*En la oficina <span class="ven-chip__numero">1</span>#', $html);
+        $this->assertMatchesRegularExpression('#data-filtro="domicilio"[^>]*>\s*A domicilio <span class="ven-chip__numero">1</span>#', $html);
+        $this->assertMatchesRegularExpression('#data-filtro="entregado"[^>]*>\s*Entregados <span class="ven-chip__numero">1</span>#', $html);
+        $this->assertStringContainsString('data-filtro="domicilio" data-texto="jose perez enb-', $html);
+        $this->assertStringContainsString('data-filtro="entregado" data-texto="rosa quispe ' . strtolower($entregado->codigo) . '"', $html);
+
+        // La cabecera simple: el logo y WhatsApp con su mensaje ya escrito; sin el menú del sitio ni los botones flotantes
+        $this->assertStringContainsString('cabecera--privada', $html);
+        $this->assertStringContainsString('cabecera__whatsapp" href="https://wa.me/' . config('encarbox.sitio.whatsapp')
+            . '?text=' . rawurlencode("Hola, soy Tienda D'Sol. Consulto por mis paquetes.") . '"', $html);
+        $this->assertStringNotContainsString('data-menu-boton', $html);
+        $this->assertStringNotContainsString('class="redes"', $html);
+        $this->assertStringContainsString('pie--simple', $html);
+
+        // Las páginas del sitio siguen con su menú
+        $this->get('/')->assertOk()->assertSee('data-menu-boton', false)->assertDontSee('cabecera--privada', false);
     }
 
     public function test_los_estados_en_palabras_del_vendedor(): void
