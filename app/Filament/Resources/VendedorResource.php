@@ -6,6 +6,7 @@ use App\Filament\Resources\VendedorResource\Pages;
 use App\Models\Bitacora;
 use App\Models\Vendedor;
 use App\Services\EnlaceVendedor;
+use App\Services\PedidosVendedor;
 use App\Services\PlazoCustodia;
 use App\Services\Recojos;
 use App\Services\ResumenDelMes;
@@ -105,6 +106,8 @@ class VendedorResource extends Resource
                     'paquetes as en_oficina' => fn (Builder $q) => $q->where('estado', 'pendiente')->where('domicilio', false),
                     // Los que cumplieron los 30 días y falta avisarle (App\Services\PlazoCustodia)
                     'paquetes as por_avisar' => fn (Builder $q) => PlazoCustodia::porAvisar($q),
+                    // Los pedidos que anotó en su página y todavía no trae (App\Services\PedidosVendedor)
+                    'pedidos as por_traer' => fn (Builder $q) => PedidosVendedor::porTraer($q),
                 ])
                 ->withMax('paquetes as ultimo_paquete', 'created_at'))
             ->defaultSort('ultimo_paquete', 'desc')
@@ -125,7 +128,10 @@ class VendedorResource extends Resource
                 Tables\Columns\TextColumn::make('recientes')
                     ->label('Últimos ' . EnlaceVendedor::DIAS . ' días')
                     ->formatStateUsing(fn ($state): string => $paquetes($state))
-                    ->description(fn (Vendedor $record): ?string => (int) $record->en_oficina > 0 ? (int) $record->en_oficina . ' en la oficina' : null)
+                    ->description(fn (Vendedor $record): ?string => implode(' · ', array_filter([
+                        (int) $record->en_oficina > 0 ? (int) $record->en_oficina . ' en la oficina' : null,
+                        (int) $record->por_traer > 0 ? ((int) $record->por_traer === 1 ? '1 pedido anotado' : (int) $record->por_traer . ' pedidos anotados') : null,
+                    ])) ?: null)
                     ->sortable()
                     ->visibleFrom('md'),
 

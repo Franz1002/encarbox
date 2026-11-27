@@ -52,6 +52,12 @@ class Vendedor extends Model
         return $this->belongsTo(User::class, 'enlace_enviado_por');
     }
 
+    /** Los pedidos que anotó en su página antes de traerlos (App\Services\PedidosVendedor). */
+    public function pedidos(): HasMany
+    {
+        return $this->hasMany(PedidoVendedor::class);
+    }
+
     public function recojos(): HasMany
     {
         return $this->hasMany(Recojo::class);

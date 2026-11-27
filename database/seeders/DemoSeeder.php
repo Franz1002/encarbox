@@ -16,6 +16,7 @@ use App\Services\ComprobantePago;
 use App\Services\Incidencias;
 use App\Services\PaquetesSinRecoger;
 use App\Services\QrCobro;
+use App\Services\PedidosVendedor;
 use App\Services\Recojos;
 use App\Services\TarifaDomicilio;
 use App\Services\WhatsApp\CloudApi;
@@ -484,11 +485,20 @@ class DemoSeeder extends Seeder
         ]);
     }
 
-    /** Los vendedores: a uno ya se le envió su enlace, y otro tiene un recojo para hoy, con su ubicación. */
+    /**
+     * Los vendedores: a uno ya se le envió su enlace y anotó ahí tres pedidos que todavía no trae (se traen con «Traer
+     * pedidos de un vendedor» al registrar), y otro tiene un recojo para hoy, con su ubicación.
+     */
     private function vendedores(array $tiendaSol, array $tecno): void
     {
-        Vendedor::query()->where('telefono', $tiendaSol[1])->first()
-            ?->forceFill(['enlace_enviado_at' => now()->subDays(2), 'enlace_enviado_por' => $this->caja->id])->save();
+        $sol = Vendedor::query()->where('telefono', $tiendaSol[1])->first();
+        $sol?->forceFill(['enlace_enviado_at' => now()->subDays(2), 'enlace_enviado_por' => $this->caja->id])->save();
+
+        if ($sol !== null) {
+            foreach ([['Lorena Vargas', 'Vestido azul talla S'], ['Marcelo Gutiérrez', 'Zapatillas 42'], ['Patricia Soliz', 'Cartera negra']] as [$nombre, $queEs]) {
+                PedidosVendedor::agregar($sol, ['nombre' => $nombre, 'celular' => $this->nuevoCelular(), 'que_es' => $queEs]);
+            }
+        }
 
         $tecnoCbba = Vendedor::query()->where('telefono', $tecno[1])->first();
 

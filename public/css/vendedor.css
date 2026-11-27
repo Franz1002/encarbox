@@ -254,6 +254,448 @@
     color: var(--tinta-2);
 }
 
+/* ---------- Pedidos por traer (App\Services\PedidosVendedor, public/js/pedidos-vendedor.js) ---------- */
+
+.ven-pedidos {
+    --ped-error: #b42318;
+    padding-block: clamp(36px, 6vw, 64px);
+    background: var(--papel);
+}
+
+.ven-pedidos__cabeza p {
+    max-width: 46rem;
+    margin: -8px 0 20px;
+    color: var(--tinta-2);
+}
+
+/* Lo que pasa sin JavaScript: «Corregir» no sirve, el resto sí */
+html:not(.js) .solo-js {
+    display: none !important;
+}
+
+/* Las tres formas, como pestañas: una pastilla por forma */
+.ven-ped-formas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 14px;
+}
+
+.ven-ped-forma {
+    min-height: 44px;
+    padding: 9px 18px;
+    border: 2px solid var(--linea);
+    border-radius: 999px;
+    background: var(--blanco);
+    color: var(--tinta);
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.ven-ped-forma:hover {
+    border-color: #b9c5e2;
+}
+
+.ven-ped-forma[aria-selected="true"] {
+    border-color: var(--azul);
+    background: var(--azul);
+    color: #fff;
+}
+
+.ven-ped-forma:focus-visible {
+    outline: 3px solid var(--foco);
+    outline-offset: 2px;
+}
+
+.ven-ped-panel {
+    display: grid;
+    gap: 12px;
+    padding: clamp(18px, 3vw, 28px);
+    border-radius: var(--radio);
+    background: var(--blanco);
+    box-shadow: 0 24px 50px -38px rgba(0, 17, 71, 0.45);
+}
+
+/* Lo escondido, escondido aunque su regla diga otra cosa (las filas y sus partes son grid) */
+.ven-pedidos [hidden] {
+    display: none !important;
+}
+
+/* Uno por uno: los tres campos y «Agregar» en una fila; en el celular, uno debajo del otro */
+.ven-ped-uno {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.8fr) minmax(0, 1.3fr) auto;
+    gap: 12px 14px;
+    align-items: start;
+}
+
+.ven-ped-campo {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+}
+
+.ven-ped-campo label,
+.ven-ped-lista-form > label {
+    font-weight: 700;
+    line-height: 1.3;
+}
+
+.ven-pedidos input[type="text"],
+.ven-pedidos input[type="tel"],
+.ven-pedidos textarea {
+    width: 100%;
+    min-height: 50px;
+    padding: 10px 14px;
+    border: 2px solid var(--linea);
+    border-radius: 12px;
+    background: var(--papel);
+    color: var(--tinta);
+    font: inherit;
+}
+
+.ven-pedidos textarea {
+    min-height: 168px;
+    resize: vertical;
+    font-family: var(--mono);
+    font-size: 0.95rem;
+    line-height: 1.5;
+}
+
+.ven-pedidos input::placeholder,
+.ven-pedidos textarea::placeholder {
+    color: #8f9abb;
+    opacity: 1;
+}
+
+.ven-pedidos input:focus,
+.ven-pedidos textarea:focus {
+    border-color: var(--tinta);
+    background: var(--blanco);
+}
+
+.ven-pedidos [aria-invalid="true"] {
+    border-color: var(--ped-error) !important;
+    background: #fff6f5 !important;
+}
+
+/* «Agregar» a la altura de los campos (debajo de su título) */
+.ven-ped-agregar {
+    margin-top: calc(1.3em + 6px);
+    min-height: 50px;
+}
+
+.ven-ped-error {
+    margin: 0;
+    color: var(--ped-error);
+    font-size: 0.92rem;
+    font-weight: 600;
+    line-height: 1.35;
+}
+
+.ven-ped-error:empty {
+    display: none;
+}
+
+.ven-ped-lista-form,
+.ven-ped-excel {
+    display: grid;
+    gap: 10px;
+}
+
+.ven-ped-ayuda {
+    margin: 0;
+    color: var(--tinta-2);
+    font-size: 0.92rem;
+}
+
+.ven-ped-fila {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 16px;
+}
+
+.ven-ped-contador {
+    color: var(--tinta-2);
+    font-size: 0.92rem;
+}
+
+.ven-ped-pasos {
+    display: grid;
+    gap: 8px;
+    margin: 0 0 6px;
+    padding-left: 1.3em;
+}
+
+.ven-ped-pasos a {
+    color: var(--tinta);
+    font-weight: 700;
+}
+
+/* Elegir el archivo: el botón del navegador queda escondido detrás de uno con la forma del sitio */
+.ven-ped-archivo {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    max-width: 100%;
+    min-height: 48px;
+    padding: 10px 18px;
+    border: 2px dashed #b9c5e2;
+    border-radius: 12px;
+    background: var(--papel);
+    color: var(--tinta);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.ven-ped-archivo span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ven-ped-archivo input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    opacity: 0;
+    cursor: pointer;
+}
+
+.ven-ped-archivo:focus-within {
+    outline: 3px solid var(--foco);
+    outline-offset: 2px;
+}
+
+.ven-ped-archivo--elegido {
+    border-style: solid;
+    border-color: var(--verde-tinta);
+}
+
+/* Lo que pasó: «Se anotaron 12» en verde; lo que faltó, en una lista */
+.ven-ped-resultado {
+    padding: 12px 16px;
+    border-radius: 12px;
+    background: #dff8ef;
+    color: var(--verde-tinta);
+    font-weight: 600;
+}
+
+.ven-ped-resultado--aviso {
+    background: #fdf0d5;
+    color: #8a4b08;
+}
+
+.ven-ped-resultado ul {
+    display: grid;
+    gap: 4px;
+    margin: 8px 0 0;
+    padding-left: 1.2em;
+    font-weight: 500;
+}
+
+.ven-ped-resultado button {
+    margin-left: 6px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 800;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+/* La lista de pedidos */
+.ven-ped-lista {
+    display: grid;
+    margin: 22px 0 0;
+    padding: 0;
+    list-style: none;
+    counter-reset: pedido;
+}
+
+.ven-ped-lista:empty {
+    display: none;
+}
+
+.ven-ped {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px 16px;
+    align-items: center;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--linea);
+    counter-increment: pedido;
+}
+
+.ven-ped:first-child {
+    border-top: 1px solid var(--linea);
+}
+
+.ven-ped__datos {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(90px, 0.5fr) minmax(0, 1.3fr);
+    gap: 4px 16px;
+    align-items: baseline;
+}
+
+/* El número de orden, como en la lista del registro */
+.ven-ped__nombre::before {
+    content: counter(pedido) ". ";
+    color: var(--tinta-2);
+    font-weight: 600;
+}
+
+.ven-ped__nombre {
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.ven-ped__celular {
+    font-family: var(--mono);
+    font-size: 0.95rem;
+}
+
+.ven-ped__que {
+    color: var(--tinta-2);
+    overflow-wrap: anywhere;
+}
+
+.ven-ped__acciones {
+    display: flex;
+    gap: 6px;
+}
+
+.ven-ped__acciones form {
+    margin: 0;
+}
+
+.ven-ped__boton {
+    min-height: 40px;
+    padding: 6px 12px;
+    border: 1px solid var(--linea);
+    border-radius: 10px;
+    background: var(--blanco);
+    color: var(--tinta);
+    font: inherit;
+    font-size: 0.92rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.ven-ped__boton:hover {
+    border-color: #b9c5e2;
+}
+
+.ven-ped__boton--quitar {
+    color: var(--ped-error);
+}
+
+.ven-ped__boton--guardar {
+    border-color: var(--azul);
+    background: var(--azul);
+    color: #fff;
+}
+
+/* Recién anotado: un momento en verde */
+.ven-ped--nuevo {
+    animation: ven-ped-nuevo 1.6s ease-out;
+}
+
+@keyframes ven-ped-nuevo {
+    from { background: #c9f5e6; }
+    to { background: transparent; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ven-ped--nuevo {
+        animation: none;
+    }
+}
+
+/* Corrigiendo: los tres campos en la fila */
+.ven-ped--editando .ven-ped__datos {
+    grid-template-columns: minmax(0, 1.2fr) minmax(110px, 0.6fr) minmax(0, 1.3fr);
+    gap: 8px;
+}
+
+.ven-ped--editando input {
+    min-height: 44px !important;
+    padding: 8px 10px !important;
+}
+
+.ven-ped--editando .ven-ped__nombre::before {
+    content: none;
+}
+
+.ven-ped__error {
+    grid-column: 1 / -1;
+}
+
+.ven-ped-vacio {
+    margin: 18px 0 0;
+    color: var(--tinta-2);
+}
+
+.ven-ped-pie {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 24px;
+    margin-top: 18px;
+}
+
+.ven-ped-pie p {
+    max-width: 46rem;
+    margin: 0;
+    color: var(--tinta-2);
+    font-size: 0.95rem;
+}
+
+.ven-ped-pie form {
+    margin: 0;
+}
+
+@media (max-width: 760px) {
+    .ven-ped-uno {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .ven-ped-agregar {
+        margin-top: 4px;
+        width: 100%;
+    }
+
+    /* Los datos uno debajo del otro y los botones al costado, uno encima del otro: así cada pedido es corto */
+    .ven-ped__datos,
+    .ven-ped--editando .ven-ped__datos {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .ven-ped__acciones {
+        flex-direction: column;
+    }
+
+    /* Corrigiendo, los campos a todo el ancho y los botones debajo */
+    .ven-ped--editando {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .ven-ped--editando .ven-ped__acciones {
+        flex-direction: row;
+        justify-content: flex-end;
+    }
+
+    .ven-ped-forma {
+        flex: 1 1 auto;
+        padding-inline: 12px;
+    }
+}
+
 /* ---------- Abajo: dudas ---------- */
 
 .ven-dudas {
@@ -317,6 +759,7 @@
 }
 
 @media print {
+    .ven-pedidos,
     .ven-dudas {
         display: none;
     }
