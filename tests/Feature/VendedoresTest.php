@@ -176,7 +176,10 @@ class VendedoresTest extends TestCase
             'domicilio' => true, 'domicilio_estado' => 'entregado', 'estado' => 'entregado', 'fecha_entrega' => '2026-11-17 10:30:00', 'created_at' => now()->subDays(3),
         ]);
         $noEstaba = $this->deTiendaSol(['destinatario_nombre' => 'Pedro Gutiérrez'], ['domicilio' => true, 'domicilio_estado' => 'no_estaba']);
-        $viejo = $this->deTiendaSol(['destinatario_nombre' => 'Paquete Viejo'], ['created_at' => now()->subDays(31)]);
+        // Desde el 27 de noviembre, lo que todavía espera se ve aunque tenga más de 30 días (es cuando cumple el plazo de
+        // custodia y se le avisa: App\Services\PlazoCustodia); lo ya entregado de hace más de 30 días, no
+        $viejo = $this->deTiendaSol(['destinatario_nombre' => 'Paquete Viejo'], ['created_at' => now()->subDays(31), 'estado' => 'entregado', 'fecha_entrega' => now()->subDays(25)]);
+        $esperaHace = $this->deTiendaSol(['destinatario_nombre' => 'Espera Hace Mucho'], ['created_at' => now()->subDays(40)]);
         $ajeno = $this->paquete(['destinatario_nombre' => 'De Otra Tienda', 'remitente_telefono' => '70000098']);
 
         $respuesta = $this->get('/v/' . $vendedor->enlace)
@@ -191,17 +194,18 @@ class VendedoresTest extends TestCase
             ->assertSeeInOrder(['Por entregar', 'Entregados'])
             // Los más nuevos primero
             ->assertSeeInOrder([$nuevo->codigo, $olvidado->codigo])
-            // Más de 30 días, o de otro vendedor: no
+            // Lo entregado de hace más de 30 días, o de otro vendedor: no
             ->assertDontSee([$viejo->codigo, 'Paquete Viejo', $ajeno->codigo, 'De Otra Tienda'])
+            ->assertSee([$esperaHace->codigo, 'Espera Hace Mucho'])
             // Sin montos ni celulares
             ->assertDontSee(['Bs', '15.00', '70000001', '70000099']);
 
         $this->assertStringContainsString('no-store', (string) $respuesta->headers->get('Cache-Control'));
         $html = (string) $respuesta->getContent();
 
-        // Las cuentas de arriba: 2 en la oficina, 3 a domicilio, 1 entregado
-        $this->assertSame(['oficina' => 2, 'domicilio' => 3, 'entregados' => 1], EnlaceVendedor::resumen(EnlaceVendedor::paquetes($vendedor)));
-        $this->assertMatchesRegularExpression('#<dt>en la oficina</dt>\s*<dd>2</dd>#', $html);
+        // Las cuentas de arriba: 3 en la oficina (con el que espera hace 40 días), 3 a domicilio, 1 entregado
+        $this->assertSame(['oficina' => 3, 'domicilio' => 3, 'entregados' => 1], EnlaceVendedor::resumen(EnlaceVendedor::paquetes($vendedor)));
+        $this->assertMatchesRegularExpression('#<dt>en la oficina</dt>\s*<dd>3</dd>#', $html);
         $this->assertMatchesRegularExpression('#<dt>a domicilio</dt>\s*<dd>3</dd>#', $html);
         $this->assertMatchesRegularExpression('#<dt>entregado</dt>\s*<dd>1</dd>#', $html);
 

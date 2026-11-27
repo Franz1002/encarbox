@@ -4,7 +4,9 @@ namespace App\Filament\Resources\PackageResource\Pages;
 
 use App\Filament\Pages\MapaDomicilios;
 use App\Filament\Resources\PackageResource;
+use App\Models\Package;
 use App\Services\PaquetesSinRecoger;
+use App\Services\PlazoCustodia;
 use App\Support\Pantalla;
 use App\Support\VistaPaquetes;
 use Filament\Actions;
@@ -92,6 +94,20 @@ class ListPackages extends ListRecords
                 ->visible(fn (): bool => static::VISTA === VistaPaquetes::OFICINA
                     && ! ($this->tableFilters['sin_recoger']['isActive'] ?? false)
                     && PaquetesSinRecoger::cuantos() > 0),
+
+            // En "Retiro en oficina", mientras falte avisarle al remitente de un paquete que cumplió los 30 días
+            // (App\Services\PlazoCustodia): pone el filtro "30 días o más", con los que tienen «Avisar al remitente»
+            Actions\Action::make('plazo')
+                ->label(PlazoCustodia::dias() . ' días o más')
+                ->icon('heroicon-o-archive-box')
+                ->color('gray')
+                ->badge(fn (): int => PlazoCustodia::porAvisar(Package::query())->count())
+                ->badgeColor('danger')
+                ->tooltip('Los que cumplieron ' . PlazoCustodia::dias() . ' días sin que los recojan: a los que tienen «Avisar al remitente» les falta el aviso al vendedor')
+                ->url(fn (): string => static::getUrl(['tableFilters' => ['vencidos' => ['isActive' => true]]]))
+                ->visible(fn (): bool => static::VISTA === VistaPaquetes::OFICINA
+                    && ! ($this->tableFilters['vencidos']['isActive'] ?? false)
+                    && PlazoCustodia::porAvisar(Package::query())->exists()),
 
             Actions\CreateAction::make(),
         ];
