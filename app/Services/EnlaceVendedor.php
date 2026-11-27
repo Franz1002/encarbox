@@ -109,6 +109,8 @@ final class EnlaceVendedor
 
         return 'Hola' . ($nombre !== '' && $nombre !== 'Sin nombre' ? ", {$nombre}" : '') . '. Le escribimos de Encarbox. '
             . 'En este enlace puede ver, cuando quiera, cómo van los paquetes que nos deja: ' . $vendedor->url()
+            // Desde el 27 de noviembre: que sepa que puede tenerla como una app (el aviso de su página la instala)
+            . ' Puede tener su página en el celular como una app: al abrirla, toque «Instalar».'
             . ' Es solo para usted: por favor, no lo comparta. ¡Gracias por confiar en nosotros!';
     }
 

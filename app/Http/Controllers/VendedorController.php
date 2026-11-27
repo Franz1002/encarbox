@@ -8,6 +8,7 @@ use App\Services\EnlaceVendedor;
 use App\Services\PedidosVendedor;
 use App\Services\PedirRecojo;
 use App\Services\ResumenDelMes;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
@@ -56,6 +57,51 @@ class VendedorController extends Controller
             // Abajo, este mes y el anterior: lo que nos dejó cada mes y cómo va (App\Services\ResumenDelMes)
             'meses' => ResumenDelMes::paraSuPagina($vendedor),
         ]));
+    }
+
+    /**
+     * Su página como una app en el celular (27 de noviembre, a pedido de Franz): el manifiesto que lee el navegador para
+     * instalarla. Abre en su enlace y solo dentro de él (scope), con el nombre «Encarbox» y el ícono del cubo. Lleva el
+     * enlace, así que va como la página: sin guardarse y sin buscadores. Un enlace que no existe se anota, como en la
+     * página: no sirve para probar enlaces sin que quede en el registro.
+     */
+    public function manifiesto(string $enlace): JsonResponse
+    {
+        $vendedor = Vendedor::query()->where('enlace', $enlace)->first();
+
+        if ($vendedor === null) {
+            if (! auth()->check()) {
+                Acceso::anotar('vendedor_fallido');
+            }
+
+            abort(404);
+        }
+
+        $inicio = $vendedor->url();
+
+        $respuesta = response()->json([
+            'id' => $inicio,
+            'name' => 'Encarbox',
+            'short_name' => 'Encarbox',
+            'description' => 'Sus paquetes en Encarbox: cómo van, sus pedidos por traer y sus recojos.',
+            'lang' => 'es',
+            'dir' => 'ltr',
+            'start_url' => $inicio,
+            'scope' => $inicio,
+            'display' => 'standalone',
+            'background_color' => '#001147',
+            'theme_color' => '#001147',
+            'icons' => [
+                ['src' => asset('img/pwa/icono-192.png'), 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'any'],
+                ['src' => asset('img/pwa/icono-512.png'), 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'any'],
+                ['src' => asset('img/pwa/icono-maskable-512.png'), 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'maskable'],
+            ],
+        ], 200, ['Content-Type' => 'application/manifest+json'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+
+        $respuesta->headers->set('Cache-Control', 'no-store, private');
+        $respuesta->headers->set('X-Robots-Tag', 'noindex, nofollow');
+
+        return $respuesta;
     }
 
     /** Lo de un vendedor no queda guardado en el navegador ni en un buscador. */
