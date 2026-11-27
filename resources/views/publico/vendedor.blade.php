@@ -256,6 +256,15 @@
                         <p class="ven-nota">Se muestran sus {{ EnlaceVendedor::MAXIMO }} paquetes más nuevos.</p>
                     @endif
                 @endif
+
+                {{-- Su reseña en Google, cuando ya le entregamos algo (parciales/resena-google.blade.php) --}}
+                @if ($paquetes->contains('estado', 'entregado'))
+                    @include('publico.parciales.resena-google', [
+                        'id' => 'vendedor',
+                        'titulo' => '¿Le gusta nuestro servicio?',
+                        'texto' => 'Su reseña en Google ayuda a que más tiendas nos encuentren. Toma un minuto.',
+                    ])
+                @endif
             </div>
         </section>
 

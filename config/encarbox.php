@@ -134,6 +134,10 @@ return [
         'recojo_gratis_desde' => 10,
         'plazo_custodia_dias' => 30,
         'plazo_abandono_dias' => 15,
+        // El enlace de la ficha de Encarbox en Google que abre la ventana para dejar una reseña (Perfil de Empresa →
+        // «Pedir reseñas»; lo pasó Franz el 27 de noviembre). Va en el seguimiento de un paquete entregado y en la página
+        // del vendedor (parciales/resena-google.blade.php). Vacío, no se pide reseña en ningún lado
+        'resenas_google' => 'https://g.page/r/CZe8J6hdtkp4ECE/review',
         'tope_sin_valor_bs' => 100,
         'titular_legal' => env('SITIO_TITULAR_LEGAL', ''),
         'nit' => env('SITIO_NIT', ''),

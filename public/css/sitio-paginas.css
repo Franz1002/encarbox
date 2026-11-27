@@ -853,3 +853,45 @@
 .seccion--recorrido {
     padding-top: 8px;
 }
+
+/* ---------- «Dejar mi reseña en Google» (parciales/resena-google.blade.php): el seguimiento y la página del vendedor ---------- */
+
+.resena {
+    max-width: 34rem;
+    margin: 28px auto 0;
+    padding: 22px 22px 24px;
+    border: 1px solid var(--linea);
+    border-radius: var(--radio);
+    background: var(--blanco);
+    color: var(--tinta);
+    text-align: center;
+}
+
+.resena__estrellas {
+    margin: 0 0 6px;
+    color: #f5b301;
+    font-size: 1.6rem;
+    letter-spacing: 4px;
+}
+
+.resena__titulo {
+    margin: 0 0 6px;
+    font-size: 1.25rem;
+}
+
+.resena__texto {
+    margin: 0 0 16px;
+    color: var(--tinta-2);
+    line-height: 1.5;
+}
+
+.seg-resena {
+    padding-block: 0 clamp(32px, 5vw, 56px);
+}
+
+@media print {
+    .resena,
+    .seg-resena {
+        display: none !important;
+    }
+}
