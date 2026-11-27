@@ -610,6 +610,332 @@ html:not(.js) .solo-js {
     to { background: transparent; }
 }
 
+/* ---------- Recojo de sus pedidos (App\Services\PedirRecojo, public/js/recojo-vendedor.js) ---------- */
+
+.ven-recojo {
+    --rec-error: #b42318;
+    padding-block: clamp(36px, 6vw, 64px);
+}
+
+.ven-recojo [hidden] {
+    display: none !important;
+}
+
+.ven-rec-intro {
+    max-width: 46rem;
+    margin: -8px 0 18px;
+    color: var(--tinta-2);
+}
+
+/* Cómo va el que pidió: un recuadro con el camión; en verde, ya con quien va */
+.ven-rec-estado {
+    display: flex;
+    gap: 14px;
+    align-items: flex-start;
+    max-width: 46rem;
+    margin-bottom: 16px;
+    padding: 16px 18px;
+    border: 2px solid #f1d199;
+    border-radius: 16px;
+    background: #fdf6e7;
+}
+
+.ven-rec-estado--confirmado {
+    border-color: #a7e6d1;
+    background: #e8faf3;
+}
+
+.ven-rec-estado .icono {
+    flex: none;
+    width: 28px;
+    height: 28px;
+    color: var(--tinta);
+}
+
+.ven-rec-estado p {
+    margin: 0;
+    color: var(--tinta-2);
+}
+
+.ven-rec-estado .ven-rec-estado__titulo {
+    margin-bottom: 4px;
+    color: var(--tinta);
+    font-weight: 700;
+}
+
+.ven-rec-estado a {
+    color: var(--verde-tinta);
+    font-weight: 700;
+}
+
+.ven-rec-recogido {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    max-width: 46rem;
+    margin: 0 0 14px;
+    color: var(--verde-tinta);
+    font-weight: 600;
+}
+
+.ven-rec-recogido .icono {
+    flex: none;
+    width: 20px;
+    height: 20px;
+}
+
+/* Lo que pasó al guardar */
+.ven-rec-resultado {
+    max-width: 46rem;
+    margin: 0 0 16px;
+    padding: 12px 16px;
+    border-radius: 12px;
+    background: #dff8ef;
+    color: var(--verde-tinta);
+    font-weight: 600;
+}
+
+/* «Pedir un recojo», «Cambiar…» y «Cancelar…»: se abren en el lugar, sin JavaScript */
+.ven-rec-acciones {
+    display: grid;
+    gap: 10px;
+    justify-items: start;
+}
+
+.ven-rec-desplegable {
+    width: 100%;
+    max-width: 46rem;
+}
+
+.ven-rec-desplegable > summary {
+    width: fit-content;
+    list-style: none;
+    cursor: pointer;
+}
+
+.ven-rec-desplegable > summary::-webkit-details-marker {
+    display: none;
+}
+
+/* Abierto, el botón que lo abrió se queda como título del formulario */
+.ven-rec-desplegable[open] > summary.boton {
+    margin-bottom: 14px;
+}
+
+.ven-rec-enlace {
+    padding: 8px 2px;
+    color: var(--rec-error);
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.ven-rec-seguro {
+    display: grid;
+    gap: 12px;
+    justify-items: start;
+    margin-top: 6px;
+    padding: 16px 18px;
+    border: 2px solid #f3c5c0;
+    border-radius: 16px;
+    background: #fff6f5;
+}
+
+.ven-rec-seguro p {
+    margin: 0;
+}
+
+.ven-rec-boton-peligro {
+    background: var(--rec-error);
+    color: #fff;
+}
+
+.ven-rec-boton-peligro:hover {
+    background: #8f1b12;
+}
+
+/* El formulario */
+.ven-rec-form {
+    display: grid;
+    gap: 18px;
+    padding: clamp(18px, 3vw, 28px);
+    border: 1px solid var(--linea);
+    border-radius: var(--radio);
+    background: var(--blanco);
+    box-shadow: 0 24px 50px -38px rgba(0, 17, 71, 0.45);
+}
+
+.ven-rec-grupo {
+    display: grid;
+    gap: 10px;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.ven-rec-grupo legend,
+.ven-rec-campo label {
+    padding: 0;
+    font-weight: 700;
+    line-height: 1.3;
+}
+
+.ven-rec-grupo legend {
+    margin-bottom: 10px;
+}
+
+/* Los días y el horario, como pastillas para tocar con el dedo */
+.ven-rec-opciones {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.ven-rec-opcion {
+    position: relative;
+    cursor: pointer;
+}
+
+.ven-rec-opcion input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.ven-rec-opcion span {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 9px 16px;
+    border: 2px solid var(--linea);
+    border-radius: 999px;
+    background: var(--blanco);
+    color: var(--tinta);
+    font-weight: 600;
+}
+
+.ven-rec-opcion:hover span {
+    border-color: #b9c5e2;
+}
+
+.ven-rec-opcion input:checked + span {
+    border-color: var(--azul);
+    background: var(--azul);
+    color: #fff;
+}
+
+.ven-rec-opcion input:focus-visible + span {
+    outline: 3px solid var(--foco);
+    outline-offset: 2px;
+}
+
+.ven-rec-campo {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+}
+
+.ven-rec-form input[type="text"],
+.ven-rec-form input[type="number"] {
+    width: 100%;
+    min-height: 50px;
+    padding: 10px 14px;
+    border: 2px solid var(--linea);
+    border-radius: 12px;
+    background: var(--papel);
+    color: var(--tinta);
+    font: inherit;
+}
+
+.ven-rec-form input[type="number"] {
+    max-width: 10rem;
+}
+
+.ven-rec-form input::placeholder {
+    color: #8f9abb;
+    opacity: 1;
+}
+
+.ven-rec-form input:focus {
+    border-color: var(--tinta);
+    background: var(--blanco);
+}
+
+.ven-rec-form [aria-invalid="true"] {
+    border-color: var(--rec-error) !important;
+    background: #fff6f5 !important;
+}
+
+.ven-rec-ayuda {
+    margin: 0;
+    color: var(--tinta-2);
+    font-size: 0.92rem;
+}
+
+.ven-rec-error {
+    margin: 0;
+    color: var(--rec-error);
+    font-size: 0.92rem;
+    font-weight: 600;
+    line-height: 1.35;
+}
+
+.ven-rec-error:empty {
+    display: none;
+}
+
+.ven-rec-error--general {
+    max-width: 46rem;
+    margin-bottom: 16px;
+    padding: 12px 16px;
+    border-radius: 12px;
+    background: #fff6f5;
+}
+
+.ven-rec-gps {
+    display: grid;
+    gap: 8px;
+    justify-items: start;
+}
+
+.ven-rec-gps .icono {
+    width: 20px;
+    height: 20px;
+}
+
+.ven-rec-gps-estado {
+    margin: 0;
+    color: var(--verde-tinta);
+    font-size: 0.95rem;
+    font-weight: 600;
+}
+
+.ven-rec-gps-estado:empty {
+    display: none;
+}
+
+.ven-rec-gps-estado--problema {
+    color: var(--rec-error);
+}
+
+.ven-rec-enviar {
+    justify-self: start;
+}
+
+@media (max-width: 520px) {
+    .ven-rec-opcion,
+    .ven-rec-opcion span {
+        width: 100%;
+    }
+
+    .ven-rec-enviar,
+    .ven-rec-desplegable > summary.boton {
+        width: 100%;
+        justify-content: center;
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
     .ven-ped--nuevo {
         animation: none;
@@ -760,6 +1086,7 @@ html:not(.js) .solo-js {
 
 @media print {
     .ven-pedidos,
+    .ven-recojo,
     .ven-dudas {
         display: none;
     }

@@ -7,6 +7,7 @@ use App\Models\Bitacora;
 use App\Models\Vendedor;
 use App\Services\EnlaceVendedor;
 use App\Services\PedidosVendedor;
+use App\Services\PedirRecojo;
 use App\Services\PlazoCustodia;
 use App\Services\Recojos;
 use App\Services\ResumenDelMes;
@@ -148,7 +149,12 @@ class VendedorResource extends Resource
                     ->state(fn (Vendedor $record): string => $record->recojoPendiente ? Recojos::cuando($record->recojoPendiente) : '—')
                     ->color(fn (Vendedor $record): ?string => $record->recojoPendiente?->fecha?->lt(today()) ? 'danger' : null)
                     ->description(fn (Vendedor $record): ?string => $record->recojoPendiente
-                        ? Recojos::quienVa($record->recojoPendiente) . ($record->tieneUbicacion() ? '' : ' · Falta su ubicación')
+                        ? implode(' · ', array_filter([
+                            Recojos::quienVa($record->recojoPendiente),
+                            // Si lo pidió él desde su enlace: en qué horario y cuántos son (App\Services\PedirRecojo)
+                            PedirRecojo::detalle($record->recojoPendiente),
+                            $record->tieneUbicacion() ? null : 'Falta su ubicación',
+                        ]))
                         : null)
                     ->wrap(),
 
@@ -216,6 +222,15 @@ class VendedorResource extends Resource
                             Notification::make()->title('Ubicación guardada')->success()->send();
                         }),
 
+                    Tables\Actions\Action::make('confirmar_recojo')
+                        ->label('Confirmarle el recojo por WhatsApp')
+                        ->icon('heroicon-m-chat-bubble-left-right')
+                        ->visible(fn (Vendedor $record): bool => $record->recojoPendiente?->repartidor_id !== null
+                            && PedirRecojo::enlaceConfirmacion($record->recojoPendiente->setRelation('vendedor', $record)) !== null)
+                        ->url(fn (Vendedor $record): ?string => $record->recojoPendiente
+                            ? PedirRecojo::enlaceConfirmacion($record->recojoPendiente->setRelation('vendedor', $record))
+                            : null, shouldOpenInNewTab: true),
+
                     Tables\Actions\Action::make('cancelar_recojo')
                         ->label('Cancelar recojo')
                         ->icon('heroicon-m-x-mark')
@@ -282,13 +297,32 @@ class VendedorResource extends Resource
      */
     protected static function accionRecojo(): Tables\Actions\Action
     {
+        // Lo pidió el vendedor desde su enlace y todavía nadie va (App\Services\PedirRecojo): falta elegir quién
+        $sinNadie = fn (Vendedor $record): bool => $record->recojoPendiente !== null && $record->recojoPendiente->repartidor_id === null;
+
         return Tables\Actions\Action::make('programar_recojo')
-            ->label(fn (Vendedor $record): string => $record->recojoPendiente ? 'Cambiar recojo' : 'Programar recojo')
+            ->label(fn (Vendedor $record): string => match (true) {
+                $sinNadie($record) => 'Elegir quién va',
+                $record->recojoPendiente !== null => 'Cambiar recojo',
+                default => 'Programar recojo',
+            })
             ->icon('heroicon-m-truck')
-            ->color(fn (Vendedor $record): string => $record->recojoPendiente ? 'gray' : 'primary')
+            ->color(fn (Vendedor $record): string => match (true) {
+                $sinNadie($record) => 'warning',
+                $record->recojoPendiente !== null => 'gray',
+                default => 'primary',
+            })
             ->authorize(fn (): bool => Permisos::puede(Permisos::REGISTRAR))
-            ->modalHeading(fn (Vendedor $record): string => ($record->recojoPendiente ? 'Cambiar el recojo de ' : 'Programar un recojo para ') . $record->nombre)
-            ->modalDescription('Sale como parada en Mi ruta de quien va, en la misma ruta que las entregas.')
+            ->modalHeading(fn (Vendedor $record): string => match (true) {
+                $sinNadie($record) => 'Elegir quién recoge a ' . $record->nombre,
+                $record->recojoPendiente !== null => 'Cambiar el recojo de ' . $record->nombre,
+                default => 'Programar un recojo para ' . $record->nombre,
+            })
+            ->modalDescription(fn (Vendedor $record): string => $record->recojoPendiente?->pedido_at !== null
+                ? 'Lo pidió desde su enlace: ' . PedirRecojo::dia($record->recojoPendiente)
+                    . (($franja = PedirRecojo::franja($record->recojoPendiente->franja)) ? ', ' . $franja : '')
+                    . ', ' . PedirRecojo::cuantos($record->recojoPendiente->paquetes) . '. Sale como parada en Mi ruta de quien va. Después confírmaselo por WhatsApp.'
+                : 'Sale como parada en Mi ruta de quien va, en la misma ruta que las entregas.')
             ->modalWidth(MaxWidth::Large)
             ->fillForm(fn (Vendedor $record): array => [
                 'fecha' => $record->recojoPendiente?->fecha?->toDateString() ?? today()->toDateString(),
@@ -319,7 +353,11 @@ class VendedorResource extends Resource
                 ! $record->tieneUbicacion() ? static::campoUbicacion() : null,
                 ! $record->tieneUbicacion() ? static::campoDireccion() : null,
             ])))
-            ->modalSubmitActionLabel(fn (Vendedor $record): string => $record->recojoPendiente ? 'Guardar cambios' : 'Programar recojo')
+            ->modalSubmitActionLabel(fn (Vendedor $record): string => match (true) {
+                $sinNadie($record) => 'Guardar',
+                $record->recojoPendiente !== null => 'Guardar cambios',
+                default => 'Programar recojo',
+            })
             ->action(function (Vendedor $record, array $data): void {
                 $repartidor = Permisos::repartidores()->find((int) ($data['repartidor_id'] ?? 0));
 
@@ -330,14 +368,25 @@ class VendedorResource extends Resource
                 }
 
                 Recojos::guardarUbicacion($record, Recojos::ubicacionDe($data['ubicacion'] ?? null), $data['direccion'] ?? null);
-                $nuevo = Recojos::pendiente($record) === null;
+                // Elegir quién va en uno que pidió el vendedor también es programarlo
+                $nuevo = Recojos::pendiente($record)?->repartidor_id === null;
                 $recojo = Recojos::programar($record, (string) $data['fecha'], (int) $repartidor->getKey(), $data['nota'] ?? null, auth()->user());
+                $confirmar = PedirRecojo::enlaceConfirmacion($recojo->load('vendedor'));
 
                 Notification::make()
                     ->title($nuevo ? 'Recojo programado' : 'Recojo cambiado')
                     ->body(Recojos::texto($recojo->load('repartidor:id,name')) . '.'
                         . ($record->fresh()->tieneUbicacion() ? '' : ' Falta su ubicación: márcala en el Mapa de domicilios o en «Ubicación».'))
                     ->success()
+                    // Para confirmárselo desde el WhatsApp de la oficina (gratis), con el mensaje ya escrito
+                    ->actions($confirmar !== null ? [
+                        \Filament\Notifications\Actions\Action::make('confirmar')
+                            ->label('Confirmarle por WhatsApp')
+                            ->button()
+                            ->color('success')
+                            ->url($confirmar, shouldOpenInNewTab: true),
+                    ] : [])
+                    ->duration(20000)
                     ->send();
             });
     }
