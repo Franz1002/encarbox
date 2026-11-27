@@ -330,7 +330,8 @@ class VendedoresTest extends TestCase
         $this->actingAs($caja = $this->usuario('cajero'));
 
         $mensaje = 'Hola, Tienda Sol. Le escribimos de Encarbox. En este enlace puede ver, cuando quiera, cómo van los paquetes que nos deja: '
-            . $vendedor->url() . ' Es solo para usted: por favor, no lo comparta. ¡Gracias por confiar en nosotros!';
+            . $vendedor->url() . ' Puede tener su página en el celular como una app: al abrirla, toque «Instalar».'
+            . ' Es solo para usted: por favor, no lo comparta. ¡Gracias por confiar en nosotros!';
         $this->assertSame($mensaje, EnlaceVendedor::mensaje($vendedor));
         $this->assertSame('https://wa.me/59170000099?text=' . rawurlencode($mensaje), EnlaceVendedor::enlaceWhatsapp($vendedor));
 

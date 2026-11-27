@@ -87,12 +87,26 @@
 @if ($vendedor)
     @push('cabeza')
         <link rel="stylesheet" href="{{ $v('css/celular-pais.css') }}">
+        {{-- Su página como una app en el celular (27 de noviembre): el manifiesto, que abre en su enlace --}}
+        <link rel="manifest" href="{{ route('vendedor.manifiesto', ['enlace' => $vendedor->enlace]) }}">
+        <meta name="apple-mobile-web-app-title" content="Encarbox">
+        <script>
+            // Android avisa cuando su página se puede instalar: se guarda para el aviso de arriba (js/vendedor-instalar.js).
+            // Solo en un celular: en la computadora, Chrome la ofrece a su modo
+            window.addEventListener('beforeinstallprompt', function (evento) {
+                if (!/Android|Mobile/i.test(navigator.userAgent)) return;
+                evento.preventDefault();
+                window.ebInstalarVendedor = evento;
+                window.dispatchEvent(new Event('eb-instalable'));
+            });
+        </script>
     @endpush
     @push('guiones')
         <script src="{{ $v('js/celular-pais.js') }}" defer></script>
         <script src="{{ $v('js/pedidos-vendedor.js') }}" defer></script>
         <script src="{{ $v('js/recojo-vendedor.js') }}" defer></script>
         <script src="{{ $v('js/vendedor-pagina.js') }}" defer></script>
+        <script src="{{ $v('js/vendedor-instalar.js') }}" defer></script>
     @endpush
 @endif
 
@@ -111,6 +125,9 @@
         </div>
     </section>
 @else
+    {{-- «Tenga su página a mano»: instalarla como una app, solo en el celular (escondido hasta que se puede) --}}
+    @include('publico.parciales.instalar-vendedor')
+
     {{-- Arriba, corto: quién es y sus tres cuentas --}}
     <section class="cabeza ven-cabeza">
         <div class="contenedor ven-cabeza__fila">

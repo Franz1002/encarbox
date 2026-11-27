@@ -1549,7 +1549,90 @@ html:not(.js) .solo-js {
     }
 }
 
+/* ---------- «Tenga su página a mano»: instalarla como una app (public/js/vendedor-instalar.js) ---------- */
+
+.ven-instalar {
+    border-bottom: 1px solid #b6ebd9;
+    background: #e4faf2;
+    color: var(--tinta);
+}
+
+.ven-instalar[hidden],
+.ven-instalar [hidden] {
+    display: none !important;
+}
+
+.ven-instalar__fila {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 14px;
+    padding-block: 12px;
+}
+
+.ven-instalar__icono {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border-radius: 11px;
+}
+
+.ven-instalar__texto {
+    flex: 1 1 190px;
+    min-width: 0;
+}
+
+.ven-instalar__texto p {
+    margin: 0;
+    color: var(--tinta-2);
+    font-size: 0.92rem;
+    line-height: 1.4;
+}
+
+.ven-instalar__texto .ven-instalar__titulo {
+    color: var(--tinta);
+    font-size: 1rem;
+    font-weight: 800;
+}
+
+.ven-instalar__acciones {
+    display: flex;
+    align-items: center;
+    gap: 6px 16px;
+    margin-left: auto;
+}
+
+.ven-instalar__no {
+    min-height: 42px;
+    padding: 0 4px;
+    border: 0;
+    background: none;
+    color: var(--tinta-2);
+    font: inherit;
+    font-size: 0.95rem;
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+}
+
+.ven-instalar__no:hover {
+    color: var(--tinta);
+}
+
+/* En un celular angosto, los botones debajo, a todo el ancho */
+@media (max-width: 480px) {
+    .ven-instalar__acciones {
+        width: 100%;
+    }
+
+    .ven-instalar__acciones .boton {
+        flex: 1 1 auto;
+    }
+}
+
 @media print {
+    .ven-instalar,
     .ven-pedidos,
     .ven-recojo,
     .ven-dudas,

@@ -48,6 +48,13 @@ Route::get('/v/{enlace}', [VendedorController::class, 'pagina'])
     ->middleware('throttle:30,1')
     ->name('vendedor');
 
+// Su página como una app en el celular (27 de noviembre): el manifiesto, con su enlace como inicio. Lo pide el navegador
+// cada vez que abre la página: con su propio límite, para no sumarse con las visitas
+Route::get('/v/{enlace}/manifiesto', [VendedorController::class, 'manifiesto'])
+    ->where('enlace', '[A-Za-z0-9]{20}')
+    ->middleware('throttle:30,1,manifiesto-vendedor')
+    ->name('vendedor.manifiesto');
+
 // La lista de países del botón al lado de cada campo de celular (App\Support\Telefono::paises, public/js/celular-pais.js):
 // nombres y códigos, sin datos de nadie. Se pide una vez y el navegador la guarda un día
 Route::get('/celular/paises', function () {
