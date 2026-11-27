@@ -129,6 +129,13 @@
 
         vacio.hidden = hay > 0;
         quitarTodos.hidden = hay === 0;
+
+        // El número de la pestaña «Pedidos» (public/js/vendedor-pagina.js) sigue a este
+        try {
+            raiz.dispatchEvent(new CustomEvent('pedidos:cuantos', { bubbles: true, detail: { cuantos: Number(cuenta.textContent) || 0 } }));
+        } catch (e) {
+            // Un navegador muy viejo sin CustomEvent: la pestaña se pone al día al recargar
+        }
     }
 
     function fila(pedido, nuevo) {

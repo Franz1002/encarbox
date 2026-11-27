@@ -89,6 +89,21 @@
             @case('telefono')
                 <path d="M7.2 3.8h2.3l1.3 3.8-1.8 1.3a11.5 11.5 0 0 0 6.1 6.1l1.3-1.8 3.8 1.3v2.3a2 2 0 0 1-2.1 2A15.6 15.6 0 0 1 5.2 5.9a2 2 0 0 1 2-2.1z"/>
                 @break
+            {{-- Una hoja con renglones marcados: los pedidos por traer, en la página del vendedor --}}
+            @case('lista')
+                <path d="M7 3.5h10A1.5 1.5 0 0 1 18.5 5v14.5A1.5 1.5 0 0 1 17 21H7a1.5 1.5 0 0 1-1.5-1.5V5A1.5 1.5 0 0 1 7 3.5z"/>
+                <path d="m8.6 8.6 1 1 1.8-2M13 8.8h2.8M8.6 13.1l1 1 1.8-2M13 13.3h2.8M9 17.5h6.8"/>
+                @break
+            {{-- Unas barras: el resumen de cada mes --}}
+            @case('grafico')
+                <path d="M4 20.5h16"/>
+                <path d="M6.5 20.5v-6h3v6M10.5 20.5V8.5h3v12M14.5 20.5v-9h3v9"/>
+                @break
+            {{-- Una lupa: el buscador --}}
+            @case('buscar')
+                <circle cx="10.5" cy="10.5" r="6"/>
+                <path d="m15 15 5 5"/>
+                @break
             @default
                 <path d="M10 14a4 4 0 0 0 5.7 0l3-3A4 4 0 0 0 13 5.3l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1"/>
         @endswitch
