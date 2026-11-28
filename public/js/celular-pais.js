@@ -537,6 +537,8 @@
             grupo.setAttribute('data-celular-grupo', '');
             var boton = document.createElement('button');
             boton.type = 'button';
+            // Fuera del orden de Tab, como el que dibuja el servidor (Telefono::botonPais)
+            boton.tabIndex = -1;
             boton.className = 'eb-pais';
             boton.setAttribute('data-celular-pais', '');
             boton.setAttribute('data-iso', 'BO');

@@ -96,19 +96,31 @@ class EntregaPaquete extends Page
         }
     }
 
+    /**
+     * Mientras se escribe, lo escrito no se toca: la respuesta del servidor llega cuando la persona ya escribió más, y si
+     * el servidor lo hubiera cambiado (las mayúsculas, el ENB- de adelante), Livewire pondría en el buscador lo de la
+     * respuesta y se borraba lo escrito mientras tanto (lo vio Franz el 28 de noviembre). Se completa al sugerir y al
+     * buscar (busquedaCompleta()).
+     */
     public function updatedBusqueda(): void
+    {
+        $this->paquete = null;
+        $this->ocultarSugerencias = false;
+    }
+
+    /**
+     * Lo del buscador, en mayúsculas y con el ENB- adelante. Si se escanea el adhesivo (REF-0457) se deja tal cual. Lo
+     * que escribe un lector USB con otro teclado ("REF'0457", "ENB'K3A7UV") lo entiende buscar() (App\Support\CodigoEscaneado)
+     */
+    private function busquedaCompleta(): string
     {
         $valor = strtoupper(trim($this->busqueda));
 
-        // Si se escanea el adhesivo (REF-0457) se deja tal cual; si no, se asegura el prefijo ENB-. Lo que escribe un
-        // lector USB con otro teclado ("REF'0457", "ENB'K3A7UV") lo entiende buscar() (App\Support\CodigoEscaneado)
         if ($valor !== '' && ! str_starts_with($valor, 'REF') && ! str_starts_with($valor, 'ENB-')) {
             $valor = 'ENB-' . $valor;
         }
 
-        $this->busqueda = $valor;
-        $this->paquete = null;
-        $this->ocultarSugerencias = false;
+        return $valor;
     }
 
     // Si cambia un monto, hay que volver a confirmar el cobro
@@ -126,13 +138,15 @@ class EntregaPaquete extends Page
     {
         // Con el talón (REF-0457) no se esconden: ningún número de paquete empieza así, y uno que lleva "REF" adentro
         // ("ENB-REF2AB") se tiene que poder sugerir
-        if ($this->ocultarSugerencias || strlen($this->busqueda) <= 4) {
+        $valor = $this->busquedaCompleta();
+
+        if ($this->ocultarSugerencias || strlen($valor) <= 4) {
             return collect();
         }
 
         return $this->alcance()
             ->where('estado', 'pendiente')
-            ->where('codigo', 'like', strtoupper($this->busqueda) . '%')
+            ->where('codigo', 'like', $valor . '%')
             ->limit(5)
             ->get();
     }
@@ -280,6 +294,9 @@ class EntregaPaquete extends Page
             $this->busqueda = mb_substr($texto, 0, 500);
             $this->updatedBusqueda();
         }
+
+        // Al buscar sí queda bien escrito en el buscador: la persona ya terminó de escribir
+        $this->busqueda = $this->busquedaCompleta();
 
         // Escrito, escaneado con la cámara o con un lector USB: el talón (REF-0457) o el número del ticket
         $leido = CodigoEscaneado::leer($this->busqueda);
