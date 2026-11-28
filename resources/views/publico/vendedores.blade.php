@@ -22,7 +22,7 @@
 @endphp
 
 <section class="cabeza cabeza--video">
-    <div class="contenedor mitades">
+    <div class="contenedor mitades mitades--video">
         <div>
             <h1>Tú vendes. Nosotros entregamos. <span class="cabeza__sub">Entregas y almacén para tiendas en línea en Cochabamba</span></h1>
             <p>
@@ -37,10 +37,14 @@
                 <a class="boton boton--borde" href="#quiero-ser-vendedor">Quiero ser vendedor</a>
             </div>
         </div>
-        <figure class="foto foto--cabeza">
-            <img src="{{ $v('img/sitio/recojo.webp') }}" width="500" height="610" fetchpriority="high"
-                alt="Un repartidor de Encarbox, con polo azul y gorra, recibe una caja en la puerta de una casa.">
-        </figure>
+        {{-- Desde el 28 de noviembre, el video de cómo viaja un paquete en lugar de la foto: lo que más les interesa a
+             los vendedores, en 45 segundos --}}
+        @include('publico.parciales.video', [
+            'archivo' => 'operacion',
+            'portada' => 'video-operacion.webp',
+            'titulo' => 'Video: así viaja tu paquete con Encarbox, de la oficina a la puerta de tu cliente',
+            'pie' => 'Así viaja un paquete, de tu tienda a la puerta de tu cliente.',
+        ])
     </div>
 </section>
 

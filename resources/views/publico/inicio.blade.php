@@ -99,13 +99,9 @@
     </div>
 </section>
 
-{{-- Para vendedores --}}
+{{-- Para vendedores: el texto y, al lado, el video de cómo viaja un paquete (28 de noviembre) --}}
 <section class="seccion seccion--azul">
-    <div class="contenedor mitades">
-        <figure class="foto" data-aparece>
-            <img src="{{ $v('img/sitio/recojo.webp') }}" width="500" height="610" loading="lazy"
-                alt="Un repartidor de Encarbox, con polo azul y gorra, recibe una caja en la puerta de una casa.">
-        </figure>
+    <div class="contenedor mitades mitades--video">
         <div data-aparece>
             <header class="seccion__titulo">
                 <h2>Más tiempo para vender</h2>
@@ -120,6 +116,14 @@
             <div class="acciones">
                 <a class="boton" href="{{ route('vendedores') }}">Ver cómo trabajamos con vendedores</a>
             </div>
+        </div>
+        <div data-aparece>
+            @include('publico.parciales.video', [
+                'archivo' => 'operacion',
+                'portada' => 'video-operacion.webp',
+                'titulo' => 'Video: así viaja tu paquete con Encarbox, de la oficina a la puerta de tu cliente',
+                'pie' => 'Así viaja un paquete, de tu tienda a la puerta de tu cliente.',
+            ])
         </div>
     </div>
 </section>
@@ -159,7 +163,7 @@
                 'archivo' => 'como-llegar',
                 'portada' => 'video-como-llegar.webp',
                 'titulo' => 'Video: cómo llegar a la oficina de Encarbox desde el Correo',
-                'pie' => 'El camino desde el Correo, en 20 segundos.',
+                'pie' => 'El camino desde el Correo, en medio minuto.',
             ])
         </div>
     </div>
