@@ -15,6 +15,13 @@
  * mayúsculas). Aquí se anota lo escrito mientras la página espera, y apenas llega la respuesta se vuelve a poner en
  * los datos (sin otro pedido al servidor), antes de que la pantalla se redibuje.
  *
+ * Y con muchos paquetes (28 de noviembre: Franz registró 45 de una vendedora), cada ida y vuelta al servidor redibuja
+ * todo el formulario y tarda segundos. Por eso:
+ * - Las mayúsculas del nombre y de la descripción las pone la página al salir del campo, con la misma regla que el
+ *   servidor (App\Support\Mayusculas), que las vuelve a poner al guardar. Antes cada salida era una ida y vuelta.
+ * - Salir de un campo que avisa al servidor (la tarifa, el celular con el casillero automático) sin haberlo cambiado no
+ *   lo avisa: Livewire avisaba igual, y pasar con Tab por la tarifa costaba una vuelta en cada paquete.
+ *
  * Si algo falla, el formulario sigue como siempre.
  */
 (function () {
@@ -145,6 +152,102 @@
             });
         });
     }
+
+    // ── Las mayúsculas (la misma regla que App\Support\Mayusculas) ──
+    var PARTICULAS = ['de', 'del', 'la', 'las', 'los', 'y', 'e'];
+    var LETRAS_SIGLA = 4;
+
+    function primeraMayuscula(texto) {
+        return texto.replace(/^([^\p{L}\p{N}]*)(\p{L})/u, function (todo, antes, letra) {
+            return antes + letra.toUpperCase();
+        });
+    }
+
+    function esSigla(palabra) {
+        var letras = palabra.replace(/[^\p{L}]/gu, '');
+        var largo = Array.from(letras).length;
+
+        return largo >= 2 && largo <= LETRAS_SIGLA && !/\p{Ll}/u.test(letras);
+    }
+
+    function mayusculaEnMedio(palabra) {
+        return /\p{L}.*\p{Lu}/u.test(palabra) && /\p{Ll}/u.test(palabra);
+    }
+
+    function nombre(texto) {
+        var palabras = texto.trim().split(/\s+/u).filter(Boolean);
+        // Escrito todo en minúsculas o todo en mayúsculas: se arregla cada palabra. Si no, puede ser a propósito
+        var parejo = !/\p{Ll}/u.test(texto) || !/\p{Lu}/u.test(texto);
+
+        return palabras.map(function (palabra, i) {
+            var minuscula = palabra.toLowerCase();
+
+            if (i > 0 && PARTICULAS.indexOf(minuscula) !== -1) {
+                return minuscula;
+            }
+            if (!parejo && esSigla(palabra)) {
+                return palabra;
+            }
+            if (!parejo && mayusculaEnMedio(palabra)) {
+                return primeraMayuscula(palabra);
+            }
+
+            return minuscula.split('-').map(primeraMayuscula).join('-');
+        }).join(' ');
+    }
+
+    function descripcion(texto) {
+        var todoMayusculas = !/\p{Ll}/u.test(texto) && /\p{Lu}/u.test(texto);
+
+        return texto.split(';')
+            .map(function (parte) { return parte.replace(/\s+/gu, ' ').trim(); })
+            .filter(Boolean)
+            .map(function (parte) { return primeraMayuscula(todoMayusculas ? parte.toLowerCase() : parte); })
+            .join('; ');
+    }
+
+    window.EncarboxMayusculas = { nombre: nombre, descripcion: descripcion };
+
+    var alEntrar = new WeakMap();
+
+    // Lo que tenía el campo al entrar, para saber al salir si cambió
+    document.addEventListener('focusin', function (e) {
+        var campo = e.target;
+
+        if (campo && campo.matches && campo.matches(CAMPOS) && campo.closest('.eb-registro-paquetes')) {
+            alEntrar.set(campo, campo.value);
+        }
+    }, true);
+
+    // En la fase de captura, antes que Livewire (que escucha en el mismo campo)
+    document.addEventListener('blur', function (e) {
+        try {
+            var campo = e.target;
+
+            if (!campo || !campo.matches || !campo.matches(CAMPOS) || !campo.closest('.eb-registro-paquetes')) {
+                return;
+            }
+
+            var propiedad = propiedadDe(campo) || '';
+            var arreglo = /\.destinatario_nombre$/.test(propiedad) ? nombre
+                : (/\.descripcion$/.test(propiedad) ? descripcion : null);
+
+            if (arreglo) {
+                var arreglado = arreglo(campo.value);
+
+                if (arreglado !== campo.value) {
+                    campo.value = arreglado;
+                    // Para Livewire (wire:model): como si se hubiera escrito. No va al servidor: se manda con lo que siga
+                    campo.dispatchEvent(new Event('input', { bubbles: true }));
+                }
+            }
+
+            // Sin cambios: Livewire no tiene nada que avisar
+            if (campo.hasAttribute('wire:model.blur') && alEntrar.has(campo) && alEntrar.get(campo) === campo.value) {
+                e.stopImmediatePropagation();
+            }
+        } catch (err) { /* el formulario sigue como siempre */ }
+    }, true);
 
     document.addEventListener('livewire:initialized', function () {
         try {
