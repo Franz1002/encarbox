@@ -4,7 +4,9 @@ namespace App\Services\WhatsApp;
 
 use App\Models\Ajuste;
 use App\Models\Bitacora;
+use App\Models\Package;
 use App\Models\WhatsappMensaje;
+use App\Services\AvisoDestinatario;
 use App\Support\MotivoWhatsapp;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -89,6 +91,201 @@ class CostosWhatsapp
             // El gráfico sale de la misma cuenta que el total: si no, arriba diría una cosa y abajo otra
             'por_dia' => $usaMeta ? array_replace($propio['por_dia'], $meta['por_dia']) : $propio['por_dia'],
             'por_categoria' => $propio['por_categoria'],
+        ];
+    }
+
+    /**
+     * El detalle de un día (28 de noviembre, a pedido de Franz: «registré 45, ¿cuánto me costó?»): el total, qué se
+     * pagó por tipo de plantilla, por recibo, lo gratis y por qué, lo que no llegó y lo que dice Meta de ese día.
+     *
+     * Se cobra cada plantilla entregada (lo que Meta avisó de cada una, whatsapp_mensajes.cobrado; sin aviso todavía,
+     * se cuenta como pagada, como en el mes). Lo que todavía no se entregó («sent») se cobra recién al entregarse: va
+     * aparte, «en camino». Lo que falló no se cobra. Las respuestas dentro de las 24 horas y lo que llega, gratis.
+     *
+     * @return array{dia: Carbon, hoy: bool, usd: float, bs: float, pagadas: int, gratis: int, en_camino: int, fallidas: int, por_tipo: array<int, array>, por_recibo: array<int, array>, gratis_detalle: array<int, array>, fallidos: array<int, array>, meta: ?array}
+     */
+    public static function delDia(Carbon $dia): array
+    {
+        $desde = $dia->copy()->startOfDay();
+        $hasta = $dia->copy()->endOfDay();
+        $tarifas = (array) config('encarbox.whatsapp_tarifas');
+        $cambio = self::tipoDeCambio();
+        $avisos = AvisoDestinatario::plantillas();
+        $comprobante = (string) config('encarbox.whatsapp_plantillas.comprobante_remitente');
+
+        $salientes = WhatsappMensaje::query()
+            ->with('package:id,codigo,lote,remitente_nombre')
+            ->where('direccion', 'saliente')
+            ->whereBetween('created_at', [$desde, $hasta])
+            ->orderBy('id')
+            ->get();
+
+        $porTipo = [];
+        $porRecibo = [];
+        $fallidos = [];
+        $pagadas = 0;
+        $gratisPlantillas = 0;
+        $enCamino = 0;
+        $usd = 0.0;
+
+        foreach ($salientes->where('tipo', 'template') as $m) {
+            [$clave, $nombre, $detalle] = match (true) {
+                // También las de antes, con otro nombre («aviso_paquete», con el número de prueba de Meta)
+                in_array($m->plantilla, $avisos, true) || str_starts_with((string) $m->plantilla, 'aviso_paquete') => ['aviso', 'Avisos de paquete', 'Uno por paquete, al destinatario'],
+                $m->plantilla === $comprobante => ['comprobante', 'Comprobantes al remitente', 'Uno por recibo, si se marcó «WhatsApp»'],
+                default => ['otra:' . $m->plantilla, 'Plantilla ' . $m->plantilla, 'Otra plantilla'],
+            };
+
+            $lote = $m->package?->lote;
+            $recibo = &$porRecibo[$lote ?? ''];
+            $recibo ??= [
+                'lote' => $lote,
+                'remitente' => $m->package?->remitente_nombre,
+                'avisos_pagados' => 0, 'avisos_gratis' => 0, 'fallidos' => 0, 'en_camino' => 0,
+                'comprobante' => null, 'usd' => 0.0,
+            ];
+
+            if ($m->estado === 'failed') {
+                $recibo['fallidos']++;
+                $fallidos[] = [
+                    'que' => $clave === 'comprobante' ? 'Comprobante' : ($clave === 'aviso' ? 'Aviso' : $nombre),
+                    'lote' => $lote,
+                    'codigo' => $m->package?->codigo,
+                    'motivo' => MotivoWhatsapp::deNoLlegar(null, $m, $clave === 'comprobante' ? 'El remitente' : 'El destinatario'),
+                ];
+                unset($recibo);
+
+                continue;
+            }
+
+            if ($m->estado === 'sent') {
+                $enCamino++;
+                $recibo['en_camino']++;
+                unset($recibo);
+
+                continue;
+            }
+
+            $paga = self::sePaga($m);
+            $precio = $paga ? (float) ($tarifas[$m->categoria ?: 'utility'] ?? $tarifas['utility'] ?? 0) : 0.0;
+
+            if ($clave === 'comprobante') {
+                $recibo['comprobante'] = $paga ? 'pagado' : 'gratis';
+            } elseif ($clave === 'aviso') {
+                $recibo[$paga ? 'avisos_pagados' : 'avisos_gratis']++;
+            }
+
+            if (! $paga) {
+                $gratisPlantillas++;
+                unset($recibo);
+
+                continue;
+            }
+
+            $recibo['usd'] += $precio;
+            unset($recibo);
+
+            $pagadas++;
+            $usd += $precio;
+            $tipo = &$porTipo[$clave];
+            $tipo ??= ['nombre' => $nombre, 'detalle' => $detalle, 'cantidad' => 0, 'usd' => 0.0];
+            $tipo['cantidad']++;
+            $tipo['usd'] += $precio;
+            unset($tipo);
+        }
+
+        // Cuántos paquetes tiene cada recibo, para decirlo junto al recibo
+        $lotes = array_values(array_filter(array_keys($porRecibo)));
+        $paquetes = $lotes === [] ? [] : Package::query()
+            ->whereIn('lote', $lotes)
+            ->selectRaw('lote, COUNT(*) as n')
+            ->groupBy('lote')
+            ->pluck('n', 'lote')
+            ->all();
+
+        $conBs = fn (float $monto): array => ['usd' => round($monto, 4), 'bs' => round($monto * $cambio, 2)];
+
+        $respuestas = $salientes->where('tipo', '!=', 'template')->where('estado', '!=', 'failed')->count();
+        $llegaron = WhatsappMensaje::query()
+            ->where('direccion', 'entrante')
+            ->whereBetween('created_at', [$desde, $hasta])
+            ->count();
+        $fallidas = count($fallidos) + $salientes->where('tipo', '!=', 'template')->where('estado', 'failed')->count();
+
+        return [
+            'dia' => $desde,
+            'hoy' => $desde->isToday(),
+            'pagadas' => $pagadas,
+            'gratis' => $gratisPlantillas + $respuestas + $llegaron,
+            'en_camino' => $enCamino,
+            'fallidas' => $fallidas,
+            ...$conBs($usd),
+            'por_tipo' => collect($porTipo)
+                ->sortBy(fn (array $t, string $clave): int => ['aviso' => 0, 'comprobante' => 1][$clave] ?? 2)
+                ->map(fn (array $t): array => [...$t, ...$conBs($t['usd'])])
+                ->values()
+                ->all(),
+            'por_recibo' => collect($porRecibo)
+                ->sortBy(fn (array $r): string => $r['lote'] ?? 'zzz')
+                ->map(fn (array $r): array => [...$r, 'paquetes' => (int) ($paquetes[$r['lote']] ?? 0), ...$conBs($r['usd'])])
+                ->values()
+                ->all(),
+            'gratis_detalle' => array_values(array_filter([
+                $gratisPlantillas > 0 ? ['cantidad' => $gratisPlantillas, 'que' => $gratisPlantillas === 1 ? 'Plantilla que Meta no cobró' : 'Plantillas que Meta no cobró', 'porque' => 'El cliente había escrito en las 24 horas anteriores.'] : null,
+                $respuestas > 0 ? ['cantidad' => $respuestas, 'que' => 'Respuestas dentro de las 24 horas', 'porque' => 'Cobros con el QR, botones, pedidos de ubicación y lo que escribió el personal.'] : null,
+                $llegaron > 0 ? ['cantidad' => $llegaron, 'que' => $llegaron === 1 ? 'Mensaje que llegó de un cliente' : 'Mensajes que llegaron de clientes', 'porque' => 'Todo lo que llega es gratis.'] : null,
+            ])),
+            'fallidos' => $fallidos,
+            'meta' => self::segunMetaDelDia($desde),
+        ];
+    }
+
+    /**
+     * Lo que dice Meta de un día. Meta cuenta los días por la hora universal: el suyo va de las 20:00 del día anterior
+     * a las 20:00 de este, en Bolivia. Para comparar, el sistema cuenta lo suyo en ese mismo lapso. Null si Meta no
+     * responde (o el envío por WhatsApp está apagado).
+     *
+     * @return array{pagadas: int, usd: float, sistema: int, desde: Carbon, hasta: Carbon}|null
+     */
+    private static function segunMetaDelDia(Carbon $dia): ?array
+    {
+        $inicio = Carbon::parse($dia->toDateString(), 'UTC')->startOfDay();
+        $fin = $inicio->copy()->addDay();
+        $finConsulta = $fin->isFuture() ? now() : $fin;
+
+        if ($inicio->isFuture()) {
+            return null;
+        }
+
+        $meta = self::deMeta('dia.v1.' . $dia->toDateString(), function () use ($inicio, $finConsulta): array {
+            $pagadas = 0;
+            $usd = 0.0;
+
+            foreach (app(CloudApi::class)->costosDeMeta($inicio->getTimestamp(), $finConsulta->getTimestamp()) as $punto) {
+                if (($punto['pricing_type'] ?? 'REGULAR') === 'REGULAR') {
+                    $pagadas += (int) ($punto['volume'] ?? 0);
+                    $usd += (float) ($punto['cost'] ?? 0);
+                }
+            }
+
+            return ['pagadas' => $pagadas, 'usd' => round($usd, 4)];
+        });
+
+        if ($meta === null) {
+            return null;
+        }
+
+        $zona = config('app.timezone');
+        $sistema = self::plantillas($inicio->copy()->setTimezone($zona), $fin->copy()->setTimezone($zona)->subSecond())
+            ->filter(fn (WhatsappMensaje $m): bool => ! in_array($m->estado, ['failed', 'sent'], true) && self::sePaga($m))
+            ->count();
+
+        return [
+            'pagadas' => $meta['pagadas'],
+            'usd' => $meta['usd'],
+            'sistema' => $sistema,
+            'desde' => $inicio->copy()->setTimezone($zona),
+            'hasta' => $fin->copy()->setTimezone($zona),
         ];
     }
 

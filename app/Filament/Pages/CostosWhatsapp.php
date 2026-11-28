@@ -6,6 +6,7 @@ use App\Services\WhatsApp\CostosWhatsapp as Costos;
 use App\Support\Permisos;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Validator;
 
 /**
@@ -33,6 +34,9 @@ class CostosWhatsapp extends Page
     /** Qué mes se mira: "actual" o "anterior". */
     public string $mes = 'actual';
 
+    /** El día que se mira en detalle (Y-m-d): hoy al abrir; se elige tocando una barra o con ‹ ›. */
+    public string $dia = '';
+
     /** Bolivianos por dólar, como está escrito en el campo. */
     public string $cambio = '';
 
@@ -45,11 +49,60 @@ class CostosWhatsapp extends Page
     public function mount(): void
     {
         $this->cambio = self::conComa(Costos::tipoDeCambio());
+        $this->dia = today()->toDateString();
     }
 
+    /** Al cambiar de mes, el detalle muestra hoy o el último día del mes anterior. */
     public function verMes(string $mes): void
     {
         $this->mes = $mes === 'anterior' ? 'anterior' : 'actual';
+        $this->dia = ($this->mes === 'anterior' ? now()->subMonthNoOverflow()->endOfMonth() : today())->toDateString();
+    }
+
+    /** Una barra del gráfico: ese día del mes que se está mirando. */
+    public function verDia(mixed $dia = null): void
+    {
+        $mes = $this->mes === 'anterior' ? now()->subMonthNoOverflow() : now();
+
+        if (is_numeric($dia) && (int) $dia >= 1 && (int) $dia <= $mes->daysInMonth) {
+            $this->ponerDia($mes->copy()->day((int) $dia));
+        }
+    }
+
+    /** ‹ y ›: el día anterior o el siguiente (nunca después de hoy). */
+    public function moverDia(mixed $cuanto = 0): void
+    {
+        $this->ponerDia($this->diaElegido()->addDays((int) $cuanto > 0 ? 1 : -1));
+    }
+
+    private function ponerDia(Carbon $dia): void
+    {
+        $dia = $dia->copy()->startOfDay();
+
+        if ($dia->isFuture()) {
+            $dia = today();
+        }
+
+        $this->dia = $dia->toDateString();
+
+        // El gráfico de arriba sigue al día, si es de este mes o del anterior
+        if ($dia->isSameMonth(now())) {
+            $this->mes = 'actual';
+        } elseif ($dia->isSameMonth(now()->subMonthNoOverflow())) {
+            $this->mes = 'anterior';
+        }
+    }
+
+    /** El día elegido; si lo escrito no es una fecha (o es del futuro), hoy. */
+    private function diaElegido(): Carbon
+    {
+        try {
+            $dia = Carbon::createFromFormat('Y-m-d', $this->dia)->startOfDay();
+        } catch (\Throwable) {
+            return today();
+        }
+
+        return $dia->isFuture() ? today() : $dia;
     }
 
     /** Vuelve a preguntarle a Meta en vez de usar lo que se guardó hace unos minutos. */
@@ -92,7 +145,15 @@ class CostosWhatsapp extends Page
     {
         $mes = $this->mes === 'anterior' ? now()->subMonthNoOverflow() : now();
 
+        $dia = $this->diaElegido();
+
         return [
+            // El detalle del día elegido, y qué barra del gráfico va marcada
+            'detalle' => Costos::delDia($dia),
+            'diaMarcado' => $dia->isSameMonth($mes) ? $dia->day : null,
+            'verPaquete' => fn (?string $codigo): ?string => $codigo
+                ? \App\Filament\Resources\PackageResource::getUrl('index', ['tableSearch' => $codigo])
+                : null,
             // El tipo de cambio lo pone el administrador; caja lo ve
             'puedeCambiar' => Permisos::puede(Permisos::CAMBIAR_AJUSTES),
             'gasto' => Costos::delMes($mes),

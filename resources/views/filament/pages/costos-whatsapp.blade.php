@@ -67,17 +67,22 @@
         {{-- Día por día --}}
         <section class="wc-bloque">
             <h2 class="wc-titulo">Mensajes por día</h2>
-            <p class="wc-nota">Solo las plantillas (avisos y comprobantes). Las respuestas a lo que escribe el cliente son gratis y no figuran.</p>
+            <p class="wc-nota">Solo las plantillas (avisos y comprobantes). Las respuestas a lo que escribe el cliente son gratis y no figuran. Toca un día para ver su detalle, abajo.</p>
 
             @if ($gasto['pagadas'] + $gasto['gratis'] === 0)
                 <p class="wc-vacio">Este mes todavía no se entregó ninguna plantilla.</p>
             @else
-                <div class="wc-dias" role="img"
-                    aria-label="Plantillas entregadas por día: {{ $gasto['pagadas'] }} pagadas y {{ $gasto['gratis'] }} gratis en el mes.">
+                <div class="wc-dias" role="group"
+                    aria-label="Plantillas entregadas por día: {{ $gasto['pagadas'] }} pagadas y {{ $gasto['gratis'] }} gratis en el mes. Toca un día para ver su detalle.">
                     @foreach ($gasto['por_dia'] as $d)
                         @php $total = $d['pagadas'] + $d['gratis']; @endphp
-                        <div class="wc-dia {{ $hoy === $d['dia'] ? 'wc-dia--hoy' : '' }}"
-                            title="Día {{ $d['dia'] }}: {{ $cuantas($d['pagadas'], 'pagado', 'pagados') }} ({{ $usd($d['usd'], 3) }}) y {{ $d['gratis'] }} gratis">
+                        {{-- Cada barra elige ese día para el detalle de abajo --}}
+                        <button type="button" wire:click="verDia({{ $d['dia'] }})"
+                            class="wc-dia {{ $hoy === $d['dia'] ? 'wc-dia--hoy' : '' }} {{ $diaMarcado === $d['dia'] ? 'wc-dia--elegido' : '' }}"
+                            aria-pressed="{{ $diaMarcado === $d['dia'] ? 'true' : 'false' }}"
+                            @disabled($hoy !== null && $d['dia'] > $hoy)
+                            title="Día {{ $d['dia'] }}: {{ $cuantas($d['pagadas'], 'pagado', 'pagados') }} ({{ $usd($d['usd'], 3) }}) y {{ $d['gratis'] }} gratis"
+                            aria-label="Día {{ $d['dia'] }}: {{ $cuantas($d['pagadas'], 'pagado', 'pagados') }} y {{ $d['gratis'] }} gratis">
                             <div class="wc-dia__barra">
                                 @if ($total > 0)
                                     <span class="wc-dia__numero">{{ $total }}</span>
@@ -85,8 +90,8 @@
                                 <span class="wc-dia__gratis" style="height: {{ round($d['gratis'] * 100 / $tope, 1) }}%"></span>
                                 <span class="wc-dia__pagadas" style="height: {{ round($d['pagadas'] * 100 / $tope, 1) }}%"></span>
                             </div>
-                            <span class="wc-dia__dia">{{ $d['dia'] === 1 || $d['dia'] % 5 === 0 || $hoy === $d['dia'] ? $d['dia'] : '' }}</span>
-                        </div>
+                            <span class="wc-dia__dia">{{ $d['dia'] === 1 || $d['dia'] % 5 === 0 || $hoy === $d['dia'] || $diaMarcado === $d['dia'] ? $d['dia'] : '' }}</span>
+                        </button>
                     @endforeach
                 </div>
                 <p class="wc-leyenda">
@@ -94,6 +99,161 @@
                     <span><i class="wc-leyenda__gratis"></i> Gratis</span>
                 </p>
             @endif
+        </section>
+
+
+        {{-- El detalle de un día (28 de noviembre, a pedido de Franz): qué se pagó, por recibo, lo gratis y lo que no llegó.
+             Las cuentas están en CostosWhatsapp::delDia --}}
+        @php
+            $d = $detalle;
+            $fechaDia = ucfirst($d['dia']->locale('es')->isoFormat('dddd D [de] MMMM'));
+        @endphp
+        <section class="wc-bloque wc-dia-detalle" aria-labelledby="wc-dia-titulo">
+            <div class="wc-dia-nav">
+                <button type="button" class="wc-dia-nav__boton" wire:click="moverDia(-1)" aria-label="Día anterior">
+                    <x-filament::icon icon="heroicon-m-chevron-left" class="wc-dia-nav__icono" />
+                </button>
+                <div class="wc-dia-nav__fecha">
+                    <h2 id="wc-dia-titulo" class="wc-titulo">{{ $d['hoy'] ? 'Hoy, ' . mb_strtolower($fechaDia) : $fechaDia }}</h2>
+                    @if ($d['hoy'])
+                        <span>hasta las {{ now()->format('H:i') }}</span>
+                    @endif
+                </div>
+                <button type="button" class="wc-dia-nav__boton" wire:click="moverDia(1)" aria-label="Día siguiente" @disabled($d['hoy'])>
+                    <x-filament::icon icon="heroicon-m-chevron-right" class="wc-dia-nav__icono" />
+                </button>
+            </div>
+
+            <p class="wc-dia-total">{{ $usd($d['usd'], $d['usd'] > 0 && $d['usd'] < 1 ? 3 : 2) }}</p>
+            <p class="wc-dia-total__bs">unos {{ $bs($d['bs']) }}, con el dólar a {{ $bs($tipoDeCambio) }}</p>
+            <p class="wc-chips">
+                <span class="wc-chip wc-chip--pagado">{{ $cuantas($d['pagadas'], 'pagado', 'pagados') }}</span>
+                <span class="wc-chip wc-chip--gratis">{{ $cuantas($d['gratis'], 'gratis', 'gratis') }}</span>
+                @if ($d['en_camino'] > 0)
+                    <span class="wc-chip">{{ $cuantas($d['en_camino'], 'en camino', 'en camino') }}</span>
+                @endif
+                @if ($d['fallidas'] > 0)
+                    <span class="wc-chip wc-chip--fallo">{{ $d['fallidas'] === 1 ? '1 no llegó' : $d['fallidas'] . ' no llegaron' }}</span>
+                @endif
+            </p>
+            @if ($d['en_camino'] > 0)
+                <p class="wc-nota wc-nota--centro">Lo que está en camino todavía no se entregó: se cobra recién al entregarse.</p>
+            @endif
+
+            @if ($d['pagadas'] + $d['gratis'] + $d['en_camino'] + $d['fallidas'] === 0)
+                <p class="wc-vacio wc-nota--centro">Ese día no salió ni llegó ningún mensaje.</p>
+            @else
+                <div class="wc-dia-partes">
+                    {{-- Qué se pagó --}}
+                    <div>
+                        <h3 class="wc-subtitulo">Qué se pagó</h3>
+                        @if ($d['por_tipo'] === [])
+                            <p class="wc-vacio">Nada: ese día no se pagó ningún mensaje.</p>
+                        @else
+                            <table class="wc-tabla">
+                                @foreach ($d['por_tipo'] as $t)
+                                    <tr>
+                                        <td>{{ $t['nombre'] }}<small>{{ $t['detalle'] }}</small></td>
+                                        <td class="wc-tabla__n">{{ $t['cantidad'] }}</td>
+                                        <td class="wc-tabla__n">{{ $usd($t['usd'], 3) }}<small>{{ $bs($t['bs']) }}</small></td>
+                                    </tr>
+                                @endforeach
+                                @if (count($d['por_tipo']) > 1)
+                                    <tr class="wc-tabla__total">
+                                        <td>Total</td>
+                                        <td class="wc-tabla__n">{{ $d['pagadas'] }}</td>
+                                        <td class="wc-tabla__n">{{ $usd($d['usd'], 3) }}<small>{{ $bs($d['bs']) }}</small></td>
+                                    </tr>
+                                @endif
+                            </table>
+                            <p class="wc-nota">Cada plantilla entregada cuesta {{ $usd((float) config('encarbox.whatsapp_tarifas.utility'), 3) }}. Lo que no llegó no se cobra.</p>
+                        @endif
+                    </div>
+
+                    {{-- Por recibo --}}
+                    @if ($d['por_recibo'] !== [])
+                        <div>
+                            <h3 class="wc-subtitulo">Por recibo</h3>
+                            <table class="wc-tabla">
+                                @foreach ($d['por_recibo'] as $r)
+                                    @php
+                                        $partes = array_filter([
+                                            $r['paquetes'] > 0 ? $cuantas($r['paquetes'], 'paquete', 'paquetes') : null,
+                                            $r['avisos_pagados'] > 0 ? $cuantas($r['avisos_pagados'], 'aviso pagado', 'avisos pagados') : null,
+                                            $r['avisos_gratis'] > 0 ? $cuantas($r['avisos_gratis'], 'aviso gratis', 'avisos gratis') : null,
+                                            match ($r['comprobante']) { 'pagado' => 'comprobante', 'gratis' => 'comprobante gratis', default => null },
+                                            $r['en_camino'] > 0 ? $r['en_camino'] . ' en camino' : null,
+                                            $r['fallidos'] > 0 ? ($r['fallidos'] === 1 ? '1 no llegó' : $r['fallidos'] . ' no llegaron') : null,
+                                        ]);
+                                    @endphp
+                                    <tr>
+                                        <td><strong>{{ $r['lote'] ? $r['lote'] . ($r['remitente'] ? ' · ' . $r['remitente'] : '') : 'Sin recibo' }}</strong><small>{{ implode(' · ', $partes) }}</small></td>
+                                        <td class="wc-tabla__n">{{ $bs($r['bs']) }}<small>{{ $usd($r['usd'], 3) }}</small></td>
+                                    </tr>
+                                @endforeach
+                            </table>
+                            <p class="wc-nota">Un aviso que se envía otra vez, o un comprobante que se manda después, cuenta en el día en que salió.</p>
+                        </div>
+                    @endif
+
+                    {{-- Gratis --}}
+                    @if ($d['gratis_detalle'] !== [])
+                        <div>
+                            <h3 class="wc-subtitulo">Gratis (no se cobran)</h3>
+                            <ul class="wc-lista">
+                                @foreach ($d['gratis_detalle'] as $g)
+                                    <li><strong class="wc-lista__gratis">{{ $g['cantidad'] }}</strong><span>{{ $g['que'] }}<small>{{ $g['porque'] }}</small></span></li>
+                                @endforeach
+                            </ul>
+                        </div>
+                    @endif
+
+                    {{-- Lo que no llegó --}}
+                    @if ($d['fallidos'] !== [])
+                        <div>
+                            <h3 class="wc-subtitulo">No llegó (no se cobra)</h3>
+                            <ul class="wc-lista">
+                                @foreach ($d['fallidos'] as $f)
+                                    <li>
+                                        <strong class="wc-lista__fallo">1</strong>
+                                        <span>
+                                            {{ $f['que'] }}{{ $f['lote'] ? ' de ' . $f['lote'] : '' }}{{ $f['codigo'] ? ' · ' . $f['codigo'] : '' }}
+                                            <small>{{ $f['motivo'] }}</small>
+                                            @if ($url = $verPaquete($f['codigo']))
+                                                <a class="wc-enlace" href="{{ $url }}">Ver el paquete</a>
+                                            @endif
+                                        </span>
+                                    </li>
+                                @endforeach
+                            </ul>
+                        </div>
+                    @endif
+                </div>
+            @endif
+
+            {{-- Lo que dice Meta de ese día (por la hora universal) --}}
+            @if ($m = $d['meta'])
+                <div class="wc-meta {{ $m['pagadas'] === $m['sistema'] ? 'wc-meta--igual' : '' }}">
+                    <x-filament::icon :icon="$m['pagadas'] === $m['sistema'] ? 'heroicon-m-check-circle' : 'heroicon-m-clock'" class="wc-meta__icono" />
+                    <p>
+                        <strong>Según Meta:</strong>
+                        {{ $cuantas($m['pagadas'], 'pagado', 'pagados') }} ({{ $usd($m['usd'], 3) }})
+                        entre el {{ $m['desde']->locale('es')->isoFormat('dddd D [a las] HH:mm') }} y el {{ $m['hasta']->locale('es')->isoFormat('dddd D [a las] HH:mm') }}:
+                        Meta cuenta los días por la hora universal.
+                        @if ($m['pagadas'] === $m['sistema'])
+                            Coincide con la cuenta del sistema.
+                        @elseif ($m['pagadas'] < $m['sistema'])
+                            El sistema contó {{ $m['sistema'] }} en ese lapso: Meta tarda unas horas en ponerse al día.
+                        @else
+                            El sistema contó {{ $m['sistema'] }} en ese lapso: vale la factura de Meta.
+                        @endif
+                    </p>
+                </div>
+            @elseif ($activo)
+                <p class="wc-nota">Meta no respondió: lo de arriba es la cuenta del sistema. «Actualizar» le vuelve a preguntar.</p>
+            @endif
+
+            <p class="wc-nota wc-nota--centro">Meta no cobra nada más por la API: ni pago mensual ni por número. Lo cobra a la tarjeta de la cuenta.</p>
         </section>
 
         <div class="wc-dos">
