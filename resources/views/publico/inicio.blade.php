@@ -12,7 +12,9 @@
 
     // "Calle Colombia #235, entre calles…" se muestra en dos líneas
     [$calle, $entre] = array_pad(explode(', ', $s['direccion'], 2), 2, '');
-    [$semana, $sabado] = $s['horarios'];
+    // El horario: el primer tramo arriba y los demás debajo («Sábados, de 9:00 a 17:00 · Domingos, de 9:00 a 14:00»)
+    $primerTramo = $s['horarios'][0] ?? null;
+    $otrosTramos = array_slice($s['horarios'], 1);
 @endphp
 
 {{-- Portada: la promesa y, al lado, el recorrido de un paquete andando --}}
@@ -45,8 +47,8 @@
         <dl class="datos">
             <div>
                 @include('publico.parciales.icono', ['nombre' => 'reloj'])
-                <dt>{{ $semana['dias'] }}, {{ $semana['horas'] }}</dt>
-                <dd>{{ $sabado['dias'] }}, {{ $sabado['horas'] }}</dd>
+                <dt>{{ $primerTramo['dias'] ?? '' }}, {{ $primerTramo['horas'] ?? '' }}</dt>
+                <dd>@foreach ($otrosTramos as $h){{ $h['dias'] }}, {{ $h['horas'] }}@if (! $loop->last) · @endif @endforeach</dd>
             </div>
             <div>
                 @include('publico.parciales.icono', ['nombre' => 'pin'])

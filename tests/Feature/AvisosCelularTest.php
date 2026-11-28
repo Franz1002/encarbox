@@ -194,7 +194,8 @@ class AvisosCelularTest extends TestCase
         $paquete->forceFill(['domicilio_comprobante_at' => now()])->save();
         $comprobante = (string) Carbon::parse($paquete->fresh()->domicilio_comprobante_at)->getTimestamp();
 
-        // El sábado a las 18:30 ya cerró: el aviso vuelve a la cola para el lunes a las 8:00
+        // El sábado a las 18:30 ya cerró: el aviso vuelve a la cola para la apertura, el domingo a las 9:00 (desde el
+        // 28 de noviembre se abre los domingos)
         Carbon::setTestNow('2026-11-21 18:30:00');
         Queue::fake();
         $this->avisar('comprobante', $paquete, $comprobante);
@@ -203,16 +204,16 @@ class AvisosCelularTest extends TestCase
         Queue::assertPushed(AvisarAlCelular::class, fn (AvisarAlCelular $t) => $t->tipo === 'comprobante'
             && $t->alAbrir
             && $t->ocurrio === '2026-11-21T18:30:00-04:00'
-            && Carbon::instance($t->delay)->eq(Carbon::parse('2026-11-23 08:00:00')));
+            && Carbon::instance($t->delay)->eq(Carbon::parse('2026-11-22 09:00:00')));
 
-        // El lunes a las 8:00, si todavía hace falta, llega con cuándo pasó
+        // El domingo a las 9:00, si todavía hace falta, llega con cuándo pasó
         $trabajo = Queue::pushed(AvisarAlCelular::class)->first();
-        Carbon::setTestNow('2026-11-23 08:00:20');
+        Carbon::setTestNow('2026-11-22 09:00:20');
         $trabajo->handle();
 
         $aviso = $this->avisosRecibidos([$equipo->endpoint => $celular])[$equipo->endpoint];
         $this->assertSame('Llegó un comprobante', $aviso['titulo']);
-        $this->assertSame("El 21 de noviembre a las 18:30, María F. ({$paquete->codigo}) mandó su comprobante de Bs 18. Mira el banco y confirma el pago en el Mapa de domicilios.", $aviso['cuerpo']);
+        $this->assertSame("Ayer a las 18:30, María F. ({$paquete->codigo}) mandó su comprobante de Bs 18. Mira el banco y confirma el pago en el Mapa de domicilios.", $aviso['cuerpo']);
     }
 
     public function test_si_se_resolvio_de_noche_al_abrir_no_llega(): void
@@ -225,34 +226,37 @@ class AvisosCelularTest extends TestCase
         Queue::fake();
         $this->avisar('pedido', $paquete);
         $trabajo = Queue::pushed(AvisarAlCelular::class)->first();
-        $this->assertTrue(Carbon::instance($trabajo->delay)->eq(Carbon::parse('2026-11-18 08:00:00')));
+        $this->assertTrue(Carbon::instance($trabajo->delay)->eq(Carbon::parse('2026-11-18 09:00:00')));
 
         // Franz le cobró desde su casa antes de abrir
         CobroDomicilio::cobrar($paquete->fresh(), 15);
 
-        Carbon::setTestNow('2026-11-18 08:00:10');
+        Carbon::setTestNow('2026-11-18 09:00:10');
         $trabajo->handle();
         Http::assertNothingSent();
     }
 
     public function test_el_horario_de_atencion(): void
     {
-        // Lunes a viernes de 8:00 a 19:00 y sábados de 7:00 a 17:00 (config('encarbox.sitio.horarios'))
-        $this->assertTrue(Horario::abierto(Carbon::parse('2026-11-17 08:00:00')));
+        // Desde el 28 de noviembre: lunes a viernes de 9:00 a 19:00, sábados de 9:00 a 17:00 y domingos de 9:00 a 14:00
+        // (config('encarbox.sitio.horarios')). El 17 de noviembre de 2026 es martes; el 21, sábado; el 22, domingo
+        $this->assertTrue(Horario::abierto(Carbon::parse('2026-11-17 09:00:00')));
         $this->assertTrue(Horario::abierto(Carbon::parse('2026-11-17 18:59:59')));
-        $this->assertFalse(Horario::abierto(Carbon::parse('2026-11-17 07:59:59')));
+        $this->assertFalse(Horario::abierto(Carbon::parse('2026-11-17 08:59:59')));
         $this->assertFalse(Horario::abierto(Carbon::parse('2026-11-17 19:00:00')));
-        $this->assertTrue(Horario::abierto(Carbon::parse('2026-11-21 07:00:00')));
+        $this->assertTrue(Horario::abierto(Carbon::parse('2026-11-21 09:00:00')));
+        $this->assertFalse(Horario::abierto(Carbon::parse('2026-11-21 08:30:00')));
         $this->assertFalse(Horario::abierto(Carbon::parse('2026-11-21 17:00:00')));
-        $this->assertFalse(Horario::abierto(Carbon::parse('2026-11-22 10:00:00')));
+        $this->assertTrue(Horario::abierto(Carbon::parse('2026-11-22 10:00:00')));
+        $this->assertFalse(Horario::abierto(Carbon::parse('2026-11-22 14:00:00')));
 
         $apertura = fn (string $desde): string => Horario::apertura(Carbon::parse($desde))->format('Y-m-d H:i');
         $this->assertSame('2026-11-17 10:00', $apertura('2026-11-17 10:00:00'));
-        $this->assertSame('2026-11-17 08:00', $apertura('2026-11-17 06:15:00'));
-        $this->assertSame('2026-11-18 08:00', $apertura('2026-11-17 19:00:00'));
-        $this->assertSame('2026-11-21 07:00', $apertura('2026-11-20 23:30:00'));
-        $this->assertSame('2026-11-23 08:00', $apertura('2026-11-21 17:00:00'));
-        $this->assertSame('2026-11-23 08:00', $apertura('2026-11-22 12:00:00'));
+        $this->assertSame('2026-11-17 09:00', $apertura('2026-11-17 06:15:00'));
+        $this->assertSame('2026-11-18 09:00', $apertura('2026-11-17 19:00:00'));
+        $this->assertSame('2026-11-21 09:00', $apertura('2026-11-20 23:30:00'));
+        $this->assertSame('2026-11-22 09:00', $apertura('2026-11-21 17:00:00'));
+        $this->assertSame('2026-11-23 09:00', $apertura('2026-11-22 14:00:00'));
     }
 
     public function test_un_equipo_que_ya_no_recibe_se_quita_y_un_error_queda_anotado(): void

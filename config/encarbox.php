@@ -74,8 +74,9 @@ return [
         'direccion' => 'Calle Colombia #235 (Baptista y España)',
         // En el ticket térmico va en una línea con el celular: «Calle Colombia #235 · Cel 62208746»
         'direccion_corta' => 'Calle Colombia #235',
-        // Va en el ticket térmico (línea de 48 letras) y en el comprobante en PDF: corto
-        'horario' => 'Lun a vie 8:00-19:00 | Sab 7:00-17:00',
+        // Va en el ticket térmico (línea de 48 letras: si no entra, la impresora la parte en cualquier letra) y en
+        // el comprobante en PDF: corto. Desde el 28 de noviembre, con el domingo
+        'horario' => 'Lun-Vie 9:00-19:00 · Sab 9-17 · Dom 9-14',
         'celular' => '62208746',
     ],
     // Ubicación de la oficina (para medir la distancia de los domicilios)
@@ -103,13 +104,17 @@ return [
         'lema' => 'Custodia y entrega de encomiendas',
         'eslogan' => 'Tú vendes, nosotros entregamos.',
         'direccion' => 'Calle Colombia #235, entre calles Baptista y España',
-        // El horario en una frase (sin punto final: va dentro de oraciones y en el WhatsApp de "Retiro en oficina")
-        'horario' => 'Lunes a viernes de 8:00 a 19:00 y sábados de 7:00 a 17:00',
-        // El mismo horario por tramos: para mostrarlo en dos líneas y para los buscadores (Google lo usa
-        // para decir si la oficina está abierta). Si cambia el de arriba, cambiar también este.
+        // El horario en una frase (sin punto final: va dentro de oraciones y en el WhatsApp de "Retiro en oficina").
+        // Desde el 28 de noviembre de 2026 (lo pidió Franz): de lunes a viernes de 9:00 a 19:00, los sábados de 9:00 a
+        // 17:00 y, por primera vez, los domingos de 9:00 a 14:00
+        'horario' => 'Lunes a viernes de 9:00 a 19:00, sábados de 9:00 a 17:00 y domingos de 9:00 a 14:00',
+        // El mismo horario por tramos: para mostrarlo en líneas, para los buscadores (Google lo usa para decir si la
+        // oficina está abierta), para el mensaje de los 7 días y para saber si la oficina está abierta
+        // (App\Support\Horario: los avisos al celular y la impresora). Si cambia el de arriba, cambiar también este.
         'horarios' => [
-            ['dias' => 'Lunes a viernes', 'horas' => 'de 8:00 a 19:00', 'semana' => ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'], 'abre' => '08:00', 'cierra' => '19:00'],
-            ['dias' => 'Sábados', 'horas' => 'de 7:00 a 17:00', 'semana' => ['Saturday'], 'abre' => '07:00', 'cierra' => '17:00'],
+            ['dias' => 'Lunes a viernes', 'horas' => 'de 9:00 a 19:00', 'semana' => ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'], 'abre' => '09:00', 'cierra' => '19:00'],
+            ['dias' => 'Sábados', 'horas' => 'de 9:00 a 17:00', 'semana' => ['Saturday'], 'abre' => '09:00', 'cierra' => '17:00'],
+            ['dias' => 'Domingos', 'horas' => 'de 9:00 a 14:00', 'semana' => ['Sunday'], 'abre' => '09:00', 'cierra' => '14:00'],
         ],
         'whatsapp' => '59162208746',
         'telefonos' => ['62208746', '67547583'],
