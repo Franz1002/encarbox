@@ -256,3 +256,24 @@
   .eb-instalar { display: none !important; }
   .fi-main-ctn { padding-bottom: 0 !important; }
 }
+
+/* Entregar paquete: el QR de cobro en la pantalla, para cobrar en la puerta (28 de noviembre). Grande y sobre blanco,
+   así la app del banco del cliente lo lee aunque el panel esté en el tema oscuro. */
+.eb-qr-puerta {
+    display: grid;
+    justify-items: center;
+    gap: 0.35rem;
+    margin-top: 0.75rem;
+    padding: 0.75rem;
+    border: 1px solid var(--eb-border);
+    border-radius: 0.75rem;
+    text-align: center;
+}
+.eb-qr-puerta__img {
+    width: min(16rem, 100%);
+    height: auto;
+    padding: 0.5rem;
+    border-radius: 0.5rem;
+    background: #fff;
+}
+.eb-qr-puerta__monto { margin: 0; font-size: 0.95rem; }

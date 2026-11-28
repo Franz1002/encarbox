@@ -108,7 +108,7 @@
                         {{-- Se entrega solo mirando hoy: otro día es para prepararse --}}
                         <div class="me-dom-botones" x-show="esHoy && ! confirmarNoEstaba && (actual.entregar || actual.no_estaba)">
                             <x-filament::button tag="a" size="lg" color="success" icon="heroicon-m-check-circle" x-show="actual.entregar" x-bind:href="actual.entregar">
-                                Entregar
+                                <span x-text="actual.entregar_texto || 'Entregar'">Entregar</span>
                             </x-filament::button>
                             <x-filament::button size="lg" color="danger" outlined icon="heroicon-m-x-circle" x-show="actual.no_estaba" x-on:click="confirmarNoEstaba = true">
                                 No estaba
@@ -221,7 +221,7 @@
                     <div class="me-dom-pide-oficina" x-show="p.aviso_cliente" x-text="p.aviso_cliente"></div>
                     <div class="me-dom-recojo-nota" x-show="p.nota" x-text="p.nota"></div>
                     <div class="me-dom-acciones">
-                        <a x-show="esHoy && p.entregar" :href="p.entregar">Entregar</a>
+                        <a x-show="esHoy && p.entregar" :href="p.entregar" x-text="p.entregar_texto || 'Entregar'">Entregar</a>
                         {{-- Un recojo sin ubicación no tiene parada en el mapa: su "Recogido" va aquí --}}
                         <button type="button" x-show="p.recoger && confirmarRecogido !== p.id" x-on:click="confirmarRecogido = p.id">Recogido</button>
                         <a x-show="p.llamar" :href="p.llamar">Llamar</a>

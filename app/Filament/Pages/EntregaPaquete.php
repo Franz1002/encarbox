@@ -204,7 +204,8 @@ class EntregaPaquete extends Page
 
     /**
      * Los paquetes que esta persona puede abrir aquí. Quien entrega en la oficina, todos. El repartidor,
-     * solo sus domicilios ya pagados que están por salir o en camino: no ve los datos de otros clientes.
+     * solo sus domicilios: los pagados que están por salir o en camino y los que se cobran en la puerta. No ve los
+     * datos de otros clientes.
      */
     private function alcance(): Builder
     {
@@ -214,10 +215,12 @@ class EntregaPaquete extends Page
             return $consulta;
         }
 
+        // También los suyos sin pagar que se cobran al entregar (CobroDomicilio::seCobraEnLaPuerta)
         return $consulta
             ->where('domicilio', true)
             ->where('domicilio_repartidor_id', auth()->id())
-            ->whereIn('domicilio_estado', EstadoDomicilio::EN_RUTA);
+            ->where(fn (Builder $q) => $q->whereIn('domicilio_estado', EstadoDomicilio::EN_RUTA)
+                ->orWhere(fn (Builder $q) => $q->whereIn('domicilio_estado', CobroDomicilio::SE_CONFIRMA)->whereNotNull('domicilio_monto')));
     }
 
     /**
@@ -231,7 +234,8 @@ class EntregaPaquete extends Page
             return Permisos::puede(Permisos::REGISTRAR) ? null : 'Las entregas en la oficina las hacen caja y los administradores.';
         }
 
-        if (Permisos::puedeRepartir($paquete)) {
+        // Lo pagado lo entrega quien reparte; lo que se cobra en la puerta, también (28 de noviembre)
+        if (Permisos::puedeRepartir($paquete) || Permisos::puedeCobrarEnLaPuerta($paquete)) {
             return null;
         }
 
@@ -458,7 +462,12 @@ class EntregaPaquete extends Page
                 return;
             }
 
-            // Si el domicilio ya se pagó por adelantado, aquí no se cobra
+            // Si el domicilio ya se pagó por adelantado, aquí no se cobra. El repartidor cobra lo que fijó el personal
+            // al enviar el cobro: el monto no lo cambia él
+            if (! $prepago && ! Permisos::puede(Permisos::REGISTRAR)) {
+                $this->domicilioMonto = number_format((float) $paquete->domicilio_monto, 2, '.', '');
+            }
+
             if (! $prepago) {
                 $monto = str_replace(',', '.', trim($this->domicilioMonto));
 
@@ -600,7 +609,8 @@ class EntregaPaquete extends Page
                     'tipo' => 'domicilio',
                     'monto' => $domicilio,
                     'metodo' => $this->metodoCobro,
-                    'concepto' => 'Entrega a domicilio (lo llevó ' . $repartidor?->name . ')',
+                    // Sin pagar por adelantado: se cobró en la puerta. Con QR, se revisa después en la cuenta del QR
+                    'concepto' => 'Entrega a domicilio, cobrada al entregar (lo llevó ' . $repartidor?->name . ')',
                 ]));
             }
 

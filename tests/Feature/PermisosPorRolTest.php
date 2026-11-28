@@ -256,10 +256,11 @@ class PermisosPorRolTest extends TestCase
     {
         $paquete = $this->paquete();
 
-        // El repartidor no abre tickets, comprobantes ni el QR de cobro
+        // El repartidor no abre tickets ni comprobantes. El QR de cobro sí, desde el 28 de noviembre: lo muestra para
+        // cobrar en la puerta (el QR todavía no se subió: 404, no 403)
         $this->actingAs($this->repartidor);
         $this->get(route('ticket.show', ['package' => $paquete->id]))->assertForbidden();
-        $this->get(route('filament.admin.qr-cobro.imagen'))->assertForbidden();
+        $this->get(route('filament.admin.qr-cobro.imagen'))->assertNotFound();
         $this->get(route('filament.admin.domicilio.comprobante', ['paquete' => $paquete->id]))->assertForbidden();
         $this->get(route('filament.admin.paquete.comprobante-remitente', ['paquete' => $paquete->id]))->assertForbidden();
         // Su lista para firmar sí (siempre la suya)

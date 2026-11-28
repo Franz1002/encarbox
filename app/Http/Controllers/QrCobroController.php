@@ -15,8 +15,10 @@ class QrCobroController extends Controller
 {
     public function __invoke(Request $request): BinaryFileResponse
     {
-        // Lo ven administradores y caja (para cobrar y en "QR de cobro"); el repartidor no cobra
-        abort_unless(Permisos::puede(Permisos::COBRAR) || Permisos::puede(Permisos::VER_AJUSTES), 403);
+        // Lo ven administradores y caja (para cobrar y en "QR de cobro") y quien reparte: desde el 28 de noviembre se
+        // cobra también en la puerta, y el cliente lo escanea del celular del repartidor (Entregar paquete). Es el mismo
+        // QR que el sistema le manda a cualquier cliente
+        abort_unless(Permisos::puede(Permisos::COBRAR) || Permisos::puede(Permisos::VER_AJUSTES) || Permisos::puede(Permisos::REPARTIR), 403);
 
         $qr = QrCobro::datos();
 

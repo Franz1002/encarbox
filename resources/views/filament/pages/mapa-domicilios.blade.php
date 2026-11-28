@@ -144,7 +144,7 @@
 
                         <div class="me-dom-botones" x-show="! confirmarNoEstaba && (actual.entregar || actual.no_estaba)">
                             <x-filament::button tag="a" color="success" icon="heroicon-m-check-circle" x-show="actual.entregar" x-bind:href="actual.entregar">
-                                Entregar
+                                <span x-text="actual.entregar_texto || 'Entregar'">Entregar</span>
                             </x-filament::button>
                             <x-filament::button color="danger" outlined icon="heroicon-m-x-circle" x-show="actual.no_estaba" x-on:click="confirmarNoEstaba = true">
                                 No estaba

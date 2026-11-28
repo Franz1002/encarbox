@@ -190,6 +190,22 @@ final class Permisos
     }
 
     /**
+     * ¿Puede entregarlo cobrando en la puerta (efectivo o QR)? Un domicilio con el cobro enviado y sin pagar
+     * (CobroDomicilio::seCobraEnLaPuerta): el administrador, cualquiera; el repartidor, solo los que le asignaron.
+     * Caja no reparte.
+     */
+    public static function puedeCobrarEnLaPuerta(Package $paquete, ?User $usuario = null): bool
+    {
+        $usuario ??= auth()->user();
+
+        if (! self::puede(self::REPARTIR, $usuario) || ! CobroDomicilio::seCobraEnLaPuerta($paquete)) {
+            return false;
+        }
+
+        return self::esAdmin($usuario) || (int) $paquete->domicilio_repartidor_id === (int) $usuario?->id;
+    }
+
+    /**
      * ¿Puede anotar una incidencia de este paquete? Administradores y caja, en cualquiera (son quienes ven
      * Paquetes); el repartidor, solo en los que lleva o llevó (los de su Mi ruta).
      */
