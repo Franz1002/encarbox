@@ -33,7 +33,7 @@
             'archivo' => 'como-llegar',
             'portada' => 'video-como-llegar.webp',
             'titulo' => 'Video: cómo llegar a la oficina de Encarbox desde el Correo',
-            'pie' => 'El camino desde el Correo, en 20 segundos.',
+            'pie' => 'El camino desde el Correo, en medio minuto.',
         ])
     </div>
 </section>
