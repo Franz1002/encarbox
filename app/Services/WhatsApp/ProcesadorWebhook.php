@@ -160,6 +160,14 @@ class ProcesadorWebhook
 
         $codigo = $paquete?->codigo ? " {$paquete->codigo}" : '';
 
+        // Un paquete que ya no está en la oficina (se devolvió al remitente, pasó el plazo de custodia) no se retira ni
+        // se lleva: se le dice, y nada cambia. La baja sí vale
+        if ($paquete && in_array($paquete->estado, ['devuelto', 'abandonado'], true) && $accion !== 'BAJA') {
+            $this->api->enviarTexto($telefono, $this->yaNoEsta($paquete), $paquete->id);
+
+            return;
+        }
+
         match ($accion) {
             'OFICINA' => $this->retiroEnOficina($telefono, $paquete, $codigo),
             'DOMICILIO' => $this->pedirUbicacion($telefono, $paquete, $codigo),
@@ -169,6 +177,14 @@ class ProcesadorWebhook
             'LLEVAR' => $paquete ? $this->seLoLlevamos($telefono, $paquete) : null,
             default => null,
         };
+    }
+
+    /** Lo que se le dice al cliente de un paquete que ya no está en la oficina. */
+    private function yaNoEsta(Package $paquete): string
+    {
+        return $paquete->estado === 'devuelto'
+            ? "Su paquete {$paquete->codigo} ya no está en nuestra oficina: se le devolvió a quien lo envió. Si tiene consultas, comuníquese con su vendedor."
+            : "Su paquete {$paquete->codigo} pasó el plazo de custodia. Si tiene consultas, escríbanos por aquí.";
     }
 
     /**

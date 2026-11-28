@@ -89,6 +89,9 @@ class Package extends Model
         // Tampoco están en $fillable: los anota ese servicio
         'aviso_vendedor_at' => 'datetime',
         'abandonado_at' => 'datetime',
+        // «Devolver al remitente» (App\Services\DevolucionRemitente). Tampoco están en $fillable: los anota ese servicio
+        'devuelto_at' => 'datetime',
+        'devuelto_cobro' => 'decimal:2',
     ];
 
     protected static function boot()
@@ -123,6 +126,12 @@ class Package extends Model
     public function entregadoPor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'entregado_por');
+    }
+
+    /** Quién lo devolvió al remitente (App\Services\DevolucionRemitente). */
+    public function devueltoPor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'devuelto_por');
     }
     public function repartidor(): BelongsTo
     {

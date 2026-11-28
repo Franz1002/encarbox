@@ -10,7 +10,8 @@ use Illuminate\Database\Eloquent\Builder;
  * Las secciones de la lista de paquetes: son los submenús de "Paquetes" en el panel.
  *
  * Un paquete está en una sola sección, así los números del menú no se pisan: lo que ya está
- * "En ruta" no se cuenta otra vez en "A domicilio". Los abandonados solo se ven en "Todos".
+ * "En ruta" no se cuenta otra vez en "A domicilio". Los abandonados solo se ven en "Todos"; los devueltos al remitente,
+ * también en "Entregados".
  */
 class VistaPaquetes
 {
@@ -64,7 +65,7 @@ class VistaPaquetes
         self::ENTREGADOS => [
             'etiqueta' => 'Entregados',
             'titulo' => 'Paquetes entregados',
-            'ayuda' => 'Ya se entregaron, en la oficina o a domicilio.',
+            'ayuda' => 'Ya se entregaron, en la oficina o a domicilio, o se devolvieron al remitente.',
             'icono' => 'heroicon-o-check-circle',
             'ruta' => '/entregados',
             'vacio' => ['Todavía no hay entregas', 'Los paquetes entregados aparecen aquí.'],
@@ -96,7 +97,8 @@ class VistaPaquetes
                 ->where('domicilio', true)
                 ->where('domicilio_estado', 'en_ruta'),
 
-            self::ENTREGADOS => $consulta->where('estado', 'entregado'),
+            // Con los devueltos al remitente (App\Services\DevolucionRemitente), que llevan su marca
+            self::ENTREGADOS => $consulta->whereIn('estado', ['entregado', 'devuelto']),
 
             default => $consulta,
         };
@@ -142,6 +144,10 @@ class VistaPaquetes
 
         if ($paquete->estado === 'abandonado') {
             return ['Abandonado', 'danger', null];
+        }
+
+        if ($paquete->estado === 'devuelto') {
+            return ['Devuelto', 'gray', 'heroicon-m-arrow-uturn-left'];
         }
 
         if (! $paquete->domicilio) {

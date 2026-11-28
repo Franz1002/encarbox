@@ -11,6 +11,7 @@ use App\Services\Casilleros;
 use App\Services\CobroDomicilio;
 use App\Services\ComprobanteRemitente;
 use App\Services\DevolucionDomicilio;
+use App\Services\DevolucionRemitente;
 use App\Services\PagoRemitente;
 use App\Services\PaquetesSinRecoger;
 use App\Services\TicketTermico;
@@ -253,6 +254,87 @@ class PackageResource extends Resource
             || filled($get('valor_declarado'))
             || filled($get('destinatario_ci'))
             || filled($get('observaciones'));
+    }
+
+    /**
+     * «Devolver al remitente» (App\Services\DevolucionRemitente): por qué (viene escrito lo de siempre) y el almacenaje,
+     * sin cobro de entrada; si se cobra, cuánto (lo que falta pagar) y cómo. Revisa el permiso otra vez al guardar.
+     */
+    public static function accionDevolver(): Tables\Actions\Action
+    {
+        return Tables\Actions\Action::make('devolver_remitente')
+            ->label('Devolver al remitente')
+            ->icon('heroicon-o-arrow-uturn-left')
+            ->color('gray')
+            ->visible(fn (Package $record): bool => DevolucionRemitente::puede($record))
+            ->authorize(fn (): bool => Permisos::puede(Permisos::REGISTRAR))
+            ->modalIcon('heroicon-o-arrow-uturn-left')
+            ->modalHeading(fn (Package $record): string => 'Devolver ' . $record->codigo . ' al remitente')
+            ->modalDescription(fn (Package $record): string => 'Para ' . trim((string) $record->destinatario_nombre)
+                . ', de ' . trim((string) $record->remitente_nombre) . '. Lleva ' . $record->diasAlmacenaje() . ' días en la oficina. '
+                . 'Deja de esperar, libera su casillero y no cuenta como entregado al cliente. Queda en la bitácora.')
+            ->modalSubmitActionLabel('Devolver')
+            ->modalWidth(\Filament\Support\Enums\MaxWidth::Large)
+            ->form(fn (Package $record): array => [
+                Forms\Components\TextInput::make('motivo')
+                    ->label('Por qué se devuelve')
+                    ->default(DevolucionRemitente::MOTIVO_SUGERIDO)
+                    ->required()
+                    ->maxLength(DevolucionRemitente::MAX_MOTIVO)
+                    ->validationMessages(['required' => 'Escribe por qué se devuelve.']),
+                Forms\Components\Toggle::make('sin_cobro')
+                    ->label('Sin cobro')
+                    ->helperText(($falta = DevolucionRemitente::porCobrar($record)) > 0
+                        ? 'El almacenaje que falta pagar es ' . CobroDomicilio::bs($falta) . '. Apágalo para cobrárselo al remitente.'
+                        : 'No falta pagar almacenaje.')
+                    ->default(true)
+                    ->live(),
+                Forms\Components\TextInput::make('cobro')
+                    ->label('Cobrado al remitente')
+                    ->numeric()
+                    ->prefix('Bs')
+                    ->minValue(0.01)
+                    ->default(DevolucionRemitente::porCobrar($record) ?: null)
+                    ->required(fn (Get $get): bool => ! $get('sin_cobro'))
+                    ->visible(fn (Get $get): bool => ! $get('sin_cobro')),
+                Forms\Components\ToggleButtons::make('metodo')
+                    ->label('Cómo pagó')
+                    ->options(self::METODOS_PAGO)
+                    ->default('efectivo')
+                    ->inline()
+                    ->in(array_keys(self::METODOS_PAGO))
+                    ->required(fn (Get $get): bool => ! $get('sin_cobro'))
+                    ->visible(fn (Get $get): bool => ! $get('sin_cobro')),
+            ])
+            ->action(function (Package $record, array $data, Tables\Actions\Action $action): void {
+                abort_unless(Permisos::puede(Permisos::REGISTRAR), 403);
+                $cobro = ($data['sin_cobro'] ?? true) ? 0.0 : (float) ($data['cobro'] ?? 0);
+
+                try {
+                    $hecho = DevolucionRemitente::devolver($record, auth()->user(), (string) ($data['motivo'] ?? ''), $cobro, $data['metodo'] ?? null);
+                } catch (\InvalidArgumentException $e) {
+                    Notification::make()->title('No se pudo devolver')->body($e->getMessage())->warning()->send();
+                    $action->halt();
+
+                    return;
+                }
+
+                if (! $hecho) {
+                    Notification::make()
+                        ->title('Ya no se puede devolver')
+                        ->body('Ya no espera en la oficina: se entregó, pasó a domicilio o alguien ya lo cambió.')
+                        ->warning()
+                        ->send();
+
+                    return;
+                }
+
+                Notification::make()
+                    ->title($record->codigo . ' se devolvió al remitente')
+                    ->body(DevolucionRemitente::textoCobro($cobro, $data['metodo'] ?? null) . '. Está en Paquetes → Entregados.')
+                    ->success()
+                    ->send();
+            });
     }
 
     /**
@@ -594,6 +676,7 @@ class PackageResource extends Resource
                                 'pendiente' => 'Pendiente',
                                 'entregado' => 'Entregado',
                                 'abandonado' => 'Abandonado',
+                                'devuelto' => 'Devuelto al remitente',
                             ])
                             ->required(),
                         ...self::camposPaquete(),
@@ -747,6 +830,20 @@ class PackageResource extends Resource
                 ])
                 ->columns(2)
                 ->visible(fn (Package $record): bool => $record->estado === 'entregado'),
+
+            // Devuelto al remitente (App\Services\DevolucionRemitente): cuándo, quién, por qué y lo que se cobró
+            \Filament\Infolists\Components\Section::make('Devuelto al remitente')
+                ->icon('heroicon-o-arrow-uturn-left')
+                ->schema([
+                    \Filament\Infolists\Components\TextEntry::make('devuelto_resumen')
+                        ->hiddenLabel()
+                        ->state(fn (Package $record): ?string => DevolucionRemitente::resumen($record))
+                        ->columnSpanFull(),
+                    \Filament\Infolists\Components\TextEntry::make('devuelto_motivo')->label('Por qué')->placeholder('—'),
+                    \Filament\Infolists\Components\TextEntry::make('retirado_por')->label('Lo recibió')->placeholder('—'),
+                ])
+                ->columns(2)
+                ->visible(fn (Package $record): bool => $record->estado === 'devuelto'),
 
             // Los problemas anotados con el paquete (App\Services\Incidencias), el más nuevo primero
             \Filament\Infolists\Components\Section::make('Incidencias')
@@ -912,7 +1009,7 @@ class PackageResource extends Resource
 
                 Tables\Columns\TextColumn::make('fecha_entrega')
                     ->label('Entregado')
-                    ->description(fn (Package $record): string => ($record->domicilio ? 'A domicilio' : 'En oficina')
+                    ->description(fn (Package $record): string => ($record->estado === 'devuelto' ? 'Devuelto al remitente' : ($record->domicilio ? 'A domicilio' : 'En oficina'))
                         . ($record->entregadoPor ? ' · ' . $record->entregadoPor->name : ''))
                     ->dateTime('d/m/Y H:i')
                     ->sortable()
@@ -937,8 +1034,16 @@ class PackageResource extends Resource
                         'pendiente' => 'Pendiente',
                         'entregado' => 'Entregado',
                         'abandonado' => 'Abandonado',
+                        'devuelto' => 'Devuelto al remitente',
                     ])
                     ->visible($en(VistaPaquetes::TODOS)),
+
+                // En Entregados van también los devueltos al remitente (App\Services\DevolucionRemitente), con su marca
+                Tables\Filters\Filter::make('devueltos')
+                    ->label('Solo devueltos al remitente')
+                    ->toggle()
+                    ->query(fn (Builder $query): Builder => $query->where('estado', 'devuelto'))
+                    ->visible($en(VistaPaquetes::ENTREGADOS)),
 
                 // Los que cumplieron el plazo de custodia (App\Services\PlazoCustodia), contados como los 7 días: en Retiro
                 // en oficina, los que tienen «Avisar al remitente» o ya se le avisó. Lo enciende también el botón de arriba
@@ -1256,6 +1361,10 @@ class PackageResource extends Resource
                                 ->send();
                         }),
 
+                    // «Devolver al remitente» (App\Services\DevolucionRemitente, 28 de noviembre): el comprador canceló y el
+                    // paquete vuelve a quien lo envió. Administradores y caja, con el almacenaje sin cobro de entrada
+                    static::accionDevolver(),
+
                     Tables\Actions\Action::make('ajustar_cobro')
                         ->label('Ajustar cobro')
                         ->icon('heroicon-o-scale')
@@ -1531,14 +1640,17 @@ class PackageResource extends Resource
                 break;
 
             case VistaPaquetes::ENTREGADOS:
-                $insignia = $paquete->domicilio
-                    ? ['A domicilio', 'success', 'heroicon-m-home']
-                    : ['En oficina', 'success', 'heroicon-m-building-storefront'];
+                $devuelto = $paquete->estado === 'devuelto';
+                $insignia = match (true) {
+                    $devuelto => VistaPaquetes::estado($paquete),
+                    (bool) $paquete->domicilio => ['A domicilio', 'success', 'heroicon-m-home'],
+                    default => ['En oficina', 'success', 'heroicon-m-building-storefront'],
+                };
                 $datos = [
                     $paquete->fecha_entrega
-                        ? ['Entregado', static::fechaDeTarjeta($paquete->fecha_entrega) . ', ' . $paquete->fecha_entrega->format('H:i')]
+                        ? [$devuelto ? 'Devuelto' : 'Entregado', static::fechaDeTarjeta($paquete->fecha_entrega) . ', ' . $paquete->fecha_entrega->format('H:i')]
                         : null,
-                    $paquete->entregadoPor ? ['Entregó', $paquete->entregadoPor->name] : null,
+                    $paquete->entregadoPor ? [$devuelto ? 'Devolvió' : 'Entregó', $paquete->entregadoPor->name] : null,
                     filled($paquete->retirado_por) ? ['Recibió', $paquete->retirado_por] : null,
                 ];
                 break;

@@ -296,6 +296,12 @@ final class Inventarios
             return [self::REVISAR, null, "se dio por abandonado{$cuando}. Apártalo para el administrador."];
         }
 
+        if ($paquete->estado === 'devuelto') {
+            $cuando = $paquete->devuelto_at ? ' el ' . Domicilio::fechaLegible($paquete->devuelto_at) : '';
+
+            return [self::REVISAR, null, "figura devuelto al remitente{$cuando}. ¿Se marcó mal, o el talón está en otro paquete?"];
+        }
+
         if ($paquete->estado !== 'pendiente') {
             return [self::REVISAR, null, 'no figura en la oficina. Apártalo y revísalo.'];
         }
@@ -679,6 +685,7 @@ final class Inventarios
         return match (true) {
             $p->estado === 'entregado' => $donde . ' · se entregó después' . ($p->fecha_entrega ? ', el ' . Domicilio::fechaLegible($p->fecha_entrega) : ''),
             $p->estado === 'abandonado' => $donde . ' · después se dio por abandonado',
+            $p->estado === 'devuelto' => $donde . ' · después se devolvió al remitente',
             default => $donde . $recibido,
         };
     }

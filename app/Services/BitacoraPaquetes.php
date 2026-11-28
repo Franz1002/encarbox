@@ -41,6 +41,7 @@ final class BitacoraPaquetes
         'pendiente' => 'Pendiente',
         'entregado' => 'Entregado',
         'abandonado' => 'Abandonado',
+        'devuelto' => 'Devuelto al remitente',
     ];
 
     /** Se acaba de guardar el formulario de "Editar": anota lo que cambió. */
