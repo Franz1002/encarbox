@@ -100,35 +100,35 @@ class ImpresoraTest extends TestCase
 
     public function test_el_estado_y_los_cortes_de_hoy(): void
     {
-        // Sin noticias: nunca preguntó
+        // Sin noticias: nunca preguntó. La oficina abre a las 9:00 (desde el 28 de noviembre)
         $this->assertSame('sin_noticias', ColaImpresion::estado()['estado']);
 
-        Carbon::setTestNow('2026-11-17 08:02:00');
+        Carbon::setTestNow('2026-11-17 09:02:00');
         $this->pregunta();
-        Carbon::setTestNow('2026-11-17 08:02:20');
+        Carbon::setTestNow('2026-11-17 09:02:20');
         $this->pregunta();
 
         $estado = ColaImpresion::estado();
         $this->assertSame('conectada', $estado['estado']);
-        $this->assertSame('Desde las 08:02.', $estado['detalle']);
+        $this->assertSame('Desde las 09:02.', $estado['detalle']);
         $this->assertSame([], ColaImpresion::cortesDeHoy());
 
         // 50 segundos callada (más de 45): desconectada, y el corte sigue abierto
-        Carbon::setTestNow('2026-11-17 08:03:10');
+        Carbon::setTestNow('2026-11-17 09:03:10');
         $estado = ColaImpresion::estado();
         $this->assertSame('desconectada', $estado['estado']);
-        $this->assertSame('Dejó de responder a las 08:02.', $estado['detalle']);
+        $this->assertSame('Dejó de responder a las 09:02.', $estado['detalle']);
         $this->assertNull(ColaImpresion::cortesDeHoy()[0]['hasta']);
 
-        // Vuelve a las 08:05: un corte de 3 minutos, y conectada desde las 08:05
-        Carbon::setTestNow('2026-11-17 08:05:00');
+        // Vuelve a las 09:05: un corte de 3 minutos, y conectada desde las 09:05
+        Carbon::setTestNow('2026-11-17 09:05:00');
         $this->pregunta();
         $cortes = ColaImpresion::cortesDeHoy();
         $this->assertCount(1, $cortes);
-        $this->assertSame('08:02', $cortes[0]['desde']->format('H:i'));
-        $this->assertSame('08:05', $cortes[0]['hasta']->format('H:i'));
+        $this->assertSame('09:02', $cortes[0]['desde']->format('H:i'));
+        $this->assertSame('09:05', $cortes[0]['hasta']->format('H:i'));
         $this->assertSame(3, $cortes[0]['minutos']);
-        $this->assertSame('Desde las 08:05.', ColaImpresion::estado()['detalle']);
+        $this->assertSame('Desde las 09:05.', ColaImpresion::estado()['detalle']);
 
         // Apagada de noche: al otro día no es un corte, y ayer quedó atrás
         Carbon::setTestNow('2026-11-17 18:50:00');
@@ -162,8 +162,8 @@ class ImpresoraTest extends TestCase
         Carbon::setTestNow('2026-11-17 21:00:00');
         $this->assertSame('gris', AvisosImpresora::paraElIcono()['color']);
 
-        // Al otro día, antes de que alguien encienda la PC: gris, no rojo
-        Carbon::setTestNow('2026-11-18 08:30:00');
+        // Al otro día, ya abierta la oficina y antes de que alguien encienda la PC: gris, no rojo
+        Carbon::setTestNow('2026-11-18 09:30:00');
         $this->assertSame('gris', AvisosImpresora::paraElIcono()['color']);
         $this->assertStringStartsWith('Impresora de la oficina: todavía no se conectó hoy.', AvisosImpresora::paraElIcono()['texto']);
 

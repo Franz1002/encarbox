@@ -68,7 +68,7 @@ class RespuestaRapidaResource extends Resource
                 ->maxLength(40),
             Textarea::make('texto')
                 ->label('Texto')
-                ->helperText('De «usted», como todo lo que recibe el cliente. {nombre} se cambia por su primer nombre y {paquete} por el número de su paquete.')
+                ->helperText('De «usted», como todo lo que recibe el cliente. {nombre} se cambia por su primer nombre, {paquete} por el número de su paquete y {horario} por el horario de atención («de lunes a viernes de 9:00 a 19:00, los sábados…»).')
                 ->required()
                 ->maxLength(1000)
                 ->rows(5)
