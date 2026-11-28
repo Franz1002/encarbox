@@ -1,0 +1,318 @@
+/* Casilleros → Inventario (resources/views/filament/pages/inventario.blade.php). Colores del panel: las variables
+   --eb-… y los tonos de Filament (--success-…, --warning-…, --danger-…, en "r, g, b"), así sigue el tema claro y el
+   oscuro. Cada estado lleva su marca (✓, !, ?, ✗) o su palabra: el color solo no alcanza. La ventana de la cámara es
+   la de escanear-talon.css; aquí, solo lo que el inventario le agrega. */
+
+.inv {
+  display: grid;
+  gap: 1rem;
+  max-width: 44rem;
+  min-width: 0;
+}
+
+.inv-tarjeta {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 1rem;
+  border-radius: 0.75rem;
+  background: var(--eb-surface);
+  box-shadow: 0 0 0 1px var(--eb-border);
+}
+
+.inv-sub,
+.inv-nota {
+  margin: 0;
+  color: var(--eb-text-muted);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.inv-nota--centro { text-align: center; }
+
+.inv-h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--eb-text);
+}
+
+.inv-volver {
+  margin-bottom: 0.25rem;
+  color: var(--eb-accent);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.inv-volver:hover { text-decoration: underline; }
+
+/* ── Sin inventario ── */
+.inv-intro { color: var(--eb-text-muted); line-height: 1.5; }
+.inv-intro p { margin: 0; }
+.inv-intro__titulo { color: var(--eb-text); font-size: 1.05rem; font-weight: 600; }
+
+.inv-filas {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.inv-filas li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--eb-surface-2);
+  font-size: 0.875rem;
+}
+.inv-filas strong { font-weight: 600; }
+.inv-nunca { color: rgb(var(--warning-600)); }
+.dark .inv-nunca { color: rgb(var(--warning-400)); }
+
+.inv-anterior button {
+  display: grid;
+  gap: 0.15rem;
+  width: 100%;
+  padding: 0.65rem 0;
+  text-align: left;
+}
+.inv-anterior + .inv-anterior { border-top: 1px solid var(--eb-border); }
+.inv-anterior button:hover .inv-item__titulo { color: var(--eb-accent); }
+.inv-anterior__cuentas { font-size: 0.8125rem; color: var(--eb-text-muted); }
+.inv-rojo { color: rgb(var(--danger-600)); font-weight: 600; }
+.dark .inv-rojo { color: rgb(var(--danger-400)); }
+
+/* ── El progreso y los casilleros ── */
+.inv-progreso__texto {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  color: var(--eb-text-muted);
+  font-size: 0.875rem;
+}
+.inv-progreso__texto strong { color: var(--eb-text); }
+
+.inv-progreso {
+  height: 0.5rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--eb-track);
+}
+.inv-progreso span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--eb-accent);
+  transition: width 0.3s ease;
+}
+
+.inv-grupos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+.inv-grupo {
+  min-width: 2.5rem;
+  padding: 0.3rem 0.6rem;
+  border-radius: 0.5rem;
+  background: var(--eb-surface-2);
+  color: var(--eb-text-muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.inv-grupo[aria-selected="true"] {
+  background: var(--eb-accent-soft);
+  color: var(--eb-text);
+  box-shadow: inset 0 0 0 1px var(--eb-accent-line);
+}
+
+.inv-casilleros {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(3.6rem, 1fr));
+  gap: 0.375rem;
+}
+
+.inv-cas {
+  padding: 0.4rem 0 0.35rem;
+  border: 2px solid transparent;
+  border-radius: 0.6rem;
+  background: var(--eb-surface-2);
+  color: var(--eb-text);
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+}
+.inv-cas small {
+  display: block;
+  color: var(--eb-text-muted);
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+.inv-cas:hover { background: var(--eb-hover); }
+.inv-cas:focus-visible { outline: 2px solid var(--eb-accent); outline-offset: 2px; }
+
+.inv-cas--ahora {
+  border-color: var(--eb-accent);
+  background: var(--eb-accent-soft);
+}
+.inv-cas--bien { background: rgba(var(--success-500), 0.16); }
+.inv-cas--bien small { color: rgb(var(--success-700)); }
+.dark .inv-cas--bien small { color: rgb(var(--success-400)); }
+.inv-cas--falta { background: rgba(var(--danger-500), 0.14); }
+.inv-cas--falta small { color: rgb(var(--danger-700)); }
+.dark .inv-cas--falta small { color: rgb(var(--danger-400)); }
+.inv-cas--aviso { background: rgba(var(--warning-500), 0.16); }
+.inv-cas--aviso small { color: rgb(var(--warning-700)); }
+.dark .inv-cas--aviso small { color: rgb(var(--warning-400)); }
+
+/* ── El casillero de ahora ── */
+.inv-titulo-cas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+}
+.inv-titulo-cas span { color: var(--eb-text-muted); font-size: 0.875rem; }
+
+.inv-escanear { width: 100%; }
+
+.inv-escrito {
+  display: flex;
+  gap: 0.5rem;
+  min-width: 0;
+}
+/* En el celular un campo dentro de una fila flex no se achica solo (mira CLAUDE.md, "Trampas") */
+.inv-escrito__campo { flex: 1 1 auto; min-width: 0; }
+
+.inv-ultima {
+  margin: 0;
+  padding: 0.6rem 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--eb-surface-2);
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+.inv-ultima--ok { background: rgba(var(--success-500), 0.14); }
+.inv-ultima--otro,
+.inv-ultima--revisar { background: rgba(var(--warning-500), 0.16); }
+.inv-ultima--ajeno { background: rgba(var(--danger-500), 0.12); color: rgb(var(--danger-700)); }
+.dark .inv-ultima--ajeno { color: rgb(var(--danger-300)); }
+
+.inv-siguiente { width: 100%; }
+
+/* ── Las listas de paquetes ── */
+.inv-lista {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.inv-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  padding: 0.65rem 0;
+}
+.inv-item + .inv-item { border-top: 1px solid var(--eb-border); }
+
+.inv-marca {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-top: 0.05rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+.inv-item--ok .inv-marca { background: rgb(var(--success-600)); color: #fff; }
+.inv-item--otro .inv-marca,
+.inv-item--revisar .inv-marca { background: rgb(var(--warning-500)); color: rgb(var(--gray-950)); }
+.inv-item--corregido .inv-marca { box-shadow: inset 0 0 0 2px rgb(var(--success-600)); color: rgb(var(--success-600)); }
+.inv-item--falta .inv-marca { box-shadow: inset 0 0 0 2px var(--eb-border-strong); }
+.inv-item--movido .inv-marca { background: var(--eb-surface-3); color: var(--eb-text-muted); }
+
+/* En el resumen, lo que falta lleva la ✗ en rojo */
+.inv-tarjeta .inv-item--falta .inv-marca:not(:empty) { background: rgb(var(--danger-600)); color: #fff; box-shadow: none; }
+
+.inv-item__texto { display: grid; gap: 0.15rem; min-width: 0; }
+.inv-item__titulo { margin: 0; font-weight: 600; color: var(--eb-text); overflow-wrap: anywhere; }
+.inv-item__detalle { margin: 0; color: var(--eb-text-muted); font-size: 0.8125rem; line-height: 1.4; }
+.inv-item--otro .inv-item__detalle,
+.inv-item--revisar .inv-item__detalle { color: rgb(var(--warning-700)); }
+.dark .inv-item--otro .inv-item__detalle,
+.dark .inv-item--revisar .inv-item__detalle { color: rgb(var(--warning-300)); }
+.inv-item__botones { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.4rem; }
+
+.inv-pastilla {
+  display: inline-block;
+  margin-left: 0.25rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  background: var(--eb-surface-3);
+  color: var(--eb-text-muted);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  vertical-align: 0.1em;
+}
+
+/* ── El resumen ── */
+.inv-cuentas {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.5rem;
+  text-align: center;
+}
+@media (max-width: 479px) {
+  .inv-cuentas { grid-template-columns: repeat(2, 1fr); }
+}
+.inv-cuenta {
+  display: grid;
+  gap: 0.1rem;
+  padding: 0.65rem 0.25rem;
+  border-radius: 0.6rem;
+  background: var(--eb-surface-2);
+}
+.inv-cuenta strong { font-size: 1.5rem; line-height: 1.1; }
+.inv-cuenta span { color: var(--eb-text-muted); font-size: 0.75rem; }
+.inv-cuenta--ok strong { color: rgb(var(--success-600)); }
+.inv-cuenta--otro strong,
+.inv-cuenta--revisar strong { color: rgb(var(--warning-600)); }
+.inv-cuenta--falta strong { color: rgb(var(--danger-600)); }
+.dark .inv-cuenta--ok strong { color: rgb(var(--success-400)); }
+.dark .inv-cuenta--otro strong,
+.dark .inv-cuenta--revisar strong { color: rgb(var(--warning-400)); }
+.dark .inv-cuenta--falta strong { color: rgb(var(--danger-400)); }
+
+.inv-todo-bien {
+  margin: 0;
+  color: rgb(var(--success-700));
+  font-weight: 600;
+}
+.dark .inv-todo-bien { color: rgb(var(--success-400)); }
+
+/* ── Lo que el inventario le agrega a la ventana de la cámara ── */
+.inv-ebe-cuenta {
+  display: block;
+  color: var(--eb-text-muted);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+.inv-ebe-aviso { font-weight: 500; }
+.inv-ebe-aviso--ok { color: rgb(var(--success-700)); }
+.inv-ebe-aviso--otro,
+.inv-ebe-aviso--revisar { color: rgb(var(--warning-700)); }
+.dark .inv-ebe-aviso--ok { color: rgb(var(--success-400)); }
+.dark .inv-ebe-aviso--otro,
+.dark .inv-ebe-aviso--revisar { color: rgb(var(--warning-300)); }
+
+/* En el celular, "Listo · seguir con B5" va primero y a todo el ancho: es lo que más se toca después de escanear */
+@media (max-width: 639px) {
+  .inv-ebe-seguir { flex-basis: 100% !important; order: -1; }
+}
