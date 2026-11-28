@@ -299,4 +299,55 @@ class RegistroPaqueteTest extends TestCase
             $this->assertSame(403, $e->getStatusCode());
         }
     }
+
+    /**
+     * Con muchos paquetes (28 de noviembre: 45 de una vendedora), cada vuelta al servidor redibuja todo. «Más datos» se
+     * dibuja recién al abrirlo, y escondido se guarda igual con sus valores de siempre; con algo que no es lo de siempre
+     * (un frágil) se ve solo. El nombre y la descripción no van al servidor al salir del campo: las mayúsculas las pone
+     * la página (public/js/registro.js) y el servidor al guardar.
+     */
+    public function test_con_muchos_paquetes_mas_datos_se_dibuja_al_abrirlo(): void
+    {
+        $this->actingAs($this->usuario('cajero'));
+
+        [$pagina, $claves] = $this->formulario([
+            $this->paqueteDelFormulario('maría fernández', '70000001'),
+            $this->paqueteDelFormulario('JUAN PÉREZ', '70000002', ['fragil' => true]),
+        ]);
+
+        // Cerrado: los campos de «Más datos» del primero no están en la página; los del frágil, sí
+        $html = $pagina->html();
+        $this->assertStringNotContainsString("data.paquetes.{$claves[0]}.observaciones", $html);
+        $this->assertStringContainsString("data.paquetes.{$claves[1]}.observaciones", $html);
+        $this->assertStringContainsString('Más datos: bultos, cómo llegó, frágil, valores, carnet y observaciones', $html);
+
+        // Al abrirlo, aparecen
+        $pagina->set("data.paquetes.{$claves[0]}.mas_datos", true);
+        $this->assertStringContainsString("data.paquetes.{$claves[0]}.observaciones", $pagina->html());
+        $pagina->set("data.paquetes.{$claves[0]}.mas_datos", false);
+
+        // Ni el nombre ni la descripción avisan al servidor al salir del campo
+        $this->assertStringNotContainsString("wire:model.blur=\"data.paquetes.{$claves[0]}.destinatario_nombre\"", $html);
+        $this->assertStringNotContainsString("wire:model.blur=\"data.paquetes.{$claves[0]}.descripcion\"", $html);
+
+        $pagina->call('create')->assertHasNoFormErrors();
+
+        $paquetes = Package::query()->orderBy('id')->get();
+        $this->assertSame(['María Fernández', 'Juan Pérez'], $paquetes->pluck('destinatario_nombre')->all());
+        // Lo de «Más datos» escondido se guardó con sus valores de siempre
+        $this->assertSame(1, (int) $paquetes[0]->bultos);
+        $this->assertSame('buen_estado', $paquetes[0]->estado_recepcion);
+        $this->assertFalse((bool) $paquetes[0]->fragil);
+        $this->assertTrue((bool) $paquetes[1]->fragil);
+    }
+
+    public function test_la_pagina_pone_las_mayusculas_y_no_avisa_lo_que_no_cambio(): void
+    {
+        $js = file_get_contents(public_path('js/registro.js'));
+
+        $this->assertStringContainsString('window.EncarboxMayusculas', $js);
+        $this->assertStringContainsString('stopImmediatePropagation', $js);
+        // La regla es la de App\Support\Mayusculas: las mismas partículas
+        $this->assertStringContainsString("['de', 'del', 'la', 'las', 'los', 'y', 'e']", $js);
+    }
 }

@@ -86,10 +86,13 @@ class PackageResource extends Resource
             // Con mayúscula al empezar cada nombre (App\Support\Mayusculas): se corrige al salir del campo y, al
             // registrar, también al guardar. En Editar solo si se toca el campo: guardar otro dato no cambia el nombre
             // de antes (la bitácora lo anotaría como si la persona lo hubiera cambiado)
+            // Al registrar no va al servidor al salir del campo (28 de noviembre): con 45 paquetes, cada ida y vuelta
+            // redibujaba todo el formulario y tardaba segundos. La mayúscula la pone la página (public/js/registro.js,
+            // la misma regla) y el servidor la vuelve a poner al guardar
             Forms\Components\TextInput::make('destinatario_nombre')
                 ->label('Destinatario')
                 ->required()
-                ->live(onBlur: true)
+                ->live(onBlur: true, condition: ! $registro)
                 ->afterStateUpdated(fn (?string $state, Forms\Set $set) => $set('destinatario_nombre', Mayusculas::nombre($state)))
                 ->dehydrateStateUsing(fn (?string $state): ?string => $registro ? Mayusculas::nombre($state) : $state),
 
@@ -109,7 +112,7 @@ class PackageResource extends Resource
                 ->label('Descripción')
                 ->required()
                 ->maxLength(120)
-                ->live(onBlur: true)
+                ->live(onBlur: true, condition: ! $registro)
                 ->afterStateUpdated(fn (?string $state, Forms\Set $set) => $set('descripcion', Mayusculas::descripcion($state)))
                 ->dehydrateStateUsing(fn (?string $state): ?string => $registro ? Mayusculas::descripcion($state) : $state)
                 ->helperText('Varios bultos: sepáralos con ; (ej.: camisa; libro) y cada talón mostrará el suyo')
@@ -221,16 +224,35 @@ class PackageResource extends Resource
             }
         }
 
+        // Se dibujan recién al abrir «Más datos» (28 de noviembre: con 45 paquetes, cerrados pesaban casi la mitad de cada
+        // vuelta al servidor). Escondidos se guardan igual, con sus valores de siempre, y no se revisan; con algo que no es
+        // lo de siempre (un error que mostrar, un frágil) se ven aunque el interruptor esté apagado
         return [
             ...$esencial,
-            Forms\Components\Section::make('Más datos')
-                ->description('Bultos, cómo llegó, frágil, valores, carnet y observaciones')
-                ->collapsed()
-                ->compact()
-                ->schema($mas)
+            Forms\Components\Toggle::make('mas_datos')
+                ->label('Más datos: bultos, cómo llegó, frágil, valores, carnet y observaciones')
+                ->default(false)
+                ->dehydrated(false)
+                ->live()
+                ->columnSpanFull(),
+            Forms\Components\Group::make($mas)
+                ->visible(fn (Get $get): bool => (bool) $get('mas_datos') || self::masDatosCambiados($get))
+                ->dehydratedWhenHidden()
                 ->columns(2)
                 ->columnSpanFull(),
         ];
+    }
+
+    /** ¿Algo de «Más datos» no es lo de siempre? Entonces se ve, aunque el interruptor esté apagado. */
+    public static function masDatosCambiados(Get $get): bool
+    {
+        return (int) ($get('bultos') ?: 1) !== 1
+            || ! in_array($get('estado_recepcion'), [null, '', 'buen_estado'], true)
+            || (bool) $get('fragil')
+            || (bool) $get('contiene_valores')
+            || filled($get('valor_declarado'))
+            || filled($get('destinatario_ci'))
+            || filled($get('observaciones'));
     }
 
     /**
@@ -506,6 +528,8 @@ class PackageResource extends Resource
                                 $livewire->dispatch('registro-paquete-agregado');
                             }))
                             ->extraAttributes(['class' => 'eb-registro-paquetes'])
+                            // Sin «Mover»: el orden de los paquetes de un recibo no importa, y cada botón pesa en cada vuelta
+                            ->reorderable(false)
                             ->collapsible(),
                     ]),
 

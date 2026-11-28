@@ -5,13 +5,13 @@ namespace App\Services;
 use App\Filament\Resources\PackageResource;
 use App\Models\Package;
 use App\Support\Demo;
+use App\Support\ImagenTermica;
 use App\Support\NombreYApellido;
 use App\Support\Telefono;
 use Endroid\QrCode\QrCode;
 use Endroid\QrCode\Writer\PngWriter;
 use Illuminate\Support\Collection;
 use Mike42\Escpos\CapabilityProfile;
-use Mike42\Escpos\EscposImage;
 use Mike42\Escpos\PrintConnectors\DummyPrintConnector;
 use Mike42\Escpos\Printer;
 use App\Models\CierreCaja;
@@ -630,25 +630,40 @@ class TicketTermico
             return;
         }
 
-        $ruta = $this->imagenTalon($paquete, $bulto, $bultos, $regular, $negrita);
+        $imagen = $this->dibujoTalon($paquete, $bulto, $bultos, $regular, $negrita);
 
         try {
             $this->p->setJustification(Printer::JUSTIFY_LEFT);
-            $this->p->bitImage(EscposImage::load($ruta, false));
+            // Sin pasar por un archivo, y con la conversión a puntos rápida (App\Support\ImagenTermica): con 45
+            // paquetes, la de la biblioteca se llevaba casi todo el tiempo de registrar
+            $this->p->bitImage(new ImagenTermica($imagen));
 
             if (Demo::activo()) {
-                $this->talonesDibujados[] = (string) file_get_contents($ruta);
+                ob_start();
+                imagepng($imagen);
+                $this->talonesDibujados[] = (string) ob_get_clean();
             }
         } finally {
-            @unlink($ruta);
+            imagedestroy($imagen);
         }
 
         $this->p->feed(2);
         $this->p->cut();
     }
 
-    /** Dibuja el talón (casillero grande + QR + datos) y devuelve la ruta del PNG temporal. */
+    /** El talón como PNG temporal (para mirarlo en las pruebas): devuelve su ruta. */
     private function imagenTalon(Package $paquete, int $bulto, int $bultos, string $regular, string $negrita): string
+    {
+        $img = $this->dibujoTalon($paquete, $bulto, $bultos, $regular, $negrita);
+        $ruta = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'talon_' . uniqid() . '.png';
+        imagepng($img, $ruta);
+        imagedestroy($img);
+
+        return $ruta;
+    }
+
+    /** Dibuja el talón: el casillero grande, el QR y los datos. */
+    private function dibujoTalon(Package $paquete, int $bulto, int $bultos, string $regular, string $negrita): \GdImage
     {
         $ancho = self::PX_ANCHO;
         $m = self::PX_MARGEN;
@@ -745,11 +760,7 @@ class TicketTermico
             $this->escribir($img, $extras, $m, $y + 24, 26, $negrita, $negro);
         }
 
-        $ruta = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'talon_' . uniqid() . '.png';
-        imagepng($img, $ruta);
-        imagedestroy($img);
-
-        return $ruta;
+        return $img;
     }
 
     /** Talón solo de texto (plan B, sin QR). */

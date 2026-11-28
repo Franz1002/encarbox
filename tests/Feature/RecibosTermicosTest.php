@@ -249,4 +249,41 @@ class RecibosTermicosTest extends TestCase
 
         $this->assertSame(0, Impresion::count());
     }
+
+    /**
+     * El talón va a la impresora con la conversión rápida (App\Support\ImagenTermica, 28 de noviembre: con 45 paquetes,
+     * la de la biblioteca se llevaba casi todo el tiempo de registrar). Los puntos tienen que ser los mismos que daba
+     * la biblioteca, byte por byte, con talones distintos: de uno y de varios bultos, frágil, con un nombre largo.
+     */
+    public function test_el_talon_sale_igual_con_la_conversion_rapida(): void
+    {
+        $paquetes = [
+            $this->paquete(['destinatario_nombre' => 'María Fernández', 'ubicacion' => 'B4']),
+            $this->paquete(['destinatario_nombre' => 'Juan Daniel Colque Ledezma de la Fuente', 'descripcion' => 'Camisa; Libro; Caja de zapatos', 'bultos' => 3, 'fragil' => true, 'ubicacion' => 'PISO']),
+            $this->paquete(['destinatario_nombre' => 'Ña', 'ubicacion' => '']),
+        ];
+        $clase = new \ReflectionClass(TicketTermico::class);
+        $ticket = $clase->newInstanceWithoutConstructor();
+        $regular = (string) config('encarbox.fuente_regular');
+        $negrita = (string) config('encarbox.fuente_negrita');
+
+        foreach ($paquetes as $paquete) {
+            foreach ([1, (int) $paquete->bultos] as $bulto) {
+                $imagen = $clase->getMethod('dibujoTalon')->invoke($ticket, $paquete, $bulto, max(1, (int) $paquete->bultos), $regular, $negrita);
+                $ruta = sys_get_temp_dir() . '/talon-prueba-' . uniqid() . '.png';
+                imagepng($imagen, $ruta);
+
+                $antes = \Mike42\Escpos\EscposImage::load($ruta, false);
+                $ahora = new \App\Support\ImagenTermica($imagen);
+
+                // Como Printer::bitImage: primero los puntos (la biblioteca lee la imagen recién ahí), después el tamaño
+                $this->assertSame(md5($antes->toRasterFormat()), md5($ahora->toRasterFormat()), "El talón de {$paquete->destinatario_nombre} cambió");
+                $this->assertSame($antes->getWidthBytes(), $ahora->getWidthBytes());
+                $this->assertSame($antes->getHeight(), $ahora->getHeight());
+                @unlink($ruta);
+                // Y que no salga en blanco: el talón tiene texto y un QR
+                $this->assertGreaterThan(1000, strlen(str_replace("\0", '', $ahora->toRasterFormat())));
+            }
+        }
+    }
 }
