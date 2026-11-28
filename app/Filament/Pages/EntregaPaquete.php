@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Jobs\AgradecerEntrega;
 use App\Models\Movimiento;
 use App\Models\Package;
 use App\Services\Avisos\AvisosVendedor;
@@ -647,6 +648,16 @@ class EntregaPaquete extends Page
 
         // Al vendedor que lo dejó, si activó los avisos de su página: «Entregamos su paquete…»
         AvisosVendedor::alEntregar($paquete);
+
+        // Al cliente de un domicilio, un gracias por WhatsApp, solo si escribió en las últimas 24 horas (gratis). Nunca
+        // frena la entrega
+        if ($paquete->domicilio) {
+            try {
+                AgradecerEntrega::dispatch($paquete->id);
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
 
         $montos = array_filter([
             $total > 0 ? 'Cobrado al destinatario: Bs ' . number_format($total, 2) : null,
