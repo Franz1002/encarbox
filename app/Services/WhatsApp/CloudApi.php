@@ -244,6 +244,61 @@ class CloudApi
             ->all();
     }
 
+    /**
+     * Crea una plantilla en la cuenta y la manda a revisión de Meta (whatsapp:crear-plantillas). Devuelve lo que
+     * contesta Meta: su id y su estado (PENDING mientras la revisan). Lanza el error de Meta tal cual, sin la clave.
+     */
+    public function crearPlantilla(array $definicion): array
+    {
+        $respuesta = $this->http()->timeout(30)->post($this->cuenta() . '/message_templates', $definicion);
+
+        if ($respuesta->failed()) {
+            $error = $respuesta->json('error.error_user_msg') ?? $respuesta->json('error.message') ?? 'respuesta ' . $respuesta->status();
+
+            throw new RuntimeException('WhatsApp (crear plantilla): ' . $error);
+        }
+
+        return (array) $respuesta->json();
+    }
+
+    /**
+     * Sube el archivo de ejemplo del encabezado de una plantilla (el ticket en PDF) con la subida por partes de Meta, y
+     * devuelve lo que la plantilla usa como ejemplo («header_handle»). Necesita el id de la app de Meta: si no se da, se
+     * le pregunta a Meta por la app de la clave.
+     */
+    public function subirEjemploDePlantilla(string $contenido, string $nombreArchivo, string $mime, ?string $appId = null): string
+    {
+        $appId = filled($appId) ? $appId : (string) ($this->http()->get('app')->json('id') ?? '');
+
+        if ($appId === '') {
+            throw new RuntimeException('WhatsApp (subir el ejemplo): no se encontró el id de la app de Meta. Pásalo con --app=');
+        }
+
+        $sesion = $this->http()->post($appId . '/uploads', [
+            'file_name' => $nombreArchivo,
+            'file_length' => strlen($contenido),
+            'file_type' => $mime,
+        ]);
+
+        if ($sesion->failed() || ! $sesion->json('id')) {
+            throw new RuntimeException('WhatsApp (subir el ejemplo): ' . ($sesion->json('error.message') ?? 'respuesta ' . $sesion->status()));
+        }
+
+        // Esta subida pide la clave como «OAuth …», no como «Bearer …»
+        $subida = Http::withHeaders(['Authorization' => 'OAuth ' . config('services.whatsapp.token'), 'file_offset' => '0'])
+            ->baseUrl('https://graph.facebook.com/' . config('services.whatsapp.version'))
+            ->acceptJson()
+            ->timeout(60)
+            ->withBody($contenido, $mime)
+            ->post((string) $sesion->json('id'));
+
+        if ($subida->failed() || ! $subida->json('h')) {
+            throw new RuntimeException('WhatsApp (subir el ejemplo): ' . ($subida->json('error.message') ?? 'respuesta ' . $subida->status()));
+        }
+
+        return (string) $subida->json('h');
+    }
+
     /** La cuenta de mensajes (WABA): de ella cuelgan las plantillas y los costos. */
     private function cuenta(): string
     {
