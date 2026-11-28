@@ -13,6 +13,12 @@
  * Un lector USB escribe en el buscador, como un teclado. Si escribe con esta ventana abierta, lo que escribió se busca
  * igual (tecla()); y al cerrarla, en la computadora, el foco vuelve al buscador y no al botón "Escanear": si no, el
  * Enter del lector apretaría ese botón y volvería a abrir la cámara.
+ *
+ * El inventario (App\Filament\Pages\Inventario, desde el 28 de noviembre) usa la misma ventana "en continuo"
+ * (cfg.continuo): no se cierra al leer un talón, dice qué es cada uno (bien, en otro casillero, para revisar) y se
+ * escanea uno detrás de otro. Lo leído va al método cfg.metodo, que devuelve { ok, resultado, mensaje, contexto }; lo
+ * que escribe un lector USB va al mismo método, sin cerrar la ventana. "contexto" es el casillero donde se está, con su
+ * cuenta y el que sigue ("Listo con B4 · seguir con B5", que llama a cfg.listo sin cerrar la cámara).
  */
 (function () {
     'use strict';
@@ -36,6 +42,7 @@
     var BUSCANDO = 'Leído. Buscando el paquete…';
     var AJENO = 'Ese QR no es de un paquete de Encarbox. Apunta al del talón o al del ticket.';
     var SIN_RESPUESTA = 'No se pudo buscar el paquete. Revisa la conexión y vuelve a apuntar al QR.';
+    var APUNTA_CONTINUO = 'Apunta al QR del talón: la cámara queda abierta para escanear uno detrás de otro.';
 
     var ERRORES = {
         inseguro: {
@@ -124,9 +131,9 @@
         }
     }
 
-    function vibrar() {
+    function vibrar(patron) {
         try {
-            if (navigator.vibrate) navigator.vibrate(60);
+            if (navigator.vibrate) navigator.vibrate(patron || 60);
         } catch (e) { /* sin vibración */ }
     }
 
@@ -172,7 +179,8 @@
         var video = null;           // su <video>: uno nuevo con cada lector
         var turno = 0;              // cambia al abrir, al cerrar y al reiniciar: lo que llega tarde de antes se descarta
         var preferida = 'environment'; // la cámara de atrás; con "Cambiar cámara", la que se eligió
-        var ultimo = { texto: null, t: 0, ajeno: false };
+        var ultimo = { texto: null, t: 0, ajeno: false, leido: false };
+        var continuo = !!(cfg && cfg.continuo);
         var foco = null;            // dónde estaba el foco al abrir (el botón "Escanear")
         var fallas = 0;             // cuadros seguidos en los que el lector falló (FALLAS_DEL_LECTOR)
         var teclado = { texto: '', t: 0 }; // lo que va escribiendo un lector USB con la ventana abierta
@@ -188,15 +196,18 @@
             estado: 'cerrado',
             aviso: '',
             ajeno: false,      // el aviso es de un QR que no sirve: va en rojo
+            tono: '',          // en continuo, qué fue lo último leído (ok, otro, revisar, repetido): el color del aviso
+            contexto: null,    // en continuo, el casillero donde se está: { casillero, cuenta, siguiente }
             error: null,       // { titulo, detalle }: por qué no se puede usar la cámara
             linterna: null,    // null si la cámara no tiene; si tiene, si está encendida
             camaras: [],
             ocupado: false,    // prendiendo o apagando la linterna: los botones esperan
 
-            abrir() {
+            abrir(contexto) {
                 if (this.abierto) return;
 
                 foco = document.activeElement;
+                this.contexto = continuo && contexto && typeof contexto === 'object' ? contexto : null;
                 preferida = 'environment';
                 this.abierto = true;
 
@@ -264,12 +275,13 @@
             preparar() {
                 this.estado = 'cargando';
                 this.error = null;
-                this.aviso = APUNTA;
+                this.aviso = continuo ? APUNTA_CONTINUO : APUNTA;
                 this.ajeno = false;
+                this.tono = '';
                 this.linterna = null;
                 this.camaras = [];
                 this.ocupado = false;
-                ultimo = { texto: null, t: 0, ajeno: false };
+                ultimo = { texto: null, t: 0, ajeno: false, leido: false };
                 fallas = 0;
             },
 
@@ -393,15 +405,21 @@
                 fallas = 0;
                 var ahora = Date.now();
 
-                // El mismo QR otra vez. Si no era de Encarbox, sigue a la vista: se sigue avisando y no se manda
+                // El mismo QR otra vez. Si no era de Encarbox, sigue a la vista: se sigue avisando y no se manda. En
+                // continuo, uno ya anotado tampoco se manda mientras siga a la vista (la cámara lo lee varias veces por
+                // segundo mientras se busca el que sigue)
                 if (texto === ultimo.texto && ahora - ultimo.t < REPETIDO_MS) {
                     if (ultimo.ajeno) {
                         ultimo.t = ahora;
                         this.avisarAjeno(mio);
+                    } else if (continuo && ultimo.leido) {
+                        ultimo.t = ahora;
                     }
                     return;
                 }
-                ultimo = { texto: texto, t: ahora, ajeno: false };
+                ultimo = { texto: texto, t: ahora, ajeno: false, leido: false };
+
+                if (continuo) return this.enviar(texto, false, mio);
 
                 var self = this;
                 this.estado = 'buscando';
@@ -449,16 +467,101 @@
                 });
             },
 
-            // En rojo mientras ese QR siga a la vista; AVISO_MS después de dejar de verlo, la indicación de siempre
-            avisarAjeno(mio) {
+            // En continuo: lo leído (con la cámara o con un lector USB) va a cfg.metodo, y la ventana sigue abierta
+            enviar(texto, desdeTeclado, mio) {
                 var self = this;
+                this.estado = 'buscando';
+                this.ajeno = false;
+                this.tono = '';
+                this.aviso = 'Leído. Revisando…';
+                clearTimeout(relojAviso);
+
+                clearTimeout(relojEspera);
+                var reloj = setTimeout(function () {
+                    if (mio === turno && self.estado === 'buscando') self.sinRespuesta();
+                }, ESPERA_MS);
+                relojEspera = reloj;
+
+                this.$wire.call(cfg.metodo, texto, desdeTeclado).then(function (r) {
+                    clearTimeout(reloj);
+                    if (mio !== turno) return;
+
+                    if (!r || typeof r.ok !== 'boolean') {
+                        self.sinRespuesta();
+                        return;
+                    }
+
+                    self.estado = 'mirando';
+                    if (r.contexto) self.contexto = r.contexto;
+
+                    if (r.ok !== true) {
+                        if (!desdeTeclado) {
+                            ultimo.ajeno = true;
+                            ultimo.t = Date.now();
+                        }
+                        self.avisarAjeno(mio, r.mensaje);
+                        return;
+                    }
+
+                    if (!desdeTeclado && ultimo.texto === texto) {
+                        ultimo.leido = true;
+                        ultimo.t = Date.now();
+                    }
+
+                    // Una vibración corta si está bien; dos si hay algo que mirar. Lo repetido, ninguna
+                    if (r.resultado === 'ok') vibrar(60);
+                    else if (r.resultado !== 'repetido') vibrar([80, 90, 80]);
+
+                    self.tono = typeof r.resultado === 'string' ? r.resultado : '';
+                    self.aviso = typeof r.mensaje === 'string' ? r.mensaje : '';
+                }, function () {
+                    clearTimeout(reloj);
+                    if (mio === turno) self.sinRespuesta();
+                });
+            },
+
+            // "Listo con B4 · seguir con B5", sin cerrar la cámara. Sin otro casillero que revisar, la ventana se cierra
+            seguir() {
+                if (!continuo || !cfg.listo || this.ocupado || this.estado === 'buscando') return;
+
+                var self = this;
+                var mio = turno;
+                this.ocupado = true;
+
+                this.$wire.call(cfg.listo).then(function (c) {
+                    if (mio !== turno) return;
+                    self.ocupado = false;
+
+                    if (!c || !c.casillero || c.terminado) {
+                        self.cerrar();
+                        return;
+                    }
+
+                    self.contexto = c;
+                    self.ajeno = false;
+                    self.tono = '';
+                    self.aviso = 'Ahora en ' + c.casillero + '. Escanea lo que hay ahí.';
+                    // Un talón que se vea ahora en el casillero nuevo se anota de nuevo: puede ser el mismo paquete movido
+                    ultimo = { texto: null, t: 0, ajeno: false, leido: false };
+                }, function () {
+                    if (mio !== turno) return;
+                    self.ocupado = false;
+                    self.sinRespuesta();
+                });
+            },
+
+            // En rojo mientras ese QR siga a la vista; AVISO_MS después de dejar de verlo, la indicación de siempre
+            avisarAjeno(mio, mensaje) {
+                var self = this;
+                var texto = typeof mensaje === 'string' && mensaje ? mensaje : AJENO;
                 this.ajeno = true;
-                this.aviso = AJENO;
+                this.tono = '';
+                this.aviso = texto;
                 clearTimeout(relojAviso);
                 relojAviso = setTimeout(function () {
-                    if (mio === turno && self.ajeno && self.aviso === AJENO) {
+                    if (mio === turno && self.ajeno && self.aviso === texto) {
                         self.ajeno = false;
-                        self.aviso = APUNTA;
+                        self.aviso = continuo ? APUNTA_CONTINUO : APUNTA;
                     }
                 }, AVISO_MS);
             },
@@ -467,8 +570,10 @@
             sinRespuesta() {
                 ultimo.t = Date.now();
                 ultimo.ajeno = false;
+                ultimo.leido = false;
                 this.estado = 'mirando';
                 this.ajeno = true;
+                this.tono = '';
                 this.aviso = SIN_RESPUESTA;
             },
 
@@ -564,6 +669,18 @@
             },
 
             buscarEscrito(texto) {
+                // En continuo se anota como lo de la cámara, y la ventana sigue abierta
+                if (continuo) {
+                    if (this.estado === 'mirando') {
+                        this.enviar(texto, true, turno);
+                    } else if (this.estado === 'error') {
+                        // Sin cámara la ventana no muestra avisos: se cierra y lo dice la página, como con el buscador
+                        this.cerrar();
+                        this.$wire.call(cfg.metodo, texto, true);
+                    }
+                    return;
+                }
+
                 this.cerrar();
                 // El texto va como dato de "buscar", y no solo en el buscador: si la cámara tenía una lectura en camino,
                 // su respuesta pisaría el buscador antes de que salga este pedido. En el buscador se pone para verlo ya
