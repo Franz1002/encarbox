@@ -74,6 +74,25 @@ class EntregaPaqueteTest extends TestCase
         $this->assertSame(0, Movimiento::count());
     }
 
+    public function test_se_ve_el_celular_registrado_para_comparar(): void
+    {
+        // A pedido de Franz (28 de noviembre): el cliente a veces dicta otro número suyo. El registrado se ve arriba del
+        // campo para comparar; igual hay que escribir el correcto para entregar
+        $this->actingAs($this->usuario('cajero'));
+        $paquete = $this->paquete(['destinatario_telefono' => '+59170012345']);
+
+        $this->entregar($paquete)
+            ->assertSeeHtml('data-celular-registrado')
+            ->assertSee('Registrado:')
+            ->assertSee('70012345')
+            ->set('telefonoVerificacion', '70000002')
+            ->set('cobroConfirmado', true)
+            ->call('confirmarEntrega')
+            ->assertNotified('El celular no coincide con el registrado. Verifica antes de entregar.');
+
+        $this->assertSame('pendiente', $paquete->fresh()->estado);
+    }
+
     public function test_sin_marcar_el_cobro_no_se_entrega(): void
     {
         $this->actingAs($this->usuario('cajero'));

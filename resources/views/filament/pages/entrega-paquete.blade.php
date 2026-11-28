@@ -428,7 +428,18 @@
 
                     {{-- Verificación del celular y confirmación --}}
                     <div class="border-t eb-borde pt-4">
-                        <p class="eb-eyebrow mb-2">Confirma el celular del destinatario para entregar</p>
+                        {{-- El celular registrado, a la vista (28 de noviembre, a pedido de Franz): para comparar con lo que dicta el
+                             cliente, que a veces da otro suyo. Lo ven quienes entregan; el cliente igual tiene que decirlo --}}
+                        <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 mb-2">
+                            <p class="eb-eyebrow">Confirma el celular del destinatario para entregar</p>
+                            <p class="text-sm text-gray-500" data-celular-registrado>
+                                @if (filled($paquete->destinatario_telefono))
+                                    Registrado: <span class="eb-mono font-semibold" style="color:var(--eb-text);">{{ \App\Support\Telefono::corto($paquete->destinatario_telefono) }}</span>
+                                @else
+                                    Sin celular registrado
+                                @endif
+                            </p>
+                        </div>
                         {{-- En celulares angostos el botón va debajo del campo y a todo el ancho: es el toque principal de la pantalla --}}
                         <div class="flex gap-2 eb-entrega-fila">
                             {{-- Con el país a la izquierda (public/js/celular-pais.js): Bolivia si va sin código --}}
