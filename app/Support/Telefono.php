@@ -186,6 +186,10 @@ class Telefono
      * El botón del país, al lado de cada campo de celular: la bandera y el código del país del número («🇧🇴 +591»). Al
      * tocarlo, public/js/celular-pais.js abre la lista y pone el código elegido en el campo. Lo dibuja el servidor con lo
      * que dice el número, así queda bien también después de cada pedido de Livewire.
+     *
+     * Va fuera del orden de Tab (tabindex -1, desde el 28 de noviembre): del nombre, Tab tiene que ir al número. Con el
+     * botón en medio, Tab caía en él y lo que se escribía después se perdía (lo vio Franz registrando 45 paquetes). Con
+     * el teclado, otro país se pone escribiendo su código («+54 …»): el botón cambia solo.
      */
     public static function botonPais(?string $numero): HtmlString
     {
@@ -193,7 +197,7 @@ class Telefono
         $codigo = PhoneNumberUtil::getInstance()->getCountryCodeForRegion($iso);
         $nombre = class_exists(\Locale::class) ? (string) \Locale::getDisplayRegion('-' . $iso, 'es') : $iso;
 
-        return new HtmlString('<button type="button" class="eb-pais" data-celular-pais data-iso="' . e($iso) . '"'
+        return new HtmlString('<button type="button" tabindex="-1" class="eb-pais" data-celular-pais data-iso="' . e($iso) . '"'
             . ' data-paises="' . e(route('celular.paises')) . '"'
             . ' aria-label="' . e("País del celular: {$nombre} (+{$codigo}). Toca para cambiarlo") . '"'
             . ' title="País del celular">'

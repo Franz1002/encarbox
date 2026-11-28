@@ -260,13 +260,21 @@ class EscanearTalonTest extends TestCase
         $this->actingAs($this->usuario('cajero'));
         $paquete = $this->paquete(['codigo' => 'ENB-K3A7UV']);
 
-        // Un número a medias: lo sugiere. Si lleva "REF" adentro también se le pone el ENB- adelante
+        // Un número a medias: lo sugiere, con el ENB- adelante. Lo escrito queda como se escribió hasta buscar: si el
+        // servidor lo cambiara mientras se escribe, su respuesta borraba las letras escritas mientras tanto (28 de
+        // noviembre). Al buscar, queda bien escrito, también si lleva "REF" adentro
         $pantalla = Livewire::test(EntregaPaquete::class)->set('busqueda', 'k3a');
-        $pantalla->assertSet('busqueda', 'ENB-K3A');
+        $pantalla->assertSet('busqueda', 'k3a');
         $this->assertSame([$paquete->id], $pantalla->instance()->sugerencias->pluck('id')->all());
 
         Livewire::test(EntregaPaquete::class)
+            ->set('busqueda', 'k3a7uv')
+            ->assertSet('busqueda', 'k3a7uv')
+            ->call('buscar')
+            ->assertSet('busqueda', 'ENB-K3A7UV');
+        Livewire::test(EntregaPaquete::class)
             ->set('busqueda', 'k3ref2')
+            ->call('buscar')
             ->assertSet('busqueda', 'ENB-K3REF2');
 
         // El talón no es un número de paquete: no hay nada que sugerir, y queda como se escribió hasta buscar
