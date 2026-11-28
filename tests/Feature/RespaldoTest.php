@@ -157,11 +157,13 @@ class RespaldoTest extends TestCase
         File::ensureDirectoryExists("{$c}/sistema/storage/app/private/cobro");
         File::ensureDirectoryExists("{$c}/sistema/storage/app/private/comprobantes");
         File::ensureDirectoryExists("{$c}/sistema/storage/app/private/livewire-tmp");
+        File::ensureDirectoryExists("{$c}/sistema/storage/app/private/whatsapp/2026-11");
         File::ensureDirectoryExists("{$c}/bin");
         File::ensureDirectoryExists("{$c}/tmp");
         File::put("{$c}/sistema/storage/app/private/cobro/qr.png", 'imagen del qr');
         File::put("{$c}/sistema/storage/app/private/comprobantes/pago.jpg", 'foto del comprobante');
         File::put("{$c}/sistema/storage/app/private/livewire-tmp/subida.tmp", 'a medio subir');
+        File::put("{$c}/sistema/storage/app/private/whatsapp/2026-11/1-foto.jpg", 'foto de una conversación');
 
         if (! File::exists("{$c}/acceso.cnf")) {
             File::put("{$c}/acceso.cnf", "[client]\nuser=\"u1\"\npassword=\"secreta-de-prueba\"\n\n[encarbox]\nbase=u1_encarbox\n");
@@ -233,9 +235,11 @@ class RespaldoTest extends TestCase
         $this->assertSame('u1_encarbox', end($argumentos));
         $this->assertStringNotContainsString('secreta-de-prueba', implode(' ', $argumentos));
 
-        // Lo de livewire-tmp no se sube, y lo viejo se borra: 14 días los diarios, un año los quincenales
+        // Lo de livewire-tmp no se sube, ni lo de Conversaciones (se guarda 90 días; el Drive lo guardaría para
+        // siempre), y lo viejo se borra: 14 días los diarios, un año los quincenales
         $rclone = File::get($this->carpeta . '/rclone.log');
         $this->assertStringContainsString('--exclude livewire-tmp/**', $rclone);
+        $this->assertStringContainsString('--exclude /whatsapp/**', $rclone);
         $this->assertStringContainsString('--backup-dir falso:Respaldos Encarbox/archivos-cambiados/2026-11-15', $rclone);
         $this->assertStringContainsString('delete falso:Respaldos Encarbox/diarios --min-age 14d', $rclone);
         $this->assertStringContainsString('delete falso:Respaldos Encarbox/quincenales --min-age 366d', $rclone);

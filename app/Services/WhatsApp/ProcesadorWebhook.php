@@ -3,6 +3,7 @@
 namespace App\Services\WhatsApp;
 
 use App\Jobs\CalcularRutaCalle;
+use App\Jobs\GuardarArchivoWhatsapp;
 use App\Models\Package;
 use App\Models\WhatsappBaja;
 use App\Models\WhatsappMensaje;
@@ -47,8 +48,17 @@ class ProcesadorWebhook
 
                 $valor = $cambio['value'] ?? [];
 
+                // El nombre que el cliente puso en su WhatsApp («Mari 🌸»): Meta lo manda aparte, por número
+                $perfiles = [];
+
+                foreach ($valor['contacts'] ?? [] as $contacto) {
+                    if (filled($contacto['wa_id'] ?? null) && filled($contacto['profile']['name'] ?? null)) {
+                        $perfiles[(string) $contacto['wa_id']] = mb_substr(trim((string) $contacto['profile']['name']), 0, 100);
+                    }
+                }
+
                 foreach ($valor['messages'] ?? [] as $mensaje) {
-                    $this->mensajeEntrante($mensaje);
+                    $this->mensajeEntrante($mensaje, $perfiles[(string) ($mensaje['from'] ?? '')] ?? null);
                 }
 
                 foreach ($valor['statuses'] ?? [] as $estado) {
@@ -58,7 +68,7 @@ class ProcesadorWebhook
         }
     }
 
-    private function mensajeEntrante(array $m): void
+    private function mensajeEntrante(array $m, ?string $perfil = null): void
     {
         if (empty($m['id'])) {
             return;
@@ -75,6 +85,9 @@ class ProcesadorWebhook
             'location'    => isset($m['location'])
                 ? $m['location']['latitude'] . ',' . $m['location']['longitude']
                 : null,
+            // Lo que escribió debajo de la foto, el video o el documento
+            'image', 'video', 'document' => filled($m[$tipo]['caption'] ?? null) ? (string) $m[$tipo]['caption'] : null,
+            'reaction'    => $m['reaction']['emoji'] ?? null,
             default       => null,
         };
 
@@ -88,12 +101,23 @@ class ProcesadorWebhook
                 'contenido' => $contenido,
                 'estado'    => 'recibido',
                 'payload'   => $m,
+                'perfil'    => $perfil,
             ],
         );
 
         // Meta a veces repite el mismo aviso: solo actuamos la primera vez
         if (! $registro->wasRecentlyCreated) {
             return;
+        }
+
+        // Una foto, un audio, un documento: se baja en la cola para verlo en Conversaciones (ArchivosWhatsapp). Nunca
+        // frena lo demás: el comprobante, la respuesta, la campana
+        if (ArchivosWhatsapp::deMeta($registro) !== null) {
+            try {
+                GuardarArchivoWhatsapp::dispatch($registro->id);
+            } catch (Throwable $e) {
+                Log::warning('WhatsApp: no se pudo dejar en la cola un archivo de Conversaciones: ' . $e->getMessage());
+            }
         }
 
         try {

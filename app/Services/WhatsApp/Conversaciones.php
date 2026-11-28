@@ -2,17 +2,21 @@
 
 namespace App\Services\WhatsApp;
 
+use App\Jobs\MarcarLeidoWhatsapp;
 use App\Models\Package;
 use App\Models\WhatsappBaja;
 use App\Models\WhatsappMensaje;
 use App\Models\WhatsappVisto;
 use App\Services\AvisoDestinatario;
+use App\Support\Demo;
 use App\Support\MotivoWhatsapp;
 use App\Support\Telefono;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Throwable;
@@ -41,7 +45,7 @@ class Conversaciones
     /**
      * Las conversaciones, la más reciente primero. $buscar: parte del nombre o del celular.
      *
-     * @return Collection<int, array{telefono: string, numero: string, nombre: ?string, texto: string, mio: bool, cuando: Carbon, sin_leer: int, abierta: bool}>
+     * @return Collection<int, array{telefono: string, numero: string, nombre: ?string, perfil: ?string, texto: string, mio: bool, cuando: Carbon, sin_leer: int, abierta: bool}>
      */
     public static function lista(string $buscar = ''): Collection
     {
@@ -71,16 +75,18 @@ class Conversaciones
         $telefonos = $mensajes->pluck('telefono')->all();
 
         $nombres = self::nombres($telefonos);
+        $perfiles = self::perfiles($telefonos);
         $vistos = WhatsappVisto::whereIn('telefono', $telefonos)->pluck('visto_at', 'telefono');
         $entrantes = self::ultimosEntrantes($telefonos);
 
-        return $mensajes->map(function (WhatsappMensaje $m) use ($nombres, $vistos, $entrantes): array {
+        return $mensajes->map(function (WhatsappMensaje $m) use ($nombres, $perfiles, $vistos, $entrantes): array {
             $ultimoEntrante = $entrantes[$m->telefono] ?? null;
 
             return [
                 'telefono' => $m->telefono,
                 'numero' => self::numero($m->telefono),
                 'nombre' => $nombres[$m->telefono] ?? null,
+                'perfil' => $perfiles[$m->telefono] ?? null,
                 'texto' => Str::limit(self::texto($m), 70),
                 'mio' => $m->direccion === 'saliente',
                 'cuando' => $m->created_at,
@@ -91,33 +97,265 @@ class Conversaciones
     }
 
     /**
-     * Los mensajes con un celular, del más antiguo al más nuevo, listos para dibujar.
+     * Los mensajes con un celular, del más antiguo al más nuevo, listos para dibujar como en WhatsApp (28 de noviembre,
+     * a pedido de Franz): las fotos, los audios y los documentos adentro, las reacciones pegadas a su mensaje, el
+     * mensaje al que responde (la cita), las palomitas, el texto de verdad de las plantillas con su PDF y sus botones,
+     * la ubicación y los contactos.
      *
-     * @return Collection<int, array{id: int, mio: bool, texto: string, etiqueta: ?string, paquete: ?string, cuando: Carbon, estado: ?string, fallo: ?string, autor: ?string}>
+     * @return Collection<int, array<string, mixed>>
      */
     public static function hilo(string $telefono): Collection
     {
-        return WhatsappMensaje::with(['package:id,codigo', 'enviadoPor:id,name'])
+        $mensajes = WhatsappMensaje::with(['package:id,codigo', 'enviadoPor:id,name'])
             ->where('telefono', $telefono)
             ->latest('id')
             ->limit(self::MAXIMO_EN_HILO)
             ->get()
             ->reverse()
+            ->values();
+
+        $porWamid = $mensajes->filter(fn (WhatsappMensaje $m): bool => filled($m->wamid))->keyBy('wamid');
+
+        // Las reacciones van pegadas al mensaje al que reaccionó: la última de cada uno (una vacía es que la quitó)
+        $reacciones = [];
+
+        foreach ($mensajes->where('tipo', 'reaction') as $r) {
+            $destino = (string) ($r->payload['reaction']['message_id'] ?? '');
+
+            if ($destino !== '' && $porWamid->has($destino)) {
+                $reacciones[$destino] = (string) ($r->payload['reaction']['emoji'] ?? '');
+            }
+        }
+
+        // Lo citado que quedó fuera de los últimos 200: una sola consulta
+        $citados = $mensajes->map(fn (WhatsappMensaje $m): ?string => $m->payload['context']['id'] ?? null)
+            ->filter()
+            ->reject(fn (string $wamid): bool => $porWamid->has($wamid))
+            ->unique()
+            ->values();
+
+        $deAntes = $citados->isEmpty()
+            ? collect()
+            : WhatsappMensaje::where('telefono', $telefono)->whereIn('wamid', $citados)->get()->keyBy('wamid');
+
+        return $mensajes
+            // Una reacción que encontró su mensaje ya está en él
+            ->reject(fn (WhatsappMensaje $m): bool => $m->tipo === 'reaction'
+                && $porWamid->has((string) ($m->payload['reaction']['message_id'] ?? '')))
+            ->map(function (WhatsappMensaje $m) use ($porWamid, $deAntes, $reacciones): array {
+                $cita = null;
+
+                if (filled($idCitado = $m->payload['context']['id'] ?? null)) {
+                    $citado = $porWamid[$idCitado] ?? $deAntes[$idCitado] ?? null;
+                    $cita = $citado ? [
+                        'de' => $citado->direccion === 'saliente' ? 'Encarbox' : 'Cliente',
+                        'texto' => Str::limit(self::texto($citado), 90),
+                    ] : null;
+                }
+
+                return [
+                    'id' => $m->id,
+                    'mio' => $m->direccion === 'saliente',
+                    'vista' => self::vista($m),
+                    'texto' => self::textoDelGlobo($m),
+                    'etiqueta' => self::etiqueta($m),
+                    'paquete' => $m->package?->codigo,
+                    'cuando' => $m->created_at,
+                    'palomitas' => $m->direccion === 'saliente' ? self::palomitas($m) : null,
+                    'fallo' => $m->estado === 'failed' ? MotivoWhatsapp::deNoLlegar(null, $m, 'El cliente') : null,
+                    // Lo que sale solo lo firma el sistema; lo que alguien escribió en el panel lleva su nombre
+                    'autor' => $m->direccion === 'saliente' ? ($m->enviadoPor?->name ?? 'Sistema') : null,
+                    'archivo' => self::archivo($m),
+                    'ubicacion' => self::ubicacion($m),
+                    'contactos' => self::contactos($m),
+                    'botones' => self::botones($m),
+                    'pdf' => self::pdf($m),
+                    'cita' => $cita,
+                    'reaccion' => filled($reacciones[$m->wamid] ?? null) ? $reacciones[$m->wamid] : null,
+                    'reenviado' => (bool) ($m->payload['context']['forwarded'] ?? false),
+                ];
+            })
+            ->values();
+    }
+
+    /** Cómo se dibuja: un texto, una foto, un audio, una plantilla… */
+    private static function vista(WhatsappMensaje $m): string
+    {
+        return match ($m->tipo) {
+            'text' => 'texto',
+            'image' => 'imagen',
+            'sticker' => 'sticker',
+            'audio' => 'audio',
+            'video' => 'video',
+            'document' => 'documento',
+            'location' => 'ubicacion',
+            'contacts' => 'contacto',
+            'template' => 'plantilla',
+            'reaction' => 'reaccion',
+            'button' => 'boton',
+            'interactive' => $m->direccion === 'entrante' ? 'boton' : 'botones',
+            default => 'otro',
+        };
+    }
+
+    /** El texto de adentro del globo: lo escrito, lo de debajo de una foto, el de la plantilla con sus datos. */
+    private static function textoDelGlobo(WhatsappMensaje $m): ?string
+    {
+        return match ($m->tipo) {
+            'text', 'interactive' => filled($m->contenido) ? (string) $m->contenido : null,
+            'image', 'video', 'document' => filled($m->contenido) ? (string) $m->contenido : null,
+            'button' => filled($m->contenido) ? (string) $m->contenido : null,
+            'template' => PlantillasTexto::de($m)['texto'] ?? self::texto($m),
+            'reaction' => filled($m->contenido) ? 'Reaccionó ' . $m->contenido . ' a un mensaje anterior' : 'Quitó su reacción a un mensaje',
+            'location', 'contacts', 'audio', 'sticker' => null,
+            default => 'Este tipo de mensaje no se puede ver aquí. Pídele al cliente que lo mande de otra forma.',
+        };
+    }
+
+    /** ✓ enviado, ✓✓ entregado, ✓✓ en azul leído (como en WhatsApp). Si no llegó, va «No llegó» en rojo. */
+    private static function palomitas(WhatsappMensaje $m): ?string
+    {
+        return match ($m->estado) {
+            'sent' => 'enviado',
+            'delivered' => 'entregado',
+            'read' => 'leido',
+            default => null,
+        };
+    }
+
+    /** La foto, el audio, el video o el documento: dónde verlo y cómo está. */
+    private static function archivo(WhatsappMensaje $m): ?array
+    {
+        if (! in_array($m->tipo, ArchivosWhatsapp::TIPOS, true)) {
+            return null;
+        }
+
+        $meta = ArchivosWhatsapp::deMeta($m);
+        $mime = $m->media_mime ?: ($meta['mime'] ?? null);
+        $estado = ArchivosWhatsapp::estado($m);
+
+        // Lo que manda el sistema sin copia (el QR de cobro): se dice qué era
+        if ($estado === null) {
+            $estado = 'sin_copia';
+        }
+
+        $listo = $estado === 'listo';
+        $nombre = $m->media_nombre ?: ($meta['nombre'] ?? ($m->payload['document']['filename'] ?? null));
+
+        return [
+            'estado' => $estado,
+            'url' => $listo ? route('filament.admin.whatsapp.archivo', ['mensaje' => $m->id]) : null,
+            'bajar' => $listo ? route('filament.admin.whatsapp.archivo', ['mensaje' => $m->id, 'bajar' => 1]) : null,
+            'nombre' => $nombre,
+            'peso' => ArchivosWhatsapp::peso($m->media_bytes),
+            'es' => match (true) {
+                $m->tipo === 'sticker' || ($m->tipo === 'image' && str_starts_with((string) $mime, 'image/')) => 'imagen',
+                $m->tipo === 'audio' => 'audio',
+                $m->tipo === 'video' => 'video',
+                $mime === 'application/pdf' => 'pdf',
+                default => 'otro',
+            },
+            'se_muestra' => $listo && ArchivosWhatsapp::seMuestra($mime),
+            'nota_voz' => $m->tipo === 'audio' && (bool) ($m->payload['audio']['voice'] ?? false),
+            'del_sistema' => $m->direccion === 'saliente' && $m->enviado_por === null,
+        ];
+    }
+
+    /** La ubicación que mandó el cliente: el lugar y el enlace para abrirla en Google Maps. */
+    private static function ubicacion(WhatsappMensaje $m): ?array
+    {
+        $u = (array) ($m->payload['location'] ?? []);
+
+        if ($m->tipo !== 'location' || ! isset($u['latitude'], $u['longitude'])) {
+            return null;
+        }
+
+        $lat = (float) $u['latitude'];
+        $lng = (float) $u['longitude'];
+
+        return [
+            'nombre' => filled($u['name'] ?? null) ? (string) $u['name'] : null,
+            'direccion' => filled($u['address'] ?? null) ? (string) $u['address'] : null,
+            'enlace' => 'https://www.google.com/maps/search/?api=1&query=' . $lat . ',' . $lng,
+            'coordenadas' => number_format($lat, 5, '.', '') . ', ' . number_format($lng, 5, '.', ''),
+            // La que usó el sistema para un domicilio queda con su paquete
+            'para_domicilio' => $m->package_id !== null,
+        ];
+    }
+
+    /** @return array<int, array{nombre: string, telefonos: array<int, string>}> los contactos que compartió */
+    private static function contactos(WhatsappMensaje $m): array
+    {
+        if ($m->tipo !== 'contacts') {
+            return [];
+        }
+
+        return collect((array) ($m->payload['contacts'] ?? []))
+            ->map(fn ($c): array => [
+                'nombre' => (string) ($c['name']['formatted_name'] ?? $c['name']['first_name'] ?? 'Contacto'),
+                'telefonos' => collect((array) ($c['phones'] ?? []))->pluck('phone')->filter()->map(fn ($t): string => (string) $t)->values()->all(),
+            ])
             ->values()
-            ->map(fn (WhatsappMensaje $m): array => [
-                'id' => $m->id,
-                'mio' => $m->direccion === 'saliente',
-                'texto' => self::texto($m),
-                'etiqueta' => self::etiqueta($m),
-                'paquete' => $m->package?->codigo,
-                'cuando' => $m->created_at,
-                'estado' => $m->direccion === 'saliente' ? (WhatsappMensaje::ESTADOS[$m->estado] ?? null) : null,
-                'fallo' => $m->estado === 'failed'
-                    ? MotivoWhatsapp::deNoLlegar(null, $m, 'El cliente')
-                    : null,
-                // Lo que sale solo lo firma el sistema; lo que alguien escribió en el panel lleva su nombre
-                'autor' => $m->direccion === 'saliente' ? ($m->enviadoPor?->name ?? 'Sistema') : null,
-            ]);
+            ->all();
+    }
+
+    /** Los botones que llevaba lo que mandó Encarbox (una plantilla o un mensaje con botones). */
+    private static function botones(WhatsappMensaje $m): array
+    {
+        if ($m->direccion !== 'saliente') {
+            return [];
+        }
+
+        if ($m->tipo === 'template') {
+            return PlantillasTexto::de($m)['botones'] ?? [];
+        }
+
+        $interactivo = (array) ($m->payload['interactive'] ?? []);
+
+        return match ($interactivo['type'] ?? null) {
+            'button' => collect((array) ($interactivo['action']['buttons'] ?? []))
+                ->map(fn ($b): string => (string) ($b['reply']['title'] ?? ''))
+                ->filter()
+                ->values()
+                ->all(),
+            'location_request_message' => ['📍 Enviar ubicación'],
+            default => [],
+        };
+    }
+
+    /** El PDF de una plantilla (el ticket del aviso, el comprobante del recibo), para abrirlo desde la conversación. */
+    private static function pdf(WhatsappMensaje $m): ?array
+    {
+        if ($m->tipo !== 'template') {
+            return null;
+        }
+
+        $nombre = PlantillasTexto::de($m)['pdf'] ?? null;
+
+        foreach ((array) ($m->payload['template']['components'] ?? []) as $c) {
+            foreach ((array) ($c['parameters'] ?? []) as $parametro) {
+                if (($parametro['type'] ?? '') === 'document') {
+                    $nombre ??= (string) ($parametro['document']['filename'] ?? 'Documento.pdf');
+                }
+            }
+        }
+
+        if ($nombre === null) {
+            return null;
+        }
+
+        // Lo arma el sistema de nuevo, con los datos de ahora: es el mismo PDF, salvo lo que se corrigió después
+        $url = null;
+
+        if ($m->package_id !== null && $m->package !== null) {
+            $url = match (true) {
+                in_array($m->plantilla, AvisoDestinatario::plantillas(), true) => route('ticket.show', $m->package_id),
+                $m->plantilla === config('encarbox.whatsapp_plantillas.comprobante_remitente') => route('filament.admin.paquete.comprobante-remitente', $m->package_id),
+                default => null,
+            };
+        }
+
+        return ['nombre' => $nombre, 'url' => $url];
     }
 
     /** A quién pertenece el celular, por los paquetes: "Juan Pérez" y, si se sabe, su papel. */
@@ -127,6 +365,8 @@ class Conversaciones
             'telefono' => $telefono,
             'numero' => self::numero($telefono),
             'nombre' => self::nombres([$telefono])[$telefono] ?? null,
+            // Como se llama en su WhatsApp («Mari 🌸»): lo manda Meta con cada mensaje suyo
+            'perfil' => self::perfiles([$telefono])[$telefono] ?? null,
             'de_baja' => WhatsappBaja::estaDeBaja('+' . $telefono),
         ];
     }
@@ -194,10 +434,135 @@ class Conversaciones
         return ['enviado' => true, 'motivo' => null];
     }
 
-    /** Alguien abrió la conversación: lo que había deja de figurar como nuevo, para todo el personal. */
+    /**
+     * Manda una foto o un documento desde el panel, con un texto debajo si se escribió. Como el texto, solo mientras el
+     * cliente haya escrito en las últimas 24 horas. La foto se manda derecha, achicada y sin los datos de la cámara
+     * (ArchivosWhatsapp::fotoParaEnviar), y queda una copia para verla en la conversación, como lo que llega. No lanza
+     * errores: si no se envió, "motivo" dice por qué.
+     *
+     * @return array{enviado: bool, motivo: ?string}
+     */
+    public static function responderConArchivo(string $telefono, UploadedFile $archivo, string $texto, ?int $usuarioId): array
+    {
+        $texto = trim($texto);
+        $mime = strtolower((string) $archivo->getMimeType());
+        $esFoto = in_array($mime, ArchivosWhatsapp::FOTOS, true);
+
+        $motivo = match (true) {
+            ! config('encarbox.whatsapp_api_enabled') => 'El envío por WhatsApp está apagado en el sistema.',
+            ! $esFoto && ! isset(ArchivosWhatsapp::DOCUMENTOS[$mime]) => 'Solo se pueden mandar fotos (JPG, PNG o WEBP) y documentos (PDF, Word, Excel o texto).',
+            (int) $archivo->getSize() > ArchivosWhatsapp::MAX_BYTES_ENVIO => 'El archivo pesa más de 10 MB.',
+            mb_strlen($texto) > 1024 => 'El texto debajo del archivo es muy largo: máximo 1024 letras.',
+            self::abiertaHasta($telefono) === null => 'Ya pasaron 24 horas desde su último mensaje: WhatsApp no deja responderle hasta que vuelva a escribir.',
+            default => null,
+        };
+
+        if ($motivo) {
+            return ['enviado' => false, 'motivo' => $motivo];
+        }
+
+        $ruta = (string) $archivo->getRealPath();
+
+        if ($esFoto) {
+            $contenido = ArchivosWhatsapp::fotoParaEnviar($ruta);
+
+            if ($contenido === null) {
+                return ['enviado' => false, 'motivo' => 'No se pudo preparar la foto. Prueba con otra o mándala como documento.'];
+            }
+
+            $mime = 'image/jpeg';
+            $nombre = 'foto-encarbox.jpg';
+        } else {
+            $contenido = (string) @file_get_contents($ruta);
+            $nombre = self::nombreDelArchivo($archivo->getClientOriginalName(), ArchivosWhatsapp::DOCUMENTOS[$mime]);
+
+            if ($contenido === '') {
+                return ['enviado' => false, 'motivo' => 'No se pudo leer el archivo. Elígelo de nuevo.'];
+            }
+        }
+
+        try {
+            $api = app(CloudApi::class);
+            $mediaId = $api->subirArchivo($contenido, $nombre, $mime);
+            $respuesta = $esFoto
+                ? $api->enviarImagen($telefono, $mediaId, $texto !== '' ? $texto : null)
+                : $api->enviarDocumento($telefono, $mediaId, $nombre, $texto !== '' ? $texto : null);
+        } catch (Throwable $e) {
+            Log::warning('WhatsApp: no se pudo mandar un archivo desde el panel: ' . Str::limit($e->getMessage(), 200));
+
+            return [
+                'enviado' => false,
+                'motivo' => $e instanceof ConnectionException
+                    ? 'No se pudo conectar con WhatsApp. Revisa el internet.'
+                    : 'WhatsApp no aceptó el archivo.',
+            ];
+        }
+
+        // Quién lo mandó, y una copia para verlo en la conversación (se borra a los 90 días, como lo que llega)
+        if ($wamid = $respuesta['messages'][0]['id'] ?? null) {
+            $mensaje = WhatsappMensaje::where('wamid', $wamid)->first();
+
+            if ($mensaje !== null) {
+                $mensaje->forceFill(['enviado_por' => $usuarioId])->save();
+
+                try {
+                    ArchivosWhatsapp::guardar($mensaje, $contenido, $mime, $esFoto ? null : $nombre);
+                } catch (Throwable $e) {
+                    Log::warning('WhatsApp: se mandó el archivo pero no se guardó su copia: ' . Str::limit($e->getMessage(), 160));
+                }
+            }
+        }
+
+        return ['enviado' => true, 'motivo' => null];
+    }
+
+    /** El nombre con el que le llega: el del archivo, sin lo que no va en un nombre, y con su terminación. */
+    private static function nombreDelArchivo(string $original, string $extension): string
+    {
+        $base = trim((string) preg_replace('/[^\pL\pN ._()-]+/u', ' ', pathinfo($original, PATHINFO_FILENAME)));
+        $base = Str::limit($base !== '' ? $base : 'Documento Encarbox', 80, '');
+
+        return $base . '.' . $extension;
+    }
+
+    /**
+     * Alguien abrió la conversación: lo que había deja de figurar como nuevo, para todo el personal. Y en el celular del
+     * cliente sus mensajes se ponen con las palomitas azules (lo eligió Franz el 28 de noviembre, como WhatsApp).
+     */
     public static function marcarVista(string $telefono): void
     {
         WhatsappVisto::updateOrCreate(['telefono' => $telefono], ['visto_at' => now()]);
+
+        self::marcarLeidoEnWhatsapp($telefono);
+    }
+
+    /**
+     * El último mensaje del cliente, marcado como leído en WhatsApp (marca también los de antes). Una sola vez por
+     * mensaje: la página se actualiza cada 10 segundos y no hace falta decírselo a Meta cada vez. Con el envío apagado o
+     * en la demo, nada.
+     */
+    private static function marcarLeidoEnWhatsapp(string $telefono): void
+    {
+        if (! config('encarbox.whatsapp_api_enabled') || Demo::activo()) {
+            return;
+        }
+
+        try {
+            $ultimo = WhatsappMensaje::where('telefono', $telefono)
+                ->where('direccion', 'entrante')
+                ->whereNotNull('wamid')
+                ->where('created_at', '>=', now()->subDays(30))
+                ->latest('id')
+                ->first(['id', 'wamid']);
+
+            if ($ultimo === null || ! Cache::add('whatsapp.leido.' . $ultimo->id, true, now()->addDays(31))) {
+                return;
+            }
+
+            MarcarLeidoWhatsapp::dispatch((string) $ultimo->wamid)->afterResponse();
+        } catch (Throwable $e) {
+            Log::warning('WhatsApp: no se pudo pedir que se marque como leído: ' . Str::limit($e->getMessage(), 160));
+        }
     }
 
     /**
@@ -260,14 +625,19 @@ class Conversaciones
             ->all();
     }
 
-    /** Lo que se lee de un mensaje. Una plantilla no guarda su texto: se dice cuál fue. */
+    /**
+     * Lo que se lee de un mensaje en una línea: en la lista de conversaciones y en una cita. Una plantilla, con su texto
+     * de verdad si Meta lo dio (PlantillasTexto); si no, se dice cuál fue.
+     */
     private static function texto(WhatsappMensaje $m): string
     {
-        if (filled($m->contenido)) {
-            return $m->tipo === 'location' ? 'Ubicación enviada' : (string) $m->contenido;
-        }
+        $escrito = filled($m->contenido) ? (string) $m->contenido : null;
 
         if ($m->tipo === 'template') {
+            if (filled($real = PlantillasTexto::de($m)['texto'] ?? null)) {
+                return preg_replace('/\s+/u', ' ', $real);
+            }
+
             $plantillas = config('encarbox.whatsapp_plantillas');
 
             return match (true) {
@@ -277,30 +647,29 @@ class Conversaciones
             };
         }
 
+        $documento = $m->media_nombre ?: ($m->payload['document']['filename'] ?? null);
+
         return match ($m->tipo) {
-            'image' => 'Foto',
-            'document' => 'Documento',
-            'audio' => 'Audio',
-            'video' => 'Video',
+            'image' => '📷 ' . ($escrito ?? 'Foto'),
             'sticker' => 'Sticker',
-            'location' => 'Ubicación enviada',
-            'reaction' => 'Reacción',
-            'contacts' => 'Contacto',
-            'interactive' => 'Mensaje con botones',
-            default => 'Mensaje (' . $m->tipo . ')',
+            'audio' => '🎤 ' . (($m->payload['audio']['voice'] ?? false) ? 'Nota de voz' : 'Audio'),
+            'video' => '🎥 ' . ($escrito ?? 'Video'),
+            'document' => '📄 ' . ($escrito ?? $documento ?? 'Documento'),
+            'location' => '📍 Ubicación',
+            'contacts' => '👤 ' . ($m->payload['contacts'][0]['name']['formatted_name'] ?? 'Contacto'),
+            'reaction' => $escrito !== null ? 'Reaccionó ' . $escrito : 'Quitó su reacción',
+            'button' => 'Tocó «' . ($escrito ?? 'un botón') . '»',
+            'interactive' => $m->direccion === 'entrante' ? 'Tocó «' . ($escrito ?? 'un botón') . '»' : ($escrito ?? 'Mensaje con botones'),
+            'text' => $escrito ?? '',
+            default => 'Mensaje que no se puede ver aquí',
         };
     }
 
     /** Una palabra arriba del globo cuando no es un texto común. */
     private static function etiqueta(WhatsappMensaje $m): ?string
     {
-        return match (true) {
-            $m->tipo === 'template' => 'Plantilla',
-            $m->tipo === 'button', $m->direccion === 'entrante' && $m->tipo === 'interactive' => 'Tocó un botón',
-            $m->tipo === 'location' => 'Ubicación',
-            in_array($m->tipo, ['image', 'document', 'audio', 'video'], true) && $m->direccion === 'entrante' => 'Archivo',
-            default => null,
-        };
+        // Lo que tocó en un botón ya lo dice el globo: «Tocó «Quiero domicilio»»
+        return $m->tipo === 'template' ? 'Plantilla' : null;
     }
 
     /** "59170000000" → "70000000", como lo dice el personal. */
@@ -337,10 +706,39 @@ class Conversaciones
         return $nombres;
     }
 
+    /**
+     * Cómo se llama cada celular en su WhatsApp, por el último mensaje suyo que lo trajo.
+     *
+     * @return array<string, string>
+     */
+    private static function perfiles(array $telefonos): array
+    {
+        if ($telefonos === []) {
+            return [];
+        }
+
+        $ultimos = WhatsappMensaje::query()
+            ->selectRaw('MAX(id) as id')
+            ->whereIn('telefono', $telefonos)
+            ->whereNotNull('perfil')
+            ->groupBy('telefono')
+            ->pluck('id');
+
+        return WhatsappMensaje::whereIn('id', $ultimos)->pluck('perfil', 'telefono')->map(fn ($p): string => (string) $p)->all();
+    }
+
     /** Los celulares (como en los mensajes) de las personas cuyo nombre contiene el texto buscado. */
     private static function telefonosDe(string $nombre): array
     {
-        return Package::query()
+        // También por el nombre de su WhatsApp
+        $porPerfil = WhatsappMensaje::query()
+            ->where('perfil', 'like', "%{$nombre}%")
+            ->distinct()
+            ->limit(200)
+            ->pluck('telefono')
+            ->all();
+
+        $porPaquete = Package::query()
             ->where('destinatario_nombre', 'like', "%{$nombre}%")
             ->orWhere('remitente_nombre', 'like', "%{$nombre}%")
             ->limit(200)
@@ -350,8 +748,8 @@ class Conversaciones
                 stripos((string) $p->remitente_nombre, $nombre) !== false ? $p->remitente_telefono : null,
             ]))
             ->map(fn ($t): string => ltrim((string) $t, '+'))
-            ->unique()
-            ->values()
             ->all();
+
+        return array_values(array_unique(array_merge($porPerfil, $porPaquete)));
     }
 }

@@ -5,7 +5,9 @@
 #
 #   diarios/      la base de datos de cada noche; quedan los últimos 14 días
 #   quincenales/  la del 1 y la del 15 de cada mes; quedan un año
-#   archivos/     los archivos privados: cada noche se suben solo los nuevos y nunca se borran
+#   archivos/     los archivos privados: cada noche se suben solo los nuevos y nunca se borran. Sin los de
+#                 Conversaciones (storage/app/private/whatsapp): se guardan solo 90 días, y el Drive los guardaría
+#                 para siempre (lo eligió Franz el 28 de noviembre)
 #   archivos-cambiados/AAAA-MM-DD/  lo que había en "archivos" antes de que un archivo cambiara
 #
 # Lo corre una tarea programada de Hostinger (hPanel → Avanzado → Cron Jobs), una vez por noche:
@@ -108,8 +110,8 @@ PASO="subir los archivos privados al Drive"
 ARCHIVOS="$SISTEMA/storage/app/private"
 CANTIDAD=0
 if [ -d "$ARCHIVOS" ]; then
-    CANTIDAD=$(find "$ARCHIVOS" -type f -not -path '*/livewire-tmp/*' | wc -l | tr -d ' ')
-    "$RCLONE" copy "$ARCHIVOS" "$DESTINO/archivos" --exclude 'livewire-tmp/**' \
+    CANTIDAD=$(find "$ARCHIVOS" -type f -not -path '*/livewire-tmp/*' -not -path "$ARCHIVOS/whatsapp/*" | wc -l | tr -d ' ')
+    "$RCLONE" copy "$ARCHIVOS" "$DESTINO/archivos" --exclude 'livewire-tmp/**' --exclude '/whatsapp/**' \
         --backup-dir "$DESTINO/archivos-cambiados/$HOY" "${SUBIR[@]}"
 fi
 

@@ -643,3 +643,334 @@ button.wc-dia:focus-visible { outline: 2px solid var(--eb-accent); outline-offse
 .wc-meta p { margin: 0; }
 .wc-meta__icono { flex: none; width: 1.25rem; height: 1.25rem; margin-top: 0.1rem; color: var(--eb-text-muted); }
 .wc-meta--igual .wc-meta__icono { color: var(--eb-success); }
+
+/* ───────────── Conversaciones como WhatsApp (28 de noviembre) ─────────────
+   Las fotos, audios y documentos adentro del globo, la cita, la reacción, las palomitas, la ubicación, los contactos,
+   los botones de lo que manda Encarbox, y abajo el 📎, la cámara y el ⚡ de las respuestas rápidas. */
+
+.wa {
+    /* El azul de «leído» de WhatsApp, para las palomitas */
+    --wa-leido: #2b8bd6;
+}
+.dark .wa { --wa-leido: #53bdeb; }
+
+.wa-globo { position: relative; }
+
+.wa-globo--sticker {
+    padding: 0.2rem;
+    border-color: transparent;
+    background: transparent;
+}
+
+.wa-globo--reaccion {
+    border-style: dashed;
+    background: transparent;
+}
+
+.wa-globo--con-reaccion { margin-bottom: 0.9rem; }
+
+.wa-globo__reenviado {
+    display: block;
+    font-size: 0.72rem;
+    font-style: italic;
+    color: var(--eb-text-muted);
+}
+
+.wa-globo__nota {
+    margin: 0.25rem 0 0;
+    font-size: 0.75rem;
+    color: var(--eb-text-muted);
+}
+
+/* La cita: el mensaje al que responde */
+.wa-cita {
+    display: grid;
+    gap: 0.05rem;
+    margin: 0.1rem 0 0.35rem;
+    padding: 0.35rem 0.55rem;
+    border-left: 3px solid var(--eb-accent);
+    border-radius: 0.4rem;
+    background: var(--eb-hover);
+    font-size: 0.8rem;
+    line-height: 1.3;
+}
+.wa-cita strong { font-size: 0.75rem; color: var(--eb-accent); }
+.wa-cita span {
+    display: -webkit-box;
+    overflow: hidden;
+    color: var(--eb-text-muted);
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+
+/* La foto, el sticker y el video */
+.wa-foto-enlace { display: block; margin: 0.1rem 0 0.3rem; }
+.wa-foto,
+.wa-video {
+    display: block;
+    width: 100%;
+    max-width: 18rem;
+    max-height: 20rem;
+    border-radius: 0.6rem;
+    object-fit: cover;
+    background: var(--eb-hover);
+}
+.wa-video { object-fit: contain; background: #000; }
+.wa-sticker {
+    display: block;
+    width: 8rem;
+    height: 8rem;
+    object-fit: contain;
+}
+
+/* El audio */
+.wa-audio {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin: 0.1rem 0 0.2rem;
+}
+.wa-audio__icono { font-size: 1.1rem; }
+.wa-audio audio {
+    width: min(16rem, 60vw);
+    height: 2.25rem;
+}
+
+/* El documento, y el PDF de una plantilla */
+.wa-doc {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin: 0.1rem 0 0.35rem;
+    padding: 0.5rem 0.6rem;
+    border-radius: 0.6rem;
+    background: var(--eb-hover);
+    color: var(--eb-text);
+    min-width: 0;
+}
+.wa-doc--enlace:hover { background: var(--eb-track); }
+.wa-doc__icono {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.5rem;
+    border-radius: 0.35rem;
+    background: var(--eb-danger);
+    color: #fff;
+    font-size: 0.68rem;
+    font-weight: 700;
+}
+.wa-doc__texto { display: grid; min-width: 0; font-size: 0.85rem; }
+.wa-doc__texto strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.wa-doc__texto span { font-size: 0.75rem; color: var(--eb-text-muted); }
+.wa-doc__botones { display: flex; gap: 0.6rem; margin-left: auto; font-size: 0.8rem; font-weight: 600; }
+.wa-doc__botones a,
+.wa-ubicacion__abrir { color: var(--eb-accent); }
+.wa-doc__botones a:hover { text-decoration: underline; }
+
+.wa-archivo-nota {
+    margin: 0.1rem 0 0.2rem;
+    padding: 0.45rem 0.6rem;
+    border-radius: 0.5rem;
+    background: var(--eb-hover);
+    font-size: 0.82rem;
+    color: var(--eb-text-muted);
+}
+.wa-archivo-nota--muy_grande,
+.wa-archivo-nota--no_se_pudo { color: var(--eb-danger); }
+
+/* La ubicación: un cuadro con el alfiler y el enlace a Google Maps */
+.wa-ubicacion {
+    display: flex;
+    flex-direction: column;
+    width: min(16rem, 100%);
+    margin: 0.1rem 0 0.25rem;
+    overflow: hidden;
+    border-radius: 0.6rem;
+    background: var(--eb-hover);
+    color: var(--eb-text);
+}
+.wa-ubicacion__mapa {
+    display: grid;
+    place-items: center;
+    height: 6.5rem;
+    background:
+        linear-gradient(90deg, var(--eb-border) 1px, transparent 1px) 0 0 / 1.6rem 1.6rem,
+        linear-gradient(var(--eb-border) 1px, transparent 1px) 0 0 / 1.6rem 1.6rem,
+        var(--eb-track);
+}
+.wa-ubicacion__pin { width: 2rem; height: 2rem; color: var(--eb-danger); }
+.wa-ubicacion__texto { display: grid; gap: 0.05rem; padding: 0.45rem 0.6rem; font-size: 0.82rem; }
+.wa-ubicacion__texto span { color: var(--eb-text-muted); overflow-wrap: anywhere; }
+.wa-ubicacion__texto .wa-ubicacion__abrir { font-weight: 600; color: var(--eb-accent); }
+.wa-ubicacion:hover .wa-ubicacion__abrir { text-decoration: underline; }
+
+/* El contacto que compartió */
+.wa-contacto {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    margin: 0.1rem 0 0.25rem;
+    padding: 0.45rem 0.6rem;
+    border-radius: 0.6rem;
+    background: var(--eb-hover);
+}
+.wa-contacto__icono { font-size: 1.3rem; }
+.wa-contacto__texto { display: grid; font-size: 0.85rem; }
+.wa-contacto__texto a { color: var(--eb-accent); font-variant-numeric: tabular-nums; }
+
+/* Los botones que llevaba lo que mandó Encarbox (se ven, no se tocan: son del cliente) */
+.wa-botones {
+    display: grid;
+    gap: 0.25rem;
+    margin-top: 0.4rem;
+}
+.wa-botones__boton {
+    padding: 0.35rem 0.5rem;
+    border-top: 1px solid var(--eb-accent-line);
+    color: var(--eb-accent);
+    font-size: 0.85rem;
+    font-weight: 600;
+    text-align: center;
+}
+
+/* Las palomitas: ✓ enviado, ✓✓ entregado, ✓✓ en azul leído */
+.wa-globo__pie { display: flex; align-items: center; justify-content: flex-end; gap: 0.25rem; }
+.wa-palomitas { display: inline-flex; color: var(--eb-text-muted); }
+.wa-palomitas svg {
+    width: 1.05rem;
+    height: 0.7rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.wa-palomitas--leido { color: var(--wa-leido); }
+
+/* La reacción, pegada abajo del globo */
+.wa-reaccion {
+    position: absolute;
+    bottom: -0.85rem;
+    padding: 0.05rem 0.35rem;
+    border: 1px solid var(--eb-border);
+    border-radius: 999px;
+    background: var(--eb-surface);
+    font-size: 0.85rem;
+    line-height: 1.3;
+}
+.wa-globo--suyo .wa-reaccion { left: 0.6rem; }
+.wa-globo--mio .wa-reaccion { right: 0.6rem; }
+
+/* Abajo: el archivo elegido, el 📎, la cámara y el ⚡ */
+.wa-adjunto {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin-bottom: 0.5rem;
+    padding: 0.45rem 0.55rem;
+    border: 1px solid var(--eb-border);
+    border-radius: 0.6rem;
+    background: var(--eb-surface-2, var(--eb-hover));
+    min-width: 0;
+}
+.wa-adjunto__vista { width: 2.75rem; height: 2.75rem; border-radius: 0.4rem; object-fit: cover; }
+.wa-adjunto__texto { display: grid; flex: 1; min-width: 0; font-size: 0.85rem; }
+.wa-adjunto__texto strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wa-adjunto__texto span { font-size: 0.75rem; color: var(--eb-text-muted); }
+.wa-adjunto__quitar {
+    display: inline-flex;
+    padding: 0.35rem;
+    border-radius: 999px;
+    color: var(--eb-text-muted);
+}
+.wa-adjunto__quitar:hover { background: var(--eb-hover); color: var(--eb-text); }
+
+.wa-subiendo { margin: 0 0 0.4rem; font-size: 0.8rem; color: var(--eb-text-muted); }
+
+.wa-responder__form { min-width: 0; }
+.wa-responder__campo { min-width: 0; }
+
+.wa-herramientas { display: flex; flex: none; align-items: center; gap: 0.1rem; }
+.wa-herramienta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.4rem;
+    height: 2.5rem;
+    border-radius: 0.55rem;
+    color: var(--eb-text-muted);
+    cursor: pointer;
+}
+.wa-herramienta:hover,
+.wa-herramienta[aria-expanded="true"] { background: var(--eb-hover); color: var(--eb-text); }
+.wa-herramienta:focus-within,
+.wa-herramienta:focus-visible { outline: 2px solid var(--eb-accent); outline-offset: -2px; }
+.wa-herramienta__icono { width: 1.3rem; height: 1.3rem; }
+
+/* La cámara, solo donde se toca la pantalla (en la computadora, el 📎 ya elige fotos) */
+.wa-herramienta--camara { display: none; }
+@media (pointer: coarse) {
+    .wa-herramienta--camara { display: inline-flex; }
+}
+
+.wa-rapidas { position: relative; }
+.wa-rapidas__panel {
+    position: absolute;
+    bottom: calc(100% + 0.5rem);
+    left: 0;
+    z-index: 10;
+    display: grid;
+    width: min(22rem, calc(100vw - 2rem));
+    max-height: min(22rem, 50vh);
+    overflow-y: auto;
+    padding: 0.4rem;
+    border: 1px solid var(--eb-border-strong);
+    border-radius: 0.75rem;
+    background: var(--eb-surface);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
+}
+.wa-rapidas__titulo {
+    margin: 0.2rem 0.5rem 0.35rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--eb-text-muted);
+}
+.wa-rapidas__item {
+    display: grid;
+    gap: 0.1rem;
+    padding: 0.5rem 0.55rem;
+    border-radius: 0.5rem;
+    text-align: left;
+}
+.wa-rapidas__item:hover,
+.wa-rapidas__item:focus-visible { background: var(--eb-hover); outline: none; }
+.wa-rapidas__item strong { font-size: 0.88rem; font-weight: 600; color: var(--eb-text); }
+.wa-rapidas__item span { font-size: 0.78rem; line-height: 1.35; color: var(--eb-text-muted); }
+.wa-rapidas__vacio { margin: 0.3rem 0.55rem; font-size: 0.85rem; color: var(--eb-text-muted); }
+.wa-rapidas__armar {
+    margin-top: 0.25rem;
+    padding: 0.5rem 0.55rem;
+    border-top: 1px solid var(--eb-border);
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--eb-accent);
+}
+.wa-rapidas__armar:hover { text-decoration: underline; }
+
+/* En el celular, «Enviar» va solo con su ícono: así el campo de escribir tiene lugar */
+@media (max-width: 767px) {
+    .wa-responder { padding: 0.6rem 0.75rem; }
+    .wa-responder__form { gap: 0.35rem; }
+    .wa-herramienta { width: 2.1rem; }
+    .wa-responder__form .fi-btn { padding-inline: 0.7rem; }
+    .wa-responder__form .fi-btn-label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+    }
+}

@@ -2,22 +2,37 @@
 
 namespace App\Filament\Pages;
 
+use App\Models\Package;
+use App\Models\RespuestaRapida;
 use App\Models\WhatsappMensaje;
+use App\Services\WhatsApp\ArchivosWhatsapp;
 use App\Services\WhatsApp\Conversaciones as Servicio;
 use App\Support\Permisos;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Illuminate\Support\Facades\Log;
 use Livewire\Attributes\Url;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
+use Livewire\WithFileUploads;
+use Throwable;
 
 /**
  * Las conversaciones del número de WhatsApp de Encarbox, como en WhatsApp Web: a la izquierda las
  * personas, a la derecha los mensajes, y abajo un campo para responder mientras WhatsApp lo permite
  * (24 horas desde el último mensaje del cliente). Todo sale de App\Services\WhatsApp\Conversaciones.
  *
- * Se actualiza sola cada 10 segundos. Abrir una conversación la marca como leída para todo el personal.
+ * Se actualiza sola cada 10 segundos. Abrir una conversación la marca como leída para todo el personal, y en el
+ * celular del cliente sus mensajes se ponen en azul.
+ *
+ * Desde el 28 de noviembre (a pedido de Franz, «que parezca más un WhatsApp»): las fotos, audios, videos y documentos
+ * se ven adentro; las reacciones, pegadas a su mensaje; la cita del mensaje al que responde; las palomitas; el texto
+ * de verdad de las plantillas; la ubicación y los contactos. Y se responde también con una foto o un documento (📎) y
+ * con las respuestas rápidas (⚡), que arma un administrador en WhatsApp → Respuestas rápidas.
  */
 class Conversaciones extends Page
 {
+    use WithFileUploads;
+
     protected static ?string $navigationIcon = 'heroicon-o-chat-bubble-left-right';
 
     protected static ?string $navigationGroup = 'WhatsApp';
@@ -39,6 +54,9 @@ class Conversaciones extends Page
     public string $buscar = '';
 
     public string $texto = '';
+
+    /** La foto o el documento elegido para mandar (📎 o la cámara), con el texto como lo de debajo. */
+    public ?TemporaryUploadedFile $adjunto = null;
 
     /** El último mensaje que ya se dibujó: cuando cambia, la pantalla baja sola hasta el final. */
     public int $ultimoDibujado = 0;
@@ -77,6 +95,15 @@ class Conversaciones extends Page
         if ($this->telefono !== null) {
             Servicio::marcarVista($this->telefono);
         }
+
+        // Los archivos de hace más de 90 días se borran solos (lo eligió Franz), de a poco, sin tarea programada
+        if (random_int(1, 50) === 1) {
+            try {
+                ArchivosWhatsapp::olvidarViejos();
+            } catch (Throwable $e) {
+                Log::warning('WhatsApp: no se pudieron borrar los archivos viejos de Conversaciones: ' . $e->getMessage());
+            }
+        }
     }
 
     public function abrir(string $telefono): void
@@ -87,6 +114,7 @@ class Conversaciones extends Page
 
         $this->telefono = $telefono;
         $this->texto = '';
+        $this->adjunto = null;
         $this->ultimoDibujado = 0;
 
         // Quien la abre la está leyendo: deja de figurar como nueva para todos, y se apaga su aviso en la campana
@@ -111,6 +139,35 @@ class Conversaciones extends Page
     {
         $this->telefono = null;
         $this->texto = '';
+        $this->adjunto = null;
+    }
+
+    /** Quita la foto o el documento elegido, sin mandarlo. */
+    public function quitarAdjunto(): void
+    {
+        $this->adjunto = null;
+    }
+
+    /** Al elegir un archivo: si no se puede mandar, se dice al momento y no queda elegido. */
+    public function updatedAdjunto(): void
+    {
+        if ($this->adjunto === null) {
+            return;
+        }
+
+        $mime = strtolower((string) $this->adjunto->getMimeType());
+
+        $motivo = match (true) {
+            ! in_array($mime, ArchivosWhatsapp::FOTOS, true) && ! isset(ArchivosWhatsapp::DOCUMENTOS[$mime]) => 'Solo se pueden mandar fotos (JPG, PNG o WEBP) y documentos (PDF, Word, Excel o texto).',
+            (int) $this->adjunto->getSize() > ArchivosWhatsapp::MAX_BYTES_ENVIO => 'El archivo pesa más de 10 MB.',
+            default => null,
+        };
+
+        if ($motivo !== null) {
+            $this->adjunto = null;
+
+            Notification::make()->title('No se puede mandar ese archivo')->body($motivo)->warning()->send();
+        }
     }
 
     public function enviar(): void
@@ -122,16 +179,20 @@ class Conversaciones extends Page
         // Quien responde leyó lo que había
         Servicio::marcarVista($this->telefono);
 
-        $envio = Servicio::responder($this->telefono, $this->texto, auth()->id());
+        $conArchivo = $this->adjunto !== null;
+        $envio = $conArchivo
+            ? Servicio::responderConArchivo($this->telefono, $this->adjunto, $this->texto, auth()->id())
+            : Servicio::responder($this->telefono, $this->texto, auth()->id());
 
         if ($envio['enviado']) {
             $this->texto = '';
+            $this->adjunto = null;
 
             return;
         }
 
         Notification::make()
-            ->title('No se envió el mensaje')
+            ->title($conArchivo ? 'No se envió el archivo' : 'No se envió el mensaje')
             ->body($envio['motivo'])
             ->warning()
             ->send();
@@ -142,11 +203,16 @@ class Conversaciones extends Page
         $hilo = collect();
         $contacto = null;
         $abiertaHasta = null;
+        $respuestas = [];
 
         if ($this->telefono !== null) {
             $hilo = Servicio::hilo($this->telefono);
             $contacto = Servicio::contacto($this->telefono);
             $abiertaHasta = Servicio::abiertaHasta($this->telefono);
+
+            if ($abiertaHasta !== null) {
+                $respuestas = $this->respuestasRapidas($contacto);
+            }
 
             $ultimo = (int) ($hilo->last()['id'] ?? 0);
 
@@ -163,7 +229,56 @@ class Conversaciones extends Page
             'abiertaHasta' => $abiertaHasta,
             'largoMaximo' => Servicio::LARGO_MAXIMO,
             'activo' => (bool) config('encarbox.whatsapp_api_enabled'),
+            'respuestas' => $respuestas,
+            'puedeArmarRespuestas' => Permisos::puede(Permisos::CAMBIAR_AJUSTES),
+            'adjuntoDatos' => $this->datosDelAdjunto(),
         ];
+    }
+
+    /**
+     * Las respuestas rápidas, ya con el nombre y el número de paquete de este cliente: {nombre} es su primer nombre (el
+     * de sus paquetes o, si no, el de su WhatsApp) y {paquete}, el último que tiene esperando (o el último suyo).
+     *
+     * @return array<int, array{titulo: string, texto: string}>
+     */
+    private function respuestasRapidas(array $contacto): array
+    {
+        $respuestas = RespuestaRapida::query()->orderBy('orden')->orderBy('id')->get();
+
+        if ($respuestas->isEmpty()) {
+            return [];
+        }
+
+        $telefonos = ['+' . $this->telefono, $this->telefono];
+        $paquete = Package::query()->whereIn('destinatario_telefono', $telefonos)->where('estado', 'pendiente')->latest('id')->value('codigo')
+            ?? Package::query()->whereIn('destinatario_telefono', $telefonos)->latest('id')->value('codigo');
+        $nombre = $contacto['nombre'] ?? $contacto['perfil'] ?? null;
+
+        return $respuestas->map(fn (RespuestaRapida $r): array => [
+            'titulo' => $r->titulo,
+            'texto' => $r->para($nombre, $paquete),
+        ])->all();
+    }
+
+    /** Lo que se muestra del archivo elegido, antes de mandarlo. */
+    private function datosDelAdjunto(): ?array
+    {
+        if ($this->adjunto === null) {
+            return null;
+        }
+
+        try {
+            $mime = strtolower((string) $this->adjunto->getMimeType());
+
+            return [
+                'nombre' => $this->adjunto->getClientOriginalName(),
+                'peso' => ArchivosWhatsapp::peso((int) $this->adjunto->getSize()),
+                'foto' => in_array($mime, ArchivosWhatsapp::FOTOS, true),
+                'vista' => in_array($mime, ArchivosWhatsapp::FOTOS, true) ? $this->adjunto->temporaryUrl() : null,
+            ];
+        } catch (Throwable) {
+            return ['nombre' => 'Archivo', 'peso' => null, 'foto' => false, 'vista' => null];
+        }
     }
 
     private function existe(string $telefono): bool

@@ -24,7 +24,7 @@ class DemoReiniciar extends Command
     protected $description = 'Solo en la demo (DEMO=true): borra todo y la deja con los datos de ejemplo';
 
     /** Lo privado que dejan los clientes simulados y el QR de ejemplo: se borra con la base. */
-    private const CARPETAS = ['comprobantes', 'incidencias', 'cobro'];
+    private const CARPETAS = ['comprobantes', 'incidencias', 'cobro', 'whatsapp'];
 
     public function handle(): int
     {
