@@ -1,0 +1,122 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Models\Package;
+use App\Services\WhatsApp\CloudApi;
+use App\Services\WhatsApp\PlantillasNuevas;
+use Illuminate\Console\Command;
+use Illuminate\Support\Carbon;
+use Throwable;
+
+/**
+ * Crea en Meta las plantillas nuevas del aviso (App\Services\WhatsApp\PlantillasNuevas) y las manda a revisión. Se corre
+ * en el hosting, una vez: usa la clave de WhatsApp de ahí sin mostrarla. Lo pidió Franz el 28 de noviembre, para que Meta
+ * las revise durante el fin de semana. No cambia nada de lo que se envía: hasta que Meta las apruebe y el sistema pase a
+ * usarlas, siguen saliendo las de antes.
+ *
+ * Una plantilla que ya existe no se vuelve a crear. Con --solo-mostrar dice qué crearía, sin crear nada.
+ */
+class WhatsappCrearPlantillas extends Command
+{
+    protected $signature = 'whatsapp:crear-plantillas
+        {--app= : El id de la app de Meta, si no se encuentra solo (developers.facebook.com, arriba en el panel de la app)}
+        {--solo-mostrar : Muestra el texto y lo que crearía, sin crear nada}';
+
+    protected $description = 'Crea en Meta las plantillas nuevas del aviso al destinatario y las manda a revisión';
+
+    public function handle(CloudApi $api): int
+    {
+        $this->line('El texto, como le llegaría a un cliente:');
+        $this->newLine();
+        $this->line(PlantillasNuevas::textoDeEjemplo());
+        $this->newLine();
+        $this->line(PlantillasNuevas::PIE);
+        $this->line('Botones: ' . implode(' · ', PlantillasNuevas::BOTONES));
+        $this->newLine();
+
+        if (blank(config('services.whatsapp.token')) || blank(config('services.whatsapp.waba_id'))) {
+            $this->error('Faltan las claves de WhatsApp en este sistema (el token o el id de la cuenta): se corre en el hosting.');
+
+            return self::FAILURE;
+        }
+
+        // Las que ya existen, para no crearlas dos veces
+        try {
+            $existentes = collect($api->plantillasDeMeta())->pluck('status', 'name');
+        } catch (Throwable $e) {
+            $this->error('No se pudo preguntar a Meta qué plantillas hay: ' . $e->getMessage());
+
+            return self::FAILURE;
+        }
+
+        $faltan = collect([PlantillasNuevas::AVISO_PDF, PlantillasNuevas::AVISO_TEXTO])
+            ->reject(function (string $nombre) use ($existentes): bool {
+                if ($existentes->has($nombre)) {
+                    $this->line("{$nombre}: ya existe en Meta (estado {$existentes[$nombre]}): no se vuelve a crear.");
+
+                    return true;
+                }
+
+                return false;
+            })
+            ->values();
+
+        if ($faltan->isEmpty()) {
+            $this->info('No hay nada que crear.');
+
+            return self::SUCCESS;
+        }
+
+        if ($this->option('solo-mostrar')) {
+            $this->info('Crearía: ' . $faltan->implode(', ') . '. No se creó nada (--solo-mostrar).');
+
+            return self::SUCCESS;
+        }
+
+        // El ticket de ejemplo para el encabezado de la que lleva el PDF: un paquete inventado, que no se guarda
+        $ejemplo = null;
+
+        if ($faltan->contains(PlantillasNuevas::AVISO_PDF)) {
+            try {
+                $ejemplo = $api->subirEjemploDePlantilla($this->ticketDeEjemplo(), 'Encarbox-ENB-K3A7UV.pdf', 'application/pdf', $this->option('app'));
+            } catch (Throwable $e) {
+                $this->error('No se pudo subir el PDF de ejemplo: ' . $e->getMessage());
+                $faltan = $faltan->reject(fn (string $n): bool => $n === PlantillasNuevas::AVISO_PDF)->values();
+            }
+        }
+
+        $definiciones = PlantillasNuevas::definiciones($ejemplo);
+        $bien = true;
+
+        foreach ($faltan as $nombre) {
+            try {
+                $r = $api->crearPlantilla($definiciones[$nombre]);
+                $this->info("{$nombre}: enviada a revisión de Meta (estado " . ($r['status'] ?? '?') . ').');
+            } catch (Throwable $e) {
+                $bien = false;
+                $this->error("{$nombre}: Meta no la aceptó. " . $e->getMessage());
+            }
+        }
+
+        return $bien && ($ejemplo !== null || ! $faltan->contains(PlantillasNuevas::AVISO_PDF)) ? self::SUCCESS : self::FAILURE;
+    }
+
+    /** El PDF del ticket de un paquete inventado (no se guarda en la base). */
+    private function ticketDeEjemplo(): string
+    {
+        $paquete = new Package([
+            'remitente_nombre' => 'Tienda Sol',
+            'remitente_telefono' => '+59170000000',
+            'destinatario_nombre' => 'María Fernández',
+            'destinatario_telefono' => '+59170000001',
+            'descripcion' => 'Caja de zapatos',
+            'costo_almacenaje' => 3,
+        ]);
+        $paquete->forceFill(['codigo' => 'ENB-K3A7UV', 'id' => 1001, 'ubicacion' => 'B4', 'estado' => 'pendiente']);
+        $paquete->created_at = Carbon::now();
+        $paquete->updated_at = Carbon::now();
+
+        return $paquete->generarTicketPdf()->output();
+    }
+}
