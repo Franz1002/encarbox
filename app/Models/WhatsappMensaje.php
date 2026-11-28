@@ -24,6 +24,12 @@ class WhatsappMensaje extends Model
         'cobrado',
         'categoria',
         'enviado_por',
+        // El archivo que trae (App\Services\WhatsApp\ArchivosWhatsapp) y el nombre de su WhatsApp, si es de un cliente
+        'media_ruta',
+        'media_mime',
+        'media_nombre',
+        'media_bytes',
+        'perfil',
     ];
 
     protected $casts = [

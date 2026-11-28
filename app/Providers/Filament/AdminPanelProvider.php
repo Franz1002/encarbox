@@ -12,6 +12,7 @@ use App\Http\Controllers\ComprobanteRemitenteController;
 use App\Http\Controllers\EtiquetasCasillerosController;
 use App\Http\Controllers\EtiquetasVendedoresController;
 use App\Http\Controllers\IncidenciaFotoController;
+use App\Http\Controllers\WhatsappArchivoController;
 use App\Http\Controllers\ListaEntregasController;
 use App\Http\Controllers\ListaEntregasExcelController;
 use App\Http\Controllers\QrCobroController;
@@ -157,6 +158,10 @@ class AdminPanelProvider extends PanelProvider
                 Route::get('incidencias/{incidencia}/fotos/{foto}', IncidenciaFotoController::class)
                     ->whereNumber(['incidencia', 'foto'])
                     ->name('incidencia.foto');
+                // Las fotos, audios y documentos de Conversaciones (App\Services\WhatsApp\ArchivosWhatsapp)
+                Route::get('whatsapp/archivos/{mensaje}', WhatsappArchivoController::class)
+                    ->whereNumber('mensaje')
+                    ->name('whatsapp.archivo');
                 // Las etiquetas de los casilleros, para pegarlas en el mueble (App\Filament\Pages\Casilleros)
                 Route::get('casilleros/etiquetas', EtiquetasCasillerosController::class)->name('casilleros.etiquetas');
                 // Las etiquetas en blanco para regalarles a los vendedores (App\Filament\Pages\EtiquetasVendedores)

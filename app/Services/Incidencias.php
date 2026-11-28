@@ -357,7 +357,7 @@ final class Incidencias
      * Endereza la imagen según el giro que guardó la cámara: 3, 6 y 8 son girada 180°, 90° a la derecha y 90° a la
      * izquierda; 2, 4, 5 y 7, lo mismo pero espejada (la cámara de adelante de algunos celulares).
      */
-    private static function enderezar(\GdImage $imagen, int $giro): \GdImage
+    public static function enderezar(\GdImage $imagen, int $giro): \GdImage
     {
         if (in_array($giro, [2, 4, 5, 7], true)) {
             imageflip($imagen, IMG_FLIP_HORIZONTAL);

@@ -42,7 +42,7 @@
                                 class="wa-persona {{ $telefono === $c['telefono'] ? 'wa-persona--elegida' : '' }}"
                                 @if ($telefono === $c['telefono']) aria-current="true" @endif>
                                 <span class="wa-persona__arriba">
-                                    <span class="wa-persona__nombre">{{ $c['nombre'] ?? $c['numero'] }}</span>
+                                    <span class="wa-persona__nombre">{{ $c['nombre'] ?? $c['perfil'] ?? $c['numero'] }}</span>
                                     <span class="wa-persona__hora">{{ $cuando($c['cuando']) }}</span>
                                 </span>
                                 <span class="wa-persona__abajo">
@@ -51,8 +51,8 @@
                                         <span class="wa-persona__nuevos" title="Mensajes sin leer">{{ $c['sin_leer'] }}</span>
                                     @endif
                                 </span>
-                                @if ($c['nombre'])
-                                    <span class="wa-persona__numero">{{ $c['numero'] }}</span>
+                                @if ($c['nombre'] || $c['perfil'])
+                                    <span class="wa-persona__numero">{{ $c['numero'] }}@if ($c['nombre'] && $c['perfil']) · {{ $c['perfil'] }}@endif</span>
                                 @endif
                             </button>
                         </li>
@@ -75,8 +75,8 @@
                         <x-filament::icon icon="heroicon-m-arrow-left" class="wa-volver__icono" />
                     </button>
                     <div class="wa-cabecera__quien">
-                        <strong>{{ $contacto['nombre'] ?? $contacto['numero'] }}</strong>
-                        <span>{{ $contacto['numero'] }}@if ($contacto['de_baja']) · pidió no recibir mensajes @endif</span>
+                        <strong>{{ $contacto['nombre'] ?? $contacto['perfil'] ?? $contacto['numero'] }}</strong>
+                        <span>{{ $contacto['numero'] }}@if ($contacto['perfil'] && $contacto['nombre'] && $contacto['perfil'] !== $contacto['nombre']) · en su WhatsApp: {{ $contacto['perfil'] }}@endif @if ($contacto['de_baja']) · pidió no recibir mensajes @endif</span>
                     </div>
                     <a class="wa-cabecera__llamar" href="tel:+{{ $contacto['telefono'] }}">Llamar</a>
                 </header>
@@ -91,19 +91,142 @@
                             <div class="wa-dia" wire:key="wa-d-{{ $diaAnterior }}"><span>{{ $dia($m['cuando']) }}</span></div>
                         @endif
 
-                        <div wire:key="wa-m-{{ $m['id'] }}" class="wa-globo {{ $m['mio'] ? 'wa-globo--mio' : 'wa-globo--suyo' }} {{ $m['fallo'] ? 'wa-globo--fallo' : '' }}">
+                        <div wire:key="wa-m-{{ $m['id'] }}"
+                            class="wa-globo {{ $m['mio'] ? 'wa-globo--mio' : 'wa-globo--suyo' }} {{ $m['fallo'] ? 'wa-globo--fallo' : '' }} {{ in_array($m['vista'], ['sticker', 'reaccion'], true) ? 'wa-globo--' . $m['vista'] : '' }} {{ $m['reaccion'] ? 'wa-globo--con-reaccion' : '' }}">
+                            @if ($m['reenviado'])
+                                <span class="wa-globo__reenviado">↪ Reenviado</span>
+                            @endif
                             @if ($m['etiqueta'] || $m['paquete'])
                                 <span class="wa-globo__etiqueta">
                                     {{ $m['etiqueta'] }}@if ($m['etiqueta'] && $m['paquete']) · @endif{{ $m['paquete'] ? 'Paquete ' . $m['paquete'] : '' }}
                                 </span>
                             @endif
-                            <p class="wa-globo__texto">{{ $m['texto'] }}</p>
+
+                            @if ($m['cita'])
+                                <div class="wa-cita">
+                                    <strong>{{ $m['cita']['de'] }}</strong>
+                                    <span>{{ $m['cita']['texto'] }}</span>
+                                </div>
+                            @endif
+
+                            @if ($a = $m['archivo'])
+                                @if ($a['estado'] === 'listo' && $a['es'] === 'imagen' && $a['se_muestra'])
+                                    <a href="{{ $a['url'] }}" target="_blank" rel="noopener" class="wa-foto-enlace" title="Abrir en grande">
+                                        <img src="{{ $a['url'] }}" loading="lazy" class="{{ $m['vista'] === 'sticker' ? 'wa-sticker' : 'wa-foto' }}"
+                                            alt="{{ $m['vista'] === 'sticker' ? 'Sticker' : 'Foto' }}{{ $m['mio'] ? ' que mandó Encarbox' : ' que mandó el cliente' }}">
+                                    </a>
+                                @elseif ($a['estado'] === 'listo' && $a['es'] === 'audio')
+                                    <div class="wa-audio">
+                                        <span class="wa-audio__icono" aria-hidden="true">🎤</span>
+                                        <audio controls preload="none" src="{{ $a['url'] }}" aria-label="{{ $a['nota_voz'] ? 'Nota de voz' : 'Audio' }}"></audio>
+                                    </div>
+                                @elseif ($a['estado'] === 'listo' && $a['es'] === 'video' && $a['se_muestra'])
+                                    <video controls preload="metadata" src="{{ $a['url'] }}" class="wa-video" aria-label="Video"></video>
+                                @elseif ($a['estado'] === 'listo')
+                                    <div class="wa-doc">
+                                        <span class="wa-doc__icono" aria-hidden="true">{{ $a['es'] === 'pdf' ? 'PDF' : '📄' }}</span>
+                                        <span class="wa-doc__texto">
+                                            <strong>{{ $a['nombre'] ?? 'Documento' }}</strong>
+                                            @if ($a['peso'])<span>{{ $a['peso'] }}</span>@endif
+                                        </span>
+                                        <span class="wa-doc__botones">
+                                            @if ($a['se_muestra'])
+                                                <a href="{{ $a['url'] }}" target="_blank" rel="noopener">Abrir</a>
+                                            @endif
+                                            <a href="{{ $a['bajar'] }}">Descargar</a>
+                                        </span>
+                                    </div>
+                                @else
+                                    <p class="wa-archivo-nota wa-archivo-nota--{{ $a['estado'] }}">
+                                        @switch ($a['estado'])
+                                            @case ('bajando') ⏳ Bajando {{ $m['vista'] === 'audio' ? 'el audio' : ($m['vista'] === 'documento' ? 'el documento' : ($m['vista'] === 'video' ? 'el video' : 'la foto')) }}… aparece en un minuto. @break
+                                            @case ('muy_grande') El archivo pesa más de 16 MB y no se bajó. Pídele que lo mande de otra forma. @break
+                                            @case ('no_se_pudo') No se pudo bajar {{ $a['nombre'] ? '«' . $a['nombre'] . '»' : 'el archivo' }} de WhatsApp. @break
+                                            @case ('borrado') {{ $a['nombre'] ? '«' . $a['nombre'] . '»' : 'El archivo' }} ya se borró: se guardan 90 días. @break
+                                            @default {{ $a['del_sistema'] && $m['vista'] === 'imagen' ? '📷 El QR de cobro' : ($a['nombre'] ?? 'Archivo') }}
+                                        @endswitch
+                                    </p>
+                                @endif
+                            @endif
+
+                            @if ($u = $m['ubicacion'])
+                                <a class="wa-ubicacion" href="{{ $u['enlace'] }}" target="_blank" rel="noopener">
+                                    <span class="wa-ubicacion__mapa" aria-hidden="true">
+                                        <x-filament::icon icon="heroicon-s-map-pin" class="wa-ubicacion__pin" />
+                                    </span>
+                                    <span class="wa-ubicacion__texto">
+                                        <strong>{{ $u['nombre'] ?? 'Ubicación' }}</strong>
+                                        <span>{{ $u['direccion'] ?? $u['coordenadas'] }}</span>
+                                        <span class="wa-ubicacion__abrir">Ver en Google Maps</span>
+                                    </span>
+                                </a>
+                                @if ($u['para_domicilio'] && $m['paquete'])
+                                    <p class="wa-globo__nota">La usó el sistema para el domicilio.</p>
+                                @endif
+                            @endif
+
+                            @foreach ($m['contactos'] as $contactoCompartido)
+                                <div class="wa-contacto">
+                                    <span class="wa-contacto__icono" aria-hidden="true">👤</span>
+                                    <span class="wa-contacto__texto">
+                                        <strong>{{ $contactoCompartido['nombre'] }}</strong>
+                                        @foreach ($contactoCompartido['telefonos'] as $telefonoCompartido)
+                                            <a href="tel:{{ preg_replace('/[^\d+]/', '', $telefonoCompartido) }}">{{ $telefonoCompartido }}</a>
+                                        @endforeach
+                                    </span>
+                                </div>
+                            @endforeach
+
+                            @if ($p = $m['pdf'])
+                                @if ($p['url'])
+                                    <a class="wa-doc wa-doc--enlace" href="{{ $p['url'] }}" target="_blank" rel="noopener">
+                                        <span class="wa-doc__icono" aria-hidden="true">PDF</span>
+                                        <span class="wa-doc__texto"><strong>{{ $p['nombre'] }}</strong><span>Abrir</span></span>
+                                    </a>
+                                @else
+                                    <div class="wa-doc">
+                                        <span class="wa-doc__icono" aria-hidden="true">PDF</span>
+                                        <span class="wa-doc__texto"><strong>{{ $p['nombre'] }}</strong></span>
+                                    </div>
+                                @endif
+                            @endif
+
+                            @if (filled($m['texto']))
+                                <p class="wa-globo__texto">@if ($m['vista'] === 'boton')Tocó «{{ $m['texto'] }}»@else{{ $m['texto'] }}@endif</p>
+                            @endif
+
+                            @if ($m['botones'] !== [])
+                                <div class="wa-botones">
+                                    @foreach ($m['botones'] as $boton)
+                                        <span class="wa-botones__boton">{{ $boton }}</span>
+                                    @endforeach
+                                </div>
+                            @endif
+
                             @if ($m['fallo'])
                                 <p class="wa-globo__fallo">No llegó. {{ $m['fallo'] }}</p>
                             @endif
+
                             <span class="wa-globo__pie">
-                                @if ($m['mio']){{ $m['autor'] }} · @endif{{ $m['cuando']->format('H:i') }}@if ($m['estado'] && ! $m['fallo']) · {{ $m['estado'] }}@endif
+                                @if ($m['mio']){{ $m['autor'] }} · @endif{{ $m['cuando']->format('H:i') }}
+                                @if ($m['palomitas'] && ! $m['fallo'])
+                                    <span class="wa-palomitas wa-palomitas--{{ $m['palomitas'] }}"
+                                        title="{{ ['enviado' => 'Enviado', 'entregado' => 'Entregado', 'leido' => 'Leído'][$m['palomitas']] }}">
+                                        <svg viewBox="0 0 18 11" aria-hidden="true">
+                                            @if ($m['palomitas'] === 'enviado')
+                                                <path d="M1.5 6 5 9.5 12 1.5" />
+                                            @else
+                                                <path d="M1 6 4.5 9.5 11.5 1.5" /><path d="M7.5 8.6 8.5 9.5 15.5 1.5" />
+                                            @endif
+                                        </svg>
+                                        <span class="sr-only">{{ ['enviado' => 'Enviado', 'entregado' => 'Entregado', 'leido' => 'Leído'][$m['palomitas']] }}</span>
+                                    </span>
+                                @endif
                             </span>
+
+                            @if ($m['reaccion'])
+                                <span class="wa-reaccion" title="El cliente reaccionó">{{ $m['reaccion'] }}</span>
+                            @endif
                         </div>
                     @endforeach
                 </div>
@@ -112,11 +235,74 @@
                     @if (! $activo)
                         <p class="wa-responder__nota">El envío por WhatsApp está apagado en este sistema: solo se puede leer.</p>
                     @elseif ($abiertaHasta)
+                        @if ($adjuntoDatos)
+                            <div class="wa-adjunto">
+                                @if ($adjuntoDatos['vista'])
+                                    <img src="{{ $adjuntoDatos['vista'] }}" alt="" class="wa-adjunto__vista">
+                                @else
+                                    <span class="wa-doc__icono" aria-hidden="true">📄</span>
+                                @endif
+                                <span class="wa-adjunto__texto">
+                                    <strong>{{ $adjuntoDatos['nombre'] }}</strong>
+                                    <span>{{ $adjuntoDatos['foto'] ? 'Foto' : 'Documento' }}@if ($adjuntoDatos['peso']) · {{ $adjuntoDatos['peso'] }}@endif · lo que escribas va debajo</span>
+                                </span>
+                                <button type="button" class="wa-adjunto__quitar" wire:click="quitarAdjunto" aria-label="Quitar el archivo">
+                                    <x-filament::icon icon="heroicon-m-x-mark" class="wa-herramienta__icono" />
+                                </button>
+                            </div>
+                        @endif
+                        <p class="wa-subiendo" wire:loading wire:target="adjunto">Subiendo el archivo…</p>
+
                         <form wire:submit="enviar" class="wa-responder__form">
+                            <div class="wa-herramientas">
+                                @if ($respuestas !== [] || $puedeArmarRespuestas)
+                                    <div class="wa-rapidas" x-data="{ abierta: false }" x-on:keydown.escape.window="abierta = false"
+                                        x-on:click.outside="abierta = false">
+                                        <button type="button" class="wa-herramienta" x-on:click="abierta = ! abierta"
+                                            x-bind:aria-expanded="abierta" aria-haspopup="true" title="Respuestas rápidas" aria-label="Respuestas rápidas">
+                                            <x-filament::icon icon="heroicon-m-bolt" class="wa-herramienta__icono" />
+                                        </button>
+                                        <div class="wa-rapidas__panel" x-show="abierta" x-cloak x-transition.opacity role="menu">
+                                            <p class="wa-rapidas__titulo">Respuestas rápidas</p>
+                                            @forelse ($respuestas as $r)
+                                                <button type="button" class="wa-rapidas__item" role="menuitem"
+                                                    x-on:click="
+                                                        const campo = $el.closest('form').querySelector('.wa-responder__campo');
+                                                        const texto = @js($r['texto']);
+                                                        campo.value = campo.value.trim() === '' ? texto : campo.value.replace(/\s+$/, '') + ' ' + texto;
+                                                        campo.dispatchEvent(new Event('input', { bubbles: true }));
+                                                        abierta = false;
+                                                        $nextTick(() => { campo.focus(); campo.setSelectionRange(campo.value.length, campo.value.length); });
+                                                    ">
+                                                    <strong>{{ $r['titulo'] }}</strong>
+                                                    <span>{{ \Illuminate\Support\Str::limit($r['texto'], 90) }}</span>
+                                                </button>
+                                            @empty
+                                                <p class="wa-rapidas__vacio">Todavía no hay respuestas rápidas.</p>
+                                            @endforelse
+                                            @if ($puedeArmarRespuestas)
+                                                <a class="wa-rapidas__armar" href="{{ \App\Filament\Resources\RespuestaRapidaResource::getUrl() }}">Crear o cambiar respuestas rápidas</a>
+                                            @endif
+                                        </div>
+                                    </div>
+                                @endif
+
+                                <label class="wa-herramienta" title="Mandar una foto o un documento">
+                                    <x-filament::icon icon="heroicon-m-paper-clip" class="wa-herramienta__icono" />
+                                    <span class="sr-only">Mandar una foto o un documento</span>
+                                    <input type="file" wire:model="adjunto" class="sr-only"
+                                        accept="image/jpeg,image/png,image/webp,.pdf,.doc,.docx,.xls,.xlsx,.txt">
+                                </label>
+                                <label class="wa-herramienta wa-herramienta--camara" title="Tomar una foto">
+                                    <x-filament::icon icon="heroicon-m-camera" class="wa-herramienta__icono" />
+                                    <span class="sr-only">Tomar una foto</span>
+                                    <input type="file" wire:model="adjunto" class="sr-only" accept="image/*" capture="environment">
+                                </label>
+                            </div>
                             <textarea wire:model="texto" rows="1" maxlength="{{ $largoMaximo }}" class="wa-responder__campo"
-                                placeholder="Escribe una respuesta" aria-label="Respuesta"
+                                placeholder="{{ $adjuntoDatos ? 'Escribe algo debajo (si quieres)' : 'Escribe una respuesta' }}" aria-label="Respuesta"
                                 x-data x-on:keydown.enter="if (! $event.shiftKey) { $event.preventDefault(); $wire.enviar() }"></textarea>
-                            <x-filament::button type="submit" icon="heroicon-m-paper-airplane" wire:loading.attr="disabled" wire:target="enviar">
+                            <x-filament::button type="submit" icon="heroicon-m-paper-airplane" wire:loading.attr="disabled" wire:target="enviar,adjunto">
                                 Enviar
                             </x-filament::button>
                         </form>

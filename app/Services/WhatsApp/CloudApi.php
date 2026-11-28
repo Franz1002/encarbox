@@ -97,6 +97,52 @@ class CloudApi
         ], $packageId);
     }
 
+    /**
+     * Un documento (un PDF, un Excel) con su nombre y un texto debajo. Como el texto libre, solo dentro de las 24 h. Lo
+     * manda el personal desde Conversaciones.
+     */
+    public function enviarDocumento(string $telefono, string $mediaId, string $nombreArchivo, ?string $texto = null, ?int $packageId = null): array
+    {
+        return $this->enviar([
+            'messaging_product' => 'whatsapp',
+            'to' => $this->numero($telefono),
+            'type' => 'document',
+            'document' => array_filter(['id' => $mediaId, 'filename' => $nombreArchivo, 'caption' => $texto]),
+        ], $packageId);
+    }
+
+    /**
+     * Le dice a WhatsApp que el personal leyó lo que mandó el cliente: en su celular, sus mensajes se ponen con las dos
+     * palomitas azules (lo eligió Franz el 28 de noviembre, como WhatsApp). Marca ese mensaje y los de antes. En la demo
+     * no sale nada.
+     */
+    public function marcarLeido(string $wamid): void
+    {
+        if (Demo::activo() || str_starts_with($wamid, 'wamid.demo.')) {
+            return;
+        }
+
+        $respuesta = Http::withToken((string) config('services.whatsapp.token'))
+            ->baseUrl('https://graph.facebook.com/' . config('services.whatsapp.version'))
+            ->acceptJson()
+            ->timeout(5)
+            ->post(config('services.whatsapp.phone_number_id') . '/messages', [
+                'messaging_product' => 'whatsapp',
+                'status' => 'read',
+                'message_id' => $wamid,
+            ]);
+
+        if ($respuesta->failed()) {
+            throw new RuntimeException('WhatsApp (marcar leído): ' . ($respuesta->json('error.message') ?? 'respuesta ' . $respuesta->status()));
+        }
+    }
+
+    /** Sube un archivo cualquiera a Meta (una foto, un documento) y devuelve su ID, para enviarlo. */
+    public function subirArchivo(string $contenido, string $nombreArchivo, string $mime): string
+    {
+        return $this->subir($contenido, $nombreArchivo, $mime, 'subir archivo');
+    }
+
     /** Sube un PDF a Meta y devuelve su ID, para usarlo como encabezado de una plantilla. */
     public function subirDocumento(string $contenido, string $nombreArchivo): string
     {
@@ -159,6 +205,18 @@ class CloudApi
     }
 
     /** Las plantillas de la cuenta con su estado (APPROVED, PENDING, REJECTED…) y su categoría. Solo lee. */
+    /**
+     * Las plantillas con su texto (el cuerpo con sus variables, el encabezado, el pie y los botones), para mostrar en
+     * Conversaciones lo que de verdad le llegó al cliente (PlantillasTexto). Solo lee.
+     */
+    public function plantillasConTexto(): array
+    {
+        return $this->leer($this->cuenta() . '/message_templates', [
+            'fields' => 'name,language,status,components',
+            'limit' => 100,
+        ], 'texto de las plantillas')['data'] ?? [];
+    }
+
     public function plantillasDeMeta(): array
     {
         return $this->leer($this->cuenta() . '/message_templates', [
@@ -242,6 +300,7 @@ class CloudApi
             'contenido' => $payload['text']['body']
                 ?? $payload['interactive']['body']['text']
                 ?? $payload['image']['caption']
+                ?? $payload['document']['caption']
                 ?? null,
             'payload' => $payload,
         ];
