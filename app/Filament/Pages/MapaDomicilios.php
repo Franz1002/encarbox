@@ -1029,14 +1029,19 @@ class MapaDomicilios extends Page
             // Dónde se entregó (la ubicación del celular al confirmar) y a qué distancia de la del cliente
             'lugar' => LugarDeEntrega::de($p),
             'llegar' => $ubicado ? 'https://www.google.com/maps/dir/?api=1&destination=' . $p->domicilio_lat . ',' . $p->domicilio_lng : null,
-            // Se entrega lo que ya está pagado; lo demás primero se cobra. Un domicilio en camino lo entrega quien
-            // reparte; uno que volvió ("no estaba") se entrega en la oficina, si el cliente va
+            // Se entrega lo que ya está pagado, y desde el 28 de noviembre también lo que tiene el cobro enviado y se
+            // cobra en la puerta (efectivo o QR). Un domicilio en camino lo entrega quien reparte; uno que volvió ("no
+            // estaba") se entrega en la oficina, si el cliente va
             'entregar' => $pendiente && (
                 (in_array($estado, EstadoDomicilio::EN_RUTA, true) && Permisos::puedeRepartir($p))
                 || ($estado === 'no_estaba' && Permisos::puede(Permisos::REGISTRAR))
+                || Permisos::puedeCobrarEnLaPuerta($p)
             )
                 ? EntregaPaquete::getUrl(['paquete' => $p->id, 'desde' => static::DESDE])
                 : null,
+            'entregar_texto' => $pendiente && CobroDomicilio::seCobraEnLaPuerta($p)
+                ? 'Entregar y cobrar ' . CobroDomicilio::bs(CobroDomicilio::totalEnLaPuerta($p))
+                : 'Entregar',
             'no_estaba' => $pendiente && in_array($estado, EstadoDomicilio::EN_RUTA, true) && Permisos::puedeRepartir($p),
             'asignar' => $pendiente && Permisos::puedeAsignar($p),
             'cobro' => CobroDomicilio::texto($p),

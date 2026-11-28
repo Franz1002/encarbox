@@ -229,6 +229,7 @@ final class Recojos
             'recoger' => $pendiente && self::puedeRecoger($recojo),
             'asignar' => $pendiente && Permisos::puede(Permisos::REGISTRAR),
             'entregar' => null,
+            'entregar_texto' => null,
             'no_estaba' => false,
             // Lo del cobro de un domicilio no aplica
             'aviso_cliente' => null,

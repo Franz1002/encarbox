@@ -54,6 +54,24 @@ class CobroDomicilio
         return self::pendiente($p) && in_array(EstadoDomicilio::de($p), self::SE_COBRA, true);
     }
 
+    /**
+     * ¿Se puede cobrar al entregarlo, en la puerta, en efectivo o por QR? (28 de noviembre, a pedido de Franz: a veces
+     * el cliente prefiere pagar al recibirlo.) Con el cobro ya enviado y sin pagar todavía, así el monto del domicilio
+     * ya lo fijó el personal. Lo pagado por adelantado se entrega como siempre.
+     */
+    public static function seCobraEnLaPuerta(Package $p): bool
+    {
+        return self::pendiente($p)
+            && in_array(EstadoDomicilio::de($p), self::SE_CONFIRMA, true)
+            && $p->domicilio_monto !== null;
+    }
+
+    /** Lo que se le cobra en la puerta: el domicilio y el almacenaje que falte hasta hoy. */
+    public static function totalEnLaPuerta(Package $p): float
+    {
+        return round((float) $p->domicilio_monto + max(0.0, $p->almacenajeTotal() - (float) $p->almacenaje_pagado), 2);
+    }
+
     /** El domicilio actual de este paquete ya se pagó por adelantado. */
     public static function pagado(Package $p): bool
     {

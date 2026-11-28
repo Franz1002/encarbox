@@ -254,12 +254,15 @@
                                     @if ($cobro['prepago'])
                                         <p class="text-xs text-gray-500">{{ \App\Services\CobroDomicilio::texto($paquete) }}</p>
                                     @else
-                                        <p class="text-xs text-gray-500">Este domicilio todavía no está pagado. Lo normal es cobrarlo por QR antes de salir.</p>
+                                        <p class="text-xs text-gray-500">Todavía no está pagado: cóbralo ahora, en efectivo o por QR.</p>
                                     @endif
                                 </div>
                                 <div class="flex gap-2" style="align-items:center;">
                                     @if ($cobro['prepago'])
                                         <span class="eb-mono font-semibold" style="color:var(--eb-accent);">Pagado</span>
+                                    @elseif (! \App\Support\Permisos::puede(\App\Support\Permisos::REGISTRAR))
+                                        {{-- El repartidor cobra lo que fijó el personal al enviar el cobro --}}
+                                        <span class="eb-mono font-semibold">Bs. {{ number_format((float) $paquete->domicilio_monto, 2) }}</span>
                                     @else
                                         <span class="text-xs text-gray-500">Bs.</span>
                                         <input
@@ -335,9 +338,24 @@
                                     @endforeach
                                 </div>
 
+                                {{-- Un domicilio que se cobra en la puerta, por QR: el QR de cobro en la pantalla, para que el cliente
+                                     lo escanee desde este celular (28 de noviembre). El sistema no ve el banco: se mira su comprobante --}}
+                                @if ($paquete->domicilio && ! $cobro['prepago'] && $metodoCobro === 'qr')
+                                    @php $qrCobro = \App\Services\QrCobro::vencido() ? null : \App\Services\QrCobro::url(); @endphp
+                                    <div class="eb-qr-puerta">
+                                        @if ($qrCobro)
+                                            <img src="{{ $qrCobro }}" alt="QR de cobro" class="eb-qr-puerta__img">
+                                            <p class="eb-qr-puerta__monto">Que lo escanee con su app del banco y pague <strong>Bs. {{ number_format($cobro['total'], 2) }}</strong></p>
+                                            <p class="text-xs text-gray-500">Antes de entregar, mira su comprobante: el monto, el nombre de la cuenta y la hora de hoy.</p>
+                                        @else
+                                            <p class="text-sm" style="color:var(--eb-danger);">{{ \App\Services\QrCobro::existe() ? 'El QR de cobro venció' : 'No hay un QR de cobro cargado' }}: cóbrale en efectivo.</p>
+                                        @endif
+                                    </div>
+                                @endif
+
                                 <label style="display:flex; align-items:center; gap:.5rem; margin-top:.75rem; cursor:pointer;">
                                     <input type="checkbox" wire:model.live="cobroConfirmado" style="accent-color:#e8a33d; width:1.1rem; height:1.1rem;">
-                                    <span>Ya cobré Bs. {{ number_format($cobro['total'], 2) }}</span>
+                                    <span>{{ $metodoCobro === 'qr' ? 'Ya me pagó Bs. ' . number_format($cobro['total'], 2) . ' por QR (vi su comprobante)' : 'Ya cobré Bs. ' . number_format($cobro['total'], 2) }}</span>
                                 </label>
                             @endif
                         </div>
