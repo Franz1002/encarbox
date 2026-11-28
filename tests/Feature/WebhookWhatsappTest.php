@@ -116,6 +116,21 @@ class WebhookWhatsappTest extends TestCase
         $this->assertNull($paquete->fresh()->domicilio_estado);
     }
 
+    public function test_un_paquete_devuelto_al_remitente_ya_no_se_retira_ni_se_lleva(): void
+    {
+        // El comprador canceló y se le devolvió al vendedor (App\Services\DevolucionRemitente): si después toca un botón
+        // del aviso, se le dice y nada cambia (antes, «Quiero domicilio» habría empezado un domicilio)
+        $paquete = $this->paquete([], ['estado' => 'devuelto', 'devuelto_at' => now()]);
+
+        $this->boton('DOMICILIO', $paquete)->assertOk();
+        $this->assertStringContainsString('se le devolvió a quien lo envió', (string) $this->respuesta());
+        $this->assertNull($paquete->fresh()->domicilio_estado);
+
+        $this->boton('OFICINA', $paquete)->assertOk();
+        $this->assertStringContainsString('ya no está en nuestra oficina', (string) $this->respuesta());
+        $this->assertSame('devuelto', $paquete->fresh()->estado);
+    }
+
     public function test_quiero_domicilio_pide_la_ubicacion_y_despues_la_referencia(): void
     {
         $paquete = $this->paquete();

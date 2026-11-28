@@ -22,11 +22,14 @@
     $pedirEnlace = rawurlencode('Hola, necesito el enlace para ver mis paquetes.');
 
     if ($vendedor) {
-        $pendientes = $paquetes->where('estado', '!=', 'entregado')->values();
+        $pendientes = $paquetes->whereNotIn('estado', ['entregado', 'devuelto'])->values();
         $entregados = $paquetes->where('estado', 'entregado')->values();
+        // Los que se le devolvieron porque su cliente canceló (App\Services\DevolucionRemitente), aparte
+        $devueltos = $paquetes->where('estado', 'devuelto')->values();
         $grupos = array_filter([
             'por-entregar' => ['titulo' => 'Por entregar', 'paquetes' => $pendientes],
             'entregados' => ['titulo' => 'Entregados', 'paquetes' => $entregados],
+            'devueltos' => ['titulo' => 'Se los devolvimos', 'paquetes' => $devueltos],
         ], fn ($grupo) => $grupo['paquetes']->isNotEmpty());
         $consulta = rawurlencode('Hola, soy ' . $vendedor->nombre . '. Consulto por mis paquetes.');
         $cuentas = [
@@ -436,6 +439,13 @@
                                         <div class="ven-mes__dato">
                                             <dt>Pasaron el plazo de custodia</dt>
                                             <dd>{{ $mes['vencidos'] }}</dd>
+                                        </div>
+                                    @endif
+
+                                    @if (($mes['devueltos'] ?? 0) > 0)
+                                        <div class="ven-mes__dato">
+                                            <dt>Se los devolvimos</dt>
+                                            <dd>{{ $mes['devueltos'] }}</dd>
                                         </div>
                                     @endif
 

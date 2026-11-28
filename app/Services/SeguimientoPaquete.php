@@ -101,6 +101,7 @@ final class SeguimientoPaquete
         $estado = match (true) {
             $p->estado === 'entregado' => self::entregado($p),
             $p->estado === 'abandonado' => self::abandonado($p),
+            $p->estado === 'devuelto' => self::devuelto($p),
             // Tocó "Quiero domicilio" y falta su ubicación o su referencia: todavía no está marcado como domicilio
             in_array($p->domicilio_estado, ['esperando_ubicacion', 'esperando_referencia'], true) => self::aDomicilio($p, (string) $p->domicilio_estado),
             ! $p->domicilio => self::enOficina($p),
@@ -202,6 +203,23 @@ final class SeguimientoPaquete
             'pasos' => [
                 self::recibido($p),
                 self::paso('Pasó el plazo de custodia', null, 'aviso'),
+            ],
+        ];
+    }
+
+    /**
+     * Se devolvió al remitente (App\Services\DevolucionRemitente): lo ve el comprador que canceló, y también el remitente.
+     * Sin el motivo, que es cosa del personal.
+     */
+    private static function devuelto(Package $p): array
+    {
+        return [
+            'clave' => 'devuelto',
+            'titulo' => 'Se devolvió al remitente',
+            'texto' => 'Este paquete ya no está en nuestra oficina: se le devolvió a quien lo envió. Si tiene consultas, comuníquese con su vendedor.',
+            'pasos' => [
+                self::recibido($p),
+                self::paso('Devuelto al remitente', $p->devuelto_at ? self::fecha($p->devuelto_at) : null, 'hecho'),
             ],
         ];
     }

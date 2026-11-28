@@ -113,8 +113,8 @@
                             Pendiente
                         </span>
                     @else
-                        <x-filament::badge :color="$paquete->estado === 'entregado' ? 'success' : 'danger'" size="lg">
-                            {{ ucfirst($paquete->estado) }}
+                        <x-filament::badge :color="match ($paquete->estado) { 'entregado' => 'success', 'devuelto' => 'gray', default => 'danger' }" size="lg">
+                            {{ $paquete->estado === 'devuelto' ? 'Devuelto al remitente' : ucfirst($paquete->estado) }}
                         </x-filament::badge>
                     @endif
                 </div>
@@ -461,6 +461,20 @@
                         @endif
                     </div>
                     @endif
+
+                @elseif ($paquete->estado === 'devuelto')
+
+                    {{-- Se devolvió al remitente (App\Services\DevolucionRemitente): ya no se entrega --}}
+                    <div class="border-t eb-borde pt-1">
+                        <div class="eb-row">
+                            <span class="text-gray-500">Devolución</span>
+                            <span class="font-medium text-right">{{ \App\Services\DevolucionRemitente::resumen($paquete) }}</span>
+                        </div>
+                        <div class="eb-row">
+                            <span class="text-gray-500">Por qué</span>
+                            <span class="font-medium text-right">{{ $paquete->devuelto_motivo ?? '—' }}</span>
+                        </div>
+                    </div>
 
                 @elseif ($paquete->estado === 'entregado')
 

@@ -31,7 +31,7 @@ final class ResumenDelMes
      * Lo de un mes. Los paquetes cuentan por el día en que nos los dejó, y su estado es el de ahora: el resumen de
      * un mes pasado cambia solo mientras le queden paquetes por entregar.
      *
-     * @return array{mes: CarbonImmutable, actual: bool, dejados: int, entregados: int, en_oficina: int, a_domicilio: int, por_entregar: int, vencidos: int, pagados: int, pagado: float}
+     * @return array{mes: CarbonImmutable, actual: bool, dejados: int, entregados: int, en_oficina: int, a_domicilio: int, por_entregar: int, vencidos: int, devueltos: int, pagados: int, pagado: float}
      */
     public static function de(Vendedor $vendedor, CarbonInterface $mes): array
     {
@@ -55,6 +55,8 @@ final class ResumenDelMes
             'a_domicilio' => $entregados->filter(fn (Package $p): bool => (bool) $p->domicilio)->count(),
             'por_entregar' => $paquetes->where('estado', 'pendiente')->count(),
             'vencidos' => $paquetes->where('estado', 'abandonado')->count(),
+            // Los que se le devolvieron porque su cliente canceló (App\Services\DevolucionRemitente)
+            'devueltos' => $paquetes->where('estado', 'devuelto')->count(),
             'pagados' => $pagaron->count(),
             'pagado' => round((float) $pagaron->sum(fn (Package $p): float => (float) $p->remitente_pago), 2),
         ];
@@ -165,6 +167,10 @@ final class ResumenDelMes
 
         if ($resumen['vencidos'] > 0) {
             $renglones[] = '• Pasaron el plazo de custodia: ' . $resumen['vencidos'];
+        }
+
+        if ($resumen['devueltos'] > 0) {
+            $renglones[] = '• Se los devolvimos: ' . $resumen['devueltos'];
         }
 
         if ($resumen['pagado'] > 0) {

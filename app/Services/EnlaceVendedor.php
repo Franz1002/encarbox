@@ -61,6 +61,13 @@ final class EnlaceVendedor
             return ['Pasó el plazo de custodia', 'Escríbanos para ver qué hacer con él.', 'aviso'];
         }
 
+        // Su cliente canceló y se lo devolvimos (App\Services\DevolucionRemitente). El motivo no: lo sabe él
+        if ($p->estado === 'devuelto') {
+            $cuando = $p->devuelto_at !== null ? 'El ' . self::cuando($p->devuelto_at) . '.' : 'Ya lo tiene usted.';
+
+            return ['Se lo devolvimos', $cuando, 'entregado'];
+        }
+
         if ($p->domicilio) {
             return match ($p->domicilio_estado) {
                 'en_ruta' => ['En camino', 'Lo está llevando nuestro repartidor.', 'camino'],
