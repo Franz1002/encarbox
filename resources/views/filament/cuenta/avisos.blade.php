@@ -21,9 +21,11 @@
     <div class="eb-av" wire:ignore>
         <p class="eb-av__que">
             Te avisa cuando un cliente pide la entrega a domicilio y ya se le puede cobrar, cuando manda su comprobante de
-            pago y cuando un cobro lleva 23 horas sin pagar o venció.
+            pago, cuando un cobro lleva 23 horas sin pagar o venció, y cuando un cliente escribe al WhatsApp del sistema y
+            el sistema no le responde solo.
             {{ $equipo === 'este celular' ? 'Llega aunque la app esté cerrada.' : 'Llega aunque no tengas el sistema abierto, mientras Chrome esté abierto.' }}
-            Con la oficina cerrada no suena: te llega al abrir. Al tocarlo se abre el Mapa de domicilios en ese paquete.
+            Con la oficina cerrada no suena: te llega al abrir. Al tocarlo se abre el Mapa de domicilios en ese paquete, o
+            Conversaciones en el chat de ese cliente.
         </p>
 
         <p class="eb-av__ayuda" x-show="estado === 'revisando'">Revisando {{ $equipo }}…</p>

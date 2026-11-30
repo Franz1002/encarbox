@@ -300,8 +300,9 @@ class CampanaAvisosTest extends TestCase
         $this->assertSame(1, $primera['sinVer']);
         $this->assertSame(['pedido'], array_column($primera['nuevos'], 'tipo'));
 
-        // Llega un mensaje: sale primero, sin el aviso del celular (los mensajes no van al celular). El pedido sigue
-        // viniendo mientras sea reciente y no se vea: la página no lo repite (ya lo anotó)
+        // Llega un mensaje: sale primero, y desde el 30 de noviembre también va al celular (en un equipo que ya lo
+        // recibe así, la página no suena otra vez). El pedido sigue viniendo mientras sea reciente y no se vea: la
+        // página no lo repite (ya lo anotó)
         Carbon::setTestNow(now()->addSeconds(20));
         AvisosPanel::mensaje($this->mensaje('¿Ya llegó mi paquete?'));
         $segunda = $this->getJson($url)->assertOk()->json();
@@ -309,7 +310,7 @@ class CampanaAvisosTest extends TestCase
         $this->assertSame(['mensaje', 'pedido'], array_column($segunda['nuevos'], 'tipo'));
         $this->assertSame($primera['nuevos'][0]['id'], $segunda['nuevos'][1]['id']);
         $this->assertSame('59170000001', $segunda['nuevos'][0]['telefono']);
-        $this->assertFalse($segunda['nuevos'][0]['alCelular']);
+        $this->assertTrue($segunda['nuevos'][0]['alCelular']);
 
         // Pasados los minutos de "reciente", ya no suenan ni salen flotando: quedan en la campana, con el número
         Carbon::setTestNow(now()->addMinutes(AvisosPanel::MINUTOS_RECIENTE + 1));
