@@ -25,12 +25,19 @@ class AvisoDestinatario
     /** Minutos que se le dan a la cola para enviarlo (con sus reintentos) antes de avisar que no salió. */
     public const MINUTOS_PARA_ENVIAR = 10;
 
-    /** Las dos plantillas del aviso: con el PDF del ticket y, si el PDF falla, la de solo texto. */
+    /** Las del aviso hasta el 30 de noviembre: lo que se mandó con ellas sigue siendo un aviso. */
+    private const DE_ANTES = ['aviso_paquete_con_pdf', 'aviso_paquete_destinatario'];
+
+    /**
+     * Las plantillas del aviso: las que se usan (con el PDF del ticket y, si el PDF falla, la de solo texto) primero, y
+     * después las de antes, para que lo que ya se mandó con ellas se siga reconociendo (en Conversaciones, en Costos y al
+     * revisar si el aviso llegó).
+     */
     public static function plantillas(): array
     {
         $plantillas = config('encarbox.whatsapp_plantillas');
 
-        return [$plantillas['aviso_con_pdf'], $plantillas['aviso_solo_texto']];
+        return array_values(array_unique(array_filter([$plantillas['aviso_con_pdf'], $plantillas['aviso_solo_texto'], ...self::DE_ANTES])));
     }
 
     /** Anota que se pidió avisarle. Un pedido nuevo reabre un aviso del panel que se había quitado. */
