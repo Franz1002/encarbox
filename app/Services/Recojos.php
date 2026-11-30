@@ -213,6 +213,8 @@ final class Recojos
             'talon' => null,
             'monto' => null,
             'sugerido' => null,
+            'promocion' => null,
+            'promocion_cobro' => null,
             'estado' => $pendiente ? 'recojo' : 'recogido',
             // Junto a lo que hay que entregar
             'orden' => 1,

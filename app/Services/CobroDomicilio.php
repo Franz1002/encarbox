@@ -102,8 +102,13 @@ class CobroDomicilio
         return round(max(1, (int) ceil($dias / $periodo)) * (float) $p->costo_almacenaje, 2);
     }
 
-    /** Fija el monto y abre el plazo de pago. Devuelve lo cobrado, o null si ese paquete no se puede cobrar. */
-    public static function cobrar(Package $p, float $domicilio): ?array
+    /**
+     * Fija el monto y abre el plazo de pago. Devuelve lo cobrado, o null si ese paquete no se puede cobrar.
+     *
+     * $promocion: la promoción con la que se cobra (App\Services\Promociones), o null. Cada cobro lo decide: uno
+     * nuevo sin promoción deja de tenerla.
+     */
+    public static function cobrar(Package $p, float $domicilio, ?int $promocion = null): ?array
     {
         if (! self::puedeCobrar($p)) {
             return null;
@@ -131,6 +136,7 @@ class CobroDomicilio
             // Un cobro nuevo (o con otro monto) todavía no se le envió al cliente
             'domicilio_cobro_enviado_at' => null,
             'domicilio_cobro_wamid' => null,
+            'domicilio_promocion_id' => $promocion,
         ])->save();
 
         // Los avisos al celular de las 23 horas ("por vencer") y de las 24 ("vencido"), cada uno para su hora
