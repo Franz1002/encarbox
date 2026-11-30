@@ -181,6 +181,31 @@ class ReporteDomiciliosTest extends TestCase
         );
     }
 
+    public function test_no_cuenta_el_cobro_de_un_paquete_de_prueba_que_se_borro_y_se_anulo(): void
+    {
+        // Lo que pasó el 24 de noviembre: un domicilio de prueba cobrado por QR, después el paquete se borró y su cobro
+        // se anuló con un ajuste (no con un movimiento de domicilio)
+        $prueba = $this->paquete(['destinatario_telefono' => '+59170000077']);
+        Movimiento::create(['fecha' => '2026-11-10 18:59', 'tipo' => 'domicilio', 'monto' => 15, 'metodo' => 'qr', 'codigo' => $prueba->codigo, 'package_id' => $prueba->id, 'concepto' => 'Entrega a domicilio (pagada por adelantado)']);
+        $codigo = $prueba->codigo;
+        $prueba->delete();
+        Movimiento::create(['fecha' => '2026-11-11 09:42', 'tipo' => 'ajuste', 'monto' => -15, 'metodo' => 'qr', 'codigo' => $codigo, 'concepto' => "Anulado: se borró el paquete {$codigo}"]);
+
+        // Uno de verdad, que sí cuenta
+        $this->cobro('2026-11-12 10:00', 12);
+
+        // Y un paquete borrado sin anulación: esa plata entró, sigue contando
+        $otro = $this->paquete(['destinatario_telefono' => '+59170000078']);
+        Movimiento::create(['fecha' => '2026-11-13 10:00', 'tipo' => 'domicilio', 'monto' => 20, 'metodo' => 'efectivo', 'codigo' => $otro->codigo, 'package_id' => $otro->id, 'concepto' => 'Entrega a domicilio']);
+        $otro->delete();
+
+        $resumen = ReporteDomicilios::resumen(Carbon::parse('2026-11-01'), Carbon::parse('2026-11-18'));
+        $this->assertSame(32.0, $resumen['cobrado']);
+
+        // Solo el día del cobro de prueba: nada, aunque la anulación sea del día siguiente
+        $this->assertSame(0.0, ReporteDomicilios::resumen(Carbon::parse('2026-11-10'), Carbon::parse('2026-11-10'))['cobrado']);
+    }
+
     public function test_la_ruta_guardada_manda_sobre_la_estimada(): void
     {
         $this->noviembre();
