@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\CabecerasSeguridad;
+use App\Http\Middleware\ContarVisitas;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -17,6 +18,9 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // En todas las respuestas, también las del panel y las del sitio público
         $middleware->append(CabecerasSeguridad::class);
+
+        // El contador de visitas del sitio (App\Services\VisitasSitio): solo cuenta las páginas de su lista
+        $middleware->appendToGroup('web', ContarVisitas::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //
