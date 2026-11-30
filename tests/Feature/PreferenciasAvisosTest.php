@@ -69,8 +69,9 @@ class PreferenciasAvisosTest extends TestCase
 
     public function test_sin_elegir_todo_queda_encendido(): void
     {
+        // Desde el 30 de noviembre, los mensajes de clientes también pueden ir al celular
         $this->assertSame(
-            ['campana' => ['domicilios' => true, 'mensajes' => true, 'impresora' => true, 'vendedores' => true], 'celular' => ['domicilios' => true], 'sonido' => true],
+            ['campana' => ['domicilios' => true, 'mensajes' => true, 'impresora' => true, 'vendedores' => true], 'celular' => ['domicilios' => true, 'mensajes' => true], 'sonido' => true],
             PreferenciasAvisos::de($this->usuario('cajero')),
         );
         // Cada tipo de aviso de la campana es de un grupo
@@ -175,13 +176,13 @@ class PreferenciasAvisosTest extends TestCase
         $caja = $this->usuario('cajero');
         $this->actingAs($caja);
 
-        // Armado a mano desde el navegador: un grupo que no existe y el celular de los mensajes, que no va al celular
+        // Armado a mano desde el navegador: un grupo que no existe y el celular de la impresora, que no va al celular
         Livewire::test(MiCuenta::class)
             ->set('preferencias.campana.inventado', false)
-            ->set('preferencias.celular.mensajes', true);
+            ->set('preferencias.celular.impresora', false);
 
         $this->assertSame(
-            ['campana' => ['domicilios' => true, 'mensajes' => true, 'impresora' => true, 'vendedores' => true], 'celular' => ['domicilios' => true], 'sonido' => true],
+            ['campana' => ['domicilios' => true, 'mensajes' => true, 'impresora' => true, 'vendedores' => true], 'celular' => ['domicilios' => true, 'mensajes' => true], 'sonido' => true],
             PreferenciasAvisos::de($caja->fresh()),
         );
     }

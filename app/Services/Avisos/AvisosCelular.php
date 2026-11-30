@@ -5,10 +5,14 @@ namespace App\Services\Avisos;
 use App\Support\Demo;
 use App\Filament\Pages\Casilleros;
 use App\Jobs\AvisarAlCelular;
+use App\Jobs\AvisarMensajeAlCelular;
 use App\Models\Package;
 use App\Models\SuscripcionAvisos;
 use App\Models\User;
+use App\Models\WhatsappMensaje;
+use App\Models\WhatsappVisto;
 use App\Services\CobroDomicilio;
+use App\Services\WhatsApp\Conversaciones;
 use App\Support\Domicilio;
 use App\Support\EstadoDomicilio;
 use App\Support\Navegador;
@@ -17,6 +21,7 @@ use App\Support\PreferenciasAvisos;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -26,7 +31,10 @@ use Throwable;
  *   referencia), o la volvió a pedir después de un cobro vencido o de un "no estaba";
  * - "Llegó un comprobante": el cliente mandó la foto o el PDF de su pago: hay que mirar el banco y confirmarlo;
  * - "Cobro por vencer": 23 horas sin pago, como el aviso del mapa;
- * - "Cobro vencido": a las 24 horas, cuando el cobro pasa solo a "Pago vencido" (antes pasaba recién al abrir el mapa).
+ * - "Cobro vencido": a las 24 horas, cuando el cobro pasa solo a "Pago vencido" (antes pasaba recién al abrir el mapa);
+ * - "Mensaje de Dayana Q.", desde el 30 de noviembre: un cliente escribió al WhatsApp del sistema y el sistema no lo
+ *   atiende solo (el mismo mensaje que va a la campana). Al tocarlo se abre Conversaciones en ese chat
+ *   (AvisarMensajeAlCelular).
  *
  * Cada aviso es un trabajo de la cola (App\Jobs\AvisarAlCelular): los del cobro se programan al cobrar, para la hora
  * en que les toca, y en el hosting los atiende la tarea de cada minuto (no hace falta otra). Cuando le llega su hora,
@@ -39,8 +47,20 @@ use Throwable;
  */
 final class AvisosCelular
 {
-    /** pedido y otra_vez: domicilio por cobrar; comprobante; por_vencer y vencido: el cobro. */
+    /** Los de un paquete. pedido y otra_vez: domicilio por cobrar; comprobante; por_vencer y vencido: el cobro. */
     public const TIPOS = ['pedido', 'otra_vez', 'comprobante', 'por_vencer', 'vencido'];
+
+    /** El de un mensaje de un cliente (AvisarMensajeAlCelular), aparte de los de un paquete. */
+    public const MENSAJE = 'mensaje';
+
+    /** Cuánto se recuerda el último mensaje de cada conversación que pidió aviso: avisa solo ese, con la cuenta. */
+    private const HORAS_ULTIMO_MENSAJE = 48;
+
+    /** ¿Este aviso de la campana sale también al celular? Los de un paquete y, desde el 30 de noviembre, los mensajes. */
+    public static function vaAlCelular(string $tipo): bool
+    {
+        return in_array($tipo, self::TIPOS, true) || $tipo === self::MENSAJE;
+    }
 
     /** Como mucho, cuántos equipos con avisos tiene una persona: al pasarse, se quita el que hace más que no se usa. */
     public const MAXIMO_EQUIPOS = 10;
@@ -113,6 +133,28 @@ final class AvisosCelular
         }
     }
 
+    /**
+     * Un mensaje de un cliente que el sistema no atiende solo (el mismo que va a la campana, AvisosPanel::mensaje): su
+     * aviso al celular, por la cola. Se anota cuál es el último de esa conversación: si el cliente manda varios
+     * seguidos, avisa solo el último, con la cuenta (en el hosting la cola corre cada minuto: como mucho uno por
+     * minuto por conversación). Nunca frena lo que se estaba haciendo.
+     */
+    public static function alMensaje(WhatsappMensaje $registro): void
+    {
+        try {
+            $telefono = (string) $registro->telefono;
+
+            if ($telefono === '' || Demo::activo()) {
+                return;
+            }
+
+            Cache::put(self::claveUltimoMensaje($telefono), (int) $registro->getKey(), now()->addHours(self::HORAS_ULTIMO_MENSAJE));
+            AvisarMensajeAlCelular::dispatch($telefono, (int) $registro->getKey());
+        } catch (Throwable $e) {
+            report($e);
+        }
+    }
+
     // ── Al llegar su hora (lo usa el trabajo de la cola) ─────────────────────────────────────────────────
 
     /** ¿Todavía hace falta este aviso? Si ya se resolvió (le cobraron, pagó, se quitó el domicilio), no. */
@@ -131,6 +173,29 @@ final class AvisosCelular
                 && (string) Carbon::parse($paquete->domicilio_vence_at)->getTimestamp() === $referencia,
             default => false,
         };
+    }
+
+    /**
+     * ¿Todavía hace falta el aviso de este mensaje? No, si el cliente mandó otro después (avisa ese, con la cuenta) o si
+     * alguien ya leyó la conversación (abrirla, responder o tenerla a la vista, Conversaciones::marcarVista). Si la
+     * caché se vació mientras tanto (`optimize:clear`), se avisa igual: mejor uno de más que ninguno.
+     */
+    public static function mensajeSigueValiendo(string $telefono, WhatsappMensaje $mensaje): bool
+    {
+        if ((string) $mensaje->telefono !== $telefono || $mensaje->direccion !== 'entrante') {
+            return false;
+        }
+
+        $ultimo = Cache::get(self::claveUltimoMensaje($telefono));
+
+        if ($ultimo !== null && (int) $ultimo !== (int) $mensaje->getKey()) {
+            return false;
+        }
+
+        // Sin leer es lo que llegó después de la última vez que alguien vio la conversación, como en Conversaciones
+        $visto = WhatsappVisto::query()->where('telefono', $telefono)->value('visto_at');
+
+        return $visto === null || Carbon::parse($visto)->lt($mensaje->created_at);
     }
 
     /**
@@ -203,6 +268,38 @@ final class AvisosCelular
                 'etiqueta' => 'paquete-' . $paquete->getKey(),
             ],
             'tema' => 'paquete-' . $paquete->getKey(),
+        ];
+    }
+
+    /**
+     * El aviso de un mensaje tal como se ve en el celular: «Mensaje de Dayana Q.» y lo que mandó, como en la campana
+     * (con varios sin leer, «3 mensajes. El último: …»). $tarde: llega al abrir la oficina: dice cuándo escribió. Con
+     * la misma etiqueta, el aviso nuevo de una conversación reemplaza al de antes.
+     *
+     * @return array{datos: array{titulo: string, cuerpo: string, url: string, etiqueta: string}, tema: string}
+     */
+    public static function deMensaje(string $telefono, WhatsappMensaje $mensaje, bool $tarde = false): array
+    {
+        $contacto = Conversaciones::contacto($telefono);
+        $quien = filled($contacto['nombre'] ?? null)
+            ? Casilleros::nombreCorto((string) $contacto['nombre'])
+            : (string) ($contacto['numero'] ?? $telefono);
+        $que = AvisosPanel::queMando($mensaje);
+        $cuantos = Conversaciones::cuantosSinLeer($telefono);
+        $cuerpo = $cuantos > 1 ? "{$cuantos} mensajes. El último: {$que}" : $que;
+
+        if ($tarde) {
+            $cuerpo = self::cuando(Carbon::parse($mensaje->created_at)) . ': ' . $cuerpo;
+        }
+
+        return [
+            'datos' => [
+                'titulo' => 'Mensaje de ' . $quien,
+                'cuerpo' => $cuerpo,
+                'url' => route('filament.admin.pages.whatsapp.conversaciones', ['tel' => $telefono], false),
+                'etiqueta' => 'mensaje-' . $telefono,
+            ],
+            'tema' => 'mensaje-' . $telefono,
         ];
     }
 
@@ -281,7 +378,7 @@ final class AvisosCelular
 
         $resultado = WebPush::enviar($equipo, [
             'titulo' => 'Avisos de Encarbox',
-            'cuerpo' => 'Así te llegan los avisos de los cobros, los comprobantes y los domicilios por cobrar.',
+            'cuerpo' => 'Así te llegan los avisos de los cobros, los comprobantes, los domicilios por cobrar y los mensajes de clientes.',
             'url' => route('filament.admin.auth.profile', [], false),
             'etiqueta' => 'prueba',
         ], 'prueba');
@@ -332,6 +429,11 @@ final class AvisosCelular
             $momento->isTomorrow() => 'mañana a las ' . $momento->format('H:i'),
             default => 'el ' . Domicilio::fechaLegible($momento) . ' a las ' . $momento->format('H:i'),
         };
+    }
+
+    private static function claveUltimoMensaje(string $telefono): string
+    {
+        return 'avisos.celular.mensaje.' . $telefono;
     }
 
     /** "Hoy a las 6:40", "Ayer a las 22:14" o "El 14 de noviembre a las 18:30": cuándo pasó lo que se avisa tarde. */

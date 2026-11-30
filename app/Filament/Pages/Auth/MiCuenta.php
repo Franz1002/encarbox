@@ -179,7 +179,7 @@ class MiCuenta extends EditProfile
                 ? ['nombre' => 'Domicilios y cobros', 'que' => 'Pedidos de entrega, comprobantes, cobros por vencer y vencidos.', 'alCelular' => true]
                 : null,
             'mensajes' => Permisos::puede(Permisos::CONVERSACIONES, $usuario)
-                ? ['nombre' => 'Mensajes de clientes', 'que' => 'Lo que escriben los clientes y el sistema no atiende solo.', 'alCelular' => false]
+                ? ['nombre' => 'Mensajes de clientes', 'que' => 'Lo que escriben los clientes al WhatsApp del sistema y el sistema no atiende solo.', 'alCelular' => true]
                 : null,
             'impresora' => AvisosImpresora::puedeVer($usuario)
                 ? ['nombre' => 'Impresora', 'que' => 'Desconectada, trabada o un ticket que no salió.', 'alCelular' => false]

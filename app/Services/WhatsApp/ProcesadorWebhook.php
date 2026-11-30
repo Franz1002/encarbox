@@ -155,6 +155,8 @@ class ProcesadorWebhook
         // También una ubicación que nadie pidió o un contacto; una reacción (un 👍) no pide nada
         if (! in_array($tipo, self::SIN_AVISO, true)) {
             AvisosPanel::mensaje($registro);
+            // Y al celular de quienes lo quieren (desde el 30 de noviembre): con nadie mirando el panel, igual se entera
+            AvisosCelular::alMensaje($registro);
         }
 
         if (in_array($tipo, self::RESPONDER_A, true)) {

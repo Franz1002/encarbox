@@ -586,7 +586,13 @@ class Conversaciones
      */
     public static function tieneSinLeer(string $telefono): bool
     {
-        return self::sinLeerDe($telefono, WhatsappVisto::where('telefono', $telefono)->value('visto_at')) > 0;
+        return self::cuantosSinLeer($telefono) > 0;
+    }
+
+    /** Cuántos mensajes de esa conversación faltan leer: la cuenta del aviso al celular (AvisosCelular::deMensaje). */
+    public static function cuantosSinLeer(string $telefono): int
+    {
+        return self::sinLeerDe($telefono, WhatsappVisto::where('telefono', $telefono)->value('visto_at'));
     }
 
     /** Lo que el cliente manda al tocar algo que el sistema ya responde solo. */

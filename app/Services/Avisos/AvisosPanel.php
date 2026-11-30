@@ -43,8 +43,8 @@ use Throwable;
 final class AvisosPanel
 {
     /**
-     * Los de un paquete son los mismos del celular (AvisosCelular::TIPOS); "mensaje" y los de la impresora
-     * (AvisosImpresora::TIPOS) son solo de la campana.
+     * Los de un paquete son los mismos del celular (AvisosCelular::TIPOS); "mensaje" va también al celular desde el 30
+     * de noviembre (AvisosCelular::alMensaje); los de la impresora (AvisosImpresora::TIPOS) son solo de la campana.
      */
     public const TIPOS = ['pedido', 'otra_vez', 'comprobante', 'por_vencer', 'vencido', 'mensaje', 'impresora', 'ticket_fallido', 'ticket_vencido', SolicitudesVendedor::AVISO, PedirRecojo::AVISO, PedirRecojo::AVISO_CANCELADO];
 
@@ -265,7 +265,7 @@ final class AvisosPanel
                     'url' => $aviso['url'] ?? null,
                     'creado' => $n->created_at?->toIso8601String(),
                     // Si esta persona los apagó en el celular (Mi cuenta), ahí no le llega: la página sí suena
-                    'alCelular' => $abierto && in_array($tipo, AvisosCelular::TIPOS, true) && PreferenciasAvisos::quiere($usuario, 'celular', $tipo),
+                    'alCelular' => $abierto && AvisosCelular::vaAlCelular($tipo) && PreferenciasAvisos::quiere($usuario, 'celular', $tipo),
                 ];
             })
             ->values()
@@ -431,7 +431,7 @@ final class AvisosPanel
     }
 
     /** Lo que mandó el cliente, en corto: el texto entre comillas, o qué fue ("Mandó una foto."). */
-    private static function queMando(WhatsappMensaje $mensaje): string
+    public static function queMando(WhatsappMensaje $mensaje): string
     {
         $tipo = (string) $mensaje->tipo;
 

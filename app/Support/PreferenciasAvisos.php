@@ -15,7 +15,7 @@ use Illuminate\Support\Collection;
  *   celular, AvisosCelular::TIPOS);
  * - mensajes: los mensajes de clientes que el sistema no atiende solo;
  * - impresora: la impresora desconectada o trabada en Windows y los tickets que no salieron o vencieron.
- * Al celular van solo los de domicilios: los demás son solo de la campana, como siempre.
+ * Al celular van los de domicilios y, desde el 30 de noviembre, los mensajes: los demás son solo de la campana.
  *
  * Es de la persona sobre su propia cuenta: se guarda sin pasar por la bitácora (como OpcionesRegistro).
  */
@@ -31,7 +31,7 @@ final class PreferenciasAvisos
     ];
 
     /** Los grupos que también pueden ir al celular. */
-    public const AL_CELULAR = ['domicilios'];
+    public const AL_CELULAR = ['domicilios', 'mensajes'];
 
     /**
      * Lo que eligió (o todo encendido).
