@@ -6,6 +6,7 @@ use App\Models\Package;
 use App\Models\WhatsappBaja;
 use App\Services\AvisoDestinatario;
 use App\Services\ComprobanteRemitente;
+use App\Services\PaquetesSinRecoger;
 use Dompdf\Exception as ErrorDePdf;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Log;
@@ -35,17 +36,11 @@ class AvisosWhatsapp
 
         $plantillas = config('encarbox.whatsapp_plantillas');
 
-        $cuerpo = [
-            'type' => 'body',
-            'parameters' => [
-                $this->texto('nombre_destinatario', $paquete->destinatario_nombre),
-                $this->texto('nombre_remitente', $paquete->remitente_nombre),
-                $this->texto('numero_paquete', $paquete->codigo),
-                $this->texto('tarifa', $this->monto($paquete->costo_almacenaje ?? config('encarbox.costo_por_defecto'))),
-            ],
-        ];
-
-        $botones = $this->botones($paquete);
+        // Desde el 30 de noviembre salen las plantillas nuevas (App\Services\WhatsApp\PlantillasNuevas), con el horario y
+        // el almacenaje como variables y el domicilio primero. Cada plantilla lleva sus variables y sus botones: si en el
+        // .env del hosting quedara el nombre de una de antes, sale con lo que esa espera
+        $cuerpo = fn (string $plantilla): array => ['type' => 'body', 'parameters' => $this->variables($paquete, $plantilla)];
+        $botones = fn (string $plantilla): array => $this->botones($paquete, PlantillasNuevas::esNueva($plantilla) ? PlantillasNuevas::ACCIONES : self::BOTONES);
 
         try {
             $archivo = "Encarbox-{$paquete->codigo}.pdf";
@@ -65,7 +60,7 @@ class AvisosWhatsapp
                 $telefono,
                 $plantillas['aviso_con_pdf'],
                 $plantillas['idioma'],
-                [$encabezado, $cuerpo, ...$botones],
+                [$encabezado, $cuerpo($plantillas['aviso_con_pdf']), ...$botones($plantillas['aviso_con_pdf'])],
                 $paquete->id,
             );
         } catch (Throwable $e) {
@@ -76,7 +71,7 @@ class AvisosWhatsapp
             $telefono,
             $plantillas['aviso_solo_texto'],
             $plantillas['idioma'],
-            [$cuerpo, ...$botones],
+            [$cuerpo($plantillas['aviso_solo_texto']), ...$botones($plantillas['aviso_solo_texto'])],
             $paquete->id,
         );
     }
@@ -225,10 +220,37 @@ class AvisosWhatsapp
         };
     }
 
-    /** Cada botón lleva la acción y el ID del paquete, así sabemos a qué paquete responde el cliente. */
-    private function botones(Package $paquete): array
+    /**
+     * Las variables del aviso. Las plantillas nuevas llevan además el almacenaje en palabras y el horario de ahora
+     * (PlantillasNuevas::almacenaje y PaquetesSinRecoger::horario); las de antes, la tarifa.
+     */
+    private function variables(Package $paquete, string $plantilla): array
     {
-        return collect(self::BOTONES)->map(fn(string $accion, int $i) => [
+        $variables = [
+            $this->texto('nombre_destinatario', $paquete->destinatario_nombre),
+            $this->texto('nombre_remitente', $paquete->remitente_nombre),
+            $this->texto('numero_paquete', $paquete->codigo),
+        ];
+
+        if (PlantillasNuevas::esNueva($plantilla)) {
+            $variables[] = $this->texto('almacenaje', PlantillasNuevas::almacenaje($paquete), 120);
+            $variables[] = $this->texto('horario', PaquetesSinRecoger::horario(), 200);
+
+            return $variables;
+        }
+
+        $variables[] = $this->texto('tarifa', $this->monto($paquete->costo_almacenaje ?? config('encarbox.costo_por_defecto')));
+
+        return $variables;
+    }
+
+    /**
+     * Cada botón lleva la acción y el ID del paquete, así sabemos a qué paquete responde el cliente. $acciones va en el
+     * orden de los botones de la plantilla: en las nuevas, el domicilio primero.
+     */
+    private function botones(Package $paquete, array $acciones = self::BOTONES): array
+    {
+        return collect($acciones)->map(fn(string $accion, int $i) => [
             'type' => 'button',
             'sub_type' => 'quick_reply',
             'index' => (string) $i,
@@ -236,15 +258,15 @@ class AvisosWhatsapp
         ])->all();
     }
 
-    /** Meta rechaza variables vacías o con saltos de línea. */
-    private function texto(string $nombre, mixed $valor): array
+    /** Meta rechaza variables vacías o con saltos de línea. Los nombres van cortos; el horario, entero. */
+    private function texto(string $nombre, mixed $valor, int $largo = 60): array
     {
         $limpio = trim(preg_replace('/\s+/u', ' ', (string) $valor));
 
         return [
             'type' => 'text',
             'parameter_name' => $nombre,
-            'text' => $limpio !== '' ? mb_substr($limpio, 0, 60) : '-',
+            'text' => $limpio !== '' ? mb_substr($limpio, 0, $largo) : '-',
         ];
     }
 

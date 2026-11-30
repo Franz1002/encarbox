@@ -21,8 +21,10 @@ return [
     // Plantillas aprobadas por Meta
     'whatsapp_plantillas' => [
         'idioma' => 'es',
-        'aviso_con_pdf' => env('WA_PLANTILLA_AVISO_PDF', 'aviso_paquete_con_pdf'),
-        'aviso_solo_texto' => env('WA_PLANTILLA_AVISO_TEXTO', 'aviso_paquete_destinatario'),
+        // Desde el 30 de noviembre, las nuevas (App\Services\WhatsApp\PlantillasNuevas): el horario y el almacenaje como
+        // variables y el domicilio primero. Las de antes eran aviso_paquete_con_pdf y aviso_paquete_destinatario
+        'aviso_con_pdf' => env('WA_PLANTILLA_AVISO_PDF', 'aviso_paquete_pdf_v2'),
+        'aviso_solo_texto' => env('WA_PLANTILLA_AVISO_TEXTO', 'aviso_paquete_texto_v2'),
         // Comprobante para el remitente: encabezado con PDF y las variables
         // nombre_remitente, cantidad_paquetes y numero_recibo
         'comprobante_remitente' => env('WA_PLANTILLA_COMPROBANTE', 'comprobante_remitente'),

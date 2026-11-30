@@ -2,6 +2,9 @@
 
 namespace App\Services\WhatsApp;
 
+use App\Models\Package;
+use App\Services\PagoRemitente;
+
 /**
  * Las plantillas nuevas del aviso al destinatario (28 de noviembre, a pedido de Franz): el horario nuevo, el domicilio
  * primero (en el texto y en los botones) y dos variables que llena el sistema, {{almacenaje}} y {{horario}}, para no
@@ -21,6 +24,9 @@ final class PlantillasNuevas
 
     /** En este orden: el domicilio primero. El sistema manda cada botón con su acción, por su lugar. */
     public const BOTONES = ['Quiero domicilio', 'Recoger en oficina', 'No deseo avisos'];
+
+    /** La acción de cada botón, en el mismo orden (ProcesadorWebhook::responderBoton). */
+    public const ACCIONES = ['DOMICILIO', 'OFICINA', 'BAJA'];
 
     public const PIE = 'Encarbox · Consultas: WhatsApp 62208746';
 
@@ -84,6 +90,33 @@ final class PlantillasNuevas
                 ],
             ],
         ];
+    }
+
+    /** ¿Es una de estas? Llevan otras variables y otro orden de botones que las de antes. */
+    public static function esNueva(?string $plantilla): bool
+    {
+        return in_array($plantilla, [self::AVISO_PDF, self::AVISO_TEXTO], true);
+    }
+
+    /**
+     * Lo que va en «Almacenaje: …». Si lo pagó el remitente al dejarlo (App\Services\PagoRemitente), se le dice; si no,
+     * cuánto es por semana: «Bs 3 por semana, se paga al recogerlo».
+     */
+    public static function almacenaje(Package $paquete): string
+    {
+        if (PagoRemitente::pagado($paquete)) {
+            return 'ya lo pagó quien se lo envió, por ' . (int) config('encarbox.periodo_dias') . ' días';
+        }
+
+        $tarifa = (float) ($paquete->costo_almacenaje ?? config('encarbox.costo_por_defecto'));
+
+        if ($tarifa <= 0) {
+            return 'sin costo';
+        }
+
+        $monto = fmod($tarifa, 1.0) == 0.0 ? (string) (int) $tarifa : number_format($tarifa, 2, '.', '');
+
+        return 'Bs ' . $monto . ' por semana, se paga al recogerlo';
     }
 
     /** El texto como lo verá el cliente con los ejemplos, para revisarlo antes de crearla. */

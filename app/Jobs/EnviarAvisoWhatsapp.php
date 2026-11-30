@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Services\AvisoDestinatario;
 use App\Models\Package;
 use App\Models\WhatsappMensaje;
 use App\Services\WhatsApp\AvisosWhatsapp;
@@ -36,11 +37,9 @@ class EnviarAvisoWhatsapp implements ShouldQueue
         // Si ya se envió un aviso que no falló, no se repite (por ejemplo, en un reintento).
         // Solo cuentan las dos plantillas del aviso: el comprobante del remitente queda anotado
         // en el primer paquete del recibo y no es un aviso a su destinatario.
-        $plantillas = config('encarbox.whatsapp_plantillas');
-
         $yaEnviado = WhatsappMensaje::where('package_id', $paquete->id)
             ->where('direccion', 'saliente')
-            ->whereIn('plantilla', [$plantillas['aviso_con_pdf'], $plantillas['aviso_solo_texto']])
+            ->whereIn('plantilla', AvisoDestinatario::plantillas())
             ->where('estado', '!=', 'failed')
             ->exists();
 
