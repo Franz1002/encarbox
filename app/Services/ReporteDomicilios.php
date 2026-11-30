@@ -35,8 +35,74 @@ final class ReporteDomicilios
     }
 
     /**
+     * Lo que entró por domicilios en el período, según la caja, con las devoluciones ya restadas (van en negativo).
+     *
+     * Sin los cobros anulados al borrar su paquete (30 de noviembre, lo pidió Franz): un paquete de prueba que se
+     * borró y cuyo cobro se anuló con un ajuste no es plata que entró, aunque el ajuste no sea de tipo domicilio. Se
+     * reconoce porque su paquete ya no existe y hay una anulación con el mismo código y el monto al revés, del mismo
+     * día o después. Un paquete borrado sin esa anulación sigue contando: esa plata entró.
+     */
+    private static function cobradoPorDomicilios(Carbon $desde, Carbon $hasta): float
+    {
+        $cobros = Movimiento::query()
+            ->entreFechas($desde->toDateString(), $hasta->toDateString())
+            ->where('tipo', 'domicilio')
+            ->get(['id', 'codigo', 'monto', 'fecha', 'package_id']);
+
+        $anulados = self::anuladosAlBorrar($cobros);
+
+        return round((float) $cobros->reject(fn (Movimiento $m): bool => isset($anulados[$m->id]))->sum('monto'), 2);
+    }
+
+    /**
+     * De esos cobros, los de un paquete borrado que tienen su anulación. Cada anulación cuenta para un solo cobro.
+     *
+     * @param  Collection<int, Movimiento>  $cobros
+     * @return array<int, true> id del movimiento => anulado
+     */
+    private static function anuladosAlBorrar(Collection $cobros): array
+    {
+        // Al borrar el paquete, su movimiento se queda sin él (nullOnDelete) pero con el código
+        $sinPaquete = $cobros->filter(fn (Movimiento $m): bool => $m->package_id === null && filled($m->codigo) && (float) $m->monto > 0);
+
+        if ($sinPaquete->isEmpty()) {
+            return [];
+        }
+
+        $existen = Package::query()->whereIn('codigo', $sinPaquete->pluck('codigo')->unique()->values())->pluck('codigo')->flip();
+        $borrados = $sinPaquete->reject(fn (Movimiento $m): bool => isset($existen[$m->codigo]));
+
+        if ($borrados->isEmpty()) {
+            return [];
+        }
+
+        $anulaciones = Movimiento::query()
+            ->where('tipo', '!=', 'domicilio')
+            ->where('monto', '<', 0)
+            ->whereIn('codigo', $borrados->pluck('codigo')->unique()->values())
+            ->orderBy('fecha')
+            ->get(['id', 'codigo', 'monto', 'fecha'])
+            ->groupBy('codigo');
+
+        $anulados = [];
+
+        foreach ($borrados->sortBy('fecha') as $cobro) {
+            $lista = $anulaciones->get($cobro->codigo, collect());
+            $cual = $lista->search(fn (Movimiento $a): bool => abs((float) $a->monto + (float) $cobro->monto) < 0.005
+                && $a->fecha->gte($cobro->fecha));
+
+            if ($cual !== false) {
+                $anulados[$cobro->id] = true;
+                $anulaciones->put($cobro->codigo, $lista->forget($cual));
+            }
+        }
+
+        return $anulados;
+    }
+
+    /**
      * Los números de arriba. "cobrado" es lo de la caja: lo que entró por domicilios en el período, sin el
-     * almacenaje y con las devoluciones ya restadas (van en negativo). "a_tiempo": los entregados el día que se le
+     * almacenaje, con las devoluciones ya restadas (van en negativo) y sin los cobros anulados al borrar su paquete. "a_tiempo": los entregados el día que se le
      * dijo al cliente, o antes, de los que tenían día ("con_dia").
      *
      * @return array{entregados: int, cobrado: float, con_dia: int, a_tiempo: int, no_estaba: int}
@@ -48,10 +114,7 @@ final class ReporteDomicilios
 
         return [
             'entregados' => $entregados->count(),
-            'cobrado' => round((float) Movimiento::query()
-                ->entreFechas($desde->toDateString(), $hasta->toDateString())
-                ->where('tipo', 'domicilio')
-                ->sum('monto'), 2),
+            'cobrado' => self::cobradoPorDomicilios($desde, $hasta),
             'con_dia' => $conDia->count(),
             'a_tiempo' => $conDia
                 ->filter(fn (Package $p): bool => $p->fecha_entrega->toDateString() <= $p->domicilio_fecha->toDateString())
