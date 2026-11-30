@@ -488,8 +488,9 @@ window.mapaDomicilios = function (cfg) {
             // Por calle si la ruta ya está calculada; si no, en línea recta
             if (p.km_calle !== null && p.km_calle !== undefined) partes.push(MapaEncarbox.km1(p.km_calle * 1000) + ' por calle');
             else if (p.km !== null) partes.push(MapaEncarbox.km1(p.km * 1000));
-            if (p.monto !== null) partes.push(MapaEncarbox.bs(p.monto));
-            else if (p.sugerido !== null) partes.push('Sugerido ' + MapaEncarbox.bs(p.sugerido));
+            // Con la promoción con la que se cobró o, sin cobrar, la que está encendida (App\Services\Promociones)
+            if (p.monto !== null) partes.push(MapaEncarbox.bs(p.monto) + (p.promocion_cobro ? ' con «' + p.promocion_cobro + '»' : ''));
+            else if (p.sugerido !== null) partes.push('Sugerido ' + MapaEncarbox.bs(p.sugerido) + (p.promocion ? ' con «' + p.promocion + '»' : ''));
             partes.push(p.repartidor ? p.repartidor : 'Sin repartidor');
             if (p.sin_fecha) partes.push('Sin fecha');
             if (p.entregado) partes.push('Entregado ' + p.entregado);

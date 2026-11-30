@@ -26,7 +26,7 @@ class UsoMapas extends Page
 
     protected static ?string $slug = 'uso-mapas';
 
-    protected static ?int $navigationSort = 3;
+    protected static ?int $navigationSort = 4;
 
     protected static string $view = 'filament.pages.uso-mapas';
 

@@ -7,6 +7,7 @@ use App\Filament\Resources\PackageResource;
 use App\Models\Package;
 use App\Services\PaquetesSinRecoger;
 use App\Services\PlazoCustodia;
+use App\Services\Promociones;
 use App\Support\Pantalla;
 use App\Support\VistaPaquetes;
 use Filament\Actions;
@@ -108,6 +109,20 @@ class ListPackages extends ListRecords
                 ->visible(fn (): bool => static::VISTA === VistaPaquetes::OFICINA
                     && ! ($this->tableFilters['vencidos']['isActive'] ?? false)
                     && PlazoCustodia::porAvisar(Package::query())->exists()),
+
+            // En "Retiro en oficina", con una promoción encendida (App\Services\Promociones): pone el filtro de los que
+            // todavía no se les ofreció, con «Ofrecer promoción» en cada uno. El número es cuántos faltan
+            Actions\Action::make('promocion')
+                ->label(fn (): string => 'Ofrecer «' . (Promociones::activa()?->nombre ?? 'promoción') . '»')
+                ->icon('heroicon-o-megaphone')
+                ->color('gray')
+                ->badge(fn (): int => Promociones::cuantosFaltan())
+                ->badgeColor('success')
+                ->tooltip('Los que esperan en la oficina y todavía no se les ofreció la promoción encendida')
+                ->url(fn (): string => static::getUrl(['tableFilters' => ['sin_ofrecer' => ['isActive' => true]]]))
+                ->visible(fn (): bool => static::VISTA === VistaPaquetes::OFICINA
+                    && ! ($this->tableFilters['sin_ofrecer']['isActive'] ?? false)
+                    && Promociones::cuantosFaltan() > 0),
 
             Actions\CreateAction::make(),
         ];

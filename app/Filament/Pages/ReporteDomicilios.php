@@ -34,7 +34,7 @@ class ReporteDomicilios extends Dashboard
 
     protected static ?string $navigationGroup = 'Domicilios';
 
-    protected static ?int $navigationSort = 4;
+    protected static ?int $navigationSort = 5;
 
     public static function canAccess(): bool
     {

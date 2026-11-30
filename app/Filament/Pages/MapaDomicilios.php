@@ -6,11 +6,13 @@ use App\Filament\Resources\IncidenciaResource;
 use App\Filament\Resources\PackageResource;
 use App\Jobs\CalcularRutaCalle;
 use App\Models\Package;
+use App\Models\Promocion;
 use App\Models\Recojo;
 use App\Services\Avisos\AvisosVendedor;
 use App\Services\CobroDomicilio;
 use App\Services\ComprobantePago;
 use App\Services\DevolucionDomicilio;
+use App\Services\Promociones;
 use App\Services\QrCobro;
 use App\Services\Recojos;
 use App\Services\RutaPorCalle;
@@ -23,6 +25,7 @@ use App\Support\LugarDeEntrega;
 use App\Support\Permisos;
 use App\Support\Ruta;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Placeholder;
@@ -30,6 +33,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\ToggleButtons;
 use Filament\Forms\Form;
 use Filament\Forms\Get;
+use Filament\Forms\Set;
 use Filament\Notifications\Actions\Action as AccionDeAviso;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -492,17 +496,50 @@ class MapaDomicilios extends Page
                     ? TarifaDomicilio::sugerir((float) $paquete->domicilio_lat, (float) $paquete->domicilio_lng, true)
                     : null;
                 $sugerido = $sugerencia['precio'] ?? null;
-                $monto = $paquete->domicilio_monto ?? $sugerido;
+
+                // Con una promoción encendida (App\Services\Promociones), el precio sugerido viene con el descuento.
+                // Un cobro que ya tenía monto (Cambiar monto, Volver a cobrar) lo conserva, y la casilla queda como
+                // se cobró la vez anterior
+                $promocion = $sugerido !== null ? Promociones::activa() : null;
+                $conPromocion = $promocion !== null ? Promociones::precio($promocion, (float) $sugerido) : null;
+                $usaPromocion = $promocion !== null
+                    && ($paquete->domicilio_monto === null || (int) $paquete->domicilio_promocion_id === (int) $promocion->getKey());
+                $monto = $paquete->domicilio_monto ?? ($usaPromocion ? $conPromocion : $sugerido);
 
                 $form->fill([
                     'paquete' => $paquete->id,
                     'domicilio' => $monto !== null ? (string) (float) $monto : null,
                     'sugerido_texto' => self::textoSugerido($sugerencia),
+                    'promocion' => $promocion?->getKey(),
+                    'promocion_texto' => $promocion !== null
+                        ? 'Con la promoción «' . $promocion->nombre . '» (' . Promociones::descuento($promocion) . '): '
+                            . CobroDomicilio::bs((float) $conPromocion) . ' en vez de ' . CobroDomicilio::bs((float) $sugerido) . '.'
+                        : null,
+                    'precio_normal' => $sugerido,
+                    'precio_promocion' => $conPromocion,
+                    'con_promocion' => $usaPromocion,
                 ]);
             })
             ->form([
                 Hidden::make('paquete'),
                 Hidden::make('sugerido_texto'),
+                Hidden::make('promocion'),
+                Hidden::make('promocion_texto'),
+                Hidden::make('precio_normal'),
+                Hidden::make('precio_promocion'),
+                // Encendida, la promoción se aplica sola; sin la casilla, vuelve el precio de siempre
+                Checkbox::make('con_promocion')
+                    ->label('Aplicar la promoción')
+                    ->helperText(fn (Get $get): ?string => $get('promocion_texto'))
+                    ->visible(fn (Get $get): bool => filled($get('promocion')))
+                    ->live()
+                    ->afterStateUpdated(function (?bool $state, Get $get, Set $set): void {
+                        $precio = $state ? $get('precio_promocion') : $get('precio_normal');
+
+                        if (is_numeric($precio)) {
+                            $set('domicilio', (string) (float) $precio);
+                        }
+                    }),
                 TextInput::make('domicilio')
                     ->label('Monto del domicilio')
                     ->prefix('Bs')
@@ -559,7 +596,12 @@ class MapaDomicilios extends Page
                 abort_unless(Permisos::puede(Permisos::COBRAR), 403);
 
                 $paquete = $this->paqueteDomicilio($data);
-                $cobro = $paquete ? CobroDomicilio::cobrar($paquete, (float) $data['domicilio']) : null;
+                // La promoción que mostraba la ventana, si la casilla quedó marcada: se cobró con ella aunque alguien
+                // la haya apagado mientras tanto (el precio es el que se escribió). Una que ya no existe no se anota
+                $promocion = ($data['con_promocion'] ?? false) && filled($data['promocion'] ?? null)
+                    ? Promocion::query()->whereKey((int) $data['promocion'])->value('id')
+                    : null;
+                $cobro = $paquete ? CobroDomicilio::cobrar($paquete, (float) $data['domicilio'], $promocion !== null ? (int) $promocion : null) : null;
 
                 if (! $cobro) {
                     Notification::make()->title('Ese paquete ya no se puede cobrar')->warning()->send();
@@ -980,6 +1022,7 @@ class MapaDomicilios extends Page
         $envio = $porConfirmar ? null : CobroDomicilio::envio($p, $envios[$p->domicilio_cobro_wamid ?? ''] ?? null);
         $ubicado = $p->domicilio_lat !== null && $p->domicilio_lng !== null;
         $sugerencia = $ubicado ? TarifaDomicilio::sugerir((float) $p->domicilio_lat, (float) $p->domicilio_lng) : null;
+        $promocion = ($sugerencia['precio'] ?? null) !== null ? Promociones::activa() : null;
         $pendiente = $p->estado !== 'entregado';
         // Lo que cada rol puede hacer con este paquete (App\Support\Permisos): la página muestra solo esos botones
         $cobra = Permisos::puede(Permisos::COBRAR);
@@ -1018,7 +1061,11 @@ class MapaDomicilios extends Page
             // Solo si la ruta ya está calculada; si no, la página muestra la distancia en línea recta
             'km_calle' => ($sugerencia['por_calle'] ?? false) ? $sugerencia['km_calle'] : null,
             'monto' => $p->domicilio_monto !== null ? (float) $p->domicilio_monto : null,
-            'sugerido' => $sugerencia['precio'] ?? null,
+            // Con una promoción encendida, el sugerido ya viene con el descuento, como en «Cobrar» (App\Services\Promociones)
+            'sugerido' => $promocion !== null ? Promociones::precio($promocion, (float) $sugerencia['precio']) : ($sugerencia['precio'] ?? null),
+            'promocion' => $promocion?->nombre,
+            // La promoción con la que se cobró, si se cobró con una
+            'promocion_cobro' => $p->domicilio_monto !== null ? Promociones::nombre($p->domicilio_promocion_id) : null,
             'estado' => $visible,
             'orden' => EstadoDomicilio::orden($visible),
             'sin_fecha' => $p->domicilio_fecha === null,

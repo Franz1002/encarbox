@@ -37,7 +37,7 @@ class QrDeCobro extends Page implements HasForms
 
     protected static ?string $slug = 'qr-cobro';
 
-    protected static ?int $navigationSort = 2;
+    protected static ?int $navigationSort = 3;
 
     protected static string $view = 'filament.pages.qr-de-cobro';
 

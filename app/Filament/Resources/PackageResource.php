@@ -14,6 +14,7 @@ use App\Services\DevolucionDomicilio;
 use App\Services\DevolucionRemitente;
 use App\Services\PagoRemitente;
 use App\Services\PaquetesSinRecoger;
+use App\Services\Promociones;
 use App\Services\TicketTermico;
 use App\Services\WhatsApp\AvisosWhatsapp;
 use App\Support\CambiarCasillero;
@@ -1064,6 +1065,14 @@ class PackageResource extends Resource
                     ->query(fn (Builder $query): Builder => PaquetesSinRecoger::filtrar($query))
                     ->visible($en(VistaPaquetes::OFICINA)),
 
+                // Con una promoción encendida (App\Services\Promociones): los que esperan en la oficina y todavía no se
+                // les ofreció. Lo enciende también el botón de arriba de la página (ListPackages)
+                Tables\Filters\Filter::make('sin_ofrecer')
+                    ->label('Falta ofrecer la promoción')
+                    ->toggle()
+                    ->query(fn (Builder $query): Builder => ($promocion = Promociones::activa()) !== null ? Promociones::faltan($query, $promocion) : $query)
+                    ->visible($en(VistaPaquetes::OFICINA) && Promociones::activa() !== null),
+
                 Tables\Filters\TernaryFilter::make('domicilio')
                     ->label('Domicilio')
                     ->placeholder('Todos')
@@ -1126,6 +1135,9 @@ class PackageResource extends Resource
                     ->url(fn (Package $record): string => EntregaPaquete::getUrl(['paquete' => $record->id])),
 
                 static::accionEscribirle(),
+
+                // Con una promoción encendida (App\Services\Promociones): ofrecérsela a los que esperan en la oficina
+                static::accionOfrecerPromocion($tarjetas),
 
                 // Cumplió los 30 días: un mensaje al remitente con todos sus paquetes así (App\Services\PlazoCustodia)
                 AccionAvisoPlazo::paraPaquete(),
@@ -1532,6 +1544,98 @@ class PackageResource extends Resource
     }
 
     /**
+     * "Ofrecer promoción", con una promoción encendida (App\Services\Promociones; lo eligió Franz el 30 de noviembre:
+     * el sistema no le escribe solo al cliente). Como "Escribirle": la ventana muestra el mensaje tal cual le llega,
+     * "Escribirle por WhatsApp" lo abre ya escrito en el WhatsApp de la oficina (gratis) y "Ya le escribí" lo anota,
+     * también en los otros paquetes que el mismo destinatario tiene esperando, para no escribirle dos veces.
+     */
+    protected static function accionOfrecerPromocion(bool $tarjeta = false): Tables\Actions\Action
+    {
+        $accion = Tables\Actions\Action::make('ofrecer_promocion')
+            ->label('Ofrecer promoción')
+            ->icon('heroicon-m-megaphone')
+            ->color('success')
+            // En la tarjeta del celular va a todo el ancho y en verde, como "Escribirle" (css/app-movil.css)
+            ->extraAttributes(['class' => 'eb-accion-escribir'])
+            ->tooltip(fn (): ?string => ($p = Promociones::activa()) !== null ? 'Ofrecer «' . $p->nombre . '» (' . Promociones::descuento($p) . ')' : null)
+            ->authorize(fn (): bool => Permisos::puede(Permisos::REGISTRAR))
+            // Con la ventana ya abierta sigue en pie aunque otra persona lo anote mientras tanto: así "Ya le escribí"
+            // dice quién se adelantó, en vez de no hacer nada
+            ->visible(fn (Package $record, $livewire): bool => Promociones::falta($record)
+                || (Promociones::activa() !== null
+                    && Promociones::esperaEnOficina($record)
+                    && in_array('ofrecer_promocion', (array) $livewire->mountedTableActions, true)
+                    && (string) $livewire->mountedTableActionRecord === (string) $record->getKey()))
+            ->modalHeading(fn (): string => 'Ofrecer «' . (Promociones::activa()?->nombre ?? 'la promoción') . '»')
+            ->modalDescription(function (Package $record): string {
+                $otros = Promociones::otrosEnOficina($record);
+
+                return 'Para ' . trim((string) $record->destinatario_nombre) . ', al ' . Telefono::corto($record->destinatario_telefono) . '.'
+                    . ($otros !== [] ? ' También tiene en la oficina: ' . implode(', ', $otros) . '.' : '');
+            })
+            ->modalContent(function (Package $record) {
+                $promocion = Promociones::activa();
+
+                return view('filament.paquetes.escribirle', [
+                    'mensaje' => $promocion !== null ? Promociones::mensaje($promocion, $record) : '',
+                    'escrito' => $promocion !== null ? Promociones::ofrecida($record, $promocion, conHora: true) : 'La promoción ya se apagó',
+                    'deBaja' => WhatsappBaja::estaDeBaja($record->destinatario_telefono),
+                    'sinWhatsapp' => Telefono::paraWhatsapp($record->destinatario_telefono) === null,
+                ]);
+            })
+            ->modalWidth(MaxWidth::ExtraLarge)
+            ->modalSubmitActionLabel('Ya le escribí')
+            ->modalSubmitAction(fn (StaticAction $action): StaticAction => $action->color('primary'))
+            // Primero WhatsApp y después "Ya le escribí", en el orden en que se usan. Si ya se le ofreció (o se apagó
+            // la promoción), solo queda cerrar
+            ->modalFooterActions(function (Tables\Actions\Action $action, Package $record): array {
+                $promocion = Promociones::activa();
+
+                if ($promocion === null || ! Promociones::falta($record, $promocion)) {
+                    return [$action->getModalCancelAction()->label('Cerrar')];
+                }
+
+                return array_values(array_filter([
+                    ($enlace = Promociones::enlace($promocion, $record)) !== null
+                        ? $action->makeModalAction('whatsapp')
+                            ->label('Escribirle por WhatsApp')
+                            ->icon('heroicon-m-chat-bubble-left-right')
+                            ->color('success')
+                            ->url($enlace, shouldOpenInNewTab: true)
+                        : null,
+                    $action->getModalSubmitAction(),
+                    $action->getModalCancelAction(),
+                ]));
+            })
+            ->action(function (Package $record): void {
+                abort_unless(Permisos::puede(Permisos::REGISTRAR), 403);
+                $promocion = Promociones::activa();
+
+                if ($promocion !== null && Promociones::anotar($record, $promocion, auth()->user())) {
+                    Notification::make()
+                        ->title('Anotado: le ofreciste «' . $promocion->nombre . '» a ' . trim((string) $record->destinatario_nombre))
+                        ->success()
+                        ->send();
+
+                    return;
+                }
+
+                Notification::make()
+                    ->title('No hizo falta anotarlo')
+                    ->body($promocion === null
+                        ? 'La promoción ya se apagó.'
+                        : (Promociones::ofrecida($record, $promocion, conHora: true) ?? 'El paquete ya no espera en la oficina.'))
+                    ->warning()
+                    ->send();
+            });
+
+        // En la tabla de la computadora, solo el megáfono (el nombre de la promoción, al pasar el mouse): con el texto
+        // en cada fila, la tabla no entraba en una pantalla de 1366 px y «Entregar» quedaba afuera. En la tarjeta del
+        // celular, el botón a todo el ancho con su texto
+        return $tarjeta ? $accion : $accion->iconButton();
+    }
+
+    /**
      * Debajo del nombre del destinatario: su celular y, mientras el paquete espera en la oficina, si ya se
      * le escribió a los 7 días ("Le escribió Ana el 18 de noviembre").
      */
@@ -1556,10 +1660,14 @@ class PackageResource extends Resource
             return [];
         }
 
+        $promocion = Promociones::activa();
+
         return array_values(array_filter([
             PaquetesSinRecoger::escrito($paquete),
             PlazoCustodia::avisado($paquete),
             PlazoCustodia::textoAbandono($paquete),
+            // Con una promoción encendida: «Le ofreció Ana «Sin micros» el 30 de noviembre»
+            $promocion !== null ? Promociones::ofrecida($paquete, $promocion) : null,
         ]));
     }
 
