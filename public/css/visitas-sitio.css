@@ -1,0 +1,36 @@
+/*
+ * Las visitas del sitio (App\Filament\Pages\VisitasDelSitio): las tablas de dónde vienen y de las páginas más vistas.
+ * Como las del reporte de domicilios, con las variables del panel (--eb-…): así siguen a los tres temas.
+ */
+
+.vs-vacio { margin: 0; font-size: 0.875rem; color: var(--eb-text-muted); }
+
+/* En el celular, una tabla ancha se corre de costado en vez de apretar las columnas */
+.vs-tabla-caja { overflow-x: auto; }
+
+.vs-tabla { width: 100%; border-collapse: collapse; font-size: 0.875rem; color: var(--eb-text); }
+.vs-tabla th,
+.vs-tabla td { padding: 0.5rem 0 0.5rem 1rem; text-align: right; white-space: nowrap; vertical-align: top; }
+.vs-tabla th:first-child { padding-left: 0; text-align: left; white-space: normal; }
+.vs-tabla thead th { padding-top: 0; font-size: 0.75rem; font-weight: 500; color: var(--eb-text-muted); }
+.vs-tabla tbody th { font-weight: 500; }
+.vs-tabla tbody tr { border-top: 1px solid var(--eb-border); }
+/* Los números con el mismo ancho, así las columnas quedan alineadas */
+.vs-tabla td { font-variant-numeric: tabular-nums; }
+
+/* Debajo del nombre: cuántas por un anuncio, o qué otros sitios */
+.vs-nota { display: block; margin-top: 0.125rem; font-size: 0.75rem; font-weight: 400; color: var(--eb-text-muted); overflow-wrap: anywhere; }
+
+/* Al lado de las visitas, su parte del total */
+.vs-parte { display: inline-block; min-width: 2.75rem; font-size: 0.75rem; color: var(--eb-text-muted); }
+
+/* Debajo del nombre, una barra con su parte del total */
+.vs-barra { display: block; width: 100%; max-width: 12rem; height: 0.25rem; margin-top: 0.375rem; border-radius: 999px; background: var(--eb-track); overflow: hidden; }
+/* El ámbar de la marca, el tono que se lee sobre el fondo claro y el oscuro (como las barras del gráfico) */
+.vs-barra > span { display: block; height: 100%; border-radius: inherit; background: rgb(var(--primary-600)); }
+
+@media (max-width: 640px) {
+  .vs-tabla { font-size: 0.8125rem; }
+  .vs-tabla th,
+  .vs-tabla td { padding-left: 0.625rem; }
+}

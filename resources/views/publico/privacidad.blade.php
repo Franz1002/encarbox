@@ -9,7 +9,7 @@
 <section class="seccion">
     <div class="contenedor texto-legal">
         <h1>Política de privacidad</h1>
-        <p class="actualizado">Última actualización: 18 de noviembre de 2026</p>
+        <p class="actualizado">Última actualización: 30 de noviembre de 2026</p>
 
         <h2>1. Quiénes somos</h2>
         <p>
@@ -29,6 +29,7 @@
             <li><strong>Al entregar:</strong> nombre de quien retira, su firma y el registro del pago.</li>
             <li><strong>Por WhatsApp:</strong> los mensajes que usted nos envía y el estado de los mensajes que le enviamos (enviado, entregado, leído).</li>
             <li><strong>Al seguir un paquete en este sitio:</strong> la conexión (dirección IP) y el tipo de equipo de cada consulta, para evitar que alguien adivine números de paquete.</li>
+            <li><strong>Al visitar este sitio:</strong> contamos las visitas sin cookies y sin guardar su conexión ni su navegador. De cada página vista guardamos solo cuál fue, el día, si fue desde un celular, una tableta o una computadora, y de dónde llegó (por ejemplo, TikTok o Google). Para no contar dos veces a la misma persona en un día usamos un código que cambia cada día y que no permite saber quién es. Se borran al año.</li>
             <li><strong>De negocios clientes:</strong> los datos de contacto del negocio y los de los destinatarios de sus pedidos.</li>
             <li><strong>Si pide ser vendedor en este sitio:</strong> su nombre, el de su tienda, su celular, qué vende, el enlace de su página y su zona, y la conexión desde donde lo envió. Si no la aprobamos, se borran 30 días después de revisarla.</li>
             <li><strong>Si es vendedor y anota sus pedidos en su enlace:</strong> el nombre de cada cliente, su celular y qué es el paquete. Se guardan hasta que nos trae el paquete y, si no lo trae, se borran a los 30 días. Al anotarlos, usted confirma que su cliente está de acuerdo en que le avisemos por WhatsApp.</li>

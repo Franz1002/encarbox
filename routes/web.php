@@ -28,6 +28,17 @@ Route::view('/como-llegar', 'publico.como-llegar')->name('como-llegar');
 Route::view('/privacidad', 'publico.privacidad')->name('privacidad');
 Route::view('/terminos', 'publico.terminos')->name('terminos');
 
+// El contador de visitas del sitio (App\Services\VisitasSitio): cada página que se cuenta avisa aquí cuando se ve, con
+// su ficha cifrada (la agrega ContarVisitas). Sin el token de los formularios: la ficha ya dice que la página salió de
+// aquí, y una ficha cuenta una vez. Con su propio límite, aparte de los demás
+Route::post('/visita', \App\Http\Controllers\VisitaController::class)
+    ->middleware('throttle:120,1,visitas')
+    ->withoutMiddleware([
+        \Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class,
+        \Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class,
+    ])
+    ->name('visita');
+
 // El seguimiento del paquete, sin cuenta (SeguimientoController): un paquete se ve solo con su número y los
 // últimos 4 dígitos del celular del destinatario. El freno de las consultas fallidas está en el controlador;
 // el de la ruta es aparte, para quien insiste a lo bruto
