@@ -33,7 +33,7 @@ class BuscadoresController extends Controller
      * Lo que no tiene que mirar: el panel, lo que usa el sistema por dentro, la página privada de cada vendedor (/v/…)
      * y la de cada paquete (/seguimiento/ENB-…: el formulario, /seguimiento, sí va).
      */
-    public const PRIVADO = ['/admin', '/api/', '/webhook/', '/livewire/', '/v/', '/seguimiento/', '/celular/', '/ticket/'];
+    public const PRIVADO = ['/admin', '/api/', '/webhook/', '/livewire/', '/v/', '/seguimiento/', '/celular/', '/ticket/', '/mostrador'];
 
     public function robots(): Response
     {

@@ -28,6 +28,16 @@ Route::view('/como-llegar', 'publico.como-llegar')->name('como-llegar');
 Route::view('/privacidad', 'publico.privacidad')->name('privacidad');
 Route::view('/terminos', 'publico.terminos')->name('terminos');
 
+// La pantalla de la tablet del mostrador (App\Services\PantallaMostrador): sin sesión ni datos de nadie, sin
+// buscadores (robots.txt) y fuera del contador de visitas. La tablet pregunta cada 5 minutos si cambió algo
+Route::get('/mostrador', [\App\Http\Controllers\MostradorController::class, 'pantalla'])->name('mostrador');
+Route::get('/mostrador/version', [\App\Http\Controllers\MostradorController::class, 'version'])
+    ->middleware('throttle:30,1,mostrador')
+    ->name('mostrador.version');
+Route::get('/mostrador/manifiesto', [\App\Http\Controllers\MostradorController::class, 'manifiesto'])
+    ->middleware('throttle:30,1,mostrador-manifiesto')
+    ->name('mostrador.manifiesto');
+
 // El contador de visitas del sitio (App\Services\VisitasSitio): cada página que se cuenta avisa aquí cuando se ve, con
 // su ficha cifrada (la agrega ContarVisitas). Sin el token de los formularios: la ficha ya dice que la página salió de
 // aquí, y una ficha cuenta una vez. Con su propio límite, aparte de los demás

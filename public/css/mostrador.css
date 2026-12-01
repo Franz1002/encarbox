@@ -1,0 +1,824 @@
+/*
+ * La pantalla de la tablet del mostrador (resources/views/publico/mostrador.blade.php): los colores y la letra del
+ * sitio, a toda la pantalla. Todo se mide con la pantalla (vmin: la parte más corta), así se ve igual en una tablet
+ * acostada o parada, chica o grande. Lo que se mueve va con transform y opacity, que una tablet sencilla dibuja sin
+ * esfuerzo.
+ */
+
+@font-face {
+    font-family: "Archivo";
+    src: url("../fonts/archivo-latin-wdth-normal.woff2") format("woff2");
+    font-weight: 100 900;
+    font-stretch: 62% 125%;
+    font-style: normal;
+    font-display: swap;
+}
+
+:root {
+    --azul: #001147;
+    --azul-2: #0a1f5c;
+    --verde: #00e0a0;
+    --verde-claro: #35efb9;
+    --tinta: #0b1b4d;
+    --claro: #c8d2ee;
+    --blanco: #fff;
+    --rojo: #e0505a;
+    --entrada: cubic-bezier(.2, .8, .2, 1);
+}
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+html,
+body {
+    height: 100%;
+    margin: 0;
+    background: var(--azul);
+    overflow: hidden;
+}
+
+.mo {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    color: var(--blanco);
+    font-family: "Archivo", system-ui, Roboto, Arial, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.mo img {
+    display: block;
+}
+
+/* ---------- El fondo: manchas de color que se mueven despacio ---------- */
+
+.mo-fondo {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    background: radial-gradient(120vmax 80vmax at 85% 110%, #062a6e 0%, var(--azul) 60%);
+}
+
+.mo-fondo span {
+    position: absolute;
+    width: 75vmax;
+    height: 75vmax;
+    border-radius: 50%;
+    opacity: .55;
+    will-change: transform;
+}
+
+.mo-fondo span:nth-child(1) {
+    top: -38vmax;
+    left: -22vmax;
+    background: radial-gradient(closest-side, rgba(0, 224, 160, .42), rgba(0, 224, 160, 0));
+    animation: mo-flotar 22s ease-in-out infinite alternate;
+}
+
+.mo-fondo span:nth-child(2) {
+    right: -30vmax;
+    bottom: -42vmax;
+    background: radial-gradient(closest-side, rgba(53, 120, 255, .5), rgba(53, 120, 255, 0));
+    animation: mo-flotar 28s ease-in-out -9s infinite alternate-reverse;
+}
+
+.mo-fondo span:nth-child(3) {
+    top: 30%;
+    left: 40%;
+    width: 45vmax;
+    height: 45vmax;
+    background: radial-gradient(closest-side, rgba(0, 224, 160, .22), rgba(0, 224, 160, 0));
+    animation: mo-flotar 34s ease-in-out -4s infinite alternate;
+}
+
+@keyframes mo-flotar {
+    from { transform: translate(0, 0) scale(1); }
+    to { transform: translate(12vmax, 8vmax) scale(1.15); }
+}
+
+/* ---------- Cuánto falta para la que sigue ---------- */
+
+.mo-avance {
+    position: absolute;
+    top: max(2.6vmin, env(safe-area-inset-top));
+    left: 5vmin;
+    right: 5vmin;
+    z-index: 3;
+    display: flex;
+    gap: 1vmin;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.mo-avance li {
+    flex: 1;
+    height: max(4px, .7vmin);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .2);
+    overflow: hidden;
+}
+
+.mo-avance span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--blanco);
+    transform: scaleX(0);
+    transform-origin: left center;
+}
+
+.mo-avance .hecha span {
+    transform: scaleX(1);
+    background: rgba(255, 255, 255, .75);
+}
+
+.mo-avance .actual span {
+    animation: mo-llenar var(--segundos, 12s) linear forwards;
+}
+
+@keyframes mo-llenar {
+    from { transform: scaleX(0); }
+    to { transform: scaleX(1); }
+}
+
+/* ---------- Cada pantalla: el texto a un lado y lo que se mira al otro ---------- */
+
+.mo-diapo {
+    position: absolute;
+    inset: 9vmin 5.5vmin 12vmin;
+    z-index: 2;
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr);
+    align-items: center;
+    gap: 5vmin;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity .6s ease, visibility .6s ease;
+}
+
+.mo-diapo[data-activa] {
+    opacity: 1;
+    visibility: visible;
+}
+
+.mo-texto {
+    min-width: 0;
+}
+
+.mo-visual {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2.6vmin;
+    min-width: 0;
+    height: 100%;
+    min-height: 0;
+}
+
+/* Al entrar, cada parte sube y aparece, una tras otra (--orden) */
+.mo-diapo[data-activa] .mo-entra {
+    animation: mo-entrar .8s var(--entrada) both;
+    animation-delay: calc(var(--orden, 0) * 140ms + 150ms);
+}
+
+.mo-diapo[data-activa] .mo-salta {
+    animation: mo-saltar .9s var(--entrada) both;
+    animation-delay: calc(var(--orden, 0) * 160ms + 150ms);
+}
+
+@keyframes mo-entrar {
+    from { opacity: 0; transform: translateY(3.5vmin); }
+    to { opacity: 1; transform: none; }
+}
+
+@keyframes mo-saltar {
+    0% { opacity: 0; transform: translateY(5vmin) scale(.82); }
+    60% { opacity: 1; transform: translateY(-.6vmin) scale(1.03); }
+    100% { opacity: 1; transform: none; }
+}
+
+/* ---------- Los textos ---------- */
+
+.mo-etiqueta {
+    position: relative;
+    display: inline-flex;
+    margin: 0;
+    padding: 1vmin 2.4vmin;
+    overflow: hidden;
+    border: 2px solid rgba(0, 224, 160, .55);
+    border-radius: 999px;
+    color: var(--verde-claro);
+    font-size: 2.2vmin;
+    font-weight: 700;
+    letter-spacing: .16em;
+    text-transform: uppercase;
+}
+
+/* La promoción, en verde lleno y con un brillo que pasa */
+.mo-etiqueta--promo {
+    border-color: transparent;
+    background: var(--verde);
+    color: var(--azul);
+    font-size: 2.6vmin;
+    font-weight: 800;
+}
+
+.mo-etiqueta--promo::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, .75) 50%, transparent 70%);
+    transform: translateX(-120%);
+    animation: mo-brillo 2.6s ease-in-out 1s infinite;
+}
+
+@keyframes mo-brillo {
+    0%, 55% { transform: translateX(-120%); }
+    100% { transform: translateX(120%); }
+}
+
+.mo-titulo {
+    margin: 2.6vmin 0 0;
+    font-size: clamp(34px, 8.4vmin, 150px);
+    font-stretch: 112%;
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -.01em;
+    text-wrap: balance;
+}
+
+.mo-titulo em {
+    color: var(--verde);
+    font-style: normal;
+}
+
+.mo-bajada {
+    max-width: 30ch;
+    margin: 2.8vmin 0 0;
+    color: var(--claro);
+    font-size: 3.2vmin;
+    line-height: 1.35;
+    text-wrap: pretty;
+}
+
+.mo-otras {
+    margin: 2vmin 0 0;
+    color: var(--claro);
+    font-size: 2.6vmin;
+}
+
+.mo-nota {
+    margin: 0;
+    color: var(--claro);
+    font-size: 2.3vmin;
+    text-align: center;
+}
+
+/* ---------- Domicilio: un precio por tramo ---------- */
+
+.mo-precios {
+    display: grid;
+    gap: 2vmin;
+    width: min(100%, 68vmin);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.mo-precio {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 2.2vmin;
+    padding: 2vmin 3.4vmin;
+    border-radius: 2.6vmin;
+    background: var(--blanco);
+    color: var(--tinta);
+    text-align: left;
+    box-shadow: 0 1.4vmin 3.6vmin rgba(0, 0, 0, .28);
+}
+
+/* El primero (el más cerca y el más barato), con un borde verde */
+.mo-precio:first-child {
+    box-shadow: 0 0 0 .6vmin var(--verde), 0 1.4vmin 3.6vmin rgba(0, 0, 0, .28);
+}
+
+.mo-precio__tramo {
+    font-size: 3.1vmin;
+    font-weight: 700;
+    line-height: 1.15;
+}
+
+.mo-precio__antes {
+    color: #8a96b8;
+    font-size: 3.2vmin;
+    font-weight: 600;
+    text-decoration-color: var(--rojo);
+    text-decoration-thickness: .45vmin;
+}
+
+.mo-precio__ahora {
+    color: var(--azul);
+    font-size: 8vmin;
+    font-stretch: 110%;
+    font-weight: 800;
+    line-height: 1;
+    white-space: nowrap;
+}
+
+.mo-precio__ahora small {
+    margin-right: .15em;
+    font-size: .42em;
+    font-weight: 700;
+    vertical-align: .55em;
+}
+
+/* ---------- Cómo pedirlo: los pasos y el celular ---------- */
+
+.mo-pasos {
+    display: grid;
+    gap: 1.8vmin;
+    margin: 3.6vmin 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.mo-paso {
+    display: flex;
+    align-items: center;
+    gap: 1.8vmin;
+    color: rgba(200, 210, 238, .5);
+    font-size: 3vmin;
+    line-height: 1.2;
+}
+
+.mo-paso b {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 5.6vmin;
+    height: 5.6vmin;
+    border: 2px solid rgba(255, 255, 255, .28);
+    border-radius: 50%;
+    font-size: 2.6vmin;
+}
+
+/* Cada paso se enciende cuando pasa en el celular (--al) */
+.mo-diapo[data-activa] .mo-paso {
+    animation: mo-paso-texto .4s ease var(--al, 0s) forwards;
+}
+
+.mo-diapo[data-activa] .mo-paso b {
+    animation: mo-paso-numero .5s var(--entrada) var(--al, 0s) forwards;
+}
+
+@keyframes mo-paso-texto {
+    to { color: var(--blanco); }
+}
+
+@keyframes mo-paso-numero {
+    50% { transform: scale(1.2); }
+    to { border-color: transparent; background: var(--verde); color: var(--azul); transform: none; }
+}
+
+.mo-cel {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    height: min(70vmin, 100%);
+    aspect-ratio: 9 / 17;
+    padding: 1.2vmin;
+    border-radius: 5vmin;
+    background: #070b16;
+    text-align: left;
+    box-shadow: 0 0 0 .35vmin rgba(255, 255, 255, .14), 0 3vmin 7vmin rgba(0, 0, 0, .45);
+}
+
+.mo-cel__barra {
+    display: flex;
+    align-items: center;
+    gap: 1.2vmin;
+    padding: 1.4vmin 1.6vmin;
+    border-radius: 3.8vmin 3.8vmin 0 0;
+    background: #008069;
+    color: var(--blanco);
+    font-size: 2.2vmin;
+    font-weight: 700;
+}
+
+.mo-cel__barra img {
+    width: 4.4vmin;
+    height: 4.4vmin;
+    border-radius: 50%;
+    background: var(--azul);
+}
+
+.mo-cel__barra small {
+    display: block;
+    font-size: 1.5vmin;
+    font-weight: 500;
+    opacity: .85;
+}
+
+.mo-cel__chat {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    justify-content: flex-end;
+    padding: .5vmin 1.4vmin 1.6vmin;
+    overflow: hidden;
+    border-radius: 0 0 3.8vmin 3.8vmin;
+    background: #efeae2;
+    color: #111b21;
+    font-size: 1.85vmin;
+    line-height: 1.32;
+}
+
+/* Antes de llegar, un mensaje no ocupa lugar (alto, margen y relleno en cero): al llegar, empuja a los de arriba */
+.mo-globo {
+    --relleno: 1.1vmin;
+    position: relative;
+    flex: none;
+    max-width: 88%;
+    max-height: 0;
+    margin-top: 0;
+    padding: 0 1.4vmin;
+    overflow: hidden;
+    border-radius: 1.4vmin;
+    background: var(--blanco);
+    box-shadow: 0 .15vmin .3vmin rgba(0, 0, 0, .12);
+    opacity: 0;
+    transform: translateY(1.6vmin) scale(.97);
+    transform-origin: left bottom;
+}
+
+.mo-globo b {
+    display: block;
+    margin-bottom: .5vmin;
+}
+
+.mo-globo--suyo {
+    align-self: flex-start;
+}
+
+.mo-globo--mio {
+    align-self: flex-end;
+    background: #d9fdd3;
+    transform-origin: right bottom;
+}
+
+.mo-globo__linea {
+    display: block;
+    margin-top: .6vmin;
+}
+
+.mo-globo__botones {
+    display: grid;
+    margin: 1vmin -1.4vmin -1.1vmin;
+}
+
+.mo-globo__botones i {
+    display: block;
+    padding: .9vmin;
+    border-top: 1px solid #e3e7ea;
+    color: #008069;
+    font-style: normal;
+    font-weight: 700;
+    text-align: center;
+}
+
+.mo-globo--ubicacion {
+    --relleno: .7vmin;
+    width: 60%;
+    padding-inline: .7vmin;
+    font-weight: 600;
+}
+
+/* Un pedacito de mapa, como el de una ubicación de WhatsApp */
+.mo-mapita {
+    display: block;
+    height: 9vmin;
+    margin-bottom: .7vmin;
+    border-radius: 1vmin;
+    background:
+        radial-gradient(circle at 55% 45%, #e0505a 0 .9vmin, transparent 1vmin),
+        repeating-linear-gradient(90deg, transparent 0 4vmin, #fff 4vmin 4.5vmin),
+        repeating-linear-gradient(0deg, transparent 0 3vmin, #fff 3vmin 3.5vmin),
+        #cfe3c5;
+}
+
+/* Los mensajes aparecen cuando les toca (--al) */
+.mo-diapo[data-activa] .mo-globo {
+    animation: mo-globo .45s var(--entrada) var(--al, 0s) forwards;
+}
+
+@keyframes mo-globo {
+    to {
+        max-height: 60vmin;
+        margin-top: 1.1vmin;
+        padding-top: var(--relleno);
+        padding-bottom: var(--relleno);
+        opacity: 1;
+        transform: none;
+    }
+}
+
+/* El dedo que toca «Quiero domicilio», y el botón que se marca */
+.mo-toque {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 6vmin;
+    height: 6vmin;
+    margin: -3vmin 0 0 -3vmin;
+    border: .45vmin solid rgba(255, 255, 255, .95);
+    border-radius: 50%;
+    background: rgba(17, 27, 33, .28);
+    opacity: 0;
+    pointer-events: none;
+}
+
+.mo-diapo[data-activa] .mo-toque {
+    animation: mo-toque 1.4s ease 2.6s forwards;
+}
+
+.mo-diapo[data-activa] .mo-globo__elegido {
+    animation: mo-elegido .8s ease 3.3s forwards;
+}
+
+@keyframes mo-toque {
+    0% { opacity: 0; transform: translate(4vmin, 5vmin) scale(1.2); }
+    40% { opacity: 1; transform: none; }
+    55% { opacity: 1; transform: scale(.78); }
+    100% { opacity: 0; transform: scale(1.5); }
+}
+
+/* Solo el botón que se toca va «posicionado» (por el dedo): con todos así, Chrome dejaba sin dibujar el de un mensaje
+   que se abre con su animación */
+.mo-globo__elegido {
+    position: relative;
+}
+
+@keyframes mo-elegido {
+    to { background: #d8f3e8; }
+}
+
+/* ---------- El QR, en una tarjeta blanca que late ---------- */
+
+.mo-qr {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1.8vmin;
+    margin: 0;
+    padding: 2.8vmin 2.8vmin 2.2vmin;
+    border-radius: 3.2vmin;
+    background: var(--blanco);
+    color: var(--tinta);
+    box-shadow: 0 0 0 0 rgba(0, 224, 160, .6), 0 2vmin 5vmin rgba(0, 0, 0, .35);
+}
+
+.mo-diapo[data-activa] .mo-qr {
+    animation: mo-saltar .9s var(--entrada) both, mo-latido 2.2s ease-out 1.4s infinite;
+    animation-delay: calc(var(--orden, 0) * 160ms + 150ms), 1.4s;
+}
+
+@keyframes mo-latido {
+    0% { box-shadow: 0 0 0 0 rgba(0, 224, 160, .6), 0 2vmin 5vmin rgba(0, 0, 0, .35); }
+    70% { box-shadow: 0 0 0 3.2vmin rgba(0, 224, 160, 0), 0 2vmin 5vmin rgba(0, 0, 0, .35); }
+    100% { box-shadow: 0 0 0 0 rgba(0, 224, 160, 0), 0 2vmin 5vmin rgba(0, 0, 0, .35); }
+}
+
+.mo-qr__codigo {
+    display: block;
+    width: min(40vmin, 46vh);
+    aspect-ratio: 1;
+}
+
+.mo-qr__codigo svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.mo-qr figcaption {
+    display: inline-flex;
+    align-items: center;
+    gap: 1vmin;
+    font-size: 2.7vmin;
+    font-weight: 700;
+}
+
+.mo-escanee {
+    display: inline-flex;
+    align-items: center;
+    gap: 1.2vmin;
+    margin: 0;
+    color: var(--claro);
+    font-size: 2.6vmin;
+    font-weight: 600;
+}
+
+.mo-diapo[data-activa] .mo-escanee .icono {
+    animation: mo-rebote 1.4s ease-in-out 1.2s infinite;
+}
+
+@keyframes mo-rebote {
+    0%, 100% { transform: none; }
+    50% { transform: translateY(-.9vmin); }
+}
+
+/* Los íconos del sitio (publico.parciales.icono) */
+.mo .icono {
+    flex: none;
+    width: 1.25em;
+    height: 1.25em;
+}
+
+/* ---------- El video ---------- */
+
+.mo-video {
+    height: min(70vmin, 100%);
+    aspect-ratio: 9 / 16;
+    overflow: hidden;
+    border-radius: 3.4vmin;
+    background: #000;
+    box-shadow: 0 0 0 .35vmin rgba(255, 255, 255, .14), 0 3vmin 7vmin rgba(0, 0, 0, .45);
+}
+
+.mo-video video {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+/* ---------- El pie, la pausa y la pantalla completa ---------- */
+
+.mo-pie {
+    position: absolute;
+    right: 5.5vmin;
+    bottom: max(3vmin, env(safe-area-inset-bottom));
+    left: 5.5vmin;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 2.4vmin;
+}
+
+.mo-marca {
+    display: inline-flex;
+    align-items: center;
+    gap: 1.3vmin;
+    font-stretch: 125%;
+    font-weight: 800;
+    letter-spacing: .08em;
+}
+
+.mo-marca img {
+    width: 5.2vmin;
+    height: 5.2vmin;
+}
+
+.mo-web {
+    color: var(--claro);
+    font-weight: 600;
+    letter-spacing: .02em;
+}
+
+.mo-pausa {
+    position: absolute;
+    top: 5.2vmin;
+    right: 5.5vmin;
+    z-index: 4;
+    margin: 0;
+    padding: .9vmin 2vmin;
+    border: 1px solid rgba(255, 255, 255, .3);
+    border-radius: 999px;
+    background: rgba(0, 17, 71, .7);
+    font-size: 2.1vmin;
+    font-weight: 600;
+}
+
+.mo-completa {
+    position: absolute;
+    bottom: max(2.6vmin, env(safe-area-inset-bottom));
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 4;
+    padding: 1vmin 2.2vmin;
+    border: 1px solid rgba(255, 255, 255, .3);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .1);
+    color: var(--blanco);
+    font: inherit;
+    font-size: 2vmin;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+[hidden] {
+    display: none !important;
+}
+
+/* En pausa, todo se queda quieto: la barra y lo que se movía en la pantalla */
+.mo[data-en-pausa] .mo-avance .actual span,
+.mo[data-en-pausa] .mo-diapo[data-activa] *,
+.mo[data-en-pausa] .mo-diapo[data-activa] *::after {
+    animation-play-state: paused !important;
+}
+
+/* Al salir, lo que se mostró se queda como estaba mientras la pantalla se apaga */
+.mo-diapo[data-saliendo] .mo-globo {
+    max-height: 60vmin;
+    margin-top: 1.1vmin;
+    padding-top: var(--relleno);
+    padding-bottom: var(--relleno);
+    opacity: 1;
+    transform: none;
+}
+
+.mo-diapo[data-saliendo] .mo-paso {
+    color: var(--blanco);
+}
+
+.mo-diapo[data-saliendo] .mo-paso b {
+    border-color: transparent;
+    background: var(--verde);
+    color: var(--azul);
+}
+
+/* ---------- La tablet parada: el texto arriba y lo que se mira abajo ---------- */
+
+@media (orientation: portrait) {
+    .mo-diapo {
+        inset: 9vmin 6vmin 14vmin;
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: auto minmax(0, 1fr);
+        align-content: center;
+        gap: 5vmin;
+        text-align: center;
+    }
+
+    .mo-titulo {
+        font-size: clamp(34px, 10vmin, 160px);
+    }
+
+    .mo-bajada {
+        margin-inline: auto;
+        font-size: 3.8vmin;
+    }
+
+    .mo-pasos {
+        width: fit-content;
+        margin-inline: auto;
+        text-align: left;
+    }
+
+    .mo-diapo--domicilio {
+        grid-template-rows: auto auto;
+    }
+
+    .mo-precios {
+        width: min(100%, 86vmin);
+    }
+
+    .mo-qr__codigo {
+        width: min(58vmin, 34vh);
+    }
+
+    .mo-cel,
+    .mo-video {
+        height: min(96vmin, 100%);
+    }
+}
+
+/* ---------- Quien pidió menos movimiento: sin el fondo ni las entradas ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+    .mo-fondo span,
+    .mo-diapo[data-activa] .mo-entra,
+    .mo-diapo[data-activa] .mo-salta,
+    .mo-diapo[data-activa] .mo-qr,
+    .mo-diapo[data-activa] .mo-escanee .icono,
+    .mo-etiqueta--promo::after {
+        animation: none !important;
+    }
+
+    .mo-globo {
+        max-height: 60vmin;
+        margin-top: 1.1vmin;
+        padding-top: var(--relleno);
+        padding-bottom: var(--relleno);
+        opacity: 1;
+        transform: none;
+    }
+}

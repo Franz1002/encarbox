@@ -62,6 +62,8 @@ final class VisitasSitio
         'google' => 'Google',
         'maps' => 'Google Maps',
         'youtube' => 'YouTube',
+        // Los QR de la tablet del mostrador (App\Services\PantallaMostrador)
+        'mostrador' => 'Tablet del mostrador',
         'otro' => 'Otros sitios',
         'directo' => 'Directo',
     ];
@@ -87,6 +89,7 @@ final class VisitasSitio
         'google' => 'google',
         'google_maps' => 'maps', 'googlemaps' => 'maps', 'maps' => 'maps', 'gmb' => 'maps', 'gbp' => 'maps',
         'youtube' => 'youtube', 'yt' => 'youtube',
+        'mostrador' => 'mostrador',
     ];
 
     /** Lo que dice utm_medium cuando es un anuncio pagado. */
