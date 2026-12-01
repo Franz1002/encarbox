@@ -137,7 +137,7 @@ class PromocionResource extends Resource
                 }),
             Textarea::make('mensaje')
                 ->label('Mensaje para el cliente')
-                ->helperText('Le llega desde el WhatsApp de la oficina, con «Ofrecer promoción» en Paquetes. De «usted». {nombre} se cambia por su primer nombre, {paquete} por el número de su paquete, {desde} por el precio más bajo con la promoción («Bs 10») y {horario} por el horario de atención.')
+                ->helperText('Le llega desde el WhatsApp de la oficina, con «Ofrecer promoción» en Paquetes. De «usted». {nombre} se cambia por su primer nombre, {paquete} por el número de su paquete, {precios} por los precios de cada tramo con la promoción («Bs 10, 15 o 20»), {desde} por el más bajo («Bs 10») y {horario} por el horario de atención.')
                 ->default(Promociones::MENSAJE_INICIAL)
                 ->required()
                 ->maxLength(1000)

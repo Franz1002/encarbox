@@ -264,6 +264,29 @@ class PromocionesTest extends TestCase
         $this->assertNull($paquete->domicilio_promocion_id);
     }
 
+    public function test_precios_dice_el_de_cada_tramo_con_la_promocion(): void
+    {
+        $con = fn (string $tipo, float $valor): string => Promociones::listaDePrecios(new Promocion(['tipo' => $tipo, 'valor' => $valor]));
+
+        // Los tramos de siempre: Bs 15, 20 y 25
+        $this->assertSame('Bs 10, 15 o 20', $con('monto', 5));
+        $this->assertSame('Bs 12, 16 o 20', $con('porcentaje', 20));
+        // Un porcentaje con centavos, como los escribe el sistema
+        $this->assertSame('Bs 13.50, 18 o 22.50', $con('porcentaje', 10));
+        // Un precio fijo: todos cuestan lo mismo, sin repetirlo
+        $this->assertSame('Bs 12', $con('precio', 12));
+        // «u» antes de un número que se lee con «o»
+        $this->assertSame('Bs 0, 3 u 8', $con('monto', 17));
+
+        // Con dos tramos
+        \App\Services\TarifaDomicilio::guardar(['tramos' => [['hasta_km' => 5, 'precio' => 15], ['hasta_km' => 10, 'precio' => 21]]]);
+        $this->assertSame('Bs 10 o 16', $con('monto', 5));
+
+        // {desde} sigue siendo el más bajo
+        $promocion = new Promocion(['tipo' => 'monto', 'valor' => 5, 'mensaje' => 'Desde {desde}; por {precios}.']);
+        $this->assertSame('Desde Bs 10; por Bs 10 o 16.', Promociones::mensaje($promocion, new Package(['destinatario_nombre' => 'Ana'])));
+    }
+
     public function test_ofrecer_promocion_muestra_el_mensaje_y_ya_le_escribi_lo_anota_en_sus_paquetes(): void
     {
         $promocion = $this->promocion(encendida: true);
@@ -276,14 +299,14 @@ class PromocionesTest extends TestCase
         $mensaje = Promociones::mensaje($promocion, $paquete);
         $this->assertSame(
             'Hola, María. Le escribimos de Encarbox: su paquete ENB-K3A7UV lo espera en nuestra oficina. '
-            . 'Como estos días no hay micros, hasta el sábado 5 de diciembre se lo llevamos a su casa desde Bs 10, más el '
-            . 'almacenaje de su paquete. Para pedirlo, toque «Quiero domicilio» en el mensaje de Encarbox (69769192) donde le '
-            . 'avisamos de su paquete. ¡Gracias!',
+            . 'Como estos días no hay micros ni trufis, hasta el sábado 5 de diciembre se lo llevamos a su casa por Bs 10, 15 '
+            . 'o 20 según la distancia, más el almacenaje de su paquete. Para pedirlo, toque «Quiero domicilio» en el mensaje '
+            . 'de Encarbox (69769192) con el que le avisamos de su paquete. ¡Gracias!',
             $mensaje,
         );
 
-        // El precio no va escrito en el mensaje: sale del descuento de la promoción (Bs 3 menos: desde Bs 12)
-        $this->assertStringContainsString('desde Bs 12, más el almacenaje', Promociones::mensaje($promocion->replicate()->fill(['valor' => 3]), $paquete));
+        // Los precios no van escritos en el mensaje: salen del descuento de la promoción (Bs 3 menos: 12, 17 o 22)
+        $this->assertStringContainsString('por Bs 12, 17 o 22 según la distancia', Promociones::mensaje($promocion->replicate()->fill(['valor' => 3]), $paquete));
 
         $pagina = Livewire::test(PaquetesEnOficina::class)
             ->assertActionVisible('promocion')

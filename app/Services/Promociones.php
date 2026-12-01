@@ -36,12 +36,13 @@ final class Promociones
 
     /**
      * El mensaje con el que viene una promoción nueva: se cambia al crearla. Desde el 1 de diciembre, el de la del paro
-     * de transporte, como lo escribió Franz. El precio no va escrito: {desde} sale del descuento que tenga la promoción.
+     * de transporte, como lo escribió Franz. Los precios no van escritos: {precios} sale del descuento que tenga la
+     * promoción («Bs 10, 15 o 20»).
      */
     public const MENSAJE_INICIAL = 'Hola, {nombre}. Le escribimos de Encarbox: su paquete {paquete} lo espera en nuestra oficina. '
-        . 'Como estos días no hay micros, hasta el sábado 5 de diciembre se lo llevamos a su casa desde {desde}, más el '
-        . 'almacenaje de su paquete. Para pedirlo, toque «Quiero domicilio» en el mensaje de Encarbox (69769192) donde le '
-        . 'avisamos de su paquete. ¡Gracias!';
+        . 'Como estos días no hay micros ni trufis, hasta el sábado 5 de diciembre se lo llevamos a su casa por {precios} '
+        . 'según la distancia, más el almacenaje de su paquete. Para pedirlo, toque «Quiero domicilio» en el mensaje de '
+        . 'Encarbox (69769192) con el que le avisamos de su paquete. ¡Gracias!';
 
     /**
      * La promoción encendida, o null. Se lee una vez por pedido: la lista de Paquetes la pregunta en cada fila.
@@ -113,8 +114,36 @@ final class Promociones
     }
 
     /**
+     * Los precios de cada tramo con la promoción, para el {precios} del mensaje: «Bs 10, 15 o 20». Sin repetir: con un
+     * precio fijo, todos los tramos cuestan lo mismo y queda «Bs 10». «u» antes de un número que se lee con «o» («Bs 3 u
+     * 8», «u 11»). Vacío sin tramos.
+     */
+    public static function listaDePrecios(Promocion $promocion): string
+    {
+        // Como los escribe el sistema (Bs 10, Bs 12.50), sin el «Bs» de cada uno
+        $precios = array_values(array_unique(array_map(
+            fn (array $t): string => substr(CobroDomicilio::bs(self::precio($promocion, (float) $t['precio'])), 3),
+            TarifaDomicilio::tramos(),
+        )));
+
+        if ($precios === []) {
+            return '';
+        }
+
+        $ultimo = (string) array_pop($precios);
+
+        if ($precios === []) {
+            return 'Bs ' . $ultimo;
+        }
+
+        $o = preg_match('/^(8|11(\.|$))/', $ultimo) ? ' u ' : ' o ';
+
+        return 'Bs ' . implode(', ', $precios) . $o . $ultimo;
+    }
+
+    /**
      * El mensaje para el cliente, con {nombre} (su primer nombre), {paquete}, {desde} (el precio más bajo con la
-     * promoción) y {horario}.
+     * promoción), {precios} (los de cada tramo con la promoción) y {horario}.
      */
     public static function mensaje(Promocion $promocion, Package $paquete): string
     {
@@ -125,6 +154,7 @@ final class Promociones
             '{nombre}' => $primerNombre,
             '{paquete}' => (string) $paquete->codigo,
             '{desde}' => $desde !== null ? CobroDomicilio::bs($desde) : '',
+            '{precios}' => self::listaDePrecios($promocion),
             '{horario}' => PaquetesSinRecoger::horario(),
         ]);
 
