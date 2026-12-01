@@ -197,8 +197,9 @@ class VendedoresTest extends TestCase
             // Lo entregado de hace más de 30 días, o de otro vendedor: no
             ->assertDontSee([$viejo->codigo, 'Paquete Viejo', $ajeno->codigo, 'De Otra Tienda'])
             ->assertSee([$esperaHace->codigo, 'Espera Hace Mucho'])
-            // Sin montos ni celulares
-            ->assertDontSee(['Bs', '15.00', '70000001', '70000099']);
+            // Sin montos ni celulares. «Bs » y «Bs.», no «Bs» suelto: la ficha cifrada del contador de visitas (y el token
+            // de los formularios) son letras al azar, y a veces traen «Bs» (la prueba fallaba una de cada diez veces)
+            ->assertDontSee(['Bs ', 'Bs.', '15.00', '70000001', '70000099']);
 
         $this->assertStringContainsString('no-store', (string) $respuesta->headers->get('Cache-Control'));
         $html = (string) $respuesta->getContent();
