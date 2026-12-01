@@ -51,8 +51,12 @@
                 </li>
                 <li>Pon en la impresora la hoja adhesiva para impresora de tinta (mate o brillante).</li>
                 <li>
-                    En la ventana de imprimir: el mismo tamaño de papel; en «Escala», «Predeterminada», «Tamaño real» o
-                    100 % (nunca «Ajustar»); y en «Copias», cuántas hojas.
+                    En la ventana de imprimir, el mismo tamaño de papel. El oficio (21,6 × 33 cm) puede salir como
+                    «8.5 x 13»: «Legal» es más largo.
+                </li>
+                <li>
+                    En «Escala», «Predeterminada», «Tamaño real» o 100 % (nunca «Ajustar»), y en «Copias», cuántas
+                    hojas.
                 </li>
                 <li>Si la hoja es brillante, déjala secar unos minutos antes de tocarla.</li>
                 <li>Recorta por las líneas punteadas.</li>

@@ -46,9 +46,31 @@ class EtiquetasVendedoresTest extends TestCase
         // 4 líneas verticales y 11 horizontales: el contorno y entre cada etiqueta
         $this->assertSame(4, substr_count($html, 'class="corte-v"'));
         $this->assertSame(11, substr_count($html, 'class="corte-h"'));
-        $this->assertSame(30, substr_count($html, 'PAQUETE PARA ENTREGAR'));
-        foreach (['Para', 'Celular', 'Qué es', 'encarbox.org'] as $texto) {
+        $this->assertSame(30, substr_count($html, 'class="etv__linea etv__l2"'));
+        foreach (['Para', 'Celular', 'encarbox.org'] as $texto) {
             $this->assertStringContainsString($texto, $html);
+        }
+    }
+
+    public function test_sin_la_franja_azul_y_solo_para_quien_es_y_su_celular(): void
+    {
+        // Franz, 1 de diciembre, después de imprimirlas: la franja azul no salió bien en la impresora de tinta, y
+        // «PAQUETE PARA ENTREGAR» y «Qué es» no hacían falta: mejor más espacio para escribir
+        $html = view('pdf.etiquetas-vendedores', [
+            'papel' => EtiquetasVendedoresController::PAPELES['a4'],
+            'icono' => public_path('img/pwa/icono-192.png'),
+        ])->render();
+
+        $this->assertStringNotContainsString('PAQUETE PARA ENTREGAR', $html);
+        $this->assertStringNotContainsString('Qué es', $html);
+        $this->assertSame(27, substr_count($html, 'class="etv__linea etv__l2"'));
+        $this->assertSame(0, substr_count($html, 'etv__l3'));
+
+        // Ningún fondo de color: solo el blanco de la etiqueta
+        preg_match_all('/background(?:-color)?\s*:\s*([^;]+);/i', $html, $fondos);
+        $this->assertNotEmpty($fondos[1]);
+        foreach ($fondos[1] as $fondo) {
+            $this->assertContains(strtolower(trim($fondo)), ['#fff', '#ffffff', 'white'], $fondo);
         }
     }
 
@@ -108,6 +130,8 @@ class EtiquetasVendedoresTest extends TestCase
             $this->assertStringContainsString($detalle, $html);
         }
         $this->assertStringContainsString('nunca «Ajustar»', $html);
+        // Cómo se llama el oficio en la lista de la impresora (Franz no lo encontraba, 1 de diciembre)
+        $this->assertStringContainsString('«8.5 x 13»', $html);
 
         // En el menú, debajo de Vendedores
         Livewire::test(EtiquetasVendedores::class)->assertSee('Recorta por las líneas punteadas.');

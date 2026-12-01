@@ -8,8 +8,8 @@ use Filament\Pages\Page;
 
 /**
  * Vendedores → Etiquetas en blanco (27 de noviembre, a pedido de Franz): etiquetas de 6 × 3 cm para regalarles a los
- * vendedores. Las llenan con lapicero (para quién es, su celular y qué es), las pegan en sus paquetes en su casa y la
- * oficina solo pasa a recogerlos. Aquí se ven como salen y se imprimen en una hoja adhesiva de la impresora de tinta,
+ * vendedores. Las llenan con lapicero (para quién es y su celular), las pegan en sus paquetes en su casa y la oficina
+ * solo pasa a recogerlos. Aquí se ven como salen y se imprimen en una hoja adhesiva de la impresora de tinta,
  * carta, oficio o A4 (el PDF lo arma EtiquetasVendedoresController). La usan quienes ven Vendedores.
  */
 class EtiquetasVendedores extends Page
