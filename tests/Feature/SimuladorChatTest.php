@@ -79,7 +79,8 @@ class SimuladorChatTest extends TestCase
         $paquete = SimuladorChat::paquete();
 
         // El aviso: la plantilla de Meta con sus variables puestas, el PDF y los botones
-        $this->assertStringStartsWith('Hola, María Fernández. Tienda Sol le envió un paquete', $guion['aviso']['texto']);
+        // El cliente de ejemplo es un varón (lo pidió Franz)
+        $this->assertStringStartsWith('Hola, Alejandro Vargas. Tienda Sol le envió un paquete', $guion['aviso']['texto']);
         $this->assertStringContainsString("Número de paquete: ENB-K3A7UV\nAlmacenaje: Bs 3 por semana, se paga al recogerlo.", $guion['aviso']['texto']);
         $this->assertStringContainsString('de lunes a viernes de 9:00 a 19:00', $guion['aviso']['texto']);
         $this->assertStringNotContainsString('{{', $guion['aviso']['texto']);
@@ -97,6 +98,7 @@ class SimuladorChatTest extends TestCase
 
         // Sin promoción: Bs 15 del primer tramo más Bs 3 de almacenaje, y la entrega el siguiente día hábil
         $this->assertStringContainsString('*La entrega a domicilio de su paquete ENB-K3A7UV cuesta Bs 18.*', $guion['cobro']);
+        $this->assertStringContainsString('Hola, Alejandro Vargas. Le escribimos de Encarbox.', $guion['cobro']);
         $this->assertStringContainsString('Confirmamos su pago de Bs 18.', $guion['pagoConfirmado']);
         $this->assertStringContainsString('el martes 1 de diciembre', $guion['pagoConfirmado']);
         $this->assertStringContainsString(url('/seguimiento/ENB-K3A7UV'), $guion['oficina']);
