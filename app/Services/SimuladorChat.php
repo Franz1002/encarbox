@@ -14,9 +14,9 @@ use App\Support\Domicilio;
  * aviso con sus botones y, al tocar como cliente, cada respuesta del sistema.
  *
  * Los textos son los de verdad, de donde los saca el sistema (la plantilla del aviso, Respuestas y CobroDomicilio), con
- * un paquete de ejemplo que no se guarda: los datos de ejemplo de la plantilla (María Fernández, Tienda Sol,
- * ENB-K3A7UV). El precio del domicilio es el del primer tramo, con la promoción encendida si hay una, más el almacenaje,
- * como lo cobra el sistema. Nada de esto se guarda ni sale del celular: la página solo muestra.
+ * un paquete de ejemplo que no se guarda: el cliente es Alejandro Vargas, y el remitente y el número, los del ejemplo de
+ * la plantilla (Tienda Sol, ENB-K3A7UV). El precio del domicilio es el del primer tramo, con la promoción encendida si
+ * hay una, más el almacenaje, como lo cobra el sistema. Nada de esto se guarda ni sale del celular: la página solo muestra.
  */
 final class SimuladorChat
 {
@@ -26,6 +26,12 @@ final class SimuladorChat
     /** Cuánto tarda lo que en verdad manda el personal: el cobro y el pago confirmado. */
     public const SEGUNDOS_PERSONAL = 4;
 
+    /**
+     * El cliente de ejemplo. Un varón, a pedido de Franz (1 de diciembre): el del ejemplo de la plantilla de Meta, María
+     * Fernández, sigue en PlantillasNuevas, que es lo que se le mandó a Meta.
+     */
+    public const DESTINATARIO = 'Alejandro Vargas';
+
     /** El paquete de ejemplo, sin guardar: las funciones de los textos lo leen como a uno de verdad. */
     public static function paquete(): Package
     {
@@ -33,7 +39,7 @@ final class SimuladorChat
 
         return (new Package())->forceFill([
             'codigo' => PlantillasNuevas::EJEMPLOS['numero_paquete'],
-            'destinatario_nombre' => PlantillasNuevas::EJEMPLOS['nombre_destinatario'],
+            'destinatario_nombre' => self::DESTINATARIO,
             'remitente_nombre' => PlantillasNuevas::EJEMPLOS['nombre_remitente'],
             'costo_almacenaje' => $almacenaje,
             'domicilio_monto' => self::precios()['precio'],
