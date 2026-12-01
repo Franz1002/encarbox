@@ -8,9 +8,9 @@ use Illuminate\Http\Response;
 
 /**
  * Las etiquetas en blanco para regalarles a los vendedores (27 de noviembre, a pedido de Franz): las llenan con
- * lapicero (para quién es, su celular y qué es), las pegan en sus paquetes en su casa y la oficina solo pasa a
- * recogerlos. Un PDF de una hoja adhesiva entera, carta, oficio o A4 (?papel=), con etiquetas de 60 × 30 mm, para la
- * impresora de tinta de la oficina, que se recorta por las líneas. No lleva datos de nadie.
+ * lapicero (para quién es y su celular), las pegan en sus paquetes en su casa y la oficina solo pasa a recogerlos. Un
+ * PDF de una hoja adhesiva entera, carta, oficio o A4 (?papel=), con etiquetas de 60 × 30 mm, para la impresora de
+ * tinta de la oficina, que se recorta por las líneas. No lleva datos de nadie.
  *
  * Una sola hoja, porque todas son iguales: cuántas se imprimen se elige en «Copias», en la ventana de imprimir. Y le
  * pide al visor que la imprima en tamaño real (PrintScaling None): achicada para entrar en la hoja, cada etiqueta
