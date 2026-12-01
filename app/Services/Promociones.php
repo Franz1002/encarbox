@@ -34,10 +34,14 @@ final class Promociones
         'precio' => 'Precio fijo',
     ];
 
-    /** El mensaje con el que viene una promoción nueva: se cambia al crearla. */
+    /**
+     * El mensaje con el que viene una promoción nueva: se cambia al crearla. Desde el 1 de diciembre, el de la del paro
+     * de transporte, como lo escribió Franz. El precio no va escrito: {desde} sale del descuento que tenga la promoción.
+     */
     public const MENSAJE_INICIAL = 'Hola, {nombre}. Le escribimos de Encarbox: su paquete {paquete} lo espera en nuestra oficina. '
-        . 'Estos días se lo llevamos a su casa desde {desde}, más el almacenaje de su paquete. '
-        . 'Para pedirlo, toque «Quiero domicilio» en el mensaje de Encarbox donde le avisamos de su paquete. ¡Gracias!';
+        . 'Como estos días no hay micros, hasta el sábado 5 de diciembre se lo llevamos a su casa desde {desde}, más el '
+        . 'almacenaje de su paquete. Para pedirlo, toque «Quiero domicilio» en el mensaje de Encarbox (69769192) donde le '
+        . 'avisamos de su paquete. ¡Gracias!';
 
     /**
      * La promoción encendida, o null. Se lee una vez por pedido: la lista de Paquetes la pregunta en cada fila.
