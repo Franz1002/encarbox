@@ -276,10 +276,14 @@ class PromocionesTest extends TestCase
         $mensaje = Promociones::mensaje($promocion, $paquete);
         $this->assertSame(
             'Hola, María. Le escribimos de Encarbox: su paquete ENB-K3A7UV lo espera en nuestra oficina. '
-            . 'Estos días se lo llevamos a su casa desde Bs 10, más el almacenaje de su paquete. '
-            . 'Para pedirlo, toque «Quiero domicilio» en el mensaje de Encarbox donde le avisamos de su paquete. ¡Gracias!',
+            . 'Como estos días no hay micros, hasta el sábado 5 de diciembre se lo llevamos a su casa desde Bs 10, más el '
+            . 'almacenaje de su paquete. Para pedirlo, toque «Quiero domicilio» en el mensaje de Encarbox (69769192) donde le '
+            . 'avisamos de su paquete. ¡Gracias!',
             $mensaje,
         );
+
+        // El precio no va escrito en el mensaje: sale del descuento de la promoción (Bs 3 menos: desde Bs 12)
+        $this->assertStringContainsString('desde Bs 12, más el almacenaje', Promociones::mensaje($promocion->replicate()->fill(['valor' => 3]), $paquete));
 
         $pagina = Livewire::test(PaquetesEnOficina::class)
             ->assertActionVisible('promocion')
