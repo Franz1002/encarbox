@@ -295,21 +295,10 @@ class ProcesadorWebhook
         return null;
     }
 
-    /** Dónde y cuándo retirarlo en la oficina, lo de siempre de "Retiro en oficina". */
+    /** Dónde y cuándo retirarlo en la oficina, lo de siempre de "Retiro en oficina" (Respuestas::oficina). */
     private function textoOficina(?Package $paquete, string $codigo): string
     {
-        $sitio = config('encarbox.sitio');
-
-        return "Perfecto. Puede retirar su paquete{$codigo} en nuestra oficina.\n\n"
-            . "Dirección: {$sitio['direccion']}.\n"
-            . "Horario: {$sitio['horario']}.\n"
-            . "Ver en el mapa: {$sitio['mapa_url']}\n\n"
-            . 'Presente su número de paquete y su número de celular. '
-            // Como en Entregar paquete: si retira otra persona, se anotan su nombre y su carnet
-            . 'Si lo recoge otra persona, debe presentar los mismos datos y además su carnet de identidad. '
-            . 'El almacenaje se paga al retirar.'
-            // El seguimiento en la web (App\Services\SeguimientoPaquete), si se sabe de qué paquete se trata
-            . ($paquete ? "\n\nPuede ver su paquete aquí: " . SeguimientoPaquete::enlace($paquete) : '');
+        return Respuestas::oficina($paquete, $codigo);
     }
 
     private function pedirUbicacion(string $telefono, ?Package $paquete, string $codigo): array
@@ -332,12 +321,7 @@ class ProcesadorWebhook
 
         $paquete?->update(['domicilio_estado' => 'esperando_ubicacion']);
 
-        return $this->api->enviarPedidoUbicacion(
-            $telefono,
-            "Con gusto se lo llevamos. Para coordinar la entrega de su paquete{$codigo}, "
-            . 'toque el botón de abajo y comparta la ubicación donde desea recibirlo.',
-            $paquete?->id,
-        );
+        return $this->api->enviarPedidoUbicacion($telefono, Respuestas::pedirUbicacion($codigo), $paquete?->id);
     }
 
     /**
@@ -410,12 +394,7 @@ class ProcesadorWebhook
 
         $registro->update(['package_id' => $paquete->id]);
 
-        $this->api->enviarTexto(
-            $registro->telefono,
-            "Gracias, recibimos su ubicación.\n\n"
-            . 'Ahora escriba una referencia del lugar (por ejemplo: casa de dos pisos, portón negro, frente a la tienda).',
-            $paquete->id,
-        );
+        $this->api->enviarTexto($registro->telefono, Respuestas::ubicacionRecibida(), $paquete->id);
 
         return true;
     }
@@ -447,13 +426,7 @@ class ProcesadorWebhook
         AvisosCelular::avisar('pedido', $paquete);
 
         // Sin fecha: el día de entrega se le confirma cuando su pago está verificado
-        $this->api->enviarTexto(
-            $registro->telefono,
-            "Listo, registramos su pedido de entrega a domicilio.\n\n"
-            . "Antes de la entrega le confirmaremos el costo por este medio.\n"
-            . 'Consultas: WhatsApp 62208746 o 67547583.',
-            $paquete->id,
-        );
+        $this->api->enviarTexto($registro->telefono, Respuestas::pedidoRegistrado(), $paquete->id);
 
         return true;
     }
@@ -488,12 +461,7 @@ class ProcesadorWebhook
         AvisosCelular::avisar('comprobante', $paquete);
 
         try {
-            $this->api->enviarTexto(
-                $registro->telefono,
-                "Recibimos su comprobante del paquete {$paquete->codigo}.\n\n"
-                . 'Vamos a verificar el pago y le confirmaremos la entrega por este medio.',
-                $paquete->id,
-            );
+            $this->api->enviarTexto($registro->telefono, Respuestas::comprobanteRecibido($paquete->codigo), $paquete->id);
         } finally {
             // El archivo se baja al final: si WhatsApp tarda, el cliente ya tiene su respuesta. Y aunque la respuesta
             // falle: el comprobante es lo que el personal tiene que mirar

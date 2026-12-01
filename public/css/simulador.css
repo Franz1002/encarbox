@@ -1,0 +1,1176 @@
+/*
+ * El simulador del chat de WhatsApp para grabar videos (resources/views/publico/simulador.blade.php): en el celular se
+ * ve como el chat de Encarbox en el WhatsApp de un cliente, con su tema claro. En la computadora, del ancho de un
+ * celular, al centro.
+ */
+
+:root {
+    --sim-fondo: #efeae2;
+    --sim-entra: #ffffff;
+    --sim-sale: #d9fdd3;
+    --sim-texto: #111b21;
+    --sim-gris: #667781;
+    --sim-icono: #54656f;
+    --sim-enlace: #027eb5;
+    --sim-leido: #53bdeb;
+    --sim-verde: #1daa61;
+    --sim-verde-texto: #008069;
+    --sim-linea: #e9edef;
+    --sim-sombra: 0 1px .5px rgba(11, 20, 26, .13);
+}
+
+* {
+    box-sizing: border-box;
+}
+
+[hidden] {
+    display: none !important;
+}
+
+html,
+body {
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+    background: #d1d7db;
+}
+
+body {
+    font-family: Roboto, "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+    color: var(--sim-texto);
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    /* Mantener apretado no selecciona texto ni abre el menú del navegador (el nombre abre el del simulador) */
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: manipulation;
+}
+
+input {
+    -webkit-user-select: text;
+    user-select: text;
+}
+
+button {
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: 0;
+    margin: 0;
+    padding: 0;
+    cursor: pointer;
+}
+
+.sim {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    max-width: 480px;
+    margin: 0 auto;
+    overflow: hidden;
+    background: var(--sim-fondo);
+}
+
+@media (min-width: 520px) {
+    .sim {
+        box-shadow: 0 0 0 1px rgba(11, 20, 26, .06), 0 12px 40px rgba(11, 20, 26, .2);
+    }
+}
+
+/* ── Arriba ───────────────────────────────────────────────────────────────────────────────────────────────────────── */
+
+.sim-cabecera {
+    position: relative;
+    z-index: 2;
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: calc(62px + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) 4px 0 2px;
+    background: #ffffff;
+    color: #0a0a0a;
+    box-shadow: 0 1px 0 rgba(11, 20, 26, .07);
+}
+
+.sim-icono {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    color: #1f2c33;
+}
+
+.sim-icono svg {
+    width: 24px;
+    height: 24px;
+}
+
+.sim-icono:active {
+    background: rgba(11, 20, 26, .08);
+}
+
+.sim-avatar {
+    flex: none;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    object-fit: cover;
+}
+
+.sim-quien {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 6px 4px 6px 10px;
+    line-height: 1.2;
+    touch-action: none;
+}
+
+.sim-quien strong {
+    overflow: hidden;
+    font-size: 17.5px;
+    font-weight: 500;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.sim-quien span {
+    margin-top: 2px;
+    overflow: hidden;
+    font-size: 13px;
+    color: var(--sim-gris);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+/* En un celular angosto, los íconos de arriba más juntos: así «Cuenta de empresa» entra en un renglón */
+@media (max-width: 380px) {
+    .sim-cabecera .sim-icono {
+        width: 40px;
+    }
+}
+
+/* ── El chat ──────────────────────────────────────────────────────────────────────────────────────────────────────── */
+
+.sim-chat {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    scrollbar-width: none;
+}
+
+.sim-chat::-webkit-scrollbar {
+    display: none;
+}
+
+.sim-lista {
+    display: flex;
+    flex-direction: column;
+    padding: 6px 10px 8px;
+}
+
+.sim-chip {
+    align-self: center;
+    margin: 8px 0 6px;
+    padding: 5px 12px;
+    border-radius: 8px;
+    background: #ffffff;
+    font-size: 12.5px;
+    color: var(--sim-icono);
+    box-shadow: var(--sim-sombra);
+}
+
+.sim-meta {
+    align-self: center;
+    max-width: 90%;
+    margin: 4px 0 8px;
+    padding: 7px 12px;
+    border-radius: 8px;
+    background: #fdf4c5;
+    font-size: 12.5px;
+    line-height: 1.4;
+    color: var(--sim-icono);
+    text-align: center;
+    box-shadow: var(--sim-sombra);
+}
+
+.sim-meta svg {
+    width: 13px;
+    height: 13px;
+    margin-right: 4px;
+    vertical-align: -2px;
+}
+
+.sim-msj {
+    display: flex;
+    margin-top: 2px;
+}
+
+.sim-msj--cola {
+    margin-top: 10px;
+}
+
+.sim-msj--entra {
+    justify-content: flex-start;
+    padding-left: 8px;
+}
+
+.sim-msj--sale {
+    justify-content: flex-end;
+    padding-right: 8px;
+}
+
+.sim-globo {
+    position: relative;
+    max-width: 82%;
+    border-radius: 10px;
+    background: var(--sim-entra);
+    box-shadow: var(--sim-sombra);
+    animation: sim-llega .2s ease-out;
+}
+
+.sim-msj--sale .sim-globo {
+    background: var(--sim-sale);
+}
+
+/* El piquito del primero de cada tanda, arriba: a la izquierda lo que llega, a la derecha lo que sale */
+.sim-msj--entra.sim-msj--cola .sim-globo {
+    border-top-left-radius: 0;
+}
+
+.sim-msj--sale.sim-msj--cola .sim-globo {
+    border-top-right-radius: 0;
+}
+
+.sim-msj--cola .sim-globo::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    width: 8px;
+    height: 13px;
+}
+
+.sim-msj--entra.sim-msj--cola .sim-globo::before {
+    left: -8px;
+    background: var(--sim-entra);
+    clip-path: polygon(0 0, 100% 0, 100% 100%);
+}
+
+.sim-msj--sale.sim-msj--cola .sim-globo::before {
+    right: -8px;
+    background: var(--sim-sale);
+    clip-path: polygon(0 0, 100% 0, 0 100%);
+}
+
+.sim-contenido {
+    position: relative;
+    padding: 6px 7px 8px 9px;
+}
+
+.sim-texto {
+    font-size: 15.5px;
+    line-height: 1.38;
+    overflow-wrap: anywhere;
+}
+
+.sim-texto strong {
+    font-weight: 700;
+}
+
+/* El número de paquete no se parte en dos renglones */
+.sim-codigo {
+    white-space: nowrap;
+}
+
+.sim-texto a {
+    color: var(--sim-enlace);
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 2px;
+}
+
+/* El lugar de la hora al final del último renglón, como en WhatsApp */
+.sim-hueco {
+    display: inline-block;
+    width: 44px;
+    height: 1px;
+}
+
+.sim-msj--sale .sim-hueco {
+    width: 64px;
+}
+
+.sim-hora {
+    position: absolute;
+    right: 8px;
+    bottom: 5px;
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 11px;
+    line-height: 1;
+    color: var(--sim-gris);
+    white-space: nowrap;
+}
+
+/* Sobre una foto o un mapa, en blanco */
+.sim-hora--sobre {
+    right: 10px;
+    bottom: 8px;
+    z-index: 1;
+    color: #ffffff;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, .55);
+}
+
+.sim-ticks {
+    width: 17px;
+    height: 11px;
+    fill: none;
+    stroke: #8696a0;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.sim-hora--sobre .sim-ticks {
+    stroke: #ffffff;
+}
+
+.sim-ticks--enviado .sim-ticks__otro {
+    display: none;
+}
+
+.sim-ticks.sim-ticks--leido {
+    stroke: var(--sim-leido);
+}
+
+/* Lo que se cita al tocar un botón del aviso */
+.sim-cita {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 190px;
+    margin: -2px -3px 5px -5px;
+    padding: 6px 10px 7px;
+    border-left: 4px solid #06a884;
+    border-radius: 7px;
+    background: rgba(11, 20, 26, .055);
+    font-size: 13.5px;
+    line-height: 1.3;
+}
+
+.sim-cita b {
+    font-size: 13px;
+    font-weight: 600;
+    color: #06a884;
+}
+
+.sim-cita span {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    overflow: hidden;
+    color: var(--sim-icono);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.sim-cita svg {
+    flex: none;
+    width: 15px;
+    height: 15px;
+}
+
+/* ── El aviso: el PDF, el texto, el pie y sus botones ─────────────────────────────────────────────────────────────── */
+
+.sim-globo--plantilla {
+    width: 330px;
+    max-width: 86%;
+}
+
+.sim-doc {
+    margin: 3px 3px 0;
+    overflow: hidden;
+    border-radius: 7px;
+    background: #f0f2f5;
+}
+
+.sim-doc__vista {
+    height: 112px;
+    overflow: hidden;
+    border-bottom: 1px solid #e2e6ea;
+    background: #ffffff;
+}
+
+.sim-doc__barra {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 10px 3px;
+}
+
+.sim-doc__icono {
+    flex: none;
+    width: 26px;
+    height: 32px;
+}
+
+.sim-doc__nombre {
+    overflow: hidden;
+    font-size: 14.5px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.sim-doc__datos {
+    padding: 0 10px 8px 46px;
+    font-size: 12px;
+    color: var(--sim-gris);
+}
+
+.sim-pie {
+    margin-top: 7px;
+    font-size: 13px;
+    line-height: 1.3;
+    color: var(--sim-gris);
+}
+
+.sim-botones {
+    border-top: 1px solid var(--sim-linea);
+}
+
+.sim-botones button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 44px;
+    padding: 9px 12px;
+    font-size: 15px;
+    font-weight: 500;
+    color: var(--sim-enlace);
+}
+
+.sim-botones button + button {
+    border-top: 1px solid var(--sim-linea);
+}
+
+.sim-botones button:active {
+    background: rgba(11, 20, 26, .06);
+}
+
+.sim-botones svg {
+    flex: none;
+    width: 18px;
+    height: 18px;
+}
+
+/* La vista previa del ticket en PDF (resources/views/pdf/ticket.blade.php) */
+.sim-tk {
+    font-family: Helvetica, Arial, sans-serif;
+    color: #0b1b4d;
+}
+
+.sim-tk__cabeza {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 12px;
+    background: #001147;
+}
+
+.sim-tk__cabeza img {
+    width: auto;
+    height: 16px;
+}
+
+.sim-tk__cabeza span {
+    font-size: 7.5px;
+    color: #c8d2ee;
+}
+
+.sim-tk__codigo {
+    margin: 8px 12px 6px;
+    padding: 5px 10px 6px;
+    border-radius: 6px;
+    background: #e3faf2;
+    text-align: center;
+}
+
+.sim-tk__codigo small {
+    display: block;
+    font-size: 7px;
+    font-weight: 700;
+    color: #00785a;
+    text-transform: uppercase;
+    letter-spacing: .06em;
+}
+
+.sim-tk__codigo b {
+    display: block;
+    font-size: 16px;
+    color: #001147;
+    letter-spacing: .04em;
+}
+
+.sim-tk__fila {
+    display: flex;
+    justify-content: space-between;
+    margin: 0 12px;
+    padding: 3px 0;
+    border-bottom: 1px solid #eef1f6;
+    font-size: 8px;
+}
+
+.sim-tk__fila span {
+    color: #4a5885;
+}
+
+/* ── Fotos y ubicaciones ──────────────────────────────────────────────────────────────────────────────────────────── */
+
+.sim-imagen {
+    margin: 3px 3px 0;
+    overflow: hidden;
+    border-radius: 7px;
+}
+
+.sim-globo--imagen {
+    width: 290px;
+    max-width: 82%;
+}
+
+/* El QR del cobro, de ejemplo */
+.sim-qr {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 14px 12px 12px;
+    background: #ffffff;
+    border: 1px solid var(--sim-linea);
+    border-radius: 7px;
+}
+
+.sim-qr__marca {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 15px;
+    font-weight: 700;
+    color: #001147;
+}
+
+.sim-qr__marca img {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+}
+
+.sim-qr__codigo svg {
+    display: block;
+    width: 172px;
+    height: 172px;
+}
+
+.sim-qr__monto {
+    font-size: 16px;
+    font-weight: 700;
+}
+
+.sim-qr__ejemplo {
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: #fef3c7;
+    font-size: 11.5px;
+    color: #92400e;
+}
+
+/* Lo que manda el cliente: una foto o su ubicación, con la hora encima */
+.sim-globo--foto,
+.sim-globo--mapa {
+    padding: 3px;
+}
+
+.sim-foto {
+    position: relative;
+    width: 225px;
+    max-width: 100%;
+    height: 300px;
+    overflow: hidden;
+    border-radius: 7px;
+    background: #d9dee2;
+}
+
+.sim-foto svg,
+.sim-foto img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.sim-foto::after,
+.sim-mapa::after {
+    content: '';
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 38px;
+    background: linear-gradient(transparent, rgba(0, 0, 0, .32));
+}
+
+.sim-mapa {
+    position: relative;
+    width: 252px;
+    max-width: 100%;
+    height: 148px;
+    overflow: hidden;
+    border-radius: 7px;
+    /* Una parte del mapa del sitio sin la marca de la oficina */
+    background: #e9edf2 url(../img/sitio/mapa-oficina.webp) no-repeat 20% 45% / 230% auto;
+}
+
+.sim-pin {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 26px;
+    height: 36px;
+    transform: translate(-50%, -100%);
+    filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .3));
+}
+
+.sim-pin svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+/* ── Abajo: donde se escribe ──────────────────────────────────────────────────────────────────────────────────────── */
+
+.sim-barra {
+    flex: none;
+    display: flex;
+    align-items: flex-end;
+    gap: 6px;
+    padding: 6px 6px calc(8px + env(safe-area-inset-bottom));
+}
+
+.sim-entrada {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    min-height: 48px;
+    padding: 0 4px;
+    border-radius: 24px;
+    background: #ffffff;
+    box-shadow: var(--sim-sombra);
+}
+
+.sim-icono--chico {
+    width: 40px;
+    height: 40px;
+    color: var(--sim-icono);
+}
+
+.sim-entrada input {
+    flex: 1;
+    min-width: 0;
+    padding: 10px 4px;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    font: inherit;
+    font-size: 17px;
+    color: var(--sim-texto);
+}
+
+.sim-entrada input::placeholder {
+    color: #8696a0;
+}
+
+.sim-enviar {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: var(--sim-verde);
+    color: #ffffff;
+    box-shadow: 0 1px 3px rgba(11, 20, 26, .2);
+}
+
+.sim-enviar svg {
+    grid-area: 1 / 1;
+    width: 24px;
+    height: 24px;
+    transition: transform .15s ease, opacity .15s ease;
+}
+
+.sim-enviar__flecha {
+    opacity: 0;
+    transform: scale(.4);
+}
+
+.sim-barra--texto .sim-enviar__mic {
+    opacity: 0;
+    transform: scale(.4);
+}
+
+.sim-barra--texto .sim-enviar__flecha {
+    opacity: 1;
+    transform: none;
+}
+
+.sim-barra--texto [data-camara] {
+    display: none;
+}
+
+/* ── Lo que se abre encima ────────────────────────────────────────────────────────────────────────────────────────── */
+
+.sim-pantalla {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    background: #ffffff;
+    animation: sim-entra-pantalla .22s ease-out;
+}
+
+.sim-pantalla__cabeza {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: calc(60px + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) 6px 0 4px;
+    border-bottom: 1px solid var(--sim-linea);
+    font-size: 19px;
+}
+
+.sim-pantalla__cabeza strong {
+    font-weight: 500;
+}
+
+/* «Enviar ubicación»: el mapa con el punto azul de dónde está */
+.sim-ubicacion__mapa {
+    position: relative;
+    flex: 1;
+    min-height: 180px;
+    isolation: isolate;
+    background: #e9edf2 url(../img/sitio/mapa-oficina.webp) no-repeat 12% 40% / cover;
+}
+
+.sim-ubicacion__mapa::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    z-index: -1;
+    width: 120px;
+    height: 120px;
+    margin: -60px 0 0 -60px;
+    border: 1px solid rgba(26, 115, 232, .35);
+    border-radius: 50%;
+    background: rgba(26, 115, 232, .12);
+}
+
+.sim-punto {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 20px;
+    height: 20px;
+    margin: -10px 0 0 -10px;
+    border: 3px solid #ffffff;
+    border-radius: 50%;
+    background: #1a73e8;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, .35);
+}
+
+.sim-punto::before {
+    content: '';
+    position: absolute;
+    inset: -3px;
+    z-index: -1;
+    border-radius: 50%;
+    background: rgba(26, 115, 232, .4);
+    animation: sim-pulso 1.8s ease-out infinite;
+}
+
+.sim-ubicacion__filas {
+    flex: none;
+    padding: 6px 0 calc(12px + env(safe-area-inset-bottom));
+    background: #ffffff;
+}
+
+.sim-fila {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    width: 100%;
+    padding: 12px 18px;
+    text-align: left;
+}
+
+.sim-fila:active {
+    background: rgba(11, 20, 26, .05);
+}
+
+.sim-fila--apagada {
+    opacity: .5;
+}
+
+.sim-fila__icono {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    background: var(--sim-verde);
+    color: #ffffff;
+}
+
+.sim-fila__icono--vivo {
+    background: #e7f6ee;
+    color: var(--sim-verde);
+}
+
+.sim-fila__icono svg {
+    width: 22px;
+    height: 22px;
+}
+
+.sim-fila__texto b {
+    display: block;
+    font-size: 16px;
+    font-weight: 500;
+}
+
+.sim-fila:not(.sim-fila--apagada) .sim-fila__texto b {
+    color: var(--sim-verde-texto);
+}
+
+.sim-fila__texto small {
+    display: block;
+    margin-top: 2px;
+    font-size: 13.5px;
+    color: var(--sim-gris);
+}
+
+/* Las hojas: el 📎, el menú del simulador y la ayuda */
+.sim-hoja {
+    position: absolute;
+    inset: 0;
+    z-index: 25;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+}
+
+.sim-hoja__fondo {
+    position: absolute;
+    inset: 0;
+    background: rgba(11, 20, 26, .32);
+    animation: sim-aparece .2s ease-out;
+}
+
+.sim-hoja__caja {
+    position: relative;
+    margin: 0 8px calc(74px + env(safe-area-inset-bottom));
+    padding: 22px 8px 16px;
+    border-radius: 20px;
+    background: #ffffff;
+    box-shadow: 0 6px 24px rgba(11, 20, 26, .2);
+    animation: sim-sube .22s ease-out;
+}
+
+.sim-adjuntar {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 20px 6px;
+}
+
+.sim-adjuntar__boton {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: #3b4a54;
+}
+
+.sim-adjuntar__icono {
+    display: grid;
+    place-items: center;
+    width: 54px;
+    height: 54px;
+    border-radius: 50%;
+    background: var(--color);
+}
+
+.sim-adjuntar__icono svg {
+    width: 26px;
+    height: 26px;
+}
+
+/* La galería */
+.sim-galeria {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    align-content: start;
+    gap: 2px;
+}
+
+.sim-galeria__foto {
+    aspect-ratio: 1;
+    overflow: hidden;
+    background: #e9edef;
+}
+
+.sim-galeria__foto img,
+.sim-galeria__foto svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+/* La foto antes de enviarla */
+.sim-pantalla--previa {
+    background: #000000;
+    color: #ffffff;
+}
+
+.sim-previa__cabeza {
+    flex: none;
+    display: flex;
+    align-items: center;
+    height: calc(56px + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) 4px 0;
+}
+
+.sim-previa__cabeza .sim-icono {
+    color: #ffffff;
+}
+
+.sim-previa__foto {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 4px 0;
+}
+
+.sim-previa__foto svg,
+.sim-previa__foto img {
+    display: block;
+    max-width: 100%;
+    max-height: 100%;
+}
+
+.sim-previa__foto svg {
+    width: auto;
+    height: 100%;
+    aspect-ratio: 360 / 480;
+}
+
+.sim-previa__pie {
+    flex: none;
+    padding: 8px 10px calc(10px + env(safe-area-inset-bottom));
+}
+
+.sim-previa__comentario {
+    padding: 12px 18px;
+    border-radius: 24px;
+    background: #1f2c33;
+    font-size: 16px;
+    color: #8696a0;
+}
+
+.sim-previa__abajo {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 10px;
+}
+
+.sim-previa__para {
+    padding: 6px 12px;
+    border-radius: 16px;
+    background: #1f2c33;
+    font-size: 14px;
+    color: #e9edef;
+}
+
+/* El menú del simulador y la ayuda: no son de WhatsApp, son para quien graba */
+.sim-hoja--menu {
+    justify-content: flex-start;
+}
+
+.sim-menu {
+    position: relative;
+    align-self: flex-end;
+    width: min(330px, calc(100% - 16px));
+    margin: calc(8px + env(safe-area-inset-top)) 8px 0;
+    padding: 16px;
+    border-radius: 16px;
+    background: #ffffff;
+    box-shadow: 0 10px 32px rgba(11, 20, 26, .25);
+    font-size: 15px;
+    line-height: 1.4;
+    -webkit-user-select: none;
+    user-select: none;
+    animation: sim-aparece .15s ease-out;
+}
+
+.sim-hoja--ayuda {
+    justify-content: center;
+}
+
+.sim-menu--ayuda {
+    align-self: center;
+    width: auto;
+    max-width: 420px;
+    max-height: calc(100% - 32px);
+    margin: 0 14px;
+    overflow-y: auto;
+}
+
+.sim-menu__titulo {
+    margin: 0 0 12px;
+    font-size: 17px;
+    font-weight: 700;
+}
+
+.sim-menu__lista {
+    margin: 0;
+    padding-left: 20px;
+    font-size: 14.5px;
+}
+
+.sim-menu__lista li + li {
+    margin-top: 6px;
+}
+
+.sim-menu__boton {
+    display: block;
+    width: 100%;
+    margin-bottom: 8px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: #f0f2f5;
+    font-size: 15.5px;
+    font-weight: 600;
+    text-align: left;
+}
+
+.sim-menu__boton:active {
+    background: #e2e6ea;
+}
+
+.sim-menu__boton--lleno {
+    margin: 14px 0 0;
+    background: var(--sim-verde);
+    color: #ffffff;
+    text-align: center;
+}
+
+.sim-menu__boton--lleno:active {
+    background: #17914f;
+}
+
+.sim-menu__sonido {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 2px;
+}
+
+.sim-menu__sonido input {
+    width: 20px;
+    height: 20px;
+    margin: 0;
+    accent-color: var(--sim-verde);
+}
+
+.sim-menu__precio {
+    margin: 12px 0 0;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #e7f8ee;
+    font-size: 14px;
+    color: #0b5d34;
+}
+
+.sim-menu__precio--sin {
+    background: #fef3c7;
+    color: #92400e;
+}
+
+.sim-menu__nota {
+    margin: 10px 0 0;
+    font-size: 13px;
+    color: var(--sim-gris);
+}
+
+/* ── Movimiento ───────────────────────────────────────────────────────────────────────────────────────────────────── */
+
+@keyframes sim-llega {
+    from {
+        opacity: 0;
+        transform: translateY(8px) scale(.98);
+    }
+}
+
+@keyframes sim-aparece {
+    from {
+        opacity: 0;
+    }
+}
+
+@keyframes sim-sube {
+    from {
+        opacity: 0;
+        transform: translateY(18px);
+    }
+}
+
+@keyframes sim-entra-pantalla {
+    from {
+        opacity: 0;
+        transform: translateY(26px);
+    }
+}
+
+@keyframes sim-pulso {
+    from {
+        opacity: .7;
+        transform: scale(.6);
+    }
+
+    to {
+        opacity: 0;
+        transform: scale(2.6);
+    }
+}
