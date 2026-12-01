@@ -38,6 +38,16 @@ Route::get('/mostrador/manifiesto', [\App\Http\Controllers\MostradorController::
     ->middleware('throttle:30,1,mostrador-manifiesto')
     ->name('mostrador.manifiesto');
 
+// El simulador del chat de WhatsApp para grabar videos (App\Services\SimuladorChat): con la sesión del personal
+// (administradores y caja), sin buscadores (robots.txt) y fuera del contador de visitas. El manifiesto, sin sesión:
+// el navegador lo pide sin cookies, y no lleva nada privado
+Route::get('/simulador', [\App\Http\Controllers\SimuladorController::class, 'pantalla'])
+    ->middleware('auth')
+    ->name('simulador');
+Route::get('/simulador/manifiesto', [\App\Http\Controllers\SimuladorController::class, 'manifiesto'])
+    ->middleware('throttle:30,1,simulador-manifiesto')
+    ->name('simulador.manifiesto');
+
 // El contador de visitas del sitio (App\Services\VisitasSitio): cada página que se cuenta avisa aquí cuando se ve, con
 // su ficha cifrada (la agrega ContarVisitas). Sin el token de los formularios: la ficha ya dice que la página salió de
 // aquí, y una ficha cuenta una vez. Con su propio límite, aparte de los demás
