@@ -170,6 +170,7 @@ class VisitasSitioTest extends TestCase
             'un volante con su QR' => [['/?utm_source=Volante%20Feria', self::ANDROID, null], ['otro', 'volante_feria', false]],
             'ChatGPT' => [['/?utm_source=chatgpt.com', self::WINDOWS, null], ['otro', 'chatgpt.com', false]],
             'Gmail en Android' => [['/', self::ANDROID, 'android-app://com.google.android.gm/'], ['otro', 'Gmail', false]],
+            'un QR de la tablet del mostrador' => [['/vendedores?utm_source=mostrador', self::ANDROID, null], ['mostrador', null, false]],
             'escribió la dirección' => [['/', self::ANDROID, null], ['directo', null, false]],
             'ya estaba en el sitio' => [['/tarifas', self::ANDROID, 'http://localhost/'], ['interno', null, false]],
         ];
