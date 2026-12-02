@@ -103,6 +103,14 @@
             return !document.hidden && Date.now() - propio < segundos * 1000;
         },
 
+        /**
+         * Algo que hizo una persona en otro equipo y llega a esta página: las fotos que manda el celular a Registrar
+         * paquete (public/js/registro-camara.js). Cuenta como uso, igual que tocar o escribir aquí.
+         */
+        uso: function () {
+            huboUso();
+        },
+
         iniciar: function (config) {
             if (cfg || !config) return;
             cfg = config;

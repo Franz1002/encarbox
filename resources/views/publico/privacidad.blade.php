@@ -25,6 +25,7 @@
             <li><strong>De quien deja un paquete (remitente):</strong> nombre, número de celular y, cuando corresponde, número de carnet de identidad.</li>
             <li><strong>De quien recibe un paquete (destinatario):</strong> nombre y número de celular que nos proporciona el remitente.</li>
             <li><strong>Del paquete:</strong> código de retiro, fechas de recepción y entrega, cantidad de bultos, estado al recibirlo, valor declarado y observaciones.</li>
+            <li><strong>Al registrarlo con la cámara:</strong> a veces fotografiamos la etiqueta del paquete para leer el nombre y el celular del destinatario. La foto se borra apenas se registra el paquete o, si no se registra, al día siguiente.</li>
             <li><strong>Para entregas a domicilio:</strong> dirección, referencias y, si usted la comparte, su ubicación.</li>
             <li><strong>Al entregar:</strong> nombre de quien retira, su firma y el registro del pago.</li>
             <li><strong>Por WhatsApp:</strong> los mensajes que usted nos envía y el estado de los mensajes que le enviamos (enviado, entregado, leído).</li>
@@ -58,6 +59,7 @@
             <li>WhatsApp (Meta) y nuestro proveedor de mensajería, para enviar los avisos.</li>
             <li>Nuestro proveedor de alojamiento web, donde funciona el sistema.</li>
             <li>Google Maps, para ubicar direcciones de entrega.</li>
+            <li>OCR.space, un servicio que lee el texto de la foto de una etiqueta, cuando registramos un paquete con la cámara.</li>
             <li>Las autoridades, cuando la ley lo exija.</li>
         </ul>
 

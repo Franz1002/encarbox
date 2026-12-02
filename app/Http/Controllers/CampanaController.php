@@ -24,6 +24,8 @@ class CampanaController extends Controller
 
         if (random_int(1, self::UNA_DE_CADA) === 1) {
             AvisosPanel::olvidarViejos();
+            // Y las fotos de etiquetas que no se registraron: se van al día siguiente, aunque nadie abra Registrar
+            \App\Services\CapturaEtiquetas::olvidarViejas();
         }
 
         // Antes de armar la respuesta: si se desconectó, el aviso ya sale en esta
