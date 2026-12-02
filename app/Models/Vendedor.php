@@ -31,6 +31,9 @@ class Vendedor extends Model
             // Quién usa la app de su página (EnlaceVendedor::app): los anota la ruta vendedor.app, no un formulario
             'app_instalada_at' => 'datetime',
             'app_abierta_at' => 'datetime',
+            // Su logo (App\Services\LogoVendedor): cuándo se subió. La versión (`logo`) y quién (`logo_por`) los
+            // guarda el servicio, no un formulario
+            'logo_at' => 'datetime',
             // Dónde se le recoge (App\Services\Recojos): se guarda una sola vez y no es obligatoria
             'lat' => 'decimal:7',
             'lng' => 'decimal:7',
@@ -53,6 +56,12 @@ class Vendedor extends Model
     public function enviadoPor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'enlace_enviado_por');
+    }
+
+    /** Quién subió su logo desde el panel. Sin nadie, con logo, lo subió él desde su página (App\Services\LogoVendedor). */
+    public function logoPor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'logo_por');
     }
 
     /** Los pedidos que anotó en su página antes de traerlos (App\Services\PedidosVendedor). */

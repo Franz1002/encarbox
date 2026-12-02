@@ -6,6 +6,7 @@ use App\Filament\Resources\VendedorResource\Pages;
 use App\Models\Bitacora;
 use App\Models\Vendedor;
 use App\Services\EnlaceVendedor;
+use App\Services\LogoVendedor;
 use App\Services\PedidosVendedor;
 use App\Services\PedirRecojo;
 use App\Services\PlazoCustodia;
@@ -101,7 +102,7 @@ class VendedorResource extends Resource
         return $table
             // Lo que se cuenta de sus paquetes, en la misma consulta
             ->modifyQueryUsing(fn (Builder $query): Builder => $query
-                ->with(['enviadoPor:id,name', 'recojoPendiente.repartidor:id,name'])
+                ->with(['enviadoPor:id,name', 'recojoPendiente.repartidor:id,name', 'logoPor:id,name'])
                 ->withCount([
                     'paquetes as recientes' => fn (Builder $q) => $q->where('created_at', '>=', $desde),
                     'paquetes as en_oficina' => fn (Builder $q) => $q->where('estado', 'pendiente')->where('domicilio', false),
@@ -116,6 +117,17 @@ class VendedorResource extends Resource
             ->defaultSort('ultimo_paquete', 'desc')
             ->paginated([25, 50, 100])
             ->columns([
+                // Su logo, chiquito (2 de diciembre: App\Services\LogoVendedor): se ve quién ya tiene. Sin logo, nada
+                Tables\Columns\ImageColumn::make('logo_imagen')
+                    ->label('')
+                    ->state(fn (Vendedor $record): ?string => LogoVendedor::urlPanel($record))
+                    ->tooltip(fn (Vendedor $record): ?string => LogoVendedor::quien($record))
+                    ->circular()
+                    ->size(40)
+                    // En ImageColumn, width() es el ancho de la imagen, no el de la columna: el tamaño lo pone size()
+                    ->extraImgAttributes(fn (Vendedor $record): array => ['alt' => 'Logo de ' . $record->nombre, 'loading' => 'lazy'])
+                    ->grow(false),
+
                 Tables\Columns\TextColumn::make('nombre')
                     ->label('Vendedor')
                     ->description(fn (Vendedor $record): string => Telefono::corto($record->telefono)
@@ -223,6 +235,25 @@ class VendedorResource extends Resource
                         ->icon('heroicon-m-arrow-top-right-on-square')
                         ->url(fn (Vendedor $record): string => $record->url(), shouldOpenInNewTab: true),
 
+                    static::accionLogo(),
+
+                    Tables\Actions\Action::make('quitar_logo')
+                        ->label('Quitar logo')
+                        ->icon('heroicon-m-photo')
+                        ->color('danger')
+                        ->visible(fn (Vendedor $record): bool => LogoVendedor::tiene($record))
+                        ->authorize(fn (): bool => Permisos::puede(Permisos::REGISTRAR))
+                        ->requiresConfirmation()
+                        ->modalHeading(fn (Vendedor $record): string => 'Quitar el logo de ' . $record->nombre)
+                        ->modalDescription('Su página y el ícono de su app vuelven al cubo de Encarbox.')
+                        ->modalSubmitActionLabel('Quitar logo')
+                        ->modalCancelActionLabel('Volver')
+                        ->action(function (Vendedor $record): void {
+                            LogoVendedor::quitar($record)
+                                ? Notification::make()->title('Logo quitado')->success()->send()
+                                : Notification::make()->title('Ya no tenía logo')->warning()->send();
+                        }),
+
                     // Dónde recogerle: se guarda una sola vez, para todos sus recojos
                     Tables\Actions\Action::make('ubicacion')
                         ->label('Ubicación')
@@ -316,6 +347,58 @@ class VendedorResource extends Resource
             ->emptyStateHeading('Todavía no hay vendedores')
             ->emptyStateDescription('Se anotan solos al registrar sus paquetes, o con «Nuevo vendedor».')
             ->emptyStateIcon('heroicon-o-building-storefront');
+    }
+
+    /**
+     * «Poner logo» o «Cambiar logo» (2 de diciembre, App\Services\LogoVendedor): el que mandó por WhatsApp. Se arman
+     * solos los íconos de su app y de su página; el vendedor también lo puede poner desde su página.
+     */
+    protected static function accionLogo(): Tables\Actions\Action
+    {
+        return Tables\Actions\Action::make('logo')
+            ->label(fn (Vendedor $record): string => LogoVendedor::tiene($record) ? 'Cambiar logo' : 'Poner logo')
+            ->icon('heroicon-m-photo')
+            ->authorize(fn (): bool => Permisos::puede(Permisos::REGISTRAR))
+            ->modalHeading(fn (Vendedor $record): string => 'El logo de ' . $record->nombre)
+            ->modalDescription(fn (Vendedor $record): string => 'Va en el ícono de la app de su página, arriba en su página y en esta lista. '
+                . 'Mejor cuadrado, con fondo blanco o transparente: el sistema le recorta el borde vacío y lo centra. '
+                . (LogoVendedor::tiene($record) ? (LogoVendedor::quien($record) . '. ') : '')
+                . 'Si ya tiene la app instalada, el ícono puede tardar un día en cambiar en su celular.')
+            ->modalWidth(MaxWidth::Large)
+            ->form([
+                Forms\Components\FileUpload::make('logo')
+                    ->label('Imagen del logo')
+                    ->helperText('PNG, JPG o WEBP, de hasta ' . LogoVendedor::MAX_MB . ' MB. Con «Editar» (el lápiz) lo puedes recortar.')
+                    ->required()
+                    ->image()
+                    ->imageEditor()
+                    ->imageEditorAspectRatios([null, '1:1'])
+                    ->storeFiles(false)
+                    // Esta revisión va primero para que el aviso salga en claro y en español
+                    ->rule(fn (): \Closure => function (string $attribute, mixed $value, \Closure $fail): void {
+                        if ($value instanceof \Illuminate\Http\UploadedFile && ($problema = LogoVendedor::problema($value))) {
+                            $fail($problema);
+                        }
+                    })
+                    ->acceptedFileTypes(array_keys(LogoVendedor::TIPOS))
+                    ->maxSize(LogoVendedor::MAX_MB * 1024)
+                    ->validationMessages(['required' => 'Elige la imagen del logo.']),
+            ])
+            ->modalSubmitActionLabel('Guardar logo')
+            ->action(function (Vendedor $record, array $data, Tables\Actions\Action $action): void {
+                try {
+                    LogoVendedor::guardar($record, $data['logo']);
+                } catch (\InvalidArgumentException | \RuntimeException $e) {
+                    Notification::make()->title('No se pudo guardar el logo')->body($e->getMessage())->danger()->send();
+                    $action->halt();
+                }
+
+                Notification::make()
+                    ->title('Logo guardado')
+                    ->body('Ya va en su página y en el ícono de su app.')
+                    ->success()
+                    ->send();
+            });
     }
 
     /**

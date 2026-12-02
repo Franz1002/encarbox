@@ -80,6 +80,11 @@
 @section('privada', '1')
 @if ($vendedor)
     @section('whatsapp_texto', 'Hola, soy ' . $vendedor->nombre . '. Consulto por mis paquetes.')
+    {{-- Su logo en la pestaña y al agregarla a la pantalla de inicio del iPhone (App\Services\LogoVendedor) --}}
+    @if (\App\Services\LogoVendedor::tiene($vendedor))
+        @section('icono', \App\Services\LogoVendedor::url($vendedor, 'icono-192'))
+        @section('icono_apple', \App\Services\LogoVendedor::url($vendedor, 'icono-180'))
+    @endif
 @endif
 
 @push('cabeza')
@@ -153,8 +158,12 @@
     <section class="cabeza ven-cabeza">
         <div class="contenedor ven-cabeza__fila">
             <div class="ven-cabeza__quien">
-                <p class="ven-cabeza__antes">Su página en Encarbox</p>
-                <h1>{{ $vendedor->nombre }}</h1>
+                {{-- Su logo, que él mismo pone o cambia aquí (parciales/logo-vendedor.blade.php) --}}
+                @include('publico.parciales.logo-vendedor')
+                <div>
+                    <p class="ven-cabeza__antes">Su página en Encarbox</p>
+                    <h1>{{ $vendedor->nombre }}</h1>
+                </div>
             </div>
 
             <dl class="ven-cuentas">

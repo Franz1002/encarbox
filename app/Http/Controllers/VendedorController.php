@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Acceso;
 use App\Models\Vendedor;
 use App\Services\EnlaceVendedor;
+use App\Services\LogoVendedor;
 use App\Services\PedidosVendedor;
 use App\Services\PedirRecojo;
 use App\Services\ResumenDelMes;
@@ -93,11 +94,8 @@ class VendedorController extends Controller
             'display' => 'standalone',
             'background_color' => '#001147',
             'theme_color' => '#001147',
-            'icons' => [
-                ['src' => asset('img/pwa/icono-192.png'), 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'any'],
-                ['src' => asset('img/pwa/icono-512.png'), 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'any'],
-                ['src' => asset('img/pwa/icono-maskable-512.png'), 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'maskable'],
-            ],
+            // Su logo, si lo tiene (2 de diciembre: App\Services\LogoVendedor); si no, el cubo de Encarbox
+            'icons' => LogoVendedor::iconosDelManifiesto($vendedor),
         ], 200, ['Content-Type' => 'application/manifest+json'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 
         $respuesta->headers->set('Cache-Control', 'no-store, private');
