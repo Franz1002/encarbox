@@ -81,6 +81,15 @@ class ListVendedores extends ListRecords
                     // Que quede a la vista, arriba de la lista
                     $this->tableSearch = Telefono::corto($vendedor->telefono);
                 }),
+
+            // La imagen «Compra segura con Encarbox» de Encarbox, sin vendedor, para los estados de la oficina
+            // (2 de diciembre). La de cada vendedor está en los tres puntos de su fila
+            Actions\Action::make('compra_segura')
+                ->label('Imagen para estados')
+                ->icon('heroicon-o-arrow-down-tray')
+                ->color('gray')
+                ->tooltip('«Compra segura con Encarbox», sin vendedor, para los estados de WhatsApp. La de cada vendedor está en los tres puntos de su fila.')
+                ->url(route('filament.admin.vendedores.compra-segura')),
         ];
     }
 }

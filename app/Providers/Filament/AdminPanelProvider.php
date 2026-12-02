@@ -7,6 +7,7 @@ use App\Filament\Pages\Auth\MiCuenta;
 use App\Http\Controllers\AvisosController;
 use App\Http\Controllers\CampanaController;
 use App\Http\Controllers\CapturaEtiquetasController;
+use App\Http\Controllers\CompraSeguraController;
 use App\Http\Controllers\DemoTicketController;
 use App\Http\Controllers\ComprobanteController;
 use App\Http\Controllers\ComprobanteRemitenteController;
@@ -172,6 +173,12 @@ class AdminPanelProvider extends PanelProvider
                 Route::get('vendedores/{vendedor}/logo', [LogoVendedorController::class, 'panel'])
                     ->whereNumber('vendedor')
                     ->name('vendedor.logo');
+                // La imagen «Compra segura con Encarbox» para los estados de WhatsApp (App\Services\CompraSegura): la de
+                // un vendedor, con su nombre y su logo, o la de Encarbox, sin vendedor
+                Route::get('vendedores/compra-segura/{vendedor?}', CompraSeguraController::class)
+                    ->whereNumber('vendedor')
+                    ->middleware('throttle:30,1,compra-segura')
+                    ->name('vendedores.compra-segura');
                 // La ubicación del celular de quien está en ruta, desde cualquier pantalla de la app
                 Route::post('ubicacion', UbicacionController::class)->name('ubicacion');
                 // Cada vez que el mapa de Mapbox se abre en una pantalla, para contar las cargas del mes
