@@ -86,15 +86,24 @@ class PackageResource extends Resource
             // queda unido a su paquete
             $registro ? Forms\Components\Hidden::make('pedido_id') : null,
 
-            // La foto de su etiqueta, si se capturó con la cámara del celular (App\Services\CapturaEtiquetas): lo que no
-            // se leía bien y, si no se leyó, por qué. Arriba de todo, la foto chiquita para comparar al corregir
+            // Si llegó de un celular (App\Services\CapturaEtiquetas): la foto de su etiqueta o que se escribió a mano,
+            // quién lo mandó (Registrar entre varios), lo que no se leía bien y, si no se leyó, por qué. Arriba de todo,
+            // la foto chiquita para comparar al corregir
             $registro ? Forms\Components\Hidden::make('captura_id') : null,
             $registro ? Forms\Components\Hidden::make('captura_dudas') : null,
             $registro ? Forms\Components\Hidden::make('captura_motivo') : null,
+            $registro ? Forms\Components\Hidden::make('captura_de') : null,
+            $registro ? Forms\Components\Hidden::make('captura_mano') : null,
             $registro ? Forms\Components\Placeholder::make('captura_foto')
                 ->hiddenLabel()
                 ->visible(fn (Get $get): bool => (int) $get('captura_id') > 0)
-                ->content(fn (Get $get): HtmlString => CapturaEtiquetas::enLaLista((int) $get('captura_id'), $get('captura_dudas'), $get('captura_motivo')))
+                ->content(fn (Get $get): HtmlString => CapturaEtiquetas::enLaLista(
+                    (int) $get('captura_id'),
+                    $get('captura_dudas'),
+                    $get('captura_motivo'),
+                    $get('captura_de'),
+                    filled($get('captura_mano')),
+                ))
                 ->columnSpanFull() : null,
 
             // Con mayúscula al empezar cada nombre (App\Support\Mayusculas): se corrige al salir del campo y, al
@@ -598,7 +607,7 @@ class PackageResource extends Resource
                     // Cuántos van, a la vista arriba (y en la barra de abajo: CreatePackage::getFormActions)
                     ->description(fn (Get $get): string => self::cuentaDelRegistro($get('paquetes')))
                     ->schema([
-                        // Con el celular conectado («Capturar con el celular»): cómo va, arriba de la lista
+                        // Con el celular conectado («Capturar con celulares»): cómo va, arriba de la lista
                         Forms\Components\Placeholder::make('captura_celular')
                             ->hiddenLabel()
                             ->visible(fn ($livewire): bool => $livewire instanceof Pages\CreatePackage && filled($livewire->capturaToken))

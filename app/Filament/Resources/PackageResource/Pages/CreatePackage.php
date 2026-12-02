@@ -197,7 +197,7 @@ class CreatePackage extends CreateRecord
 
                 // Tampoco: la foto del celular de la que salió, si se capturó con la cámara
                 $captura = (int) ($datosPaquete['captura_id'] ?? 0);
-                unset($datosPaquete['captura_id'], $datosPaquete['captura_dudas'], $datosPaquete['captura_motivo']);
+                unset($datosPaquete['captura_id'], $datosPaquete['captura_dudas'], $datosPaquete['captura_motivo'], $datosPaquete['captura_de'], $datosPaquete['captura_mano']);
 
                 // No es una columna: dice si el remitente paga el almacenaje de este paquete ahora
                 $pagaRemitente = (bool) ($datosPaquete['pago_remitente'] ?? false);
@@ -308,12 +308,13 @@ class CreatePackage extends CreateRecord
         $vendedores = PedidosVendedor::vendedoresConPedidos();
 
         return [
-            // Registrar con la cámara del celular: el QR para conectarlo a este registro (si ya está conectado, el mismo)
+            // Registrar con la cámara del celular: abre este registro a los celulares (el QR, y «Ayudar a registrar» en
+            // cada celular: Registrar entre varios). Si ya está abierto, muestra lo mismo
             Action::make('capturarConCelular')
-                ->label(fn (): string => filled($this->capturaToken) ? 'Ver el QR del celular' : 'Capturar con el celular')
+                ->label(fn (): string => filled($this->capturaToken) ? 'Sumar celulares' : 'Capturar con celulares')
                 ->icon('heroicon-o-camera')
                 ->color('gray')
-                ->modalHeading('Capturar con el celular')
+                ->modalHeading('Capturar con celulares')
                 ->modalWidth('md')
                 ->mountUsing(fn () => $this->abrirCaptura())
                 ->modalContent(fn () => view('filament.paquetes.captura-qr', $this->datosDelQr()))
@@ -596,7 +597,7 @@ class CreatePackage extends CreateRecord
         }
     }
 
-    /** «Capturar con el celular»: la conexión de este registro (una nueva, o la que ya tenía). */
+    /** «Capturar con celulares»: la conexión de este registro (una nueva, o la que ya tenía). */
     public function abrirCaptura(): void
     {
         abort_unless(static::getResource()::canCreate(), 403);
