@@ -254,6 +254,12 @@ class VendedorResource extends Resource
                                 : Notification::make()->title('Ya no tenía logo')->warning()->send();
                         }),
 
+                    // La imagen «Compra segura con Encarbox» con su nombre y su logo, para los estados de WhatsApp
+                    Tables\Actions\Action::make('compra_segura')
+                        ->label('Imagen para estados')
+                        ->icon('heroicon-m-arrow-down-tray')
+                        ->url(fn (Vendedor $record): string => route('filament.admin.vendedores.compra-segura', ['vendedor' => $record->getKey()])),
+
                     // Dónde recogerle: se guarda una sola vez, para todos sus recojos
                     Tables\Actions\Action::make('ubicacion')
                         ->label('Ubicación')
