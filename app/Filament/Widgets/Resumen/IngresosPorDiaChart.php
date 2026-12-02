@@ -4,6 +4,7 @@ namespace App\Filament\Widgets\Resumen;
 
 use App\Services\ResumenNegocio;
 use App\Support\Periodo;
+use App\Support\Permisos;
 use Filament\Widgets\ChartWidget;
 use Filament\Widgets\Concerns\InteractsWithPageFilters;
 
@@ -15,9 +16,10 @@ class IngresosPorDiaChart extends ChartWidget
     protected static ?string $pollingInterval = null;
     protected static ?string $maxHeight = '280px';
 
+    /** Administradores y caja ven el mismo resumen (App\Support\Permisos). */
     public static function canView(): bool
     {
-        return auth()->user()?->hasRole('admin') ?? false;
+        return Permisos::puede(Permisos::VER_RESUMEN);
     }
 
     public function getHeading(): ?string

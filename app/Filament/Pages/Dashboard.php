@@ -14,6 +14,11 @@ use Filament\Pages\Dashboard as BaseDashboard;
 use Filament\Pages\Dashboard\Concerns\HasFiltersForm;
 use Illuminate\Contracts\Support\Htmlable;
 
+/**
+ * Inicio: el «Resumen del negocio». Desde el 2 de diciembre, a pedido de Franz, administradores y caja ven lo mismo
+ * (Permisos::VER_RESUMEN): arriba «Hoy en la oficina», con lo de hoy entre todos, y debajo el resumen del período que se
+ * elige. Hasta ese día, caja veía solo «Tu turno de hoy», con lo suyo. El repartidor no tiene Inicio: va a Mi ruta.
+ */
 class Dashboard extends BaseDashboard
 {
     use HasFiltersForm;
@@ -35,7 +40,7 @@ class Dashboard extends BaseDashboard
 
     public function getTitle(): string|Htmlable
     {
-        return auth()->user()?->hasRole('admin') ? 'Resumen del negocio' : 'Inicio';
+        return 'Resumen del negocio';
     }
 
     public function getColumns(): int
@@ -46,7 +51,7 @@ class Dashboard extends BaseDashboard
     public function getWidgets(): array
     {
         return [
-            Resumen\MiTurnoStats::class,
+            Resumen\HoyEnLaOficina::class,
             Resumen\IngresosStats::class,
             Resumen\OperacionStats::class,
             Resumen\IngresosPorDiaChart::class,
@@ -60,8 +65,8 @@ class Dashboard extends BaseDashboard
 
     public function filtersForm(Form $form): Form
     {
-        // Los filtros son solo para el administrador
-        if (! auth()->user()?->hasRole('admin')) {
+        // El período lo eligen quienes ven el resumen: administradores y caja
+        if (! Permisos::puede(Permisos::VER_RESUMEN)) {
             return $form->schema([]);
         }
 

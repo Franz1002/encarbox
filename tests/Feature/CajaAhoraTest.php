@@ -16,8 +16,9 @@ use Tests\TestCase;
 
 /**
  * «Caja ahora» (App\Services\CajaAhora, 2 de diciembre): cuánto tendría que haber en efectivo, por QR y de cambio,
- * contado desde el último cierre de caja. Lo que eligió Franz: en el menú Caja, el cambio anotado ahí mismo hasta el
- * primer cierre, y solo para administradores.
+ * contado desde el último cierre de caja. Lo que eligió Franz: en el menú Caja y el cambio anotado ahí mismo hasta el
+ * primer cierre. La ven administradores y caja (primero fue solo de administradores; ese mismo día pidió que todos
+ * vean lo mismo), y el cambio lo anota un administrador.
  */
 class CajaAhoraTest extends TestCase
 {
@@ -273,7 +274,7 @@ class CajaAhoraTest extends TestCase
         $this->cobrosSinCierre();
         CajaAhora::anotarCambio(200);
 
-        // Lo cierra caja, que no ve «Caja ahora»: el fondo ya viene con los Bs 200
+        // Lo cierra caja, que no anota el cambio: el fondo ya viene con los Bs 200
         $this->actingAs($this->usuario('cajero'));
 
         Livewire::test(ListCierres::class)
@@ -326,13 +327,40 @@ class CajaAhoraTest extends TestCase
         $this->assertSame(['Caja ahora', 'Cierre de caja'], collect($caja->getItems())->map->getLabel()->values()->all());
     }
 
-    public function test_caja_no_la_ve(): void
+    public function test_caja_la_ve_igual_pero_el_cambio_lo_anota_un_administrador(): void
+    {
+        Carbon::setTestNow('2026-12-02 15:00:00');
+        $this->actingAs($this->usuario('cajero'));
+        $this->cobrosSinCierre();
+
+        $this->get('/admin/caja-ahora')->assertOk()->assertSee(['Caja ahora', 'En la caja tendría que haber']);
+
+        // Los mismos números que ve el administrador; del cambio, solo que falta y quién lo anota
+        Livewire::test(Pagina::class)
+            ->assertSeeHtmlInOrder(['Efectivo', 'Bs 19', 'QR', 'Bs 27', 'Cambio', 'Todavía no está anotado.', 'Lo anota un administrador.'])
+            ->assertDontSee('Anotar el cambio')
+            ->assertActionHidden('anotarCambio');
+
+        // Ya anotado por un administrador, caja lo ve sumado
+        $this->actingAs($this->usuario('admin', ['name' => 'Franz Rojas']));
+        CajaAhora::anotarCambio(200);
+        $this->actingAs($this->usuario('cajero'));
+
+        Livewire::test(Pagina::class)
+            ->assertSeeHtmlInOrder(['Cambio', 'Bs 200', 'Lo anotó Franz Rojas hoy.', 'En la caja tendría que haber', 'Bs 219'])
+            ->assertDontSee('Corregir el cambio')
+            ->assertActionHidden('anotarCambio');
+    }
+
+    public function test_caja_la_tiene_en_su_menu(): void
     {
         $this->actingAs($this->usuario('cajero'));
 
-        $this->get('/admin/caja-ahora')->assertForbidden();
-        // El cierre sí es suyo; «Caja ahora», no
-        $this->get('/admin')->assertOk()->assertSee('Cierre de caja')->assertDontSee('Caja ahora');
+        $this->get('/admin/cierre-cajas')->assertOk();
+
+        $caja = collect(filament()->getNavigation())->first(fn ($grupo): bool => $grupo->getLabel() === 'Caja');
+
+        $this->assertSame(['Caja ahora', 'Cierre de caja'], collect($caja->getItems())->map->getLabel()->values()->all());
     }
 
     public function test_el_repartidor_no_la_ve(): void
@@ -342,7 +370,7 @@ class CajaAhoraTest extends TestCase
         $this->get('/admin/caja-ahora')->assertForbidden();
     }
 
-    public function test_con_la_pagina_abierta_quien_deja_de_ser_administrador_ya_no_anota_ni_mira(): void
+    public function test_con_la_ventana_del_cambio_abierta_quien_pasa_a_caja_ya_no_lo_anota(): void
     {
         $admin = $this->usuario('admin');
         $this->actingAs($admin);
@@ -350,16 +378,32 @@ class CajaAhoraTest extends TestCase
 
         $pagina = Livewire::test(Pagina::class)->mountAction('anotarCambio')->setActionData(['monto' => 200]);
 
-        // Le cambian el rol con la ventana del cambio ya abierta
+        // Le cambian el rol con la ventana ya abierta: «Guardar» no anota nada
         $admin->syncRoles(['cajero']);
         $admin->unsetRelation('roles');
 
-        $pagina->call('callMountedAction')->assertForbidden();
+        $pagina->call('callMountedAction');
 
         $this->assertNull(Ajuste::obtener(CajaAhora::CLAVE_CAMBIO));
         $this->assertSame(0, Bitacora::query()->count());
 
-        // Y la página, que se actualiza sola, deja de mostrarle los números
+        // La página la sigue viendo, como caja
+        Livewire::test(Pagina::class)->assertOk()->assertActionHidden('anotarCambio');
+    }
+
+    public function test_con_la_pagina_abierta_quien_pasa_a_repartidor_ya_no_la_mira(): void
+    {
+        $admin = $this->usuario('admin');
+        $this->actingAs($admin);
+        $this->cobro(now()->toDateTimeString(), 3, 'efectivo');
+
+        $pagina = Livewire::test(Pagina::class)->assertSee('En la caja tendría que haber');
+
+        $admin->syncRoles(['repartidor']);
+        $admin->unsetRelation('roles');
+
+        // La página se actualiza sola cada minuto: desde ahí ya no le muestra los números
+        $pagina->call('$refresh')->assertForbidden();
         Livewire::test(Pagina::class)->assertForbidden();
     }
 

@@ -17,8 +17,10 @@ use Illuminate\Database\Eloquent\Builder;
  *   Asignar repartidor                              sí      sí, con el pago comprobado    no
  *   Mi ruta y entregar a domicilio                  sí      no                            solo lo suyo
  *   Caja: libro, reporte por fecha y cierre         sí      sí (el libro, solo verlo)     no
- *   Caja ahora: cuánto tendría que haber y el       sí      no                            no
- *   cambio (desde el 2 de dic.)
+ *   Caja ahora: cuánto tendría que haber (desde     sí      sí (anotar el cambio, no)     no
+ *   el 2 de dic.)
+ *   Inicio: el resumen del negocio, igual para      sí      sí                            no
+ *   los dos (desde el 2 de dic.)
  *   Conversaciones de WhatsApp                      sí      sí                            no
  *   Usuarios                                        sí      no                            no
  *   Zonas y precios, QR de cobro, Uso de mapas,     sí      ver, sin cambiar              no
@@ -77,7 +79,7 @@ final class Permisos
     /** Mirar Zonas y precios, QR de cobro, Uso de mapas y Costos de WhatsApp. */
     public const VER_AJUSTES = 'ver_ajustes';
 
-    /** Cambiar lo de esas cuatro pantallas. */
+    /** Cambiar lo de esas cuatro pantallas y, desde el 2 de diciembre, anotar el cambio de la caja en «Caja ahora». */
     public const CAMBIAR_AJUSTES = 'cambiar_ajustes';
 
     /** El reporte de domicilios: compara a los repartidores entre sí (lo decidió Franz el 18 de noviembre). */
@@ -112,11 +114,20 @@ final class Permisos
     public const IMPRESORA = 'impresora';
 
     /**
-     * «Caja ahora» (App\Services\CajaAhora): cuánta plata tendría que haber en este momento, en efectivo y por QR, y
-     * anotar el cambio. Solo los administradores (lo eligió Franz el 2 de diciembre): al cerrar la caja, quien cuenta
-     * no ve cuánto debería haber hasta después de contar, y con esta pantalla a la vista ese cuidado se perdería.
+     * «Caja ahora» (App\Services\CajaAhora): cuánta plata tendría que haber en este momento, en efectivo y por QR.
+     * Administradores y caja. El 2 de diciembre Franz la eligió primero solo para administradores (para que quien
+     * cierra la caja contara sin saber cuánto debería haber) y ese mismo día, al pedir que Inicio sea igual para
+     * todos, la abrió también a caja: el mismo dato ya está en Inicio y en el libro de caja. Anotar el cambio sigue
+     * siendo de administradores (CAMBIAR_AJUSTES).
      */
     public const CAJA_AHORA = 'caja_ahora';
+
+    /**
+     * El «Resumen del negocio» de Inicio (App\Services\ResumenNegocio): los paquetes, los ingresos, lo que hizo cada
+     * uno y lo que hay que atender, con el filtro de período. Hasta el 2 de diciembre era solo de administradores y
+     * caja veía nada más que su turno; ese día Franz pidió que todos vean lo mismo. El repartidor no tiene Inicio.
+     */
+    public const VER_RESUMEN = 'ver_resumen';
 
     private const TABLA = [
         self::REGISTRAR => [self::ADMIN, self::CAJA],
@@ -136,7 +147,8 @@ final class Permisos
         self::CASILLEROS => [self::ADMIN, self::CAJA],
         self::ARMAR_CASILLEROS => [self::ADMIN],
         self::IMPRESORA => [self::ADMIN, self::CAJA],
-        self::CAJA_AHORA => [self::ADMIN],
+        self::CAJA_AHORA => [self::ADMIN, self::CAJA],
+        self::VER_RESUMEN => [self::ADMIN, self::CAJA],
     ];
 
     /** ¿Esta persona (sin decir quién, la de la sesión) puede hacer esto? Una cuenta desactivada, nada. */
