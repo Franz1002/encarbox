@@ -23,7 +23,8 @@ use Illuminate\Support\Carbon;
  * administrador en la pantalla (el ajuste `caja.cambio`, con la bitácora) y el primer cierre lo trae ya escrito.
  *
  * Solo lee el libro: no cambia ni un movimiento. Si alguien saca plata de la caja sin hacer un cierre, aquí no se ve:
- * el retiro se anota al cerrar la caja. La ven solo los administradores (Permisos::CAJA_AHORA).
+ * el retiro se anota al cerrar la caja. La ven administradores y caja (Permisos::CAJA_AHORA); el cambio lo anota un
+ * administrador (Permisos::CAMBIAR_AJUSTES).
  */
 final class CajaAhora
 {

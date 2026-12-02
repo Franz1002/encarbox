@@ -6,6 +6,7 @@ use App\Filament\Resources\CierreCajaResource;
 use App\Filament\Resources\MovimientoResource;
 use App\Services\ResumenNegocio;
 use App\Support\Periodo;
+use App\Support\Permisos;
 use Filament\Widgets\Concerns\InteractsWithPageFilters;
 use Filament\Widgets\Widget;
 use Illuminate\Support\Carbon;
@@ -18,9 +19,10 @@ class AtencionWidget extends Widget
 
     protected static ?int $sort = 7;
 
+    /** Administradores y caja ven el mismo resumen (App\Support\Permisos). */
     public static function canView(): bool
     {
-        return auth()->user()?->hasRole('admin') ?? false;
+        return Permisos::puede(Permisos::VER_RESUMEN);
     }
 
     protected function getViewData(): array

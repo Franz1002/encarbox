@@ -5,6 +5,7 @@ namespace App\Filament\Widgets\Resumen;
 use App\Models\Package;
 use App\Services\ResumenNegocio;
 use App\Support\Periodo;
+use App\Support\Permisos;
 use Filament\Widgets\Concerns\InteractsWithPageFilters;
 use Filament\Widgets\StatsOverviewWidget as BaseWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
@@ -16,9 +17,10 @@ class OperacionStats extends BaseWidget
     protected static ?int $sort = 3;
     protected static ?string $pollingInterval = null;
 
+    /** Administradores y caja ven el mismo resumen (App\Support\Permisos). */
     public static function canView(): bool
     {
-        return auth()->user()?->hasRole('admin') ?? false;
+        return Permisos::puede(Permisos::VER_RESUMEN);
     }
 
     public function getHeading(): ?string

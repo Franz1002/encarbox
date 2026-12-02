@@ -40,6 +40,8 @@
                     {{ $caja['cambio_de'] }}
                     @if ($faltaCambio && $puedeAnotar)
                         <button type="button" class="eb-caja__anotar" wire:click="mountAction('anotarCambio')">Anotar el cambio</button>
+                    @elseif ($faltaCambio)
+                        Lo anota un administrador.
                     @endif
                 </p>
             </section>
