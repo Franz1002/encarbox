@@ -7,9 +7,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * Un registro abierto en la PC al que un celular le manda fotos de etiquetas (App\Services\CapturaEtiquetas). Lo abre
- * «Capturar con el celular», en Registrar paquete, y su token va en el QR. Nada de esto se llena desde un formulario: se
- * guarda con forceFill.
+ * Un registro abierto en la PC al que uno o varios celulares le mandan paquetes, con una foto de la etiqueta o escritos
+ * a mano (App\Services\CapturaEtiquetas). Lo abre «Capturar con celulares», en Registrar paquete; su token va en el QR
+ * y en «Ayudar a registrar». La PC cuenta aquí su remitente y cuántos paquetes tiene su lista, para que los celulares lo
+ * vean. Nada de esto se llena desde un formulario: se guarda con forceFill.
  */
 class CapturaConexion extends Model
 {
@@ -44,5 +45,11 @@ class CapturaConexion extends Model
     public function capturas(): HasMany
     {
         return $this->hasMany(Captura::class, 'conexion_id');
+    }
+
+    /** Los celulares que entraron a este registro (Registrar entre varios), con la última vez que dieron señales. */
+    public function celulares(): HasMany
+    {
+        return $this->hasMany(CapturaCelular::class, 'conexion_id');
     }
 }

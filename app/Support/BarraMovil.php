@@ -2,10 +2,12 @@
 
 namespace App\Support;
 
+use App\Filament\Pages\AyudarARegistrar;
 use App\Filament\Pages\EntregaPaquete;
 use App\Filament\Pages\MapaDomicilios;
 use App\Filament\Pages\MiRuta;
 use App\Filament\Resources\PackageResource;
+use App\Services\CapturaEtiquetas;
 
 /**
  * La barra de abajo que se ve en el celular: los accesos de todos los días, a un toque.
@@ -13,6 +15,8 @@ use App\Filament\Resources\PackageResource;
  * - Administrador: Mi ruta, Mapa, Entregar, Paquetes y "Más", que abre el menú completo.
  * - Caja: Mapa (cobra y asigna), Entregar, Paquetes y "Más". No reparte.
  * - Repartidor: Mi ruta y Mi cuenta (para su contraseña). Entrega desde cada parada de Mi ruta.
+ * - Mientras alguien registra con celulares en una PC (Registrar entre varios), quienes registran ven además «Ayudar»,
+ *   antes de «Más», con cuántos registros esperan ayuda: con un toque entran a ayudar desde su celular.
  */
 class BarraMovil
 {
@@ -54,6 +58,18 @@ class BarraMovil
 
             PackageResource::canViewAny()
                 ? self::boton('Paquetes', 'rectangle-stack', PackageResource::getUrl(), request()->routeIs(PackageResource::getRouteBaseName() . '.*'))
+                : null,
+
+            // Alguien registra con celulares en una PC: «Ayudar», con cuántos registros esperan ayuda
+            $oficina && ($ayudar = CapturaEtiquetas::cuantosParaAyudar($usuario)) > 0
+                ? self::boton(
+                    'Ayudar',
+                    'user-group',
+                    AyudarARegistrar::getUrl(),
+                    request()->routeIs(AyudarARegistrar::getRouteName()),
+                    (string) $ayudar,
+                    AyudarARegistrar::getNavigationBadgeTooltip(),
+                )
                 : null,
 
             $oficina

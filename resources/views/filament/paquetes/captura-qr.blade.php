@@ -1,18 +1,21 @@
-{{-- «Capturar con el celular», en Registrar paquete (CreatePackage::datosDelQr): el QR que abre la cámara en el celular,
-     conectada a este registro, y cómo seguir. «Celular conectado» lo dice la barra de arriba de la lista
-     (captura-barra.blade.php), que avisa cada vez que pregunta (el evento eb-captura-estado). --}}
-<div class="eb-captura-qr" x-data="{ conectado: false }" x-on:eb-captura-estado.window="conectado = !! ($event.detail && $event.detail.celular)">
+{{-- «Capturar con celulares», en Registrar paquete (CreatePackage::datosDelQr): cómo entran los celulares a este
+     registro. Con el QR, o desde «Ayudar a registrar» en el panel de cada celular (Registrar entre varios: varios a la
+     vez). «Celular conectado» lo dice la barra de arriba de la lista (captura-barra.blade.php), que avisa cada vez que
+     pregunta (el evento eb-captura-estado). --}}
+<div class="eb-captura-qr" x-data="{ conectados: 0 }"
+     x-on:eb-captura-estado.window="conectados = (($event.detail && $event.detail.celulares) || []).filter(c => c.conectado).length || (($event.detail && $event.detail.celular) ? 1 : 0)">
     @if ($qr)
         <div class="eb-captura-qr__codigo" role="img" aria-label="Código QR para abrir la cámara en el celular">{!! $qr !!}</div>
     @endif
 
     <ol class="eb-captura-qr__pasos">
-        <li>Abre la cámara del celular, apunta a este código y toca el enlace que aparece.</li>
-        <li>Si te lo pide, entra con tu cuenta o con la de un compañero que registra.</li>
-        <li>Fotografía cada etiqueta, una por una: el paquete aparece en esta lista, con «Varios» en qué es. Revisa el nombre y el celular al lado de su foto.</li>
+        <li>En cada celular que ayuda, entra al sistema y toca <strong>«Ayudar a registrar»</strong> (en la barra de abajo, o en Paquetes). O apunta su cámara a este código.</li>
+        <li>Cada uno manda los paquetes con una foto de la etiqueta o con <strong>«Escribir»</strong>, eligiendo el tamaño. Pueden ser 2, 3 o más celulares a la vez.</li>
+        <li>Todo llega a esta lista, con «Varios» en qué es y quién lo mandó. Revisa y toca «Registrar»: un solo recibo para todos.</li>
     </ol>
 
-    <p class="eb-captura-qr__conectado" x-show="conectado" x-cloak>✓ El celular está conectado. Ya puedes cerrar esta ventana.</p>
+    <p class="eb-captura-qr__conectado" x-show="conectados > 0" x-cloak
+       x-text="conectados === 1 ? '✓ Un celular está conectado. Ya puedes cerrar esta ventana.' : '✓ ' + conectados + ' celulares están conectados. Ya puedes cerrar esta ventana.'"></p>
 
     @unless ($lee)
         <p class="eb-captura-qr__nota">La lectura automática todavía no está activada: las fotos llegan igual y los datos se escriben mirándolas.</p>

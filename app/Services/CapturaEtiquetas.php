@@ -3,8 +3,10 @@
 namespace App\Services;
 
 use App\Models\Captura;
+use App\Models\CapturaCelular;
 use App\Models\CapturaConexion;
 use App\Models\User;
+use App\Support\Mayusculas;
 use App\Support\Telefono;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
@@ -15,7 +17,7 @@ use Illuminate\Support\Str;
 
 /**
  * Registrar con la cámara del celular (2 de diciembre, a pedido de Franz: «me llegan como 20 paquetes y uno por uno
- * enfoco el nombre y el celular»). En Registrar paquete, «Capturar con el celular» abre una conexión y muestra su QR. El
+ * enfoco el nombre y el celular»). En Registrar paquete, «Capturar con celulares» abre una conexión y muestra su QR. El
  * celular que lo escanea (con una cuenta que registra) fotografía cada etiqueta. El sistema lee el nombre y el celular
  * (App\Services\LecturaEtiquetas) y el paquete aparece en la lista de la PC, con «Varios» en qué es, para corregirlo si
  * algo está mal.
@@ -29,10 +31,21 @@ use Illuminate\Support\Str;
  *
  * La PC no tiene una conexión abierta con el celular (el hosting no deja procesos corriendo): pregunta cada 2 segundos
  * cómo va, con un pedido liviano, y solo vuelve a dibujar el formulario cuando hay algo nuevo.
+ *
+ * Registrar entre varios (el mismo 2 de diciembre, a pedido de Franz: «cuando tengo como 50 pedidos de una vendedora y
+ * tengo que registrar yo solito me tardo»): dos, tres o más celulares cargan al mismo registro de la PC, cada uno con su
+ * cuenta. Lo que eligió Franz, con las opciones recomendadas salvo cómo se entra:
+ * - Cada celular manda paquetes con una foto o escritos a mano («Escribir»: el nombre, el celular, qué es y el tamaño).
+ * - Uno solo, en la PC, revisa la lista y registra: un solo recibo, un comprobante y los talones juntos. Los celulares
+ *   nunca tocan el formulario de la PC: mandan paquetes a su lista. Así nadie pisa lo que escribe otro.
+ * - Cada celular ve lo suyo, con «Deshacer», y arriba la cuenta de todos («Recibo de Tienda Sol: 32 paquetes · Ana 12 ·
+ *   tú 10»). La PC, en su barra, ve cada celular y cuánto mandó.
+ * - Se entra con un botón en el celular: «Ayudar a registrar» muestra los registros abiertos (paraAyudar). El QR sigue
+ *   sirviendo igual.
  */
 class CapturaEtiquetas
 {
-    /** Un QR sirve este rato: después hay que tocar «Capturar con el celular» de nuevo. */
+    /** Un QR sirve este rato: después hay que tocar «Capturar con celulares» de nuevo. */
     public const HORAS_CONEXION = 12;
 
     /** La PC pregunta cada 2 segundos: sin noticias en este rato, el celular avisa que nadie mira el registro. */
@@ -59,6 +72,23 @@ class CapturaEtiquetas
 
     /** Lo que va en «Descripción» de cada paquete de una foto: la etiqueta no dice qué es (lo pidió Franz). */
     public const DESCRIPCION = 'Varios';
+
+    /**
+     * «Ayudar a registrar» muestra los registros cuya PC preguntó en este rato: con la pestaña escondida pregunta cada
+     * 8 segundos, así que uno que no aparece es porque nadie lo tiene abierto.
+     */
+    public const SEGUNDOS_AYUDAR = 60;
+
+    /** Un celular anota que sigue ahí como mucho una vez en este rato (pregunta cada 5 segundos). */
+    private const SEGUNDOS_SENAL = 15;
+
+    /** Lo suyo que ve un celular al volver a abrir la página: los más nuevos. */
+    public const MIAS = 40;
+
+    /** Lo más largo que se acepta escrito a mano en el celular. */
+    public const LARGO_NOMBRE = 120;
+
+    public const LARGO_DESCRIPCION = 200;
 
     /** Abre una conexión nueva para el registro que esta persona tiene abierto en la PC. */
     public static function abrir(User $pc): CapturaConexion
@@ -151,9 +181,10 @@ class CapturaEtiquetas
     /**
      * Una foto que llega del celular: se guarda (derecha, achicada y sin los datos de la cámara), se lee y queda lista
      * para la PC. Si el celular la deshizo mientras se leía, queda deshecha. Cada lectura gasta del cupo gratis de
-     * OCR.space: pasado el tope del día no se lee ninguna más, y la foto llega igual a la PC.
+     * OCR.space: pasado el tope del día no se lee ninguna más, y la foto llega igual a la PC. $tarifa: el tamaño que se
+     * eligió en el celular (Registrar entre varios); sin elegir, la PC le pone la del paquete anterior.
      */
-    public static function recibir(CapturaConexion $conexion, UploadedFile $foto, User $quien): Captura
+    public static function recibir(CapturaConexion $conexion, UploadedFile $foto, User $quien, ?float $tarifa = null): Captura
     {
         [$bytes, $tipo] = self::prepararFoto($foto);
 
@@ -162,6 +193,7 @@ class CapturaEtiquetas
             'conexion_id' => $conexion->getKey(),
             'user_id' => $quien->getKey(),
             'estado' => Captura::LEYENDO,
+            'tarifa' => $tarifa,
         ])->save();
 
         $ruta = self::CARPETA . '/' . $conexion->getKey() . '/' . $captura->getKey() . '-' . Str::lower(Str::random(10))
@@ -169,7 +201,7 @@ class CapturaEtiquetas
         Storage::disk('local')->put($ruta, $bytes);
         $captura->forceFill(['foto' => $ruta])->save();
 
-        $conexion->forceFill(['celular_visto_at' => now(), 'celular_por' => $quien->getKey()])->save();
+        self::celularEntro($conexion, $quien, siempre: true);
 
         $tope = (int) config('encarbox.capturas.lecturas_por_dia', 400);
 
@@ -193,6 +225,102 @@ class CapturaEtiquetas
             ]);
 
         return $captura->refresh();
+    }
+
+    /**
+     * Un paquete escrito a mano en el celular («Escribir», Registrar entre varios): cuando la foto no se lee bien, o la
+     * etiqueta no es para fotografiar. Llega a la lista de la PC como uno leído, sin foto. Con las mayúsculas del
+     * registro; el celular ya viene revisado (CapturaEtiquetasController::escribir). Sin qué es, va «Varios».
+     */
+    public static function recibirEscrito(CapturaConexion $conexion, User $quien, string $nombre, string $celular, ?string $descripcion, ?float $tarifa): Captura
+    {
+        $descripcion = trim((string) $descripcion);
+
+        $captura = new Captura();
+        $captura->forceFill([
+            'conexion_id' => $conexion->getKey(),
+            'user_id' => $quien->getKey(),
+            'estado' => Captura::LEIDA,
+            'a_mano' => true,
+            'nombre' => Str::limit((string) Mayusculas::nombre(trim($nombre)), self::LARGO_NOMBRE, ''),
+            'celular' => Telefono::normalizar($celular) ?? trim($celular),
+            'descripcion' => $descripcion !== '' ? Str::limit((string) Mayusculas::descripcion($descripcion), self::LARGO_DESCRIPCION, '') : null,
+            'tarifa' => $tarifa,
+            'dudas' => [],
+        ])->save();
+
+        self::celularEntro($conexion, $quien, siempre: true);
+
+        return $captura->refresh();
+    }
+
+    /**
+     * Este celular está en el registro: su fila (una por cuenta) anota cuándo dio señales, y la conexión, que alguien
+     * mandó algo. Al preguntar cómo va (cada 5 segundos) se anota como mucho una vez cada SEGUNDOS_SENAL; al mandar un
+     * paquete, siempre.
+     */
+    public static function celularEntro(CapturaConexion $conexion, User $quien, bool $siempre = false): void
+    {
+        $fila = CapturaCelular::query()
+            ->where('conexion_id', $conexion->getKey())
+            ->where('user_id', $quien->getKey())
+            ->first();
+
+        if (! $siempre && $fila?->visto_at !== null && $fila->visto_at->gt(now()->subSeconds(self::SEGUNDOS_SENAL))) {
+            return;
+        }
+
+        $ahora = now();
+
+        // Dos pedidos a la vez del mismo celular no duplican la fila: la tabla no deja dos por cuenta y registro
+        CapturaCelular::query()->upsert(
+            [['conexion_id' => $conexion->getKey(), 'user_id' => $quien->getKey(), 'visto_at' => $ahora, 'created_at' => $ahora, 'updated_at' => $ahora]],
+            ['conexion_id', 'user_id'],
+            ['visto_at', 'updated_at'],
+        );
+
+        CapturaConexion::query()->whereKey($conexion->getKey())->update(['celular_visto_at' => $ahora, 'celular_por' => $quien->getKey()]);
+        $conexion->forceFill(['celular_visto_at' => $ahora, 'celular_por' => $quien->getKey()])->syncOriginal();
+    }
+
+    /**
+     * Los tamaños que se eligen en el celular, de la lista de precios del sitio (Bs 3, 5 y 7), con lo que entra en cada
+     * uno, y cuál viene elegido: la tarifa de siempre del registro.
+     *
+     * @return array{opciones: array<int, array{bs: float, texto: string, detalle: string}>, normal: float}
+     */
+    public static function tamanos(): array
+    {
+        $opciones = collect((array) config('encarbox.sitio.tarifas', []))
+            ->filter(fn ($t): bool => is_array($t) && is_numeric($t['bs'] ?? null))
+            ->map(fn (array $t): array => [
+                'bs' => (float) $t['bs'],
+                'texto' => 'Bs ' . self::numero((float) $t['bs']),
+                'detalle' => (string) ($t['detalle'] ?? $t['nombre'] ?? ''),
+            ])
+            ->unique('bs')
+            ->sortBy('bs')
+            ->values();
+
+        $normal = (float) config('encarbox.costo_por_defecto', 3);
+
+        if (! $opciones->contains('bs', $normal)) {
+            $opciones->prepend(['bs' => $normal, 'texto' => 'Bs ' . self::numero($normal), 'detalle' => 'La tarifa de siempre']);
+        }
+
+        return ['opciones' => $opciones->sortBy('bs')->values()->all(), 'normal' => $normal];
+    }
+
+    /** ¿Ese tamaño es uno de los que se eligen en el celular? */
+    public static function tamanoValido(mixed $bs): bool
+    {
+        return is_numeric($bs) && collect(self::tamanos()['opciones'])->contains(fn (array $o): bool => abs($o['bs'] - (float) $bs) < 0.001);
+    }
+
+    /** Un monto como se escribe en el campo de la tarifa: «3», «3.5». */
+    private static function numero(float $bs): string
+    {
+        return rtrim(rtrim(number_format($bs, 2, '.', ''), '0'), '.');
     }
 
     /** Cuántas fotos se leyeron hoy con OCR.space (cada una gasta del cupo gratis). */
@@ -247,6 +375,7 @@ class CapturaEtiquetas
         self::sinTerminar($conexion);
 
         $candidatas = Captura::query()
+            ->with('usuario:id,name')
             ->where('conexion_id', $conexion->getKey())
             ->whereIn('estado', [Captura::LEIDA, Captura::SIN_LEER])
             ->whereNull('tomada_at')
@@ -288,12 +417,26 @@ class CapturaEtiquetas
     }
 
     /**
-     * Cómo va, para la PC, que pregunta cada 2 segundos: si el celular está conectado, cuántas se están leyendo y si hay
-     * algo para su lista (fotos nuevas, o una que el celular deshizo). Anota que la PC sigue mirando.
+     * Cómo va, para la PC, que pregunta cada 2 segundos: qué celulares están conectados y cuánto mandó cada uno,
+     * cuántos se están leyendo y si hay algo para su lista (paquetes nuevos, o uno que un celular deshizo). Anota que la
+     * PC sigue mirando y lo que ella cuenta de su formulario ($dePc: el remitente que escribió, cuántos paquetes tiene
+     * su lista y cuántos de esos escribió en la PC), que los celulares muestran arriba.
+     *
+     * @param  array{remitente?: ?string, lista?: ?int, en_pc?: ?int}  $dePc
      */
-    public static function paraLaPc(CapturaConexion $conexion): array
+    public static function paraLaPc(CapturaConexion $conexion, array $dePc = []): array
     {
-        CapturaConexion::query()->whereKey($conexion->getKey())->update(['pc_visto_at' => now()]);
+        $cambios = ['pc_visto_at' => now()];
+
+        if (array_key_exists('lista', $dePc) && $dePc['lista'] !== null) {
+            $remitente = trim((string) ($dePc['remitente'] ?? ''));
+            $cambios['remitente'] = $remitente !== '' ? Str::limit($remitente, 120, '') : null;
+            $cambios['en_lista'] = max(0, min(65000, (int) $dePc['lista']));
+            $cambios['en_pc'] = max(0, min($cambios['en_lista'], (int) ($dePc['en_pc'] ?? 0)));
+        }
+
+        CapturaConexion::query()->whereKey($conexion->getKey())->update($cambios);
+        $conexion->forceFill($cambios)->syncOriginal();
         self::sinTerminar($conexion);
 
         // Las del recibo que se está llenando: con «Registrar y empezar otro recibo», las ya registradas no cuentan
@@ -306,17 +449,180 @@ class CapturaEtiquetas
             ->keyBy('estado');
 
         $cuenta = fn (string $estado, string $campo = 'cuantas'): int => (int) ($porEstado[$estado]->{$campo} ?? 0);
-        $conectado = $conexion->celular_visto_at !== null && $conexion->celular_visto_at->gt(now()->subSeconds(self::SEGUNDOS_CELULAR));
+        $celulares = self::celulares($conexion);
+        $conectados = array_values(array_filter($celulares, fn (array $c): bool => $c['conectado']));
 
         return [
             'cerrada' => false,
-            'celular' => $conectado,
-            'quien' => $conectado ? self::primerNombre($conexion->celularDe?->name) : null,
+            'celular' => $conectados !== [],
+            // El primero, para quien no sepa de varios (y como antes, con un solo celular)
+            'quien' => $conectados[0]['nombre'] ?? null,
+            'celulares' => $celulares,
             'leyendo' => $cuenta(Captura::LEYENDO),
             'fotos' => $cuenta(Captura::LEIDA) + $cuenta(Captura::SIN_LEER),
             'nuevas' => $cuenta(Captura::LEIDA, 'sin_tomar') + $cuenta(Captura::SIN_LEER, 'sin_tomar'),
             'quitar' => $cuenta(Captura::DESHECHA) - $cuenta(Captura::DESHECHA, 'sin_tomar'),
         ];
+    }
+
+    /**
+     * Los celulares de este registro: los conectados (dieron señales en los últimos SEGUNDOS_CELULAR) y los que
+     * mandaron algo al recibo que se está llenando, con cuántos paquetes mandó cada uno (sin los deshechos). Los que más
+     * mandaron primero.
+     *
+     * @return array<int, array{id: int, nombre: string, conectado: bool, cuantos: int}>
+     */
+    public static function celulares(CapturaConexion $conexion): array
+    {
+        $cuantos = self::mandadosPorPersona($conexion);
+        $vistos = CapturaCelular::query()
+            ->where('conexion_id', $conexion->getKey())
+            ->pluck('visto_at', 'user_id');
+
+        $ids = collect(array_keys($cuantos))->merge($vistos->keys())->map(fn ($id): int => (int) $id)->unique()->values();
+        $nombres = User::query()->whereIn('id', $ids)->pluck('name', 'id');
+        $limite = now()->subSeconds(self::SEGUNDOS_CELULAR);
+
+        return $ids
+            ->map(fn (int $id): array => [
+                'id' => $id,
+                'nombre' => (string) (self::primerNombre($nombres[$id] ?? null) ?? 'Alguien'),
+                'conectado' => isset($vistos[$id]) && $vistos[$id] !== null && Carbon::parse($vistos[$id])->gt($limite),
+                'cuantos' => (int) ($cuantos[$id] ?? 0),
+            ])
+            ->sortBy([['cuantos', 'desc'], ['nombre', 'asc']])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Cuántos paquetes mandó cada cuenta desde su celular al recibo que se está llenando: los que se están leyendo, los
+     * leídos y los que no se pudieron leer (no los deshechos ni los ya registrados).
+     *
+     * @return array<int, int> [id de la cuenta => cuántos]
+     */
+    private static function mandadosPorPersona(CapturaConexion $conexion): array
+    {
+        return Captura::query()
+            ->where('conexion_id', $conexion->getKey())
+            ->whereNull('usada_at')
+            ->whereNotNull('user_id')
+            ->whereIn('estado', [Captura::LEYENDO, Captura::LEIDA, Captura::SIN_LEER])
+            ->selectRaw('user_id, count(*) as cuantos')
+            ->groupBy('user_id')
+            ->pluck('cuantos', 'user_id')
+            ->map(fn ($n): int => (int) $n)
+            ->all();
+    }
+
+    /**
+     * Cómo va, para un celular que ayuda (pregunta cada 5 segundos): de quién es el registro y su remitente, cuántos
+     * paquetes van en total y cuántos mandó cada uno («Recibo de Tienda Sol: 32 paquetes · Ana 12 · tú 10»), si la PC
+     * está mirando y, para volver a mostrarlos al recargar la página, lo suyo de este recibo.
+     *
+     * El total es lo que tiene la lista de la PC más lo que todavía no trajo; lo que escribió quien está en la PC cuenta
+     * para esa persona. Con una PC que todavía no lo cuenta (una pestaña abierta antes de esta versión), la suma de lo que
+     * mandó cada celular.
+     */
+    public static function resumen(CapturaConexion $conexion, User $yo): array
+    {
+        self::sinTerminar($conexion);
+
+        $cuantos = self::mandadosPorPersona($conexion);
+        $pcId = (int) $conexion->user_id;
+        $enPc = (int) ($conexion->en_pc ?? 0);
+
+        if ($enPc > 0) {
+            $cuantos[$pcId] = ($cuantos[$pcId] ?? 0) + $enPc;
+        }
+
+        $nombres = User::query()->whereIn('id', array_merge(array_keys($cuantos), [$pcId]))->pluck('name', 'id');
+
+        $personas = collect($cuantos)
+            ->filter(fn (int $n): bool => $n > 0)
+            ->map(fn (int $n, int $id): array => [
+                'nombre' => (string) (self::primerNombre($nombres[$id] ?? null) ?? 'Alguien'),
+                'cuantos' => $n,
+                'tu' => $id === (int) $yo->getKey(),
+            ])
+            ->sortBy([['tu', 'desc'], ['cuantos', 'desc'], ['nombre', 'asc']])
+            ->values()
+            ->all();
+
+        $total = $conexion->en_lista !== null
+            ? (int) $conexion->en_lista + self::porTraer($conexion)
+            : array_sum(array_column($personas, 'cuantos'));
+
+        $mias = Captura::query()
+            ->where('conexion_id', $conexion->getKey())
+            ->where('user_id', $yo->getKey())
+            ->whereNull('usada_at')
+            ->whereIn('estado', [Captura::LEYENDO, Captura::LEIDA, Captura::SIN_LEER, Captura::DESHECHA])
+            ->latest('id')
+            ->limit(self::MIAS)
+            ->get()
+            ->map(fn (Captura $c): array => self::paraElCelular($c))
+            ->all();
+
+        return [
+            'cerrada' => false,
+            'pc' => self::primerNombre($nombres[$pcId] ?? null),
+            'pc_mirando' => self::pcMirando($conexion),
+            'remitente' => $conexion->remitente,
+            'total' => max($total, array_sum(array_column($personas, 'cuantos'))),
+            'personas' => $personas,
+            'mias' => $mias,
+        ];
+    }
+
+    /**
+     * Los registros abiertos a los que se puede ayudar desde el celular («Ayudar a registrar»): sin terminar, de las
+     * últimas horas y con la PC mirando. Los de esta persona también (puede ayudar a su propio registro con su celular),
+     * marcados como suyos. Los más nuevos primero.
+     *
+     * @return array<int, array{url: string, pc: string, tuyo: bool, remitente: ?string, total: int, celulares: array<int, string>, desde: string}>
+     */
+    public static function paraAyudar(User $yo): array
+    {
+        return self::abiertas()
+            ->with('usuario:id,name')
+            ->where('pc_visto_at', '>=', now()->subSeconds(self::SEGUNDOS_AYUDAR))
+            ->latest('id')
+            ->limit(20)
+            ->get()
+            ->map(fn (CapturaConexion $c): array => [
+                'url' => self::url($c),
+                'pc' => (string) (self::primerNombre($c->usuario?->name) ?? 'Alguien'),
+                'tuyo' => (int) $c->user_id === (int) $yo->getKey(),
+                'remitente' => $c->remitente,
+                'total' => (int) ($c->en_lista ?? 0) + self::porTraer($c),
+                'celulares' => array_values(array_map(
+                    fn (array $cel): string => $cel['nombre'],
+                    array_filter(self::celulares($c), fn (array $cel): bool => $cel['conectado']),
+                )),
+                'desde' => $c->created_at?->timezone(config('app.timezone'))->format('H:i') ?? '',
+            ])
+            ->all();
+    }
+
+    /** Cuántos registros de otras personas esperan ayuda ahora: el número de «Ayudar a registrar». */
+    public static function cuantosParaAyudar(?User $yo): int
+    {
+        if ($yo === null) {
+            return 0;
+        }
+
+        try {
+            return self::abiertas()
+                ->where('pc_visto_at', '>=', now()->subSeconds(self::SEGUNDOS_AYUDAR))
+                ->where('user_id', '!=', $yo->getKey())
+                ->count();
+        } catch (\Throwable $e) {
+            // El menú y la barra nunca se caen por esto
+            report($e);
+
+            return 0;
+        }
     }
 
     /** ¿La PC está mirando este registro? Si no, el celular lo avisa. */
@@ -325,9 +631,17 @@ class CapturaEtiquetas
         return $conexion->pc_visto_at !== null && $conexion->pc_visto_at->gt(now()->subSeconds(self::SEGUNDOS_PC));
     }
 
-    /** Lo que el celular muestra de una foto: lo leído, o por qué no se leyó. */
+    /**
+     * Lo que el celular muestra de un paquete que mandó: lo leído (o por qué no se leyó), si lo escribió a mano, qué es
+     * y su tamaño («Varios · Bs 3») y, al volver a abrir la página, su foto.
+     */
     public static function paraElCelular(Captura $captura): array
     {
+        $detalle = array_values(array_filter([
+            $captura->a_mano || filled($captura->descripcion) ? ($captura->descripcion ?: self::DESCRIPCION) : null,
+            $captura->tarifa !== null ? 'Bs ' . self::numero((float) $captura->tarifa) : null,
+        ]));
+
         return [
             'id' => $captura->getKey(),
             'estado' => $captura->estado,
@@ -335,25 +649,34 @@ class CapturaEtiquetas
             'celular' => filled($captura->celular) ? Telefono::corto($captura->celular) : null,
             'dudas' => $captura->dudas(),
             'motivo' => $captura->motivo,
+            'a_mano' => (bool) $captura->a_mano,
+            'detalle' => implode(' · ', $detalle),
+            'foto' => ! $captura->a_mano && filled($captura->foto)
+                ? route('filament.admin.registro.camara.foto', ['captura' => $captura->getKey()])
+                : null,
         ];
     }
 
     /**
-     * Lo que va en la lista de la PC por cada foto: el nombre, el celular como lo escribe el personal, «Varios» en qué
-     * es, de qué foto viene y lo que no se leía bien.
+     * Lo que va en la lista de la PC por cada paquete que llegó de un celular: el nombre, el celular como lo escribe el
+     * personal, qué es («Varios» si no se dijo), el tamaño si se eligió en el celular, de qué foto viene, quién lo mandó,
+     * si se escribió a mano y lo que no se leía bien.
      *
      * @return array<string, mixed>
      */
     public static function paraLaLista(Captura $captura): array
     {
-        return [
+        return array_filter([
             'destinatario_nombre' => $captura->nombre,
             'destinatario_telefono' => filled($captura->celular) ? Telefono::corto($captura->celular) : null,
-            'descripcion' => self::DESCRIPCION,
+            'descripcion' => $captura->descripcion ?: self::DESCRIPCION,
+            'costo_almacenaje' => $captura->tarifa !== null ? self::numero((float) $captura->tarifa) : null,
             'captura_id' => $captura->getKey(),
             'captura_dudas' => implode(',', $captura->dudas()),
             'captura_motivo' => $captura->estado === Captura::SIN_LEER ? (string) $captura->motivo : null,
-        ];
+            'captura_de' => self::primerNombre($captura->usuario?->name),
+            'captura_mano' => $captura->a_mano ? '1' : null,
+        ], fn ($valor, string $campo): bool => $valor !== null || ! in_array($campo, ['costo_almacenaje'], true), ARRAY_FILTER_USE_BOTH);
     }
 
     /**
@@ -413,11 +736,24 @@ class CapturaEtiquetas
     }
 
     /**
-     * Lo que se ve arriba de cada paquete que salió de una foto: la foto chiquita (se toca para verla grande, en otra
-     * pestaña) y qué revisar. Lo que no se leía bien va en ámbar. Todo escapado: los datos vienen del formulario.
+     * Lo que se ve arriba de cada paquete que llegó de un celular: la foto chiquita (se toca para verla grande, en otra
+     * pestaña), de quién es y qué revisar. Lo escrito a mano no tiene foto: dice quién lo escribió. Lo que no se leía
+     * bien va en ámbar. Todo escapado: los datos vienen del formulario.
      */
-    public static function enLaLista(int $id, ?string $dudas, ?string $motivo): HtmlString
+    public static function enLaLista(int $id, ?string $dudas, ?string $motivo, ?string $de = null, bool $aMano = false): HtmlString
     {
+        $de = filled($de) ? trim((string) $de) : null;
+
+        if ($aMano) {
+            return new HtmlString(
+                '<div class="eb-captura eb-captura--mano">'
+                . '<span class="eb-captura__icono" aria-hidden="true">✍️</span>'
+                . '<p class="eb-captura__texto"><strong>' . e($de !== null ? "Lo escribió {$de} en su celular." : 'Lo escribieron en un celular.') . '</strong> '
+                . 'Revisa que esté bien.</p>'
+                . '</div>'
+            );
+        }
+
         $foto = e(route('filament.admin.registro.camara.foto', ['captura' => $id]));
         $dudas = array_values(array_filter(explode(',', (string) $dudas)));
         $nombre = in_array('nombre', $dudas, true);
@@ -437,7 +773,7 @@ class CapturaEtiquetas
             '<div class="eb-captura' . ($duda ? ' eb-captura--duda' : '') . '">'
             . '<a class="eb-captura__foto" href="' . $foto . '" target="_blank" rel="noopener" title="Ver la foto grande">'
             . '<img src="' . $foto . '" alt="Foto de la etiqueta" loading="lazy"></a>'
-            . '<p class="eb-captura__texto"><strong>De la foto del celular.</strong> ' . e($nota) . '</p>'
+            . '<p class="eb-captura__texto"><strong>' . e($de !== null ? "De la foto de {$de}." : 'De la foto del celular.') . '</strong> ' . e($nota) . '</p>'
             . '</div>'
         );
     }

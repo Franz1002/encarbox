@@ -97,7 +97,7 @@ class CapturaEtiquetasTest extends TestCase
 
     public function test_el_qr_abre_la_camara_en_el_celular(): void
     {
-        $pagina = $this->registroConCelular()->assertSee('Abre la cámara del celular');
+        $pagina = $this->registroConCelular()->assertSee('Ayudar a registrar');
         $token = $this->token($pagina);
 
         $this->assertSame(40, strlen($token));
@@ -112,7 +112,7 @@ class CapturaEtiquetasTest extends TestCase
         $this->get(route('filament.admin.registro.camara', ['token' => $token]))
             ->assertOk()
             ->assertHeader('Cache-Control', 'no-store, private')
-            ->assertSee('Capturar etiquetas')
+            ->assertSee('Registrar con el celular')
             ->assertSee('Para el registro de')
             ->assertSee('js/captura-celular.js');
 
@@ -143,10 +143,10 @@ class CapturaEtiquetasTest extends TestCase
         Carbon::setTestNow(now()->addHours(CapturaEtiquetas::HORAS_CONEXION)->addMinute());
 
         $this->actingAs($this->celular);
-        $this->get(route('filament.admin.registro.camara', ['token' => $token]))->assertOk()->assertSee('Este QR ya no sirve');
+        $this->get(route('filament.admin.registro.camara', ['token' => $token]))->assertOk()->assertSee('Este registro ya terminó');
         $this->mandarFoto($token)->assertStatus(410)->assertJson(['cerrada' => true]);
 
-        $this->get(route('filament.admin.registro.camara', ['token' => str_repeat('a', 40)]))->assertSee('Este QR ya no sirve');
+        $this->get(route('filament.admin.registro.camara', ['token' => str_repeat('a', 40)]))->assertSee('Este registro ya terminó');
     }
 
     public function test_una_foto_se_lee_y_llega_a_la_lista_de_la_pc_y_al_registrar_se_borra(): void
@@ -503,6 +503,6 @@ class CapturaEtiquetasTest extends TestCase
         $this->get(\App\Filament\Resources\PackageResource::getUrl('create'))
             ->assertOk()
             ->assertSee('js/registro-camara.js', false)
-            ->assertSee('Capturar con el celular');
+            ->assertSee('Capturar con celulares');
     }
 }

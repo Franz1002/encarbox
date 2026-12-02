@@ -1,0 +1,86 @@
+/*
+ * «Ayudar a registrar» (App\Filament\Pages\AyudarARegistrar, resources/views/filament/pages/ayudar-a-registrar.blade.php):
+ * cada registro abierto es una tarjeta que se toca entera. Con las variables del panel (--eb-…), en los dos temas.
+ */
+.eb-ayudar {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    max-width: 640px;
+}
+
+.eb-ayudar__intro {
+    margin: 0;
+    font-size: .92rem;
+    line-height: 1.45;
+    color: var(--eb-text-muted);
+}
+
+.eb-ayudar__registro {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 16px;
+    border-radius: 14px;
+    border: 1px solid var(--eb-border-strong);
+    border-left: 4px solid var(--eb-success);
+    background: var(--eb-surface);
+    color: inherit;
+    text-decoration: none;
+}
+
+.eb-ayudar__registro:hover,
+.eb-ayudar__registro:focus-visible {
+    border-color: var(--eb-success);
+    background: var(--eb-hover);
+    outline: none;
+}
+
+.eb-ayudar__texto {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.eb-ayudar__titulo {
+    font-size: 1rem;
+    overflow-wrap: anywhere;
+}
+
+.eb-ayudar__datos {
+    font-size: .85rem;
+    color: var(--eb-text-muted);
+}
+
+.eb-ayudar__boton {
+    flex: none;
+    padding: 10px 16px;
+    border-radius: 10px;
+    background: var(--eb-success);
+    /* El color del fondo de las tarjetas: blanco sobre el verde oscuro del tema claro, oscuro sobre el verde claro
+       del tema oscuro. Así se lee en los dos */
+    color: var(--eb-surface);
+    font-weight: 700;
+    font-size: .92rem;
+}
+
+.eb-ayudar__vacio {
+    padding: 24px 16px;
+    border-radius: 14px;
+    border: 1px dashed var(--eb-border-strong);
+    color: var(--eb-text-muted);
+    text-align: center;
+    font-size: .92rem;
+    line-height: 1.45;
+}
+
+.eb-ayudar__vacio p { margin: 4px 0; }
+
+.eb-ayudar__vacio-icono {
+    width: 36px;
+    height: 36px;
+    margin: 0 auto 6px;
+    opacity: .6;
+}

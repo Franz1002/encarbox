@@ -6,9 +6,11 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * La foto de una etiqueta que llegó desde el celular, con lo que se leyó (App\Services\CapturaEtiquetas). Su estado:
- * «leyendo» mientras se lee, «leida» o «sin_leer» al terminar, «deshecha» si el celular tocó «Deshacer» y «quitada»
- * cuando ya salió de la lista de la PC. Nada se llena desde un formulario: se guarda con forceFill.
+ * Un paquete que llegó desde un celular, con lo que se leyó de la foto de su etiqueta o lo que se escribió a mano
+ * (`a_mano`, sin foto; App\Services\CapturaEtiquetas). Puede traer qué es y su tamaño (`tarifa`), elegidos en el
+ * celular. Su estado: «leyendo» mientras se lee, «leida» o «sin_leer» al terminar (lo escrito a mano llega «leida»),
+ * «deshecha» si el celular tocó «Deshacer» y «quitada» cuando ya salió de la lista de la PC. Nada se llena desde un
+ * formulario: se guarda con forceFill.
  */
 class Captura extends Model
 {
@@ -29,6 +31,8 @@ class Captura extends Model
     protected function casts(): array
     {
         return [
+            'a_mano' => 'boolean',
+            'tarifa' => 'decimal:2',
             'dudas' => 'array',
             'tomada_at' => 'datetime',
             'usada_at' => 'datetime',

@@ -201,6 +201,12 @@ class AdminPanelProvider extends PanelProvider
                     ->name('registro.camara.deshacer');
                 Route::get('registro/camara/{token}/pc', [CapturaEtiquetasController::class, 'pc'])
                     ->where('token', '[A-Za-z0-9]{20,64}')->middleware('throttle:120,1,captura-pc')->name('registro.camara.pc');
+                // Registrar entre varios: lo escrito a mano en el celular («Escribir»: rápido, uno detrás de otro) y lo que
+                // pregunta cada celular cada 5 segundos (cómo va el recibo; tampoco cuenta como uso de la sesión)
+                Route::post('registro/camara/{token}/escribir', [CapturaEtiquetasController::class, 'escribir'])
+                    ->where('token', '[A-Za-z0-9]{20,64}')->middleware('throttle:90,1,captura-escribir')->name('registro.camara.escribir');
+                Route::get('registro/camara/{token}/estado', [CapturaEtiquetasController::class, 'estado'])
+                    ->where('token', '[A-Za-z0-9]{20,64}')->middleware('throttle:60,1,captura-estado')->name('registro.camara.estado');
             });
     }
 
