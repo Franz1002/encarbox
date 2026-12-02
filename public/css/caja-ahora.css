@@ -1,0 +1,176 @@
+/*
+ * «Caja ahora» (App\Filament\Pages\CajaAhora, resources/views/filament/pages/caja-ahora.blade.php): el efectivo, el QR y
+ * el cambio, y lo que tendría que haber en la caja. Con las variables del panel (--eb-…) y los tonos de Filament
+ * (--warning-…, en "r, g, b"), así sigue el tema claro y el oscuro. En el celular, cada parte es un renglón: el nombre a
+ * la izquierda y el monto a la derecha.
+ */
+.eb-caja {
+    display: grid;
+    gap: 1rem;
+    max-width: 56rem;
+    min-width: 0;
+}
+
+.eb-caja__desde {
+    margin: 0;
+    font-size: .92rem;
+    line-height: 1.45;
+    color: var(--eb-text-muted);
+}
+
+.eb-caja__hora {
+    white-space: nowrap;
+}
+
+.eb-caja__partes {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .75rem;
+}
+
+.eb-caja__parte {
+    display: grid;
+    gap: .15rem;
+    align-content: start;
+    padding: 1rem 1.1rem;
+    border-radius: .75rem;
+    background: var(--eb-surface);
+    box-shadow: 0 0 0 1px var(--eb-border);
+    min-width: 0;
+}
+
+/* El cambio sin anotar: en ámbar, y lo dice en palabras */
+.eb-caja__parte--falta {
+    box-shadow: 0 0 0 1px rgba(var(--warning-500), .7);
+}
+
+.eb-caja__titulo {
+    margin: 0;
+    font-size: .82rem;
+    font-weight: 600;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    color: var(--eb-text-muted);
+}
+
+.eb-caja__monto {
+    margin: 0;
+    font-size: 1.9rem;
+    font-weight: 700;
+    line-height: 1.2;
+    color: var(--eb-text);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+
+.eb-caja__detalle {
+    margin: 0;
+    font-size: .85rem;
+    line-height: 1.4;
+    color: var(--eb-text-muted);
+}
+
+.eb-caja__anotar {
+    display: inline;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-weight: 600;
+    color: var(--eb-accent);
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.eb-caja__total {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1.1rem 1.25rem;
+    border-radius: .75rem;
+    background: var(--eb-surface);
+    box-shadow: 0 0 0 1px var(--eb-border-strong);
+    border-left: 4px solid var(--eb-success);
+}
+
+.eb-caja__total-texto {
+    display: grid;
+    gap: .15rem;
+    min-width: 0;
+}
+
+.eb-caja__total-titulo {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: var(--eb-text);
+}
+
+.eb-caja__total-monto {
+    flex: none;
+    margin: 0;
+    font-size: 2.3rem;
+    font-weight: 700;
+    line-height: 1.1;
+    color: var(--eb-text);
+    font-variant-numeric: tabular-nums;
+}
+
+.eb-caja__lineas {
+    display: grid;
+    gap: .3rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: .95rem;
+    line-height: 1.45;
+    color: var(--eb-text);
+}
+
+.eb-caja__nota {
+    margin: 0;
+    font-size: .85rem;
+    line-height: 1.5;
+    color: var(--eb-text-muted);
+}
+
+.eb-caja__nota a {
+    color: var(--eb-accent);
+    text-decoration: underline;
+}
+
+/* En el celular: un renglón por parte, con el monto a la derecha */
+@media (max-width: 640px) {
+    .eb-caja__partes {
+        grid-template-columns: minmax(0, 1fr);
+        gap: .5rem;
+    }
+
+    .eb-caja__parte {
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas:
+            "titulo monto"
+            "detalle monto";
+        align-items: center;
+        column-gap: .75rem;
+        padding: .8rem .95rem;
+    }
+
+    .eb-caja__parte .eb-caja__titulo { grid-area: titulo; }
+    .eb-caja__parte .eb-caja__detalle { grid-area: detalle; }
+
+    .eb-caja__parte .eb-caja__monto {
+        grid-area: monto;
+        font-size: 1.45rem;
+        text-align: right;
+    }
+
+    .eb-caja__total {
+        padding: .9rem .95rem;
+    }
+
+    .eb-caja__total-monto {
+        font-size: 1.75rem;
+    }
+}

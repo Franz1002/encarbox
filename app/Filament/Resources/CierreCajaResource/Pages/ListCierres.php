@@ -5,6 +5,7 @@ namespace App\Filament\Resources\CierreCajaResource\Pages;
 use App\Filament\Resources\CierreCajaResource;
 use App\Models\CierreCaja;
 use App\Models\Movimiento;
+use App\Services\CajaAhora;
 use App\Services\TicketTermico;
 use Filament\Actions;
 use Filament\Forms;
@@ -28,7 +29,13 @@ class ListCierres extends ListRecords
                 ->modalWidth('3xl')
                 ->modalHeading('Cierre de caja')
                 ->modalSubmitActionLabel('Confirmar y cerrar caja')
-                ->fillForm(fn() => ['hasta_id' => (int) Movimiento::max('id'), 'retiro' => 0])
+                // En el primer cierre, el fondo viene con el cambio que anotó un administrador en «Caja ahora»
+                // (App\Services\CajaAhora): con fillForm no valen los ->default() de los campos
+                ->fillForm(fn() => [
+                    'hasta_id' => (int) Movimiento::max('id'),
+                    'retiro' => 0,
+                    'fondo_inicial' => CajaAhora::seAnotaElCambio() ? CajaAhora::cambioAnotado() : null,
+                ])
                 ->steps([
                     Forms\Components\Wizard\Step::make('Conteo')
                         ->description('Cuenta el dinero y anota lo que hay')
@@ -41,7 +48,9 @@ class ListCierres extends ListRecords
 
                             Forms\Components\TextInput::make('fondo_inicial')
                                 ->label('Fondo inicial de caja (Bs)')
-                                ->helperText('Es el dinero con el que empezó la caja (el cambio). Solo se pide la primera vez.')
+                                ->helperText(fn() => CajaAhora::cambioAnotado() !== null
+                                    ? 'Es el dinero con el que empezó la caja (el cambio). Viene con lo que anotó un administrador: corrígelo si no es. Solo se pide la primera vez.'
+                                    : 'Es el dinero con el que empezó la caja (el cambio). Solo se pide la primera vez.')
                                 ->numeric()
                                 ->minValue(0)
                                 ->default(0)
