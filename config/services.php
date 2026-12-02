@@ -69,4 +69,16 @@ return [
         'url' => env('ORS_URL'),
     ],
 
+    // La lectura de las etiquetas con la cámara del celular (App\Services\LecturaEtiquetas, desde el 2 de diciembre):
+    // OCR.space, gratis (lo eligió Franz: «tiene que ser gratis»), con 25.000 fotos al mes y sin tarjeta. La clave llega
+    // al correo al registrarse en ocr.space/ocrapi/freekey; va solo en el .env, puesta con scripts/hosting/clave-lectura.sh.
+    // Sin clave, la foto llega igual a la PC y los datos se escriben mirándola
+    'ocrspace' => [
+        'key' => env('OCR_SPACE_KEY'),
+        // Los motores que se prueban, en orden: el 3 lee la letra a mano; el 2, la impresa. Si uno falla, el siguiente
+        'motores' => env('OCR_SPACE_MOTORES', '3,2'),
+        // Solo si OCR.space cambia de dirección. Vacío: la del plan gratis (LecturaEtiquetas::URL)
+        'url' => env('OCR_SPACE_URL'),
+    ],
+
 ];

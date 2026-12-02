@@ -3,14 +3,18 @@
 namespace App\Filament\Resources\PackageResource\Pages;
 
 use App\Filament\Resources\PackageResource;
+use App\Models\Captura;
 use App\Models\Package;
 use App\Models\Vendedor;
 use App\Services\AvisoDestinatario;
 use App\Services\Avisos\AvisosVendedor;
+use App\Services\CapturaEtiquetas;
 use App\Services\Casilleros;
 use App\Services\CobroDomicilio;
 use App\Services\ComprobanteRemitente;
+use App\Services\LecturaEtiquetas;
 use App\Services\PagoRemitente;
+use App\Services\PantallaMostrador;
 use App\Services\PedidosVendedor;
 use App\Services\TicketTermico;
 use App\Support\CasillerosDelRegistro;
@@ -28,6 +32,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use App\Jobs\EnviarAvisoWhatsapp;
 use App\Jobs\EnviarComprobanteRemitente;
@@ -59,11 +64,33 @@ class CreatePackage extends CreateRecord
      */
     public array $llenosDesde = [];
 
+    /**
+     * Registrar con la cámara del celular (App\Services\CapturaEtiquetas): la conexión de este registro, que va en el QR.
+     * Bloqueada: el navegador no la puede cambiar; solo el servidor.
+     */
+    #[Locked]
+    public ?string $capturaToken = null;
+
+    /** ¿Se tocó «Registrar y empezar otro recibo»? Entonces el celular sigue conectado al registro que empieza. */
+    private bool $otroRecibo = false;
+
+    /** Las fotos del celular que se registraron en este recibo: [id de la foto => id del paquete]. */
+    private array $capturasUsadas = [];
+
     public function mount(): void
     {
         $this->casilleroAutomatico = Casilleros::activos();
 
         parent::mount();
+
+        $this->retomarCaptura();
+    }
+
+    public function create(bool $another = false): void
+    {
+        $this->otroRecibo = $another;
+
+        parent::create($another);
     }
 
     /**
@@ -143,6 +170,8 @@ class CreatePackage extends CreateRecord
      */
     private function crearRecibo(array $data, array $casilleros): Model
     {
+        $this->capturasUsadas = [];
+
         return DB::transaction(function () use ($data, $casilleros) {
             $comunes = [
                 'remitente_nombre' => $data['remitente_nombre'],
@@ -165,6 +194,10 @@ class CreatePackage extends CreateRecord
                 // No es una columna: el pedido que el vendedor anotó en su página, si se trajo de ahí
                 $pedido = (int) ($datosPaquete['pedido_id'] ?? 0);
                 unset($datosPaquete['pedido_id']);
+
+                // Tampoco: la foto del celular de la que salió, si se capturó con la cámara
+                $captura = (int) ($datosPaquete['captura_id'] ?? 0);
+                unset($datosPaquete['captura_id'], $datosPaquete['captura_dudas'], $datosPaquete['captura_motivo']);
 
                 // No es una columna: dice si el remitente paga el almacenaje de este paquete ahora
                 $pagaRemitente = (bool) ($datosPaquete['pago_remitente'] ?? false);
@@ -197,6 +230,10 @@ class CreatePackage extends CreateRecord
                 // nada y se dice en ese paquete (App\Services\PedidosVendedor::registrar)
                 if ($pedido > 0) {
                     PedidosVendedor::registrar($pedido, $paquete, 'data.paquetes.' . ($claves[$orden] ?? $orden) . '.destinatario_nombre');
+                }
+
+                if ($captura > 0) {
+                    $this->capturasUsadas[$captura] = $paquete->getKey();
                 }
             }
 
@@ -271,6 +308,18 @@ class CreatePackage extends CreateRecord
         $vendedores = PedidosVendedor::vendedoresConPedidos();
 
         return [
+            // Registrar con la cámara del celular: el QR para conectarlo a este registro (si ya está conectado, el mismo)
+            Action::make('capturarConCelular')
+                ->label(fn (): string => filled($this->capturaToken) ? 'Ver el QR del celular' : 'Capturar con el celular')
+                ->icon('heroicon-o-camera')
+                ->color('gray')
+                ->modalHeading('Capturar con el celular')
+                ->modalWidth('md')
+                ->mountUsing(fn () => $this->abrirCaptura())
+                ->modalContent(fn () => view('filament.paquetes.captura-qr', $this->datosDelQr()))
+                ->modalSubmitAction(false)
+                ->modalCancelActionLabel('Listo'),
+
             Action::make('traerPedidos')
                 ->label('Traer pedidos de un vendedor')
                 ->icon('heroicon-o-inbox-arrow-down')
@@ -452,7 +501,7 @@ class CreatePackage extends CreateRecord
      *
      * @param  array<int, array<string, mixed>>  $nuevos
      */
-    protected function ponerPaquetes(array $nuevos): int
+    protected function ponerPaquetes(array $nuevos, string $evento = 'registro-pedidos-traidos'): int
     {
         /** @var Repeater|null $lista */
         $lista = $this->form->getComponent(fn ($c): bool => $c instanceof Repeater && $c->getName() === 'paquetes');
@@ -463,10 +512,15 @@ class CreatePackage extends CreateRecord
 
         $items = $this->paquetesConAlgo();
         $ya = $this->pedidosEnLaLista();
+        $yaFotos = $this->capturasEnLaLista();
         $agregados = 0;
 
         foreach ($nuevos as $datos) {
             if (isset($datos['pedido_id']) && in_array((int) $datos['pedido_id'], $ya, true)) {
+                continue;
+            }
+
+            if (isset($datos['captura_id']) && in_array((int) $datos['captura_id'], $yaFotos, true)) {
                 continue;
             }
 
@@ -486,7 +540,7 @@ class CreatePackage extends CreateRecord
 
         $lista->state($items);
         CasillerosDelRegistro::olvidar($this);
-        $this->dispatch('registro-pedidos-traidos');
+        $this->dispatch($evento);
 
         // «Traer sus 2 pedidos anotados», al lado del celular, se armó antes en este mismo pedido al servidor (Filament
         // lo guarda): se arma de nuevo, para que la pantalla no lo siga ofreciendo
@@ -501,7 +555,204 @@ class CreatePackage extends CreateRecord
     {
         return array_filter((array) ($this->data['paquetes'] ?? []), fn ($p): bool => is_array($p) && (
             filled($p['destinatario_nombre'] ?? null) || filled($p['destinatario_telefono'] ?? null)
-            || filled($p['descripcion'] ?? null) || filled($p['pedido_id'] ?? null)));
+            || filled($p['descripcion'] ?? null) || filled($p['pedido_id'] ?? null) || filled($p['captura_id'] ?? null)));
+    }
+
+    /** @return array<int, int> las fotos del celular que ya están en la lista */
+    protected function capturasEnLaLista(): array
+    {
+        return array_values(array_map('intval', array_filter(array_column(array_filter((array) ($this->data['paquetes'] ?? []), 'is_array'), 'captura_id'))));
+    }
+
+    // ── Registrar con la cámara del celular (App\Services\CapturaEtiquetas) ────────────────────────────────────────────
+
+    /**
+     * Al abrir la página: si esta persona tenía un registro con el celular conectado (la página se recargó, o se volvió
+     * a ella), sigue ese, y lo que ya se había fotografiado vuelve a la lista. Nunca frena la página.
+     */
+    private function retomarCaptura(): void
+    {
+        try {
+            CapturaEtiquetas::olvidarViejas();
+
+            $conexion = CapturaEtiquetas::retomar(auth()->user());
+
+            if ($conexion === null) {
+                return;
+            }
+
+            $this->capturaToken = $conexion->token;
+            $fotos = CapturaEtiquetas::porTraer($conexion);
+
+            Notification::make()
+                ->title('El celular sigue conectado a este registro')
+                ->body($fotos > 0
+                    ? ($fotos === 1 ? 'La foto que ya habías tomado vuelve a la lista en unos segundos.' : "Las {$fotos} fotos que ya habías tomado vuelven a la lista en unos segundos.")
+                    : 'Lo que fotografíes llega a esta lista. Para soltarlo, toca «Terminar».')
+                ->info()
+                ->send();
+        } catch (\Throwable $e) {
+            report($e);
+        }
+    }
+
+    /** «Capturar con el celular»: la conexión de este registro (una nueva, o la que ya tenía). */
+    public function abrirCaptura(): void
+    {
+        abort_unless(static::getResource()::canCreate(), 403);
+
+        if (CapturaEtiquetas::deLaPc($this->capturaToken, auth()->user()) === null) {
+            $this->capturaToken = CapturaEtiquetas::abrir(auth()->user())->token;
+        }
+    }
+
+    /** Lo que muestra la ventana del QR. */
+    private function datosDelQr(): array
+    {
+        $conexion = CapturaEtiquetas::deLaPc($this->capturaToken, auth()->user());
+        $url = $conexion !== null ? CapturaEtiquetas::url($conexion) : null;
+
+        return [
+            'url' => $url,
+            'qr' => $url !== null ? PantallaMostrador::qr($url) : null,
+            'lee' => LecturaEtiquetas::activa(),
+        ];
+    }
+
+    /**
+     * Lo que llegó del celular, a la lista: cada foto nueva es un paquete al final, con lo que se leyó y «Varios» en qué
+     * es, y lo que el celular deshizo sale. La llama la página (public/js/registro-camara.js) solo cuando hay algo: así
+     * el formulario no se vuelve a dibujar cada 2 segundos.
+     */
+    public function traerCapturas(): void
+    {
+        abort_unless(static::getResource()::canCreate(), 403);
+
+        $conexion = CapturaEtiquetas::deLaPc($this->capturaToken, auth()->user());
+
+        if ($conexion === null) {
+            $this->capturaToken = null;
+
+            return;
+        }
+
+        $quitar = CapturaEtiquetas::porQuitar($conexion);
+
+        if ($quitar !== []) {
+            $quitados = $this->quitarCapturas($quitar);
+            CapturaEtiquetas::quitadas($conexion, $quitar);
+
+            if ($quitados > 0) {
+                Notification::make()
+                    ->title($quitados === 1 ? 'Se quitó un paquete de la lista' : "Se quitaron {$quitados} paquetes de la lista")
+                    ->body('Lo deshicieron en el celular.')
+                    ->info()
+                    ->send();
+            }
+        }
+
+        $nuevas = CapturaEtiquetas::tomar($conexion);
+
+        if ($nuevas->isEmpty()) {
+            return;
+        }
+
+        // La tarifa del último paquete de la lista, como «Agregar paquete»: casi siempre es la misma
+        $tarifa = $this->tarifaDelUltimo();
+
+        $this->ponerPaquetes($nuevas->map(fn (Captura $captura): array => CapturaEtiquetas::paraLaLista($captura)
+            + ($tarifa !== null ? ['costo_almacenaje' => $tarifa] : []))->all(), 'registro-capturas-traidas');
+    }
+
+    /** «Terminar»: lo que ya llegó pasa a la lista y el celular deja de mandar fotos a este registro. */
+    public function terminarCaptura(): void
+    {
+        abort_unless(static::getResource()::canCreate(), 403);
+
+        $conexion = CapturaEtiquetas::deLaPc($this->capturaToken, auth()->user());
+
+        if ($conexion !== null) {
+            $this->traerCapturas();
+            CapturaEtiquetas::cerrar($conexion);
+        }
+
+        $this->capturaToken = null;
+
+        Notification::make()->title('Listo: el celular ya no manda fotos a este registro')->success()->send();
+    }
+
+    /** Saca de la lista los paquetes de esas fotos. Siempre queda al menos uno. Devuelve cuántos sacó. */
+    private function quitarCapturas(array $ids): int
+    {
+        /** @var Repeater|null $lista */
+        $lista = $this->form->getComponent(fn ($c): bool => $c instanceof Repeater && $c->getName() === 'paquetes');
+
+        if ($lista === null) {
+            return 0;
+        }
+
+        $items = (array) ($this->data['paquetes'] ?? []);
+        $quedan = array_filter($items, fn ($p): bool => ! (is_array($p) && in_array((int) ($p['captura_id'] ?? 0), $ids, true)));
+        $quitados = count($items) - count($quedan);
+
+        if ($quitados === 0) {
+            return 0;
+        }
+
+        if ($quedan === []) {
+            $uuid = $lista->generateUuid() ?? (string) Str::uuid();
+            $quedan[$uuid] = [];
+            $lista->state($quedan);
+            $contenedor = $lista->getChildComponentContainer($uuid);
+            $contenedor->fill();
+            $quedan[$uuid] = (array) $contenedor->getRawState();
+        }
+
+        $lista->state($quedan);
+        CasillerosDelRegistro::olvidar($this);
+
+        return $quitados;
+    }
+
+    /** La tarifa del último paquete de la lista, si tiene. */
+    private function tarifaDelUltimo(): mixed
+    {
+        $items = array_values(array_filter((array) ($this->data['paquetes'] ?? []), 'is_array'));
+        $ultimo = $items !== [] ? $items[count($items) - 1] : [];
+
+        return filled($ultimo['costo_almacenaje'] ?? null) ? $ultimo['costo_almacenaje'] : null;
+    }
+
+    /**
+     * Ya registrado: cada foto queda unida a su paquete y se borra. Sin «Registrar y empezar otro recibo», el celular se
+     * suelta, salvo que hayan llegado fotos después de la última pregunta de esta página: esas vuelven a la lista al abrir
+     * Registrar paquete de nuevo, y se avisa. Nunca frena el registro.
+     */
+    private function capturasAlRegistrar(): void
+    {
+        if ($this->capturaToken === null) {
+            return;
+        }
+
+        try {
+            $conexion = CapturaEtiquetas::deLaPc($this->capturaToken, auth()->user());
+            $pendientes = $conexion !== null ? CapturaEtiquetas::alRegistrar($conexion, $this->capturasUsadas, cerrar: ! $this->otroRecibo) : 0;
+
+            if (! $this->otroRecibo && $pendientes > 0) {
+                Notification::make()
+                    ->title($pendientes === 1 ? 'Llegó una foto del celular después de registrar' : "Llegaron {$pendientes} fotos del celular después de registrar")
+                    ->body('Abre Registrar paquete otra vez: vuelven a la lista.')
+                    ->warning()
+                    ->persistent()
+                    ->send();
+            }
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
+        if (! $this->otroRecibo) {
+            $this->capturaToken = null;
+        }
     }
 
     /** @return array<int, int> los pedidos que ya están en la lista */
@@ -591,6 +842,7 @@ class CreatePackage extends CreateRecord
 
     protected function afterCreate(): void
     {
+        $this->capturasAlRegistrar();
         $this->anotarVendedor();
         $this->imprimirTickets();
         $this->enviarWhatsapp();

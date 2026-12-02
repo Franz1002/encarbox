@@ -174,4 +174,11 @@ return [
         // en la lista del registro (Franz, 19 de noviembre: "piso o mesa")
         'otros' => ['PISO', 'MESA'],
     ],
+
+    // Registrar con la cámara del celular (App\Services\CapturaEtiquetas, desde el 2 de diciembre). Cada foto leída gasta
+    // del cupo gratis de OCR.space (25.000 al mes, unas 800 por día): pasado este número en un día no se lee ninguna más
+    // (la foto llega igual a la PC). Así un celular que se trabe mandando fotos no se come el cupo del mes
+    'capturas' => [
+        'lecturas_por_dia' => (int) env('ETIQUETAS_LECTURAS_POR_DIA', 400),
+    ],
 ];

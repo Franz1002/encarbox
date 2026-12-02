@@ -6,6 +6,7 @@ use App\Filament\Pages\Auth\IniciarSesion;
 use App\Filament\Pages\Auth\MiCuenta;
 use App\Http\Controllers\AvisosController;
 use App\Http\Controllers\CampanaController;
+use App\Http\Controllers\CapturaEtiquetasController;
 use App\Http\Controllers\DemoTicketController;
 use App\Http\Controllers\ComprobanteController;
 use App\Http\Controllers\ComprobanteRemitenteController;
@@ -186,6 +187,20 @@ class AdminPanelProvider extends PanelProvider
                 // La campana (App\Services\Avisos\AvisosPanel): lo nuevo, para mostrarlo flotando, y el número al día. La pide
                 // cada página abierta, sola: como la ubicación, no cuenta como uso de la sesión
                 Route::get('avisos/campana', CampanaController::class)->middleware('throttle:60,1,campana')->name('avisos.campana');
+                // Registrar con la cámara del celular (App\Services\CapturaEtiquetas): la página de la cámara que abre el QR, las
+                // fotos que manda (cada una se lee: pocas por minuto), «Deshacer», lo que pregunta la PC cada 2 segundos (solo,
+                // como la campana: no cuenta como uso de la sesión) y la foto de cada etiqueta, al lado de su paquete
+                Route::get('registro/camara/foto/{captura}', [CapturaEtiquetasController::class, 'foto'])
+                    ->whereNumber('captura')->middleware('throttle:600,1,captura-foto')->name('registro.camara.foto');
+                Route::get('registro/camara/{token}', [CapturaEtiquetasController::class, 'celular'])
+                    ->where('token', '[A-Za-z0-9]{20,64}')->name('registro.camara');
+                Route::post('registro/camara/{token}', [CapturaEtiquetasController::class, 'subir'])
+                    ->where('token', '[A-Za-z0-9]{20,64}')->middleware('throttle:40,1,captura-fotos')->name('registro.camara.subir');
+                Route::post('registro/camara/{token}/deshacer/{captura}', [CapturaEtiquetasController::class, 'deshacer'])
+                    ->where('token', '[A-Za-z0-9]{20,64}')->whereNumber('captura')->middleware('throttle:60,1,captura-deshacer')
+                    ->name('registro.camara.deshacer');
+                Route::get('registro/camara/{token}/pc', [CapturaEtiquetasController::class, 'pc'])
+                    ->where('token', '[A-Za-z0-9]{20,64}')->middleware('throttle:120,1,captura-pc')->name('registro.camara.pc');
             });
     }
 

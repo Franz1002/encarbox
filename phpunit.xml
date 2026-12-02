@@ -55,6 +55,9 @@
         <env name="ORS_URL" value="" force="true"/>
         <env name="ORS_PERFIL" value="driving-car" force="true"/>
         <env name="MAPBOX_TOKEN" value="" force="true"/>
+        <env name="OCR_SPACE_KEY" value="" force="true"/>
+        <env name="OCR_SPACE_MOTORES" value="3,2" force="true"/>
+        <env name="OCR_SPACE_URL" value="" force="true"/>
         <env name="IMPRESION" value="cola" force="true"/>
         <env name="IMPRESION_URL" value="" force="true"/>
         <env name="IMPRESION_TOKEN" value="" force="true"/>

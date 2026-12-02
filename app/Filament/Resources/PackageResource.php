@@ -7,6 +7,7 @@ use App\Filament\Resources\PackageResource\Pages;
 use App\Models\Package;
 use App\Models\Movimiento;
 use App\Models\WhatsappBaja;
+use App\Services\CapturaEtiquetas;
 use App\Services\Casilleros;
 use App\Services\CobroDomicilio;
 use App\Services\ComprobanteRemitente;
@@ -84,6 +85,17 @@ class PackageResource extends Resource
             // El pedido que el vendedor anotó en su página, si se trajo de ahí (App\Services\PedidosVendedor): al guardar
             // queda unido a su paquete
             $registro ? Forms\Components\Hidden::make('pedido_id') : null,
+
+            // La foto de su etiqueta, si se capturó con la cámara del celular (App\Services\CapturaEtiquetas): lo que no
+            // se leía bien y, si no se leyó, por qué. Arriba de todo, la foto chiquita para comparar al corregir
+            $registro ? Forms\Components\Hidden::make('captura_id') : null,
+            $registro ? Forms\Components\Hidden::make('captura_dudas') : null,
+            $registro ? Forms\Components\Hidden::make('captura_motivo') : null,
+            $registro ? Forms\Components\Placeholder::make('captura_foto')
+                ->hiddenLabel()
+                ->visible(fn (Get $get): bool => (int) $get('captura_id') > 0)
+                ->content(fn (Get $get): HtmlString => CapturaEtiquetas::enLaLista((int) $get('captura_id'), $get('captura_dudas'), $get('captura_motivo')))
+                ->columnSpanFull() : null,
 
             // Con mayúscula al empezar cada nombre (App\Support\Mayusculas): se corrige al salir del campo y, al
             // registrar, también al guardar. En Editar solo si se toca el campo: guardar otro dato no cambia el nombre
@@ -418,6 +430,10 @@ class PackageResource extends Resource
             : null;
         $partes[] = ! empty($estado['contiene_valores']) ? 'Con valores' : null;
 
+        // De la foto del celular, lo que hay que mirar: se ve aunque el paquete esté plegado
+        $partes[] = filled($estado['captura_motivo'] ?? null) ? 'Sin leer: escríbelo'
+            : (filled($estado['captura_dudas'] ?? null) ? 'Revisar' : null);
+
         return implode(' · ', array_filter($partes, fn ($p): bool => filled($p)));
     }
 
@@ -582,6 +598,14 @@ class PackageResource extends Resource
                     // Cuántos van, a la vista arriba (y en la barra de abajo: CreatePackage::getFormActions)
                     ->description(fn (Get $get): string => self::cuentaDelRegistro($get('paquetes')))
                     ->schema([
+                        // Con el celular conectado («Capturar con el celular»): cómo va, arriba de la lista
+                        Forms\Components\Placeholder::make('captura_celular')
+                            ->hiddenLabel()
+                            ->visible(fn ($livewire): bool => $livewire instanceof Pages\CreatePackage && filled($livewire->capturaToken))
+                            ->content(fn ($livewire) => view('filament.paquetes.captura-barra', [
+                                'token' => (string) $livewire->capturaToken,
+                                'url' => route('filament.admin.registro.camara.pc', ['token' => (string) $livewire->capturaToken]),
+                            ])),
                         Forms\Components\Repeater::make('paquetes')
                             ->hiddenLabel()
                             ->schema(self::camposPaquete(registro: true, automatico: $automatico))

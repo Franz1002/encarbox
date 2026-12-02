@@ -19,7 +19,7 @@ use Tests\TestCase;
  */
 class GuionesHostingTest extends TestCase
 {
-    private const GUIONES = ['actualizar-encarbox.sh', 'cola-encarbox.sh', 'whatsapp-claves.sh', 'instalar-guiones.sh'];
+    private const GUIONES = ['actualizar-encarbox.sh', 'cola-encarbox.sh', 'whatsapp-claves.sh', 'instalar-guiones.sh', 'clave-lectura.sh'];
 
     private string $carpeta;
 
@@ -512,6 +512,60 @@ class GuionesHostingTest extends TestCase
         $this->assertTrue($corrida->successful(), $corrida->output() . $corrida->errorOutput());
         $this->assertSame(4, substr_count($corrida->output(), 'Queda el que ya estaba.'));
         $this->assertSame($antes . "WHATSAPP_API_ENABLED=true\n", File::get($this->sistema . '/.env'));
+    }
+
+    // ── la clave de OCR.space (la lectura de las etiquetas) ───────────────────────────────────────
+
+    private function claveLectura(string $entrada): ProcessResult
+    {
+        return $this->correr(['/bin/bash', $this->sistema . '/scripts/hosting/clave-lectura.sh'], entrada: $entrada);
+    }
+
+    public function test_la_clave_de_ocr_space_se_guarda_sin_mostrarse_y_se_prueba(): void
+    {
+        $this->sistemaSuelto();
+        // Sin salto de línea al final, y con una clave de antes: tiene que quedar la nueva, una sola vez
+        File::put($this->sistema . '/.env', "APP_NAME=Encarbox\nOCR_SPACE_KEY=vieja");
+
+        $corrida = $this->claveLectura("K81234567890123\n");
+
+        $this->assertTrue($corrida->successful(), $corrida->output() . $corrida->errorOutput());
+        $this->assertSame(['APP_NAME=Encarbox', 'OCR_SPACE_KEY=K81234567890123'], File::lines($this->sistema . '/.env')->filter()->values()->all());
+        $this->assertSame('0600', substr(sprintf('%o', fileperms($this->sistema . '/.env')), -4));
+
+        // La clave no se muestra: solo cuántos caracteres llegaron
+        $salida = $corrida->output() . $corrida->errorOutput();
+        $this->assertStringNotContainsString('K81234567890123', $salida);
+        $this->assertStringContainsString('Guardada (15 caracteres).', $salida);
+
+        // Deja la configuración en caché y prueba la lectura con la etiqueta de ejemplo
+        $this->assertSame(['artisan optimize', 'artisan etiquetas:prueba'], $this->llamadas());
+    }
+
+    public function test_una_clave_mal_pegada_no_se_guarda(): void
+    {
+        $this->sistemaSuelto();
+        File::put($this->sistema . '/.env', "APP_NAME=Encarbox\n");
+
+        $corrida = $this->claveLectura("hola!\ncorta\n???\n");
+
+        $this->assertFalse($corrida->successful());
+        $this->assertStringContainsString('la lectura sigue apagada', $corrida->output());
+        $this->assertStringNotContainsString('OCR_SPACE_KEY', File::get($this->sistema . '/.env'));
+        $this->assertSame([], $this->llamadas());
+    }
+
+    public function test_enter_sin_pegar_nada_deja_la_clave_de_ocr_space_que_ya_estaba(): void
+    {
+        $this->sistemaSuelto();
+        File::put($this->sistema . '/.env', "OCR_SPACE_KEY=K81234567890123\n");
+
+        $corrida = $this->claveLectura("\n");
+
+        $this->assertTrue($corrida->successful(), $corrida->output() . $corrida->errorOutput());
+        $this->assertStringContainsString('Queda la que ya estaba.', $corrida->output());
+        $this->assertSame("OCR_SPACE_KEY=K81234567890123\n", File::get($this->sistema . '/.env'));
+        $this->assertSame(['artisan optimize', 'artisan etiquetas:prueba'], $this->llamadas());
     }
 
     // ── el instalador de los lanzadores ──────────────────────────────────────────────────────

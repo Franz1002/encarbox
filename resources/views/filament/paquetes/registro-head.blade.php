@@ -4,3 +4,5 @@
 @php($v = fn (string $archivo) => asset($archivo) . '?v=' . (@filemtime(public_path($archivo)) ?: 1))
 <link rel="stylesheet" href="{{ $v('css/registro.css') }}">
 <script src="{{ $v('js/registro.js') }}" defer></script>
+{{-- Registrar con la cámara del celular: la barra que pregunta cómo va y trae las fotos (solo en Registrar) --}}
+<script src="{{ $v('js/registro-camara.js') }}" defer></script>
