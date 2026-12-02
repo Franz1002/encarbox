@@ -53,14 +53,13 @@ class CierreCajaResource extends Resource
         return false;
     }
 
-    /** El administrador ve todos los cierres; cada cajero, solo los suyos. */
+    /**
+     * Todos ven todos los cierres, hechos por quien sea. Hasta el 2 de diciembre cada cajero veía solo los suyos; ese
+     * día Franz pidió que todos vean lo mismo, como en Inicio y en «Caja ahora».
+     */
     public static function getEloquentQuery(): Builder
     {
-        $consulta = parent::getEloquentQuery();
-
-        return auth()->user()?->hasRole('admin')
-            ? $consulta
-            : $consulta->where('user_id', auth()->id());
+        return parent::getEloquentQuery();
     }
 
     public static function infolist(Infolist $infolist): Infolist
@@ -141,8 +140,7 @@ class CierreCajaResource extends Resource
             ->filters([
                 Tables\Filters\SelectFilter::make('user_id')
                     ->label('Cajero')
-                    ->options(fn () => \App\Models\User::orderBy('name')->pluck('name', 'id'))
-                    ->visible(fn () => auth()->user()?->hasRole('admin')),
+                    ->options(fn () => \App\Models\User::orderBy('name')->pluck('name', 'id')),
 
                 Tables\Filters\TernaryFilter::make('con_diferencia')
                     ->label('Diferencias')
