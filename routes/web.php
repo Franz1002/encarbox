@@ -93,6 +93,21 @@ Route::post('/v/{enlace}/app', [VendedorController::class, 'app'])
     ->middleware('throttle:20,1,app-vendedor')
     ->name('vendedor.app');
 
+// Su logo (2 de diciembre; LogoVendedorController, App\Services\LogoVendedor): los íconos de su app y de su página, que
+// el navegador pide sin sesión (la dirección lleva la versión del logo), y subirlo o quitarlo desde su página
+Route::get('/v/{enlace}/icono/{archivo}.png', [\App\Http\Controllers\LogoVendedorController::class, 'icono'])
+    ->where(['enlace' => '[A-Za-z0-9]{20}', 'archivo' => 'icono-180|icono-192|icono-512|icono-maskable-512'])
+    ->middleware('throttle:60,1,icono-vendedor')
+    ->name('vendedor.icono');
+Route::controller(\App\Http\Controllers\LogoVendedorController::class)
+    ->prefix('/v/{enlace}/logo')
+    ->where(['enlace' => '[A-Za-z0-9]{20}'])
+    ->middleware('throttle:10,1,logo-vendedor')
+    ->group(function () {
+        Route::post('/', 'subir')->name('vendedor.logo');
+        Route::post('/quitar', 'quitar')->name('vendedor.logo.quitar');
+    });
+
 // Los avisos en el celular del vendedor (AvisosVendedorController, App\Services\Avisos\AvisosVendedor): activarlos,
 // elegir cuáles y quitarlos, desde la campanita de su página. Con su propio límite, aparte de las visitas
 Route::controller(\App\Http\Controllers\AvisosVendedorController::class)

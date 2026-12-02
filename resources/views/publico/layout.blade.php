@@ -104,8 +104,9 @@
     <meta property="og:image:height" content="630">
     <meta name="twitter:card" content="summary_large_image">
 
-    <link rel="icon" type="image/png" href="{{ asset('img/pwa/icono-192.png') }}">
-    <link rel="apple-touch-icon" href="{{ asset('img/pwa/apple-touch-icon.png') }}">
+    {{-- La página de un vendedor con logo lleva el suyo (App\Services\LogoVendedor) --}}
+    <link rel="icon" type="image/png" href="@yield('icono', asset('img/pwa/icono-192.png'))">
+    <link rel="apple-touch-icon" href="@yield('icono_apple', asset('img/pwa/apple-touch-icon.png'))">
     <link rel="preload" href="{{ asset('fonts/archivo-latin-wdth-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="{{ $v('css/sitio.css') }}">
     {{-- Lo de las páginas nuevas: el recorrido animado, los videos, las tarifas por tamaño --}}

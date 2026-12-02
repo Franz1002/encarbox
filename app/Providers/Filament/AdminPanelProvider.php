@@ -13,6 +13,7 @@ use App\Http\Controllers\ComprobanteRemitenteController;
 use App\Http\Controllers\EtiquetasCasillerosController;
 use App\Http\Controllers\EtiquetasVendedoresController;
 use App\Http\Controllers\IncidenciaFotoController;
+use App\Http\Controllers\LogoVendedorController;
 use App\Http\Controllers\WhatsappArchivoController;
 use App\Http\Controllers\ListaEntregasController;
 use App\Http\Controllers\ListaEntregasExcelController;
@@ -167,6 +168,10 @@ class AdminPanelProvider extends PanelProvider
                 Route::get('casilleros/etiquetas', EtiquetasCasillerosController::class)->name('casilleros.etiquetas');
                 // Las etiquetas en blanco para regalarles a los vendedores (App\Filament\Pages\EtiquetasVendedores)
                 Route::get('vendedores/etiquetas/pdf', EtiquetasVendedoresController::class)->name('vendedores.etiquetas');
+                // El logo de un vendedor en la lista de Vendedores (App\Services\LogoVendedor)
+                Route::get('vendedores/{vendedor}/logo', [LogoVendedorController::class, 'panel'])
+                    ->whereNumber('vendedor')
+                    ->name('vendedor.logo');
                 // La ubicación del celular de quien está en ruta, desde cualquier pantalla de la app
                 Route::post('ubicacion', UbicacionController::class)->name('ubicacion');
                 // Cada vez que el mapa de Mapbox se abre en una pantalla, para contar las cargas del mes
