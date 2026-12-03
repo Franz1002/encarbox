@@ -17,7 +17,8 @@ use Throwable;
  * de 1 a 5 estrellas, con un comentario si quiere. Lo eligió Franz (la opción recomendada):
  *
  * - Una sola vez por paquete, y solo quien puede ver ese paquete en la web (acertó su número y los 4 dígitos).
- * - Con 4 o 5 estrellas se le ofrece la reseña en Google; con 1 o 2, llega a la campana de los administradores.
+ * - Después de calificar, con las estrellas que sean, se le ofrece la reseña en Google (pedírsela solo a los contentos va
+ *   contra las reglas de Google). Con 1 o 2, además, llega a la campana de los administradores.
  * - Los administradores las ven en Reportes → Calificaciones.
  *
  * El gracias por WhatsApp al entregar un domicilio (App\Jobs\AgradecerEntrega) lleva el enlace.
@@ -26,8 +27,8 @@ final class Calificaciones
 {
     public const AVISO = 'calificacion_mala';
 
-    /** Desde cuántas estrellas se le ofrece la reseña en Google. */
-    public const PARA_RESENA = 4;
+    /** Desde cuántas estrellas se le dice «Nos alegra que le haya ido bien». La reseña en Google se ofrece a todos. */
+    public const BUENA = 4;
 
     /** Hasta cuántas estrellas llega a la campana. */
     public const PARA_AVISAR = 2;

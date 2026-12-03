@@ -11,7 +11,7 @@ use Tests\TestCase;
 
 /**
  * «¿Cómo le fue?» (App\Services\Calificaciones): la calificación de 1 a 5 en el seguimiento de un paquete entregado,
- * una sola vez, con la reseña en Google para 4 o 5 y el aviso a los administradores para 1 o 2.
+ * una sola vez, con la reseña en Google para todos los que califican y el aviso a los administradores para 1 o 2.
  */
 class CalificacionesTest extends TestCase
 {
@@ -64,7 +64,7 @@ class CalificacionesTest extends TestCase
             ->assertDontSee('Toque las estrellas');
     }
 
-    public function test_con_1_estrella_avisa_a_los_administradores_y_no_pide_resena(): void
+    public function test_con_1_estrella_avisa_a_los_administradores_y_tambien_ofrece_la_resena(): void
     {
         $admin = $this->usuario('admin');
         $caja = $this->usuario('cajero');
@@ -84,7 +84,8 @@ class CalificacionesTest extends TestCase
         AvisosPanel::apagarResueltos();
         $this->assertNull($aviso->fresh()->read_at);
 
-        $this->get('/seguimiento/' . $paquete->codigo)->assertSee('Lo vamos a revisar para mejorar.')->assertDontSee('Dejar mi reseña en Google');
+        // La reseña en Google se ofrece igual: pedírsela solo a los contentos va contra las reglas de Google
+        $this->get('/seguimiento/' . $paquete->codigo)->assertSee('Lo vamos a revisar para mejorar.')->assertSee('Dejar mi reseña en Google');
     }
 
     public function test_se_califica_una_sola_vez(): void
