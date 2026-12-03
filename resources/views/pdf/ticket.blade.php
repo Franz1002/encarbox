@@ -208,7 +208,7 @@
 
         <div class="qr-section">
             <img src="{{ $qrBase64 }}" width="100" height="100" alt="QR">
-            <div class="qr-caption">Escanea para verificar</div>
+            <div class="qr-caption">Escanee para ver su paquete</div>
         </div>
 
     </div>

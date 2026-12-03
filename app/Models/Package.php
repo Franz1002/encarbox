@@ -174,10 +174,21 @@ class Package extends Model
         return Attribute::set(fn(?string $valor) => Telefono::normalizar($valor) ?? $valor);
     }
 
+    /**
+     * El QR del ticket del destinatario (3 de diciembre, a pedido de Franz): el enlace de su seguimiento en la web, así el
+     * cliente lo escanea con la cámara de su celular y abre su paquete en el sitio (le pide los 4 últimos dígitos de su
+     * celular, como siempre). En la oficina, «Escanear» y el Inventario lo leen igual (CodigoEscaneado::leerQr). Hasta
+     * ese día decía solo el número (ENB-K3A7UV): esos tickets se siguen leyendo.
+     */
+    public function qrDelTicket(): string
+    {
+        return route('seguimiento.paquete', ['codigo' => $this->codigo]);
+    }
+
     public function generarQrBase64(): string
     {
         $qrCode = new QrCode(
-            data: $this->codigo,
+            data: $this->qrDelTicket(),
             size: 200,
             margin: 10,
         );

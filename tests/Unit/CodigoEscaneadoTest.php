@@ -109,6 +109,19 @@ class CodigoEscaneadoTest extends TestCase
         $this->assertSame('ENB-K3A7UV', CodigoEscaneado::leerQr(" ENB-K3A7UV\n")['codigo'] ?? null);
     }
 
+    public function test_la_camara_lee_el_enlace_del_seguimiento_del_ticket(): void
+    {
+        // Desde el 3 de diciembre el QR del ticket es el enlace del seguimiento (Package::qrDelTicket)
+        $esperado = ['codigo' => 'ENB-K3A7UV', 'texto' => 'ENB-K3A7UV'];
+        $this->assertSame($esperado, CodigoEscaneado::leerQr('https://encarbox.org/seguimiento/ENB-K3A7UV'));
+        $this->assertSame($esperado, CodigoEscaneado::leerQr('https://www.encarbox.org/seguimiento/ENB-K3A7UV/'));
+        $this->assertSame($esperado, CodigoEscaneado::leerQr('http://encarbox.org/seguimiento/enb-k3a7uv'));
+
+        // También el de este sistema (APP_URL): la laptop, la demo
+        config(['app.url' => 'https://demo.encarbox.org']);
+        $this->assertSame($esperado, CodigoEscaneado::leerQr('https://demo.encarbox.org/seguimiento/ENB-K3A7UV'));
+    }
+
     public static function qrAjenos(): array
     {
         return [
@@ -116,7 +129,10 @@ class CodigoEscaneadoTest extends TestCase
             'un pedido de otro negocio' => ['PEDIDO-REF-0001'],
             'una orden con espacios' => ['ORDEN REF 1'],
             'un enlace de otra tienda' => ['https://tienda.example/p?ref_1'],
-            'el enlace del seguimiento' => ['https://encarbox.org/seguimiento/ENB-K3A7UV'],
+            // El camino del seguimiento en otra dirección, o algo pegado: no es el ticket de Encarbox
+            'el seguimiento en otro sitio' => ['https://encarbox.org.example.com/seguimiento/ENB-K3A7UV'],
+            'otro sitio con el mismo camino' => ['https://tienda.example/seguimiento/ENB-K3A7UV'],
+            'el seguimiento con algo más' => ['https://encarbox.org/seguimiento/ENB-K3A7UV/en-vivo'],
             // Lo que solo puede escribir un lector USB en el buscador
             'con otro teclado' => ["REF'0457"],
             'sin guion' => ['REF0457'],
