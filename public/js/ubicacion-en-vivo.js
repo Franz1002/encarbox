@@ -343,6 +343,10 @@
             enRuta = !!si;
             revisar();
         },
+        // ¿Está en ruta? El aviso de que la sesión se va a cerrar no sale en ruta: no se le cierra (sesion-inactiva.js)
+        estaEnRuta: function () {
+            return enRuta;
+        },
         compartir: compartir,
         pantalla: ponerPantalla,
         seguirParaEntrega: seguirParaEntrega,
