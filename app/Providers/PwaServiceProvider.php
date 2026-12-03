@@ -10,6 +10,7 @@ use App\Services\SesionInactiva;
 use App\Services\UbicacionEnVivo;
 use App\Services\UsoMapas;
 use App\Support\BarraMovil;
+use App\Support\Exito;
 use App\Support\Permisos;
 use Filament\Support\Facades\FilamentView;
 use Filament\View\PanelsRenderHook;
@@ -67,7 +68,7 @@ class PwaServiceProvider extends ServiceProvider
 
         FilamentView::registerRenderHook(
             PanelsRenderHook::BODY_END,
-            fn (): string => self::barra() . self::ubicacion() . self::sesion() . self::avisos() . self::campana(),
+            fn (): string => self::barra() . self::ubicacion() . self::sesion() . self::avisos() . self::campana() . self::exito(),
         );
     }
 
@@ -97,6 +98,20 @@ class PwaServiceProvider extends ServiceProvider
 
             return '';
         }
+    }
+
+    /**
+     * El check verde que dejó la pantalla de antes al irse (App\Support\Exito): registrar vuelve a la lista, y entregar
+     * desde el mapa vuelve al mapa. Lo dibuja public/js/efectos.js.
+     */
+    private static function exito(): string
+    {
+        if (! filament()->auth()->check() || ($texto = Exito::pendiente()) === null) {
+            return '';
+        }
+
+        // efectos.js llega después (defer): lo deja anotado y el guion lo muestra al arrancar
+        return '<script>window.EncarboxExitoPendiente = ' . Js::from($texto) . ';</script>';
     }
 
     /** Arranca el cierre de la sesión sin uso (public/js/sesion-inactiva.js), con los minutos y a dónde avisar. */

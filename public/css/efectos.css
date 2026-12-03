@@ -1,0 +1,139 @@
+/*
+ * Los efectos del panel (3 de diciembre, a pedido de Franz), con public/js/efectos.js. Los colores son los del panel
+ * (--eb-…), así quedan bien en los temas claro y oscuro. Con «reducir movimiento» en el celular, nada se mueve.
+ */
+
+/* ---------- El check de «salió bien» ---------- */
+
+.eb-exito {
+    position: fixed;
+    inset: 0;
+    z-index: 70;
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+    animation: eb-exito-entra 0.18s ease-out both;
+}
+
+.eb-exito--sale {
+    animation: eb-exito-sale 0.25s ease-in both;
+}
+
+.eb-exito__tarjeta {
+    display: grid;
+    justify-items: center;
+    gap: 0.6rem;
+    min-width: 9.5rem;
+    padding: 1.4rem 1.6rem 1.1rem;
+    border: 1px solid var(--eb-border);
+    border-radius: 1.25rem;
+    background: var(--eb-surface);
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.28);
+    animation: eb-exito-tarjeta 0.35s cubic-bezier(0.3, 1.4, 0.6, 1) both;
+}
+
+.eb-exito__dibujo {
+    width: 4.5rem;
+    height: 4.5rem;
+}
+
+.eb-exito__circulo {
+    stroke: var(--eb-success);
+    stroke-width: 3;
+    stroke-dasharray: 145;
+    stroke-dashoffset: 145;
+    animation: eb-exito-trazo 0.45s ease-out 0.05s forwards;
+}
+
+.eb-exito__check {
+    stroke: var(--eb-success);
+    stroke-width: 4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-dasharray: 36;
+    stroke-dashoffset: 36;
+    animation: eb-exito-trazo 0.3s ease-out 0.4s forwards;
+}
+
+.eb-exito__texto {
+    color: var(--eb-text);
+    font-size: 1.05rem;
+    font-weight: 700;
+}
+
+/* Sin movimiento: el check aparece ya dibujado y se va */
+.eb-exito--quieto,
+.eb-exito--quieto .eb-exito__tarjeta,
+.eb-exito--quieto .eb-exito__circulo,
+.eb-exito--quieto .eb-exito__check {
+    animation: none;
+}
+
+.eb-exito--quieto .eb-exito__circulo,
+.eb-exito--quieto .eb-exito__check {
+    stroke-dashoffset: 0;
+}
+
+@keyframes eb-exito-entra {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@keyframes eb-exito-sale {
+    from { opacity: 1; }
+    to { opacity: 0; }
+}
+
+@keyframes eb-exito-tarjeta {
+    from { transform: scale(0.7); }
+    to { transform: scale(1); }
+}
+
+@keyframes eb-exito-trazo {
+    to { stroke-dashoffset: 0; }
+}
+
+/* ---------- Los toques en el celular ---------- */
+
+/*
+ * Solo donde se toca con el dedo (sin mouse): los botones y las tarjetas se hunden un poco mientras se apoyan, como en
+ * una app. Las tarjetas de Paquetes y de Usuarios entran suaves al abrir la lista, una detrás de otra.
+ */
+@media (hover: none) and (pointer: coarse) and (prefers-reduced-motion: no-preference) {
+    .fi-btn,
+    .fi-icon-btn,
+    .eb-barra-boton,
+    .fi-ta-record.eb-tarjeta,
+    .fi-ac-link-action {
+        transition: transform 0.12s ease-out;
+    }
+
+    .fi-btn:active,
+    .fi-icon-btn:active,
+    .eb-barra-boton:active,
+    .fi-ac-link-action:active {
+        transform: scale(0.95);
+    }
+
+    .fi-ta-record.eb-tarjeta:active {
+        transform: scale(0.985);
+    }
+
+    .eb-paquetes-tarjetas .fi-ta-record.eb-tarjeta,
+    .eb-usuarios-tarjetas .fi-ta-record.eb-tarjeta {
+        /* «backwards» y no «both»: al terminar, la animación suelta la tarjeta y el hundirse al tocarla funciona */
+        animation: eb-tarjeta-entra 0.32s ease-out backwards;
+    }
+
+    .fi-ta-record.eb-tarjeta:nth-child(2) { animation-delay: 0.04s; }
+    .fi-ta-record.eb-tarjeta:nth-child(3) { animation-delay: 0.08s; }
+    .fi-ta-record.eb-tarjeta:nth-child(4) { animation-delay: 0.12s; }
+    .fi-ta-record.eb-tarjeta:nth-child(5) { animation-delay: 0.16s; }
+    .fi-ta-record.eb-tarjeta:nth-child(6) { animation-delay: 0.2s; }
+    .fi-ta-record.eb-tarjeta:nth-child(n + 7) { animation-delay: 0.24s; }
+}
+
+@keyframes eb-tarjeta-entra {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: none; }
+}

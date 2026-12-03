@@ -176,7 +176,7 @@
     font-size: 0.95rem;
 }
 
-/* El punto que late: lo único que se mueve solo en la página, y solo mientras va en camino */
+/* El punto que late mientras va en camino (el recorrido también se mueve: mira «Movimiento», al final) */
 .seg-pulso {
     position: relative;
     width: 10px;
@@ -594,11 +594,76 @@
     }
 }
 
+/*
+ * El recorrido, al abrir la página (3 de diciembre, a pedido de Franz): la línea verde se llena de un paso al otro
+ * hasta donde va el paquete, cada punto hecho aparece a su turno (--i es su lugar en la lista) y el de ahora late
+ * suave. Solo al abrir: la página se vuelve a armar recién cuando cambia el estado.
+ */
+.seg-ruta__paso--hecho::before {
+    transform-origin: top center;
+    animation: seg-llenar-abajo 0.45s ease-out both;
+    animation-delay: calc(var(--i, 0) * 0.35s + 0.2s);
+}
+
+.seg-ruta__paso--hecho .seg-ruta__punto,
+.seg-ruta__paso--aviso .seg-ruta__punto {
+    animation: seg-punto 0.4s cubic-bezier(0.3, 1.5, 0.6, 1) both;
+    animation-delay: calc(var(--i, 0) * 0.35s);
+}
+
+.seg-ruta__paso--ahora .seg-ruta__punto {
+    animation: seg-punto 0.4s cubic-bezier(0.3, 1.5, 0.6, 1) both, seg-latido 2.4s ease-in-out infinite;
+    animation-delay: calc(var(--i, 0) * 0.35s), calc(var(--i, 0) * 0.35s + 0.4s);
+}
+
+@media (min-width: 760px) {
+    .seg-ruta__paso--hecho::before {
+        transform-origin: left center;
+        animation-name: seg-llenar-derecha;
+    }
+}
+
+@keyframes seg-llenar-abajo {
+    from { transform: scaleY(0); }
+    to { transform: scaleY(1); }
+}
+
+@keyframes seg-llenar-derecha {
+    from { transform: scaleX(0); }
+    to { transform: scaleX(1); }
+}
+
+@keyframes seg-punto {
+    from { opacity: 0; transform: scale(0.5); }
+    to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes seg-latido {
+    0%, 100% { box-shadow: 0 0 0 6px rgba(0, 120, 90, 0.14); }
+    50% { box-shadow: 0 0 0 11px rgba(0, 120, 90, 0.06); }
+}
+
+/* El festejo de un paquete entregado (public/js/seguimiento.js): papelitos que caen, encima de todo y sin tapar
+   ningún toque */
+.seg-festejo {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
     .seg-pulso::after,
     .seg-marca--repartidor::after {
         animation: none;
         content: none;
+    }
+
+    .seg-ruta__paso::before,
+    .seg-ruta__punto {
+        animation: none !important;
     }
 }
 
