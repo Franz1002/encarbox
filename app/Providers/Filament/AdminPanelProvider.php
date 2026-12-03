@@ -73,6 +73,11 @@ class AdminPanelProvider extends PanelProvider
             // public/js/campana.js, cada 20 segundos; Filament la pregunta además cada minuto, por si el guion fallara
             ->databaseNotifications(fn (): bool => AvisosPanel::puedeVer())
             ->databaseNotificationsPolling('60s')
+            // El buscador de arriba: paquetes, clientes y vendedores (3 de diciembre). Lo ven quienes ven Paquetes
+            // (PackageResource es buscable: sin eso Filament no lo muestra); el repartidor, no. Ctrl+K lo abre
+            ->globalSearch(\App\Filament\Busqueda\BusquedaGeneral::class)
+            ->globalSearchKeyBindings(['mod+k'])
+            ->globalSearchDebounce('400ms')
             ->colors([
                 'primary' => self::escala('#e8a33d', ['162, 94, 7', '131, 73, 7', '102, 56, 10', '80, 44, 12', '44, 23, 7']),
                 'danger' => self::escala('#c9736f', ['171, 60, 54', '142, 46, 41', '112, 39, 35', '91, 35, 32', '50, 18, 17']),

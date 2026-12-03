@@ -52,6 +52,10 @@ use Illuminate\Support\Str;
 class PackageResource extends Resource
 {
     protected static ?string $model = Package::class;
+
+    // Buscable desde el buscador de arriba (App\Filament\Busqueda\BusquedaGeneral arma los resultados): sin un recurso
+    // buscable, Filament no muestra el buscador
+    protected static ?string $recordTitleAttribute = 'codigo';
     protected static ?string $modelLabel = 'Paquete';
     protected static ?string $pluralModelLabel = 'Paquetes';
     protected static ?string $navigationLabel = 'Paquetes';
@@ -1186,6 +1190,13 @@ class PackageResource extends Resource
                         ->modalWidth(MaxWidth::TwoExtraLarge)
                         ->modalAutofocus(false)
                         ->slideOver(),
+
+                    // Todo lo de su destinatario (App\Filament\Pages\FichaCliente, 3 de diciembre)
+                    Tables\Actions\Action::make('ficha_cliente')
+                        ->label('Ficha del cliente')
+                        ->icon('heroicon-o-user')
+                        ->visible(fn (Package $record): bool => \App\Filament\Pages\FichaCliente::canAccess() && filled($record->destinatario_telefono))
+                        ->url(fn (Package $record): ?string => \App\Filament\Pages\FichaCliente::urlDe($record->destinatario_telefono)),
 
                     // Un problema con el paquete (App\Services\Incidencias): queda abierto en Incidencias hasta que un
                     // administrador anota cómo se resolvió
