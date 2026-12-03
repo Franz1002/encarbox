@@ -18,7 +18,7 @@ class SesionController extends Controller
         return response()->json(['seguir' => true]);
     }
 
-    /** La página lleva 30 minutos sin uso: se cierra la sesión, salvo que la persona esté en ruta. */
+    /** La página lleva 2 horas sin uso: se cierra la sesión, salvo que la persona esté en ruta. */
     public function inactiva(Request $request): JsonResponse
     {
         if (UbicacionEnVivo::estaEnRuta((int) $request->user()?->getKey())) {

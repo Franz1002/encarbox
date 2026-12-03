@@ -8,7 +8,7 @@ use Filament\Facades\Filament;
 use Illuminate\Http\Request;
 
 /**
- * La sesión se cierra a los 30 minutos sin uso, salvo la de quien está en ruta (plan de seguridad del
+ * La sesión se cierra a las 2 horas sin uso, salvo la de quien está en ruta (plan de seguridad del
  * 17 de noviembre de 2026: "solo se cortaría en caso que no estén trabajando").
  *
  * "Uso" es lo que hace la persona: tocar, escribir, abrir una página. Lo que llega solo (el mapa que se
@@ -16,17 +16,17 @@ use Illuminate\Http\Request;
  * con la duración de la sesión de Laravel: esos pedidos la mantienen viva.
  *
  * - La página lo vigila (public/js/sesion-inactiva.js): anota cada uso, se lo cuenta al servidor como
- *   mucho una vez por minuto (SesionController::uso) y, a los 30 minutos sin uso, le pide cerrar la
+ *   mucho una vez por minuto (SesionController::uso) y, a las 2 horas sin uso, le pide cerrar la
  *   sesión (SesionController::inactiva). Si la persona está en ruta, el servidor dice que siga.
  * - Si la página no lo hace (una pestaña dormida, el JavaScript apagado), el servidor la cierra igual a
- *   los 32 minutos, en el siguiente pedido (App\Http\Middleware\CerrarSesionInactiva).
+ *   las 2 horas y 2 minutos, en el siguiente pedido (App\Http\Middleware\CerrarSesionInactiva).
  */
 final class SesionInactiva
 {
-    public const MINUTOS = 30;
+    public const MINUTOS = 120;
 
     /** El servidor espera un poco más: lo normal es que cierre la página, con su aviso. */
-    public const MINUTOS_SERVIDOR = 32;
+    public const MINUTOS_SERVIDOR = 122;
 
     private const CLAVE = 'encarbox.ultimo_uso';
 

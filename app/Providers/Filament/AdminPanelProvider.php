@@ -102,7 +102,7 @@ class AdminPanelProvider extends PanelProvider
             ->authMiddleware([
                 Authenticate::class,
             ])
-            // La sesión se cierra a los 32 minutos sin uso si la página no lo hizo a los 30 (App\Services\SesionInactiva).
+            // La sesión se cierra a las 2 horas y 2 minutos sin uso si la página no lo hizo a las 2 horas (App\Services\SesionInactiva).
             // Persistente: también en los pedidos de Livewire, que de otro modo la mantendrían viva
             ->authMiddleware([CerrarSesionInactiva::class], isPersistent: true)
             // Si el respaldo de cada noche falla o deja de correr, el superusuario lo ve arriba de todas las pantallas
@@ -183,7 +183,7 @@ class AdminPanelProvider extends PanelProvider
                 Route::post('ubicacion', UbicacionController::class)->name('ubicacion');
                 // Cada vez que el mapa de Mapbox se abre en una pantalla, para contar las cargas del mes
                 Route::post('mapa/carga', CargaMapaController::class)->name('mapa.carga');
-                // El uso del sistema (tocar, escribir) y el cierre de la sesión a los 30 minutos sin uso
+                // El uso del sistema (tocar, escribir) y el cierre de la sesión a las 2 horas sin uso
                 Route::post('sesion/uso', [SesionController::class, 'uso'])->name('sesion.uso');
                 Route::post('sesion/inactiva', [SesionController::class, 'inactiva'])->name('sesion.inactiva');
                 // Los avisos al celular de quienes cobran (App\Services\Avisos\AvisosCelular): activarlos en este equipo,

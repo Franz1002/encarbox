@@ -14,9 +14,9 @@ use Livewire\Livewire;
 use Tests\TestCase;
 
 /**
- * La sesión se cierra a los 30 minutos sin uso, salvo la de quien está en ruta (App\Services\SesionInactiva).
- * La página lo pide a los 30 (public/js/sesion-inactiva.js, probado en el navegador); el servidor lo hace
- * igual a los 32 si la página no lo hizo.
+ * La sesión se cierra a las 2 horas sin uso (hasta el 3 de diciembre, a los 30 minutos), salvo la de quien está en ruta (App\Services\SesionInactiva).
+ * La página lo pide a las 2 horas (public/js/sesion-inactiva.js, probado en el navegador); el servidor lo hace
+ * igual a las 2 horas y 2 minutos si la página no lo hizo.
  */
 class SesionInactivaTest extends TestCase
 {
@@ -75,14 +75,15 @@ class SesionInactivaTest extends TestCase
         $this->assertAuthenticated();
     }
 
-    public function test_el_servidor_la_cierra_igual_a_los_32_minutos(): void
+    public function test_el_servidor_la_cierra_igual_a_las_2_horas_y_2_minutos(): void
     {
         $caja = $this->usuario('cajero');
 
-        // A los 31 minutos todavía no (la página cierra a los 30, con su aviso)
+        // A la media hora, como antes del 3 de diciembre, y a las 2 horas y 1 minuto, todavía no (la página cierra a las 2 horas, con su aviso)
         $this->actingAs($caja)->withSession([self::CLAVE => $this->hace(31)])->get(Dashboard::getUrl())->assertOk();
+        $this->actingAs($caja)->withSession([self::CLAVE => $this->hace(121)])->get(Dashboard::getUrl())->assertOk();
 
-        $this->actingAs($caja)->withSession([self::CLAVE => $this->hace(33)])
+        $this->actingAs($caja)->withSession([self::CLAVE => $this->hace(123)])
             ->get(Dashboard::getUrl())
             ->assertRedirect(SesionInactiva::urlInicio());
         $this->assertGuest();
@@ -91,7 +92,7 @@ class SesionInactivaTest extends TestCase
     public function test_al_repartidor_en_ruta_el_servidor_tampoco_se_la_cierra(): void
     {
         $this->actingAs($this->repartidorEnRuta())
-            ->withSession([self::CLAVE => $this->hace(90)])
+            ->withSession([self::CLAVE => $this->hace(300)])
             ->get(MiRuta::getUrl())
             ->assertOk();
 

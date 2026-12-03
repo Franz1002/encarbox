@@ -1,5 +1,5 @@
 /*
- * La sesión se cierra a los 30 minutos sin uso, salvo la de quien está en ruta (App\Services\SesionInactiva).
+ * La sesión se cierra a las 2 horas sin uso, salvo la de quien está en ruta (App\Services\SesionInactiva).
  *
  * "Uso" es tocar, escribir, hacer clic o mover la rueda (desplazar la página con el dedo, el teclado o la barra
  * también pasa por ahí). Lo que llega solo (el mapa que se actualiza, las conversaciones, la ubicación en vivo)
@@ -81,7 +81,7 @@
         // Lo decide el servidor: a quien está en ruta no se le cierra
         avisar(cfg.inactiva).then(function (r) {
             if (r && r.seguir) {
-                // En ruta: se vuelve a preguntar dentro de otros 30 minutos
+                // En ruta: se vuelve a preguntar dentro de otras 2 horas
                 propio = Date.now();
                 guardar(propio);
                 cerrando = false;
@@ -126,7 +126,7 @@
                 });
 
                 setInterval(revisar, 30000);
-            } catch (e) { /* sin esto la sesión se cierra igual, desde el servidor, a los 32 minutos */ }
+            } catch (e) { /* sin esto la sesión se cierra igual, desde el servidor, a las 2 horas y 2 minutos */ }
         },
     };
 })();
