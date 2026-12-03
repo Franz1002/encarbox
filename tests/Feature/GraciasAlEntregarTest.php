@@ -98,7 +98,9 @@ class GraciasAlEntregarTest extends TestCase
 
         $this->entregar($paquete);
 
-        $this->assertSame("Hola, María. Entregamos su paquete {$paquete->codigo}. ¡Gracias por confiar en Encarbox!", $this->gracias());
+        // Desde el 3 de diciembre, con el enlace para calificar («¿Cómo le fue?», App\Services\Calificaciones)
+        $this->assertSame("Hola, María. Entregamos su paquete {$paquete->codigo}. ¡Gracias por confiar en Encarbox!\n\n"
+            . '¿Cómo le fue? Cuéntenos aquí: ' . \App\Services\SeguimientoPaquete::enlace($paquete), $this->gracias());
         Http::assertSent(fn (Request $r): bool => ($r['type'] ?? null) === 'text');
     }
 

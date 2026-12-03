@@ -67,6 +67,11 @@ Route::post('/seguimiento', [SeguimientoController::class, 'consultar'])->middle
 Route::get('/seguimiento/{codigo}', [SeguimientoController::class, 'paquete'])
     ->where('codigo', '[A-Za-z0-9-]{6,12}')
     ->name('seguimiento.paquete');
+// «¿Cómo le fue?»: la calificación de un paquete entregado, solo para quien ya lo puede ver (App\Services\Calificaciones)
+Route::post('/seguimiento/{codigo}/calificar', [SeguimientoController::class, 'calificar'])
+    ->where('codigo', '[A-Za-z0-9-]{6,12}')
+    ->middleware('throttle:10,1,calificar')
+    ->name('seguimiento.calificar');
 Route::get('/seguimiento/{codigo}/en-vivo', [SeguimientoController::class, 'enVivo'])
     ->where('codigo', '[A-Za-z0-9-]{6,12}')
     ->middleware('throttle:60,1')

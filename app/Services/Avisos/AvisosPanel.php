@@ -194,6 +194,11 @@ final class AvisosPanel
                 return ! AvisosImpresora::sigueValiendo($aviso, $n);
             }
 
+            // Una mala calificación: queda hasta que cada uno la ve (no hay nada que la resuelva sola)
+            if ($tipo === \App\Services\Calificaciones::AVISO) {
+                return false;
+            }
+
             // Un error del sistema: se apaga cuando el superusuario lo da por resuelto
             if ($tipo === \App\Services\ErroresSistema::AVISO) {
                 return ! \App\Services\ErroresSistema::sigueValiendo($aviso);

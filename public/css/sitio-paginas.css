@@ -895,3 +895,116 @@
         display: none !important;
     }
 }
+
+/* ---------- «¿Cómo le fue?» (parciales/calificar.blade.php): la calificación en el seguimiento de un paquete entregado ---------- */
+
+.calificar {
+    display: grid;
+    gap: 14px;
+    text-align: center;
+}
+
+.calificar__estrellas {
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.calificar__estrellas legend {
+    margin: 0 auto 4px;
+}
+
+/* De derecha a izquierda en el código: con «~» una estrella elegida pinta también las de su izquierda */
+.calificar__fila {
+    display: inline-flex;
+    flex-direction: row-reverse;
+    gap: 6px;
+}
+
+.calificar__radio {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+}
+
+.calificar__estrella {
+    display: grid;
+    place-items: center;
+    width: 52px;
+    height: 52px;
+    border-radius: 12px;
+    color: #c9d1e6;
+    font-size: 2.3rem;
+    line-height: 1;
+    cursor: pointer;
+    transition: color 0.12s, transform 0.12s;
+}
+
+.calificar__radio:checked ~ .calificar__estrella,
+.calificar__fila:hover .calificar__estrella:hover,
+.calificar__fila:hover .calificar__estrella:hover ~ .calificar__estrella {
+    color: #f5b301;
+}
+
+.calificar__radio:focus-visible + .calificar__estrella {
+    outline: 3px solid var(--tinta);
+    outline-offset: 2px;
+}
+
+.calificar__estrella:active {
+    transform: scale(0.92);
+}
+
+.calificar__oculto {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}
+
+.calificar__comentario {
+    text-align: left;
+}
+
+.calificar__comentario textarea {
+    width: 100%;
+    padding: 12px 14px;
+    border: 2px solid var(--linea);
+    border-radius: 14px;
+    background: var(--papel);
+    color: var(--tinta);
+    font: inherit;
+    resize: vertical;
+}
+
+.calificar__comentario textarea:focus {
+    border-color: var(--tinta);
+    background: var(--blanco);
+    outline: none;
+}
+
+.calificar__opcional {
+    color: var(--tinta-2);
+    font-weight: 400;
+}
+
+.calificar .boton {
+    justify-self: center;
+}
+
+@media (max-width: 380px) {
+    .calificar__estrella {
+        width: 46px;
+        height: 46px;
+        font-size: 2rem;
+    }
+}
+
+@media print {
+    .calificar {
+        display: none !important;
+    }
+}

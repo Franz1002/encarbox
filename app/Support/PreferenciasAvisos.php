@@ -30,6 +30,8 @@ final class PreferenciasAvisos
         'vendedores' => ['solicitud_vendedor', 'recojo_pedido', 'recojo_cancelado'],
         // Desde el 3 de diciembre: un error del sistema, solo al superusuario (App\Services\ErroresSistema)
         'sistema' => ['error_sistema'],
+        // Desde el 3 de diciembre: una calificación de 1 o 2 estrellas, a los administradores (App\Services\Calificaciones)
+        'calificaciones' => ['calificacion_mala'],
     ];
 
     /** Los grupos que también pueden ir al celular. */

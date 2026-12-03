@@ -155,17 +155,9 @@
     </div>
 </section>
 
-{{-- Ya entregado: su reseña en Google (parciales/resena-google.blade.php) --}}
-@if ($e['clave'] === 'entregado' && filled(config('encarbox.sitio.resenas_google')) && ! \App\Support\Demo::activo())
-    <section class="seccion seg-resena">
-        <div class="contenedor">
-            @include('publico.parciales.resena-google', [
-                'id' => 'seguimiento',
-                'titulo' => '¿Cómo le fue con su paquete?',
-                'texto' => 'Si quedó contento con el servicio, déjenos su reseña en Google. Toma un minuto y nos ayuda mucho.',
-            ])
-        </div>
-    </section>
+{{-- Ya entregado: «¿Cómo le fue?» y, con 4 o 5 estrellas, su reseña en Google (parciales/calificar.blade.php) --}}
+@if ($e['clave'] === 'entregado' && \App\Services\Calificaciones::puedeCalificar($paquete))
+    @include('publico.parciales.calificar', ['paquete' => $paquete, 'calificacion' => \App\Services\Calificaciones::de($paquete)])
 @endif
 
 <section class="seccion seccion--papel seg-dudas">
