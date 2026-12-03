@@ -12,7 +12,8 @@ namespace App\Support;
  * Llegan por dos lados, y cada uno tiene su lectura:
  *
  * - leerQr(): la cámara ("Escanear") entrega el texto entero del QR, tal como lo imprime el sistema. Solo sirve eso:
- *   un QR de otro negocio que diga "PEDIDO-REF-1234" no es un talón.
+ *   un QR de otro negocio que diga "PEDIDO-REF-1234" no es un talón. El del ticket es, desde el 3 de diciembre, el
+ *   enlace del seguimiento (de los de antes, solo el número).
  * - leer(): el buscador, donde se escribe a mano y donde escribe un lector USB (como un teclado, terminando con Enter).
  *   Ahí hay que ser tolerante. Un lector configurado para un teclado en inglés, en una computadora con el teclado en
  *   español, cambia el guion: sale "'" (o "?" si va con mayúscula), y algunos lo dejan afuera. Y lo leído se suma a
@@ -52,7 +53,30 @@ final class CodigoEscaneado
     /** Lo que leyó la cámara: el QR entero, "REF-0457" o "ENB-K3A7UV". Lo mismo que leer(), o null si es otro QR. */
     public static function leerQr(?string $texto): ?array
     {
-        return self::buscar(self::limpio($texto), '^', '$', '-');
+        $texto = self::limpio($texto);
+
+        return self::buscar(self::delSeguimiento($texto) ?? $texto, '^', '$', '-');
+    }
+
+    /**
+     * Desde el 3 de diciembre el QR del ticket es el enlace del seguimiento (Package::qrDelTicket):
+     * "https://encarbox.org/seguimiento/ENB-K3A7UV" da "ENB-K3A7UV". Solo de este sitio (APP_URL) o de encarbox.org:
+     * el mismo camino en otra dirección no es de Encarbox. Sin un enlace así, null.
+     */
+    private static function delSeguimiento(string $texto): ?string
+    {
+        if (preg_match('#^HTTPS?://([^/?\#]+)/SEGUIMIENTO/(ENB-[A-Z0-9]{6})/?$#', $texto, $m) !== 1) {
+            return null;
+        }
+
+        $propios = array_filter([
+            'ENCARBOX.ORG',
+            strtoupper((string) parse_url((string) config('app.url'), PHP_URL_HOST)),
+        ]);
+
+        $sitio = preg_replace('/^WWW\./', '', $m[1]);
+
+        return in_array($sitio, $propios, true) ? $m[2] : null;
     }
 
     /**

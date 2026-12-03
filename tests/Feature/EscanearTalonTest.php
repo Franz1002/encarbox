@@ -84,6 +84,23 @@ class EscanearTalonTest extends TestCase
         $this->assertSame($paquete->id, $pantalla->get('paquete')?->id);
     }
 
+    public function test_la_camara_lee_el_ticket_con_el_enlace_del_seguimiento(): void
+    {
+        // Desde el 3 de diciembre el QR del ticket es el enlace del seguimiento, para que el cliente abra el sitio
+        $this->actingAs($this->usuario('cajero'));
+        $paquete = $this->paquete();
+        $qr = $paquete->qrDelTicket();
+
+        $this->assertSame(url('/seguimiento/' . $paquete->codigo), $qr);
+
+        $pantalla = Livewire::test(EntregaPaquete::class)
+            ->call('escaneado', $qr)
+            ->assertReturned(['ok' => true])
+            ->assertSet('busqueda', $paquete->codigo);
+
+        $this->assertSame($paquete->id, $pantalla->get('paquete')?->id);
+    }
+
     public function test_un_qr_que_no_es_de_encarbox_no_cambia_nada(): void
     {
         $this->actingAs($this->usuario('cajero'));
