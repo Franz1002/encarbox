@@ -25,8 +25,42 @@ class TextoDeEtiquetaTest extends TestCase
             'la de un vendedor: el celular de «De:» es el suyo, no el del cliente' => [
                 "De: Tienda Sol\r\nCel: 62208746\r\nPara: Ana Rojas\r\nCel: 76543210\r\nZona Sur, Calle 5", 'Ana Rojas', '+59176543210', [],
             ],
-            'escrito en la caja, sin «Para»: el nombre va como duda' => [
-                "Carla Gutierrez\r\n7654 3210", 'Carla Gutierrez', '+59176543210', ['nombre'],
+            // Lo normal (3 de diciembre, Franz): el nombre y, debajo, el celular. Con nombre y apellido no es una duda
+            'escrito en la caja, sin «Para»: nombre y celular debajo' => [
+                "Carla Gutierrez\r\n7654 3210", 'Carla Gutierrez', '+59176543210', [],
+            ],
+            'nombre y celular debajo, en minúsculas y con basura arriba' => [
+                "~ ,\r\nmaria fernandez lopez\r\n70012345", 'Maria Fernandez Lopez', '+59170012345', [],
+            ],
+            'el nombre partido en dos renglones arriba del celular' => [
+                "Maria\r\nFernandez Lopez\r\n70012345", 'Maria Fernandez Lopez', '+59170012345', [],
+            ],
+            'un solo nombre arriba del celular sigue siendo duda' => [
+                "Daniela\r\n70012345", 'Daniela', '+59170012345', ['nombre'],
+            ],
+            'el nombre dos renglones más arriba, con algo en medio: duda' => [
+                "Carla Gutierrez\r\nZona Sur\r\n70012345", 'Carla Gutierrez', '+59170012345', ['nombre'],
+            ],
+            'el nombre debajo del celular: duda' => [
+                "70012345\r\nCarla Gutierrez", 'Carla Gutierrez', '+59170012345', ['nombre'],
+            ],
+            'un número leído en vez de una letra en el nombre: se arregla, como duda' => [
+                "Mar1a Fernandez\r\n70012345", 'Maria Fernandez', '+59170012345', ['nombre'],
+            ],
+            'un 1 al final de un nombre es una «l»' => [
+                "Danie1 Rojas\r\n70012345", 'Daniel Rojas', '+59170012345', ['nombre'],
+            ],
+            'letras del celular escrito a mano: Z por 2, G por 6, T por 7' => [
+                "Ana Rojas\r\nT001 Z34G", 'Ana Rojas', '+59170012346', [],
+            ],
+            'el 7 leído como 1: se arregla, como duda' => [
+                "Ana Rojas\r\n10012345", 'Ana Rojas', '+59170012345', ['celular'],
+            ],
+            '«Para María» con el apellido abajo' => [
+                "Para Maria\r\nFernandez\r\nCel 70012345", 'Maria Fernandez', '+59170012345', [],
+            ],
+            '«Tel» y «Zona» no empiezan un número' => [
+                "Ana Rojas\r\nTel 70012345\r\nZona 12345678 Sur", 'Ana Rojas', '+59170012345', [],
             ],
             '«Para» y «Celular» solos, con el dato abajo' => [
                 "Para:\r\nLucia Fernandez\r\nCelular:\r\n70010073", 'Lucia Fernandez', '+59170010073', [],
@@ -38,7 +72,7 @@ class TextoDeEtiquetaTest extends TestCase
                 "Para Ana Rojas\r\nCel 7OO1 2345", 'Ana Rojas', '+59170012345', [],
             ],
             'el remitente abajo: su celular no se toma' => [
-                "Ana Rojas 76543210\r\nDe: Tienda Sol 62208746", 'Ana Rojas', '+59176543210', ['nombre'],
+                "Ana Rojas 76543210\r\nDe: Tienda Sol 62208746", 'Ana Rojas', '+59176543210', [],
             ],
             'lo escrito a mano quedó arriba de lo impreso' => [
                 "ENCARBOX encarbox.org\r\nMaria Fernandez\r\ne Para\r\n70012345\r\no Celular", 'Maria Fernandez', '+59170012345', ['nombre'],
@@ -85,7 +119,7 @@ class TextoDeEtiquetaTest extends TestCase
 
     public function test_lo_que_no_es_un_nombre(): void
     {
-        foreach (['encarbox.org', 'ENB-K3A7UV', 'Zona Sur, Calle 5', 'Cochabamba', 'Total Bs 150', 'FRÁGIL', 'ana@gmail.com', 'Para', 'Qué es Camisa'] as $texto) {
+        foreach (['encarbox.org', 'ENB-K3A7UV', 'R-01005', 'Zona Sur, Calle 5', 'Cochabamba', 'Total Bs 150', 'FRÁGIL', 'ana@gmail.com', 'Para', 'Qué es Camisa'] as $texto) {
             $this->assertNull(TextoDeEtiqueta::comoNombre($texto), $texto);
         }
 
