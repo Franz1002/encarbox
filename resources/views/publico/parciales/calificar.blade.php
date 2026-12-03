@@ -1,7 +1,8 @@
 {{--
     «¿Cómo le fue?» (3 de diciembre, a pedido de Franz; App\Services\Calificaciones): en el seguimiento de un paquete
-    entregado, de 1 a 5 estrellas y un comentario si quiere. Una sola vez. Con 4 o 5 se le ofrece la reseña en Google
-    (parciales/resena-google.blade.php). Funciona sin JavaScript: las estrellas son botones de opción.
+    entregado, de 1 a 5 estrellas y un comentario si quiere. Una sola vez. Después de calificar, con las estrellas que
+    sean, se le ofrece la reseña en Google (parciales/resena-google.blade.php): Google no deja pedírsela solo a los
+    contentos. Funciona sin JavaScript: las estrellas son botones de opción.
     $paquete y $calificacion (null si todavía no calificó).
 --}}
 <section class="seccion seg-resena" id="calificar">
@@ -10,20 +11,19 @@
             <aside class="resena" aria-labelledby="calificado-titulo">
                 <p class="resena__estrellas" aria-label="{{ $calificacion->estrellas }} de 5 estrellas">{{ $calificacion->estrellasTexto() }}</p>
                 <h2 class="resena__titulo" id="calificado-titulo">¡Gracias por contarnos!</h2>
-                @if ($calificacion->estrellas >= \App\Services\Calificaciones::PARA_RESENA)
+                @if ($calificacion->estrellas >= \App\Services\Calificaciones::BUENA)
                     <p class="resena__texto">Nos alegra que le haya ido bien.</p>
                 @else
                     <p class="resena__texto">Lo vamos a revisar para mejorar.</p>
                 @endif
             </aside>
 
-            @if ($calificacion->estrellas >= \App\Services\Calificaciones::PARA_RESENA)
-                @include('publico.parciales.resena-google', [
-                    'id' => 'seguimiento',
-                    'titulo' => '¿Nos ayuda con una reseña?',
-                    'texto' => 'Si quedó contento con el servicio, déjenos su reseña en Google. Toma un minuto y nos ayuda mucho.',
-                ])
-            @endif
+            {{-- A todos, con las estrellas que sean: pedírsela solo a los contentos va contra las reglas de Google --}}
+            @include('publico.parciales.resena-google', [
+                'id' => 'seguimiento',
+                'titulo' => '¿Nos cuenta su experiencia en Google?',
+                'texto' => 'Si quiere, deje también su opinión en Google. Toma un minuto y nos ayuda a mejorar.',
+            ])
         @else
             <form class="resena calificar" method="post" action="{{ route('seguimiento.calificar', ['codigo' => $paquete->codigo]) }}#calificar">
                 @csrf
