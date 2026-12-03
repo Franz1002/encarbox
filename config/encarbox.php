@@ -33,9 +33,11 @@ return [
     // Lo que cobra Meta por cada plantilla entregada, en dólares, para Bolivia ("Resto de Latinoamérica"),
     // vigente desde el 1 de octubre de 2026. Solo se usa para estimar el gasto cuando Meta no da su cifra
     // (pantalla "Costos y límite"). Si Meta cambia la tarifa, se cambia aquí.
+    // Utilidad, USD 0,0113 desde el 3 de diciembre (antes 0,013): lo confirman las estadísticas de Meta
+    // del 5 de septiembre al 3 de diciembre de 2026, 197 plantillas de utilidad por USD 2,23.
     'whatsapp_tarifas' => [
-        'utility' => 0.013,
-        'authentication' => 0.013,
+        'utility' => 0.0113,
+        'authentication' => 0.0113,
         'marketing' => 0.0851,
     ],
 
