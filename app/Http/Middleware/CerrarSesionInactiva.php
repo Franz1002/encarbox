@@ -11,8 +11,8 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * El respaldo del servidor para la sesión sin uso (App\Services\SesionInactiva). Va en el panel, también
- * en los pedidos de Livewire (persistente): si pasaron 32 minutos sin uso y la persona no está en ruta,
- * cierra la sesión y lleva al inicio de sesión. Lo normal es que la página cierre antes, a los 30.
+ * en los pedidos de Livewire (persistente): si pasaron 2 horas y 2 minutos sin uso y la persona no está en ruta,
+ * cierra la sesión y lleva al inicio de sesión. Lo normal es que la página cierre antes, a las 2 horas.
  */
 class CerrarSesionInactiva
 {

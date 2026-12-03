@@ -20,7 +20,7 @@ use Illuminate\Validation\ValidationException;
  * 5 intentos fallidos bloquean la cuenta 5 minutos. Todo lo demás es el de Filament, que además deja
  * solo 5 intentos por minuto desde una misma conexión.
  *
- * No tiene "Recordarme": la sesión se cierra a los 30 minutos sin uso (App\Services\SesionInactiva), y con
+ * No tiene "Recordarme": la sesión se cierra a las 2 horas sin uso (App\Services\SesionInactiva), y con
  * "Recordarme" volvía a abrirse sola al día siguiente.
  *
  * Cada intento queda en el registro de accesos (App\Models\Acceso): las entradas, las contraseñas

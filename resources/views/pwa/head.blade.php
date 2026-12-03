@@ -57,7 +57,7 @@
 <script src="{{ $v('js/app-movil.js') }}"></script>
 {{-- La ubicación en vivo de quien está en ruta, desde cualquier pantalla. La arranca PwaServiceProvider al final de la página --}}
 <script src="{{ $v('js/ubicacion-en-vivo.js') }}"></script>
-{{-- Cierra la sesión a los 30 minutos sin uso, salvo en ruta (App\Services\SesionInactiva). También la arranca PwaServiceProvider --}}
+{{-- Cierra la sesión a las 2 horas sin uso, salvo en ruta (App\Services\SesionInactiva). También la arranca PwaServiceProvider --}}
 <script src="{{ $v('js/sesion-inactiva.js') }}"></script>
 {{-- Los avisos al celular de quienes cobran: activarlos en "Mi cuenta" y mantenerlos al día (App\Services\Avisos\AvisosCelular).
      También lo arranca PwaServiceProvider, solo para administradores y caja --}}
