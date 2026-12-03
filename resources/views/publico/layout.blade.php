@@ -85,20 +85,26 @@
 
         // El nombre del sitio, para el inicio. Va aquí y no en la etiqueta de abajo: fuera de @php, Blade toma
         // «@context» como una instrucción suya y rompe el texto
+        // La dirección de esta página para Google, siempre con el nombre de APP_URL (encarbox.org, sin www.),
+        // aunque se haya entrado por otro: así una copia de la página nunca dice «la buena soy yo»
+        $raiz = rtrim((string) config('app.url'), '/');
+        $camino = request()->path();
+        $canonica = $raiz === '' ? url()->current() : $raiz . ($camino === '/' ? '' : '/' . $camino);
+
         $sitioWeb = ['@context' => 'https://schema.org', '@type' => 'WebSite', 'name' => $s['nombre'], 'url' => route('inicio')];
     @endphp
 
     <title>@yield('titulo', $titulo)</title>
     <meta name="description" content="@yield('descripcion', $descripcion)">
     <meta name="theme-color" content="#001147">
-    <link rel="canonical" href="{{ url()->current() }}">
+    <link rel="canonical" href="{{ $canonica }}">
 
     <meta property="og:site_name" content="{{ $s['nombre'] }}">
     <meta property="og:title" content="@yield('titulo', $s['nombre'] . ' | ' . $s['eslogan'])">
     <meta property="og:description" content="@yield('descripcion', $descripcion)">
     <meta property="og:type" content="website">
     <meta property="og:locale" content="es_BO">
-    <meta property="og:url" content="{{ url()->current() }}">
+    <meta property="og:url" content="{{ $canonica }}">
     <meta property="og:image" content="{{ asset('img/sitio/compartir.jpg') }}">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
