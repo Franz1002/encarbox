@@ -1006,6 +1006,8 @@ class PackageResource extends Resource
                     // devolverle al entregarlo (App\Services\DevolucionDomicilio)
                     ->description(function (Package $record): string|HtmlString {
                         $periodos = $record->periodosAlmacenaje() === 1 ? '1 período' : $record->periodosAlmacenaje() . ' períodos';
+                        // Por el paro del transporte, una sola tarifa (encarbox.almacenaje_una_tarifa_hasta)
+                        $periodos .= $record->unaTarifaPorElParo() ? ' · por el paro' : '';
                         // Lo pagó el remitente al dejarlo (App\Services\PagoRemitente): ya cuenta en lo de arriba
                         $periodos .= PagoRemitente::pagado($record) ? ' · lo pagó el remitente' : '';
                         $devolver = DevolucionDomicilio::pendiente($record);

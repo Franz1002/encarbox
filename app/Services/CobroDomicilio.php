@@ -96,10 +96,8 @@ class CobroDomicilio
     /** Almacenaje total del paquete si se entrega ese día: la tarifa por cada período que empezó. */
     public static function almacenajeAl(Package $p, CarbonInterface $fecha): float
     {
-        $periodo = max(1, (int) config('encarbox.periodo_dias'));
-        $dias = max(0, (int) $p->created_at->copy()->startOfDay()->diffInDays($fecha->copy()->startOfDay()));
-
-        return round(max(1, (int) ceil($dias / $periodo)) * (float) $p->costo_almacenaje, 2);
+        // La misma regla que al retirar en la oficina (también la tarifa sola del paro: Package::periodosEntre)
+        return round(Package::periodosEntre($p->created_at, $fecha) * (float) $p->costo_almacenaje, 2);
     }
 
     /**

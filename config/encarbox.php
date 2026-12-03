@@ -93,6 +93,12 @@ return [
     // se cobra de nuevo el mismo costo por cada período adicional.
     'periodo_dias' => (int) env('PERIODO_DIAS', 7),
 
+    // Hasta este día (incluido, hora de Bolivia), el almacenaje es una sola tarifa, aunque el paquete lleve más
+    // semanas: el paro del transporte de fines de noviembre de 2026 (sin micros ni trufis, la gente no podía venir).
+    // Lo pidió Franz el 3 de diciembre: para todos los paquetes, también el almacenaje que se suma a un domicilio.
+    // Desde el día siguiente vuelve la cuenta de siempre, desde el registro. null: sin tope.
+    'almacenaje_una_tarifa_hasta' => '2026-12-05',
+
     // Costo sugerido al registrar (se puede cambiar en cada paquete según el tamaño)
     'costo_por_defecto' => (float) env('COSTO_POR_DEFECTO', 3),
 

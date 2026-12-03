@@ -46,6 +46,10 @@ abstract class TestCase extends BaseTestCase
         // página completa que se pide. En el servidor cada pedido empieza de cero; aquí, sin esto, el mapa de
         // una prueba aparecía en la página de la siguiente (el seguimiento en la web)
         Livewire::flushState();
+
+        // La tarifa sola del paro (encarbox.almacenaje_una_tarifa_hasta) cambiaría las cuentas del almacenaje de las
+        // pruebas que caen en esos días: las pruebas van con la regla de siempre, y AlmacenajeParoTest la prueba aparte
+        config(['encarbox.almacenaje_una_tarifa_hasta' => null]);
     }
 
     /** Una cuenta activa (salvo que se pida otra cosa) con su rol: admin o cajero. */

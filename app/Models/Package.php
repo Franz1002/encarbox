@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -301,12 +302,40 @@ class Package extends Model
         return 'https://www.google.com/maps/search/?api=1&query=' . $this->domicilio_lat . ',' . $this->domicilio_lng;
     }
 
+    /**
+     * Períodos de almacenaje de un paquete registrado en $desde y retirado (o entregado a domicilio) en $hasta:
+     * uno por cada período de periodo_dias que empezó. Hasta el día de encarbox.almacenaje_una_tarifa_hasta
+     * (el paro del transporte), uno solo: lo usan la entrega, «A cobrar hoy», el cobro del domicilio y el ticket.
+     */
+    public static function periodosEntre(CarbonInterface $desde, CarbonInterface $hasta): int
+    {
+        $periodo = max(1, (int) config('encarbox.periodo_dias'));
+        $dias = max(0, (int) $desde->copy()->startOfDay()->diffInDays($hasta->copy()->startOfDay()));
+
+        return self::unaTarifaEl($hasta) ? 1 : max(1, (int) ceil($dias / $periodo));
+    }
+
+    /** Si ese día el almacenaje es una sola tarifa (encarbox.almacenaje_una_tarifa_hasta, el paro del transporte). */
+    public static function unaTarifaEl(CarbonInterface $dia): bool
+    {
+        $tope = config('encarbox.almacenaje_una_tarifa_hasta');
+
+        return filled($tope) && $dia->copy()->setTimezone(config('app.timezone'))->toDateString() <= $tope;
+    }
+
+    /** Si este paquete paga una sola tarifa por el paro, cuando por sus días pagaría más (para decirlo en pantalla). */
+    public function unaTarifaPorElParo(): bool
+    {
+        $fin = $this->fecha_entrega ?? now();
+        $periodo = max(1, (int) config('encarbox.periodo_dias'));
+
+        return self::unaTarifaEl($fin) && $this->diasAlmacenaje() > $periodo;
+    }
+
     /** Períodos adicionales (semanas) que ya pasaron del primero, el que se pagó al registrar. */
     public function semanasConRecargo(): int
     {
-        $periodo = max(1, (int) config('encarbox.periodo_dias'));
-
-        return max(0, (int) ceil($this->diasAlmacenaje() / $periodo) - 1);
+        return $this->periodosAlmacenaje() - 1;
     }
 
     /** Recargo a cobrar hoy: el costo del paquete, una vez por cada semana adicional. */
@@ -314,12 +343,11 @@ class Package extends Model
     {
         return round($this->semanasConRecargo() * (float) $this->costo_almacenaje, 2);
     }
+
     /** Períodos de almacenaje que se cobran al retirar: el primero y los adicionales. */
     public function periodosAlmacenaje(): int
     {
-        $periodo = max(1, (int) config('encarbox.periodo_dias'));
-
-        return max(1, (int) ceil($this->diasAlmacenaje() / $periodo));
+        return self::periodosEntre($this->created_at, $this->fecha_entrega ?? now());
     }
 
     /** Almacenaje total a cobrar hoy al destinatario: la tarifa por cada período. */
