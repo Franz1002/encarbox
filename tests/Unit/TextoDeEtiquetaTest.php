@@ -89,8 +89,26 @@ class TextoDeEtiquetaTest extends TestCase
             'un número al que le falta un dígito queda para corregirlo' => [
                 "Para Gabriela Rojas\r\nCel 7001234", 'Gabriela Rojas', '7001234', ['celular'],
             ],
-            'un solo nombre va como duda' => [
-                "Para Daniela\r\nCel 70012345", 'Daniela', '+59170012345', ['nombre'],
+            // Las vendedoras suelen escribir solo el nombre (3 de diciembre): con «Para» o «Nombre:» delante no es una duda
+            'un solo nombre con «Para» delante' => [
+                "Para Daniela\r\nCel 70012345", 'Daniela', '+59170012345', [],
+            ],
+            // Las tres etiquetas que mandó Franz el 3 de diciembre, como las lee OCR.space
+            'etiqueta de una tienda, con la bolsa impresa detrás' => [
+                "dp nories\r\n78355 - 2-5652\r\nw.docplasti.om\r\nNombre:..........EsTefani\r\nCelular:.........6389586 1\r\nMarket",
+                'Estefani', '+59163895861', [],
+            ],
+            'etiqueta de una tienda, con el dato abajo de cada palabra' => [
+                "Nombre:\r\nJhos\r\nCelular:\r\n62622689\r\nMarket\r\n2-5278355 www.docpl", 'Jhos', '+59162622689', [],
+            ],
+            'etiqueta de regalo: «To:» es para quién, y el celular está en «From:»' => [
+                "Merry Christmas\r\nTo: Carla\r\nFrom: 70746877", 'Carla', '+59170746877', ['celular'],
+            ],
+            'en «From:» con un nombre, el celular es del vendedor: no se toma' => [
+                "To: Carla Rojas\r\nFrom: Moda Valle 70746877", 'Carla Rojas', null, ['celular'],
+            ],
+            'en «De:» con el nombre de la tienda, tampoco' => [
+                "To: Carla Rojas\r\nDe: Tienda Sol 70746877", 'Carla Rojas', null, ['celular'],
             ],
             'los acentos y la «ñ» se quedan; «de los» en minúscula' => [
                 "Destinatario: MARÍA DE LOS ÁNGELES MUÑOZ\r\nWhatsApp 6 7547 583", 'María de los Ángeles Muñoz', '+59167547583', [],
@@ -125,5 +143,9 @@ class TextoDeEtiquetaTest extends TestCase
 
         $this->assertSame('Ana Rojas', TextoDeEtiqueta::comoNombre('Sra. ana rojas'));
         $this->assertSame('Juan Pérez', TextoDeEtiqueta::comoNombre('Juan Pérez Cel 70012345'));
+        $this->assertSame('Estefani Rojas', TextoDeEtiqueta::comoNombre('EsTefani RoJas'));
+        $this->assertSame('Ronald McDonald', TextoDeEtiqueta::comoNombre('Ronald McDonald'));
+        $this->assertNull(TextoDeEtiqueta::comoNombre('Merry Christmas'));
+        $this->assertNull(TextoDeEtiqueta::comoNombre('Market'));
     }
 }

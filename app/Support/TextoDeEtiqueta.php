@@ -23,8 +23,11 @@ use Illuminate\Support\Str;
  */
 class TextoDeEtiqueta
 {
-    /** Lo que dice para quién es. «Sr.», «Sra.» y «Srta.», también. */
-    private const PARA = 'para|destinatari[oa]s?|destino|cliente|entregar\s+a|entrega\s+a|nombre|recibe|se[nñ]orita|se[nñ]ora|se[nñ]or|srta|sra|sr';
+    /**
+     * Lo que dice para quién es. «Sr.», «Sra.» y «Srta.», también, y el «To:» de las etiquetas de regalo (con «:» detrás,
+     * como «De:»: si no, sería cualquier palabra «to»).
+     */
+    private const PARA = 'para|destinatari[oa]s?|destino|cliente|entregar\s+a|entrega\s+a|nombre|recibe|se[nñ]orita|se[nñ]ora|se[nñ]or|srta|sra|sr|to(?=\s*[:\-])';
 
     /** Lo que dice que lo que sigue es un celular. */
     private const CELULAR = 'celulares|celular|cell|cel|tel[eé]fonos?|telf|tel|fono|whats\s?app|whats|wsp|wpp|m[oó]vil|nro|n[uú]mero|num|contacto';
@@ -46,7 +49,8 @@ class TextoDeEtiqueta
         'referencia', 'producto', 'productos', 'cantidad', 'talla', 'color', 'codigo', 'cod', 'factura', 'nit', 'ci',
         'carnet', 'tienda', 'store', 'shop', 'boutique', 'importadora', 'srl', 'ltda', 'remitente', 'destinatario',
         'celular', 'cel', 'telefono', 'whatsapp', 'recibo', 'ticket', 'compra', 'venta', 'online', 'vendedor', 'vendedora',
-        'sucursal', 'oficina', 'horario', 'gmail', 'hotmail', 'que', 'es',
+        'sucursal', 'oficina', 'horario', 'gmail', 'hotmail', 'que', 'es', 'market', 'merry', 'christmas', 'xmas',
+        'feliz', 'navidad', 'happy', 'birthday', 'cumpleanos', 'regalo', 'gift', 'love', 'from', 'to',
         // Las palabras de las etiquetas mismas, cuando quedan solas
         'para', 'nombre', 'destino', 'cliente', 'recibe', 'entregar', 'telf', 'tel', 'wsp', 'wpp', 'nro', 'numero', 'movil',
         'contacto', 'senor', 'senora', 'senorita',
@@ -148,7 +152,8 @@ class TextoDeEtiqueta
      */
     private static function despuesDe(string $linea, string $palabras): ?string
     {
-        if (preg_match('/^(?:[oe]\s+)?(?:' . $palabras . ')(?![\p{L}\p{N}])\s*[:;,.\-=]?\s*/iu', $linea, $m) !== 1) {
+        // Detrás, los dos puntos y los puntos o rayas de la línea para escribir («Nombre:..........», «To:____»)
+        if (preg_match('/^(?:[oe]\s+)?(?:' . $palabras . ')(?![\p{L}\p{N}])\s*[:;,.\-=_…·]*\s*/iu', $linea, $m) !== 1) {
             return null;
         }
 
@@ -180,10 +185,23 @@ class TextoDeEtiqueta
             }
         }
 
-        // Lo que sigue a «De:» o «Remitente» es de quien lo envía: nunca es el del destinatario
+        // Lo que sigue a «De:» o «Remitente» es de quien lo envía: no es el del destinatario
+        $deQuienEnvia = array_values(array_filter($candidatos, fn (array $c): bool => $c['parte'] === 'de'));
         $candidatos = array_values(array_filter($candidatos, fn (array $c): bool => $c['parte'] !== 'de'));
 
+        // Salvo que sea el único número y ese renglón no diga ningún nombre: en una etiqueta de regalo («To: Carla» y
+        // «From: 70746877») el celular del cliente se escribe donde había lugar. Va como duda. Uno con nombre («De: Tienda
+        // Sol 62208746») es del vendedor y nunca se toma
         if ($candidatos === []) {
+            foreach ($deQuienEnvia as $c) {
+                $resto = self::despuesDe($renglones[$c['renglon']]['texto'], self::DE) ?? $renglones[$c['renglon']]['texto'];
+
+                // Sin ninguna palabra en ese renglón: solo el número
+                if ($c['valido'] && preg_match_all('/\p{L}/u', (string) preg_replace('/\d[\dOoIl|SBZzGgqDTb\s\-.()]*/u', '', $resto)) < 3) {
+                    return [Telefono::normalizar($c['digitos']), true, true, $c['renglon']];
+                }
+            }
+
             return [null, false, false, null];
         }
 
@@ -238,7 +256,7 @@ class TextoDeEtiqueta
                 continue;
             }
 
-            $etiquetado = preg_match('/(?:' . self::CELULAR . ')\.?\s*[:#.\-=]?\s*$/iu', $antes) === 1;
+            $etiquetado = preg_match('/(?:' . self::CELULAR . ')\.?\s*[:#.\-=_…·\s]*$/iu', $antes) === 1;
             $digitos = strtr($crudo, self::LETRAS_POR_NUMEROS);
             $digitos = (string) preg_replace('/\D+/', '', $digitos);
 
@@ -291,8 +309,9 @@ class TextoDeEtiqueta
     /**
      * El nombre del destinatario y si es una duda.
      *
-     * - Con «Para» (o «Destinatario», «Cliente»…): lo que sigue, en el mismo renglón o en el de abajo. Un solo nombre
-     *   («Para María») se junta con el apellido del renglón de abajo, si lo hay.
+     * - Con «Para» (o «Nombre», «To:», «Destinatario», «Cliente»…): lo que sigue, en el mismo renglón o en el de abajo,
+     *   sin duda aunque sea un solo nombre («Nombre: Jhos»). Un solo nombre («Para María») se junta con el apellido del
+     *   renglón de abajo, si lo hay.
      * - Sin eso (3 de diciembre, a pedido de Franz: «normalmente solo ponen nombre y celular debajo»): el renglón justo
      *   arriba del celular, o el del celular mismo («Ana Rojas 76543210»). Con nombre y apellido no es una duda; partido
      *   en dos renglones («María» y «Fernández López»), se junta. Más lejos del celular, o debajo de él, va como duda.
@@ -343,8 +362,10 @@ class TextoDeEtiqueta
                 $arreglado = $arreglado || self::conNumeroEnPalabra($abajo);
             }
 
+            // Con «Nombre:» o «Para» delante, un nombre solo («Jhos», «Estefani») es lo que escribió quien lo mandó, no
+            // algo que se perdió: no va como duda (3 de diciembre, con las etiquetas de las vendedoras)
             if ($nombre !== null) {
-                return [$nombre, self::palabras($nombre) < 2 || $arreglado];
+                return [$nombre, $arreglado];
             }
         }
 
@@ -491,6 +512,13 @@ class TextoDeEtiqueta
             return null;
         }
 
-        return Mayusculas::nombre($texto);
+        // Lo escrito a mano trae mayúsculas en medio de una palabra («EsTefani»): se dejan solo las de adelante. «McDonald»
+        // y «MacArthur» se quedan como están
+        $palabras = array_map(fn (string $p): string => preg_match('/^(?:Mc|Mac)\p{Lu}/u', $p) !== 1 && preg_match('/^.\p{Ll}*\p{Lu}/u', $p) === 1
+            && preg_match('/\p{Ll}/u', $p) === 1
+            ? mb_strtoupper(mb_substr($p, 0, 1)) . mb_strtolower(mb_substr($p, 1))
+            : $p, $palabras);
+
+        return Mayusculas::nombre(implode(' ', $palabras));
     }
 }
