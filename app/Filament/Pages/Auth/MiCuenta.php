@@ -187,6 +187,9 @@ class MiCuenta extends EditProfile
             'vendedores' => Permisos::puede(Permisos::REGISTRAR, $usuario)
                 ? ['nombre' => 'Vendedores', 'que' => 'Quien pide ser vendedor desde el sitio web, y los recojos que piden los vendedores.', 'alCelular' => false]
                 : null,
+            'calificaciones' => Permisos::puede(Permisos::VER_REPORTES, $usuario)
+                ? ['nombre' => 'Calificaciones', 'que' => 'Un cliente que calificó con 1 o 2 estrellas.', 'alCelular' => false]
+                : null,
             'sistema' => Permisos::esSuperusuario($usuario)
                 ? ['nombre' => 'Errores del sistema', 'que' => 'Algo que falló en el sistema (Seguridad → Errores).', 'alCelular' => false]
                 : null,

@@ -41,7 +41,9 @@ class AgradecerEntrega implements ShouldQueue
         $nombre = trim((string) (preg_split('/\s+/u', trim((string) $paquete->destinatario_nombre))[0] ?? ''));
 
         return ($nombre !== '' ? "Hola, {$nombre}. " : 'Hola. ')
-            . "Entregamos su paquete {$paquete->codigo}. ¡Gracias por confiar en Encarbox!";
+            . "Entregamos su paquete {$paquete->codigo}. ¡Gracias por confiar en Encarbox!\n\n"
+            // «¿Cómo le fue?» (3 de diciembre): la calificación está en el seguimiento de su paquete
+            . '¿Cómo le fue? Cuéntenos aquí: ' . \App\Services\SeguimientoPaquete::enlace($paquete);
     }
 
     /** ¿Se le manda? Un domicilio entregado, con WhatsApp encendido, dentro de las 24 horas y sin la baja. */

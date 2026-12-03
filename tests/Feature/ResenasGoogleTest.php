@@ -59,7 +59,11 @@ class ResenasGoogleTest extends TestCase
         $entregado = $this->paqueteDe(['estado' => 'entregado', 'fecha_entrega' => now()]);
         $html = $this->seguimiento($entregado);
 
+        // Desde el 3 de diciembre, primero «¿Cómo le fue?» (App\Services\Calificaciones): la reseña, con 4 o 5 estrellas
         $this->assertStringContainsString('¿Cómo le fue con su paquete?', $html);
+        $this->assertStringNotContainsString('Dejar mi reseña en Google', $html);
+        $this->post('/seguimiento/' . $entregado->codigo . '/calificar', ['estrellas' => 5]);
+        $html = (string) $this->get('/seguimiento/' . $entregado->codigo)->assertOk()->getContent();
         // Se abre aparte, en Google
         $this->assertMatchesRegularExpression('#<a[^>]*href="' . preg_quote(self::ENLACE, '#') . '"[^>]*target="_blank" rel="noopener"#', $html);
     }

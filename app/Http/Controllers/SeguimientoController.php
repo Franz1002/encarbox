@@ -108,6 +108,35 @@ class SeguimientoController extends Controller
         ]));
     }
 
+    /** «¿Cómo le fue?»: una sola vez por paquete entregado, y solo quien lo puede ver (acertó sus datos en esta sesión). */
+    public function calificar(Request $request, string $codigo): RedirectResponse
+    {
+        $normal = SeguimientoPaquete::codigo($codigo);
+        $paquete = $normal !== null ? Package::query()->where('codigo', $normal)->first() : null;
+
+        abort_if($paquete === null || ! SeguimientoPaquete::puedeVer($paquete), 404);
+
+        $volver = redirect()->to(route('seguimiento.paquete', ['codigo' => $paquete->codigo]) . '#calificar');
+
+        if (! \App\Services\Calificaciones::puedeCalificar($paquete)) {
+            return $volver;
+        }
+
+        $datos = $request->validate([
+            'estrellas' => ['required', 'integer', 'between:1,5'],
+            'comentario' => ['nullable', 'string', 'max:500'],
+        ], [
+            'estrellas.required' => 'Elija de 1 a 5 estrellas.',
+            'estrellas.integer' => 'Elija de 1 a 5 estrellas.',
+            'estrellas.between' => 'Elija de 1 a 5 estrellas.',
+            'comentario.max' => 'El comentario puede tener hasta 500 letras.',
+        ]);
+
+        \App\Services\Calificaciones::guardar($paquete, (int) $datos['estrellas'], $datos['comentario'] ?? null);
+
+        return $volver;
+    }
+
     public function enVivo(string $codigo): JsonResponse
     {
         $normal = SeguimientoPaquete::codigo($codigo);
