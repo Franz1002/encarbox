@@ -1,0 +1,50 @@
+# Fallos de seguridad conocidos en las librerías del sistema (composer audit), en GitHub.
+#
+# Lo pidió Franz el 3 de diciembre de 2026, el día que se actualizaron las librerías: había unos 55 avisos
+# conocidos en Laravel, Filament, Livewire y otras. Esta revisión avisa sola cuando sale uno nuevo:
+# corre con cada cambio y, además, cada lunes, porque un fallo nuevo puede aparecer sin que nadie suba nada.
+# Si sale en rojo, se actualizan las librerías (mira "Librerías" en CLAUDE.md). GitHub manda un correo
+# cuando falla la corrida del lunes.
+#
+# Mira solo composer.lock: no instala nada ni usa ninguna clave. Tarda unos segundos.
+name: Seguridad de las librerías
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # Los lunes a las 13:17 en hora UTC: las 9:17 en Bolivia
+    - cron: '17 13 * * 1'
+  workflow_dispatch:
+
+# Solo puede leer el código
+permissions:
+  contents: read
+
+concurrency:
+  group: seguridad-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  auditoria:
+    name: composer audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Bajar el código
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Preparar PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+          tools: composer:v2
+
+      # --locked: revisa las versiones de composer.lock, las mismas que instala el hosting
+      - name: Revisar fallos de seguridad conocidos
+        run: composer audit --locked --no-interaction

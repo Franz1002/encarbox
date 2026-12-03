@@ -969,6 +969,14 @@ Desde el 17 de noviembre, la primera parte del plan de seguridad, pruebas y mejo
 - Las fechas se fijan con `Carbon::setTestNow(…)` y se sueltan en `tearDown`. Las pantallas de Filament se prueban con `Livewire::test(Pagina::class)` y sus avisos con `assertNotified('…')`; el webhook de WhatsApp, con el cuerpo firmado con la clave de prueba (mira `WebhookWhatsappTest`).
 - Un cambio en una regla del negocio va con su prueba. Si Franz pide cambiar una regla, se cambia también la prueba que la fijaba, en el mismo commit: así se ve que fue a propósito. Una prueba que falla no se borra ni se salta para que pase un cambio.
 
+## Librerías
+
+Las librerías de PHP (Laravel, Filament, Livewire y las demás) están en `composer.lock`. El hosting instala esas mismas versiones con el guion de actualizar (`composer install --no-dev`): para cambiarlas basta un PR con `composer.lock` y `~/actualizar-encarbox.sh`.
+
+- **Fallos conocidos** (desde el 3 de diciembre, a pedido de Franz): `.github/workflows/seguridad.yml` corre `composer audit --locked` con cada cambio y cada lunes a las 9:17 de Bolivia, porque un fallo nuevo puede aparecer sin que nadie suba nada. Si sale en rojo (GitHub manda un correo cuando falla la del lunes), se actualizan las librerías. Ese día había 55 avisos (en Filament, uno para saltar el permiso de una acción; en Laravel, un pedido que traba el servidor; en Livewire, uno para meter código en la página; en la librería de Excel, un archivo que traba el servidor), y `composer update` los cerró todos sin cambiar de versión grande: Laravel 12.64 → 12.75, Filament 3.3.54 → 3.3.60, Livewire 3.8.2 → 3.8.13, Guzzle 7.15 → 7.17 y PhpSpreadsheet 1.30.6 → 1.30.9.
+- **Actualizarlas**: `composer update` en la rama de una función, todas las pruebas y una mirada al panel en el navegador. Nunca un salto de versión grande sin preguntar: `maatwebsite/excel` estaba en `*` y `composer update` la llevaba a la 4 (con PhpSpreadsheet 5); desde el 3 de diciembre va en `^3.1`. En una sesión en la nube, si `composer update` se queja de «uncommitted changes» en `vendor/`, va con `COMPOSER_DISCARD_CHANGES=true` (`vendor/` no está en git).
+- La verificación en dos pasos (un código del celular al entrar) se propuso el 3 de diciembre y Franz dijo que no: sería muy tedioso entrar. No se vuelve a proponer salvo que él lo pida.
+
 ## Trampas conocidas
 
 - Las columnas del pago del remitente (`remitente_pago`, `remitente_pago_metodo`) no están en `$fillable` ni en `$casts`, como `almacenaje_pagado`: se guardan con `forceFill` (`PagoRemitente`) y nadie las puede mandar desde el formulario.
