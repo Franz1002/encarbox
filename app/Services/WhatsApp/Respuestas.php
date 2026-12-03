@@ -21,6 +21,32 @@ final class Respuestas
             . 'toque el botón de abajo y comparta la ubicación donde desea recibirlo.';
     }
 
+    /**
+     * Al tocar «Quiero domicilio» quien ya recibió un domicilio (App\Support\DireccionAnterior): va con los botones
+     * «Sí, ahí mismo» y «Otra dirección». La referencia es la que escribió el mismo cliente.
+     */
+    public static function preguntarMismaDireccion(string $codigo, string $referencia): string
+    {
+        return "Con gusto se lo llevamos. ¿Entregamos su paquete{$codigo} en la misma dirección de la vez pasada?\n\n"
+            . "Referencia: {$referencia}\n\n"
+            . 'Si prefiere otro lugar, toque «Otra dirección».';
+    }
+
+    /** «Otra dirección»: el pedido de la ubicación, con el botón para compartirla. */
+    public static function pedirOtraUbicacion(string $codigo): string
+    {
+        return "Perfecto. Para coordinar la entrega de su paquete{$codigo}, "
+            . 'toque el botón de abajo y comparta la ubicación donde desea recibirlo.';
+    }
+
+    /** «Sí, ahí mismo»: el domicilio quedó pedido. Sin fecha: el día se confirma con el pago. */
+    public static function pedidoMismaDireccion(): string
+    {
+        return "Listo, registramos su pedido de entrega a domicilio en la misma dirección de la vez pasada.\n\n"
+            . "Antes de la entrega le confirmaremos el costo por este medio.\n"
+            . 'Consultas: WhatsApp 62208746 o 67547583.';
+    }
+
     public static function ubicacionRecibida(): string
     {
         return "Gracias, recibimos su ubicación.\n\n"
