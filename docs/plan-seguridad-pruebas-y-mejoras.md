@@ -295,6 +295,7 @@ Franz aprobó guardar los dos un año y qué anota la bitácora (mira "Lo que ya
 - **Aviso antes de cerrar la sesión, 3 de diciembre**. Dos minutos antes de las 2 horas sin uso, arriba de la pantalla, con la cuenta regresiva y «Seguir» (`public/js/sesion-inactiva.js`). Probado en el navegador con el reloj adelantado, en la computadora y en un celular de 360 px.
 - **Errores del sistema, 3 de diciembre**. Lo que falla en el hosting se ve en Seguridad → Errores y llega a la campana, solo del superusuario (la opción recomendada): uno por tipo, con cuántas veces pasó y sin datos de clientes. Con la migración `create_errores_sistema_table`; `ErroresSistemaTest`.
 - **«¿Cómo le fue?», 3 de diciembre**. En el seguimiento de un paquete entregado, de 1 a 5 estrellas con un comentario; con 4 o 5 se ofrece la reseña en Google y con 1 o 2 llega a la campana de los administradores (la opción recomendada). El gracias por WhatsApp lleva el enlace. Reportes → Calificaciones. Con la migración `create_calificaciones_table`; `CalificacionesTest`.
+- **Buscador de arriba y ficha del cliente, 3 de diciembre**. Paquetes, clientes y vendedores desde cualquier pantalla (la opción recomendada), para administradores y caja; un cliente abre su ficha, con todo lo suyo. Sin migraciones; `BuscadorFichaClienteTest`.
 
 ## Preguntas abiertas
 
