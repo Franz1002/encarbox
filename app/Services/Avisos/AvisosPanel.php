@@ -194,6 +194,11 @@ final class AvisosPanel
                 return ! AvisosImpresora::sigueValiendo($aviso, $n);
             }
 
+            // Un error del sistema: se apaga cuando el superusuario lo da por resuelto
+            if ($tipo === \App\Services\ErroresSistema::AVISO) {
+                return ! \App\Services\ErroresSistema::sigueValiendo($aviso);
+            }
+
             // Una solicitud de vendedor: se apaga cuando alguien la aprueba o la rechaza
             if ($tipo === SolicitudesVendedor::AVISO) {
                 return ! SolicitudesVendedor::sigueValiendo($aviso);

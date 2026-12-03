@@ -293,6 +293,7 @@ Franz aprobó guardar los dos un año y qué anota la bitácora (mira "Lo que ya
 - **Lectura de etiquetas, 3 de diciembre**. A pedido de Franz («normalmente solo ponen nombre y celular debajo»): el nombre justo arriba del celular ya no va como duda (con nombre y apellido), uno partido en dos renglones se junta, y se arreglan más letras leídas por números en el celular (Z, G, q, T; el 7 leído como 1, como duda) y números leídos por letras en el nombre («Mar1a», como duda). En `TextoDeEtiqueta`, con sus pruebas.
 - **La dirección de la vez pasada, 3 de diciembre**. De las mejoras que propuso Claude y Franz pidió todas: a quien ya tuvo un domicilio en los últimos 6 meses, «Quiero domicilio» le pregunta si es en la misma dirección, con su referencia y los botones «Sí, ahí mismo» y «Otra dirección» (la opción recomendada, con la otra dirección que pidió Franz). `DireccionAnterior`, `WebhookWhatsappTest`.
 - **Aviso antes de cerrar la sesión, 3 de diciembre**. Dos minutos antes de las 2 horas sin uso, arriba de la pantalla, con la cuenta regresiva y «Seguir» (`public/js/sesion-inactiva.js`). Probado en el navegador con el reloj adelantado, en la computadora y en un celular de 360 px.
+- **Errores del sistema, 3 de diciembre**. Lo que falla en el hosting se ve en Seguridad → Errores y llega a la campana, solo del superusuario (la opción recomendada): uno por tipo, con cuántas veces pasó y sin datos de clientes. Con la migración `create_errores_sistema_table`; `ErroresSistemaTest`.
 
 ## Preguntas abiertas
 

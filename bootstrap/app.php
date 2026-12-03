@@ -28,5 +28,9 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->appendToGroup('web', ContarVisitas::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        //
+        // Cada error que se reporta, también para el superusuario: Seguridad → Errores y la campana (3 de diciembre).
+        // Sigue al registro de siempre (storage/logs)
+        $exceptions->report(function (\Throwable $e): void {
+            \App\Services\ErroresSistema::anotar($e);
+        });
     })->create();
