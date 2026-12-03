@@ -36,8 +36,10 @@
 
         <x-filament::section>
             <x-slot name="heading">3. Pedir la entrega a domicilio</x-slot>
-            <x-slot name="description">Después de «Quiero domicilio», el sistema le pide su ubicación y una referencia.</x-slot>
+            <x-slot name="description">Después de «Quiero domicilio», el sistema le pide su ubicación y una referencia. Si ya se le llevó otro paquete, antes le pregunta si es en la misma dirección.</x-slot>
             <div class="eb-sc-botones">
+                <x-filament::button wire:click="tocar('MISMA')" color="gray">Sí, ahí mismo</x-filament::button>
+                <x-filament::button wire:click="tocar('OTRA')" color="gray">Otra dirección</x-filament::button>
                 <x-filament::button wire:click="ubicacion" color="gray" icon="heroicon-o-map-pin">Mandar su ubicación</x-filament::button>
             </div>
             <label class="eb-sc-etiqueta" for="eb-sc-referencia">Su referencia</label>

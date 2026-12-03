@@ -403,4 +403,118 @@ class WebhookWhatsappTest extends TestCase
         $this->assertTrue(WhatsappBaja::where('telefono', self::CLIENTE)->exists());
         $this->assertStringContainsString('no le enviaremos más avisos', $this->respuesta());
     }
+
+    /** Un botón de los que manda el sistema: vuelve como mensaje interactivo, con su id. */
+    private function toca(string $id, string $titulo = 'Botón'): TestResponse
+    {
+        return $this->llega(['type' => 'interactive', 'interactive' => [
+            'type' => 'button_reply',
+            'button_reply' => ['id' => $id, 'title' => $titulo],
+        ]]);
+    }
+
+    /** Un domicilio que ya se le entregó a este cliente, con la ubicación y la referencia que mandó. */
+    private function domicilioAnterior(array $columnas = []): Package
+    {
+        return $this->paquete([], $columnas + [
+            'estado' => 'entregado',
+            'domicilio' => true,
+            'domicilio_estado' => 'en_ruta',
+            'domicilio_lat' => -17.39,
+            'domicilio_lng' => -66.16,
+            'domicilio_direccion' => 'Referencia del cliente: Casa verde frente al parque',
+        ]);
+    }
+
+    public function test_quien_ya_tuvo_un_domicilio_elige_la_misma_direccion(): void
+    {
+        $anterior = $this->domicilioAnterior();
+        $paquete = $this->paquete();
+
+        $this->boton('DOMICILIO', $paquete)->assertOk();
+        $pregunta = WhatsappMensaje::where('direccion', 'saliente')->latest('id')->first();
+        $this->assertSame('interactive', $pregunta->tipo);
+        $this->assertStringContainsString('misma dirección de la vez pasada', (string) $pregunta->contenido);
+        $this->assertStringContainsString('Casa verde frente al parque', (string) $pregunta->contenido);
+        $this->assertSame(
+            [['type' => 'reply', 'reply' => ['id' => 'MISMA:' . $paquete->id, 'title' => 'Sí, ahí mismo']],
+             ['type' => 'reply', 'reply' => ['id' => 'OTRA:' . $paquete->id, 'title' => 'Otra dirección']]],
+            $pregunta->payload['interactive']['action']['buttons'],
+        );
+        // Mientras tanto espera su ubicación, por si la manda en vez de tocar un botón
+        $this->assertSame('esperando_ubicacion', $paquete->fresh()->domicilio_estado);
+
+        $this->toca('MISMA:' . $paquete->id, 'Sí, ahí mismo')->assertOk();
+        $paquete->refresh();
+        $this->assertTrue($paquete->domicilio);
+        $this->assertSame('solicitado', $paquete->domicilio_estado);
+        $this->assertEqualsWithDelta(-17.39, (float) $paquete->domicilio_lat, 0.0001);
+        $this->assertEqualsWithDelta(-66.16, (float) $paquete->domicilio_lng, 0.0001);
+        $this->assertStringContainsString('Referencia del cliente: Casa verde frente al parque', $paquete->domicilio_direccion);
+        $this->assertStringContainsString($anterior->codigo, $paquete->domicilio_direccion);
+        $this->assertStringContainsString('en la misma dirección de la vez pasada', (string) $this->respuesta());
+
+        // Tocarlo otra vez no lo rehace
+        $this->toca('MISMA:' . $paquete->id)->assertOk();
+        $this->assertSame(1, substr_count($paquete->fresh()->domicilio_direccion, 'Referencia del cliente'));
+    }
+
+    public function test_otra_direccion_pide_la_ubicacion_como_siempre(): void
+    {
+        $this->domicilioAnterior();
+        $paquete = $this->paquete();
+
+        $this->boton('DOMICILIO', $paquete)->assertOk();
+        $this->toca('OTRA:' . $paquete->id, 'Otra dirección')->assertOk();
+        $this->assertSame('esperando_ubicacion', $paquete->fresh()->domicilio_estado);
+        $this->assertStringContainsString('comparta la ubicación', (string) $this->respuesta());
+
+        $this->llega(['type' => 'location', 'location' => ['latitude' => -17.41, 'longitude' => -66.17]])->assertOk();
+        $this->llega(['type' => 'text', 'text' => ['body' => 'Edificio blanco, piso 3']])->assertOk();
+        $paquete->refresh();
+        $this->assertSame('solicitado', $paquete->domicilio_estado);
+        $this->assertEqualsWithDelta(-17.41, (float) $paquete->domicilio_lat, 0.0001);
+        $this->assertStringContainsString('Edificio blanco, piso 3', $paquete->domicilio_direccion);
+        $this->assertStringNotContainsString('Casa verde', $paquete->domicilio_direccion);
+    }
+
+    public function test_si_manda_su_ubicacion_sin_tocar_un_boton_sigue_como_siempre(): void
+    {
+        $this->domicilioAnterior();
+        $paquete = $this->paquete();
+
+        $this->boton('DOMICILIO', $paquete)->assertOk();
+        $this->llega(['type' => 'location', 'location' => ['latitude' => -17.41, 'longitude' => -66.17]])->assertOk();
+        $this->assertSame('esperando_referencia', $paquete->fresh()->domicilio_estado);
+
+        // Un «Sí, ahí mismo» tarde no pisa la ubicación que mandó
+        $this->toca('MISMA:' . $paquete->id)->assertOk();
+        $this->assertEqualsWithDelta(-17.41, (float) $paquete->fresh()->domicilio_lat, 0.0001);
+        $this->assertSame('esperando_referencia', $paquete->fresh()->domicilio_estado);
+    }
+
+    public function test_sin_un_domicilio_de_los_ultimos_6_meses_se_pide_la_ubicacion(): void
+    {
+        // Uno de hace 7 meses, y otro de otro cliente: no cuentan
+        $this->domicilioAnterior(['created_at' => now()->subMonths(7)]);
+        $this->paquete(['destinatario_telefono' => '+59170000002'], [
+            'domicilio_lat' => -17.39, 'domicilio_lng' => -66.16, 'domicilio_direccion' => 'Referencia del cliente: Otra casa',
+        ]);
+        $paquete = $this->paquete();
+
+        $this->boton('DOMICILIO', $paquete)->assertOk();
+        $ultimo = WhatsappMensaje::where('direccion', 'saliente')->latest('id')->first();
+        $this->assertStringNotContainsString('vez pasada', (string) $ultimo->contenido);
+        $this->assertStringContainsString('comparta la ubicación', (string) $ultimo->contenido);
+    }
+
+    public function test_un_boton_de_otro_cliente_no_cambia_nada(): void
+    {
+        $this->domicilioAnterior();
+        $ajeno = $this->paquete(['destinatario_telefono' => '+59170000002'], ['domicilio_estado' => 'esperando_ubicacion']);
+
+        $this->toca('MISMA:' . $ajeno->id)->assertOk();
+        $this->assertSame('esperando_ubicacion', $ajeno->fresh()->domicilio_estado);
+        $this->assertNull($ajeno->fresh()->domicilio_lat);
+    }
 }

@@ -104,7 +104,7 @@ class SimularCliente extends Page
         ];
     }
 
-    /** Tocar un botón del aviso (OFICINA, DOMICILIO) o de la pregunta del sistema (RECOJO, LLEVAR). */
+    /** Tocar un botón del aviso (OFICINA, DOMICILIO) o de una pregunta del sistema (RECOJO, LLEVAR, MISMA, OTRA). */
     public function tocar(string $boton): void
     {
         $textos = [
@@ -112,6 +112,8 @@ class SimularCliente extends Page
             'OFICINA' => 'Retiro en oficina',
             'RECOJO' => 'Sí, lo recojo',
             'LLEVAR' => 'No, tráiganmelo',
+            'MISMA' => 'Sí, ahí mismo',
+            'OTRA' => 'Otra dirección',
         ];
 
         abort_unless(isset($textos[$boton]), 404);
@@ -124,8 +126,8 @@ class SimularCliente extends Page
 
         $id = $boton . ':' . $p->id;
 
-        // Los del aviso son botones de la plantilla; los otros dos, de un mensaje del sistema
-        $mensaje = in_array($boton, ['RECOJO', 'LLEVAR'], true)
+        // Los del aviso son botones de la plantilla; los otros, de un mensaje del sistema
+        $mensaje = in_array($boton, ['RECOJO', 'LLEVAR', 'MISMA', 'OTRA'], true)
             ? ['type' => 'interactive', 'interactive' => ['type' => 'button_reply', 'button_reply' => ['id' => $id, 'title' => $textos[$boton]]]]
             : ['type' => 'button', 'button' => ['payload' => $id, 'text' => $textos[$boton]]];
 

@@ -14,6 +14,7 @@ use App\Services\ComprobantePago;
 use App\Services\DevolucionDomicilio;
 use App\Services\RutaPorCalle;
 use App\Services\SeguimientoPaquete;
+use App\Support\DireccionAnterior;
 use App\Support\Domicilio;
 use App\Support\EstadoDomicilio;
 use Illuminate\Support\Carbon;
@@ -201,6 +202,9 @@ class ProcesadorWebhook
             // Solo con un paquete que es suyo: si no, no se responde
             'RECOJO' => $paquete ? $this->loRecoge($telefono, $paquete) : null,
             'LLEVAR' => $paquete ? $this->seLoLlevamos($telefono, $paquete) : null,
+            // La pregunta de la dirección de la vez pasada (DireccionAnterior)
+            'MISMA' => $paquete ? $this->mismaDireccion($registro, $paquete) : null,
+            'OTRA' => $paquete ? $this->otraDireccion($telefono, $paquete) : null,
             default => null,
         };
     }
@@ -321,7 +325,73 @@ class ProcesadorWebhook
 
         $paquete?->update(['domicilio_estado' => 'esperando_ubicacion']);
 
+        // Ya se le llevó otro paquete: se le pregunta si es ahí mismo (3 de diciembre). Mientras tanto espera su
+        // ubicación igual: si la manda en vez de tocar un botón, sigue como siempre
+        if ($paquete && ($anterior = DireccionAnterior::de($paquete)) !== null) {
+            return $this->api->enviarBotones($telefono, Respuestas::preguntarMismaDireccion($codigo, DireccionAnterior::corta($anterior['referencia'])), [
+                'MISMA:' . $paquete->id => 'Sí, ahí mismo',
+                'OTRA:' . $paquete->id => 'Otra dirección',
+            ], $paquete->id);
+        }
+
         return $this->api->enviarPedidoUbicacion($telefono, Respuestas::pedirUbicacion($codigo), $paquete?->id);
+    }
+
+    /**
+     * «Sí, ahí mismo»: el domicilio queda pedido con la ubicación y la referencia de la vez pasada, como si las hubiera
+     * mandado. Solo si todavía se esperaba su ubicación: si ya la mandó, o el domicilio siguió, no cambia nada.
+     */
+    private function mismaDireccion(WhatsappMensaje $registro, Package $paquete): ?array
+    {
+        $telefono = $registro->telefono;
+
+        if ($paquete->estado !== 'pendiente' || $paquete->domicilio || $paquete->domicilio_estado !== 'esperando_ubicacion') {
+            $respuesta = $this->domicilioEnMarcha($paquete);
+
+            return $respuesta !== null ? $this->api->enviarTexto($telefono, $respuesta, $paquete->id) : null;
+        }
+
+        $anterior = DireccionAnterior::de($paquete);
+
+        // Ya no hay una de antes (raro: se borró el paquete): se le pide la ubicación, como siempre
+        if ($anterior === null) {
+            return $this->otraDireccion($telefono, $paquete);
+        }
+
+        $paquete->update([
+            'domicilio'           => true,
+            'domicilio_lat'       => $anterior['lat'],
+            'domicilio_lng'       => $anterior['lng'],
+            'domicilio_direccion' => trim(($paquete->domicilio_direccion ? $paquete->domicilio_direccion . "\n" : '')
+                . 'Referencia del cliente: ' . $anterior['referencia']
+                . "\n(La misma dirección de su paquete {$anterior['codigo']})"),
+            'domicilio_estado'    => 'solicitado',
+            'domicilio_fecha'     => Domicilio::siguienteDiaHabil(),
+        ]);
+
+        // La distancia por calle, para el precio sugerido (casi siempre ya está guardada de la vez pasada)
+        if (RutaPorCalle::activa()) {
+            CalcularRutaCalle::dispatch($anterior['lat'], $anterior['lng']);
+        }
+
+        // Como al recibir la referencia: el aviso antes de responderle
+        AvisosCelular::avisar('pedido', $paquete);
+
+        return $this->api->enviarTexto($telefono, Respuestas::pedidoMismaDireccion(), $paquete->id);
+    }
+
+    /** «Otra dirección»: se le pide la ubicación, como a quien pide su primer domicilio. */
+    private function otraDireccion(string $telefono, Package $paquete): ?array
+    {
+        if ($paquete->estado !== 'pendiente' || $paquete->domicilio || ! in_array($paquete->domicilio_estado, ['esperando_ubicacion', null], true)) {
+            $respuesta = $this->domicilioEnMarcha($paquete);
+
+            return $respuesta !== null ? $this->api->enviarTexto($telefono, $respuesta, $paquete->id) : null;
+        }
+
+        $paquete->update(['domicilio_estado' => 'esperando_ubicacion']);
+
+        return $this->api->enviarPedidoUbicacion($telefono, Respuestas::pedirOtraUbicacion(" {$paquete->codigo}"), $paquete->id);
     }
 
     /**
