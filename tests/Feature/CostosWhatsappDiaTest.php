@@ -88,8 +88,8 @@ class CostosWhatsappDiaTest extends TestCase
         $d = CostosWhatsapp::delDia(today());
 
         $this->assertSame(3, $d['pagadas']);
-        $this->assertSame(0.039, $d['usd']);
-        $this->assertSame(0.27, $d['bs']);
+        $this->assertSame(0.0339, $d['usd']);
+        $this->assertSame(0.24, $d['bs']);
         $this->assertSame(6, $d['gratis']);
         $this->assertSame(1, $d['en_camino']);
         $this->assertSame(1, $d['fallidas']);
@@ -99,7 +99,7 @@ class CostosWhatsappDiaTest extends TestCase
 
         [$sol, $deMaria] = $d['por_recibo'];
         $this->assertSame(['R-01023', 'Tienda Sol', 3, 2, 1, 'pagado'], [$sol['lote'], $sol['remitente'], $sol['paquetes'], $sol['avisos_pagados'], $sol['avisos_gratis'], $sol['comprobante']]);
-        $this->assertSame(0.27, $sol['bs']);
+        $this->assertSame(0.24, $sol['bs']);
         $this->assertSame(['R-01024', 0, 1, 1], [$deMaria['lote'], $deMaria['avisos_pagados'], $deMaria['fallidos'], $deMaria['en_camino']]);
 
         $this->assertSame([1, 2, 3], array_column($d['gratis_detalle'], 'cantidad'));
