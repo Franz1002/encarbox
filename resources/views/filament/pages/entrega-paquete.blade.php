@@ -201,6 +201,10 @@
                             <div>
                                 <span class="font-medium">Almacenaje</span>
                                 <p class="text-xs text-gray-500">{{ $periodos }} período(s) de {{ $periodo }} días × Bs. {{ number_format($paquete->costo_almacenaje, 2) }}</p>
+                                @if ($paquete->unaTarifaPorElParo())
+                                    {{-- encarbox.almacenaje_una_tarifa_hasta: por el paro del transporte, una sola tarifa --}}
+                                    <p class="text-xs text-gray-500">Lleva {{ $dias }} días, pero por el paro se cobra una sola tarifa hasta el {{ \App\Support\Domicilio::fechaLegible(\Illuminate\Support\Carbon::parse(config('encarbox.almacenaje_una_tarifa_hasta'))) }}.</p>
+                                @endif
                                 @if (\App\Services\PagoRemitente::pagado($paquete))
                                     {{-- Lo pagó el remitente al dejarlo (App\Services\PagoRemitente): ya está descontado --}}
                                     <p class="text-xs text-gray-500">Lo pagó el remitente al dejarlo: {{ \App\Services\PagoRemitente::texto($paquete) }} (los primeros {{ $periodo }} días).</p>

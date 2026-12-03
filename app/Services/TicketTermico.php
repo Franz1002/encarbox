@@ -540,7 +540,10 @@ class TicketTermico
 
         $periodo = max(1, (int) config('encarbox.periodo_dias'));
         $dias = (int) $paquete->dias_almacenaje;
-        $periodos = max(1, (int) ceil($dias / $periodo));
+        // Lo que se cobró: hasta el día del tope del paro, una sola tarifa (Package::periodosEntre)
+        $periodos = $paquete->fecha_entrega
+            ? Package::periodosEntre($paquete->created_at, $paquete->fecha_entrega)
+            : max(1, (int) ceil($dias / $periodo));
 
         $this->encabezado(conHorario: false);
 
