@@ -28,6 +28,8 @@ final class PreferenciasAvisos
         // Desde el 27 de noviembre: alguien pidió ser vendedor desde el sitio (App\Services\SolicitudesVendedor), y un
         // vendedor pidió un recojo desde su enlace, lo cambió o lo canceló (App\Services\PedirRecojo)
         'vendedores' => ['solicitud_vendedor', 'recojo_pedido', 'recojo_cancelado'],
+        // Desde el 3 de diciembre: un error del sistema, solo al superusuario (App\Services\ErroresSistema)
+        'sistema' => ['error_sistema'],
     ];
 
     /** Los grupos que también pueden ir al celular. */
