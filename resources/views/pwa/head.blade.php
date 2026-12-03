@@ -55,6 +55,10 @@
     }
 </script>
 <script src="{{ $v('js/app-movil.js') }}"></script>
+{{-- Los efectos del panel (3 de diciembre): el check verde al entregar y registrar, los números que suben en los
+     tableros y los toques en el celular. Sin movimiento si el celular pide reducirlo --}}
+<link rel="stylesheet" href="{{ $v('css/efectos.css') }}">
+<script src="{{ $v('js/efectos.js') }}" defer></script>
 {{-- La ubicación en vivo de quien está en ruta, desde cualquier pantalla. La arranca PwaServiceProvider al final de la página --}}
 <script src="{{ $v('js/ubicacion-en-vivo.js') }}"></script>
 {{-- Cierra la sesión a las 2 horas sin uso, salvo en ruta (App\Services\SesionInactiva). También la arranca PwaServiceProvider --}}

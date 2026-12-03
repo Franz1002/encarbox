@@ -36,6 +36,82 @@
         });
     }
 
+    /* ---------- El festejo de un paquete entregado ---------- */
+
+    // La primera vez que el cliente ve su paquete entregado (3 de diciembre, a pedido de Franz), unos papelitos de
+    // los colores de la marca caen unos segundos. Una sola vez por paquete en ese navegador; sin movimiento si el
+    // celular pide reducirlo. Si algo falla, la página sigue igual.
+    (function festejar() {
+        var marca = document.querySelector('[data-seg-festejo]');
+        if (!marca || !window.requestAnimationFrame) return;
+        if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+        var clave = 'encarbox-festejo-' + marca.getAttribute('data-seg-festejo');
+        try {
+            if (localStorage.getItem(clave)) return;
+            localStorage.setItem(clave, '1');
+        } catch (e) { return; /* sin poder recordarlo, mejor no festejar en cada visita */ }
+
+        var lienzo = document.createElement('canvas');
+        lienzo.className = 'seg-festejo';
+        lienzo.setAttribute('aria-hidden', 'true');
+        document.body.appendChild(lienzo);
+        var ctx = lienzo.getContext('2d');
+        if (!ctx) { lienzo.remove(); return; }
+
+        var escala = Math.min(window.devicePixelRatio || 1, 2);
+        var ancho = 0, alto = 0;
+        function medir() {
+            ancho = window.innerWidth; alto = window.innerHeight;
+            lienzo.width = ancho * escala; lienzo.height = alto * escala;
+            ctx.setTransform(escala, 0, 0, escala, 0, 0);
+        }
+        medir();
+        window.addEventListener('resize', medir);
+
+        var colores = ['#00e0a0', '#001147', '#00785a', '#35efb9', '#0a1f5c'];
+        var papeles = [];
+        var cuantos = Math.min(140, Math.round(ancho / 4));
+        for (var i = 0; i < cuantos; i++) {
+            papeles.push({
+                x: Math.random() * ancho,
+                y: -20 - Math.random() * alto * 0.6,
+                vx: (Math.random() - 0.5) * 1.6,
+                vy: 2 + Math.random() * 3,
+                giro: Math.random() * Math.PI,
+                vgiro: (Math.random() - 0.5) * 0.25,
+                w: 6 + Math.random() * 6,
+                h: 3 + Math.random() * 4,
+                color: colores[i % colores.length]
+            });
+        }
+
+        var inicio = null, DURA = 3200;
+        function paso(t) {
+            if (inicio === null) inicio = t;
+            var pasado = t - inicio;
+            ctx.clearRect(0, 0, ancho, alto);
+            // Al final se van desvaneciendo, sin cortar de golpe
+            ctx.globalAlpha = pasado > DURA - 700 ? Math.max(0, (DURA - pasado) / 700) : 1;
+            papeles.forEach(function (p) {
+                p.x += p.vx; p.y += p.vy; p.giro += p.vgiro; p.vy += 0.02;
+                ctx.save();
+                ctx.translate(p.x, p.y);
+                ctx.rotate(p.giro);
+                ctx.fillStyle = p.color;
+                ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h * Math.abs(Math.cos(p.giro * 2)) + 1);
+                ctx.restore();
+            });
+            if (pasado < DURA) {
+                requestAnimationFrame(paso);
+            } else {
+                window.removeEventListener('resize', medir);
+                lienzo.remove();
+            }
+        }
+        requestAnimationFrame(paso);
+    })();
+
     /* ---------- La página del paquete ---------- */
 
     var nodo = document.getElementById('seg-datos');

@@ -17,6 +17,7 @@ use App\Services\PagoRemitente;
 use App\Services\PantallaMostrador;
 use App\Services\PedidosVendedor;
 use App\Services\TicketTermico;
+use App\Support\Exito;
 use App\Support\CasillerosDelRegistro;
 use App\Support\OpcionesRegistro;
 use App\Support\Permisos;
@@ -850,6 +851,11 @@ class CreatePackage extends CreateRecord
         // El remitente está en el mostrador: su comprobante entra a la cola antes que los avisos
         $this->enviarComprobanteAlRemitente();
         $this->avisarDestinatarios();
+
+        // El check verde de «salió bien» (public/js/efectos.js). Sin «Registrar y empezar otro recibo», la pantalla
+        // vuelve a la lista: lo muestra la página que se abre
+        $cuantos = Package::where('lote', $this->record->lote)->count();
+        Exito::mostrar($this, $cuantos === 1 ? 'Registrado' : "{$cuantos} registrados", seVa: ! $this->otroRecibo);
     }
 
     /**

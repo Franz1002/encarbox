@@ -12,6 +12,7 @@ use App\Services\DevolucionDomicilio;
 use App\Services\ListaEntregas;
 use App\Services\TicketTermico;
 use App\Services\UbicacionEnVivo;
+use App\Support\Exito;
 use App\Support\CodigoEscaneado;
 use App\Support\EstadoDomicilio;
 use App\Support\Permisos;
@@ -683,6 +684,10 @@ class EntregaPaquete extends Page
         }
 
         $aviso->send();
+
+        // El check verde de «salió bien» (public/js/efectos.js). Desde el mapa o Mi ruta, la pantalla vuelve allá: lo
+        // muestra la página que se abre
+        Exito::mostrar($this, 'Entregado', seVa: $this->volverAlMapa || $this->volverARuta);
 
         if ($this->volverAlMapa) {
             $this->redirect(MapaDomicilios::getUrl());

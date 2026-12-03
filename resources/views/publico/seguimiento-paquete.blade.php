@@ -52,7 +52,7 @@
 @endpush
 
 @section('contenido')
-<section class="cabeza seg-estado seg-estado--{{ $e['clave'] }}">
+<section class="cabeza seg-estado seg-estado--{{ $e['clave'] }}" @if ($e['clave'] === 'entregado') data-seg-festejo="{{ $paquete->codigo }}" @endif>
     <div class="contenedor">
         <p class="seg-talon">
             <span class="seg-talon__rotulo">Paquete</span>
@@ -115,7 +115,7 @@
 
             <ol class="seg-ruta">
                 @foreach ($e['pasos'] as $paso)
-                    <li class="seg-ruta__paso seg-ruta__paso--{{ $paso['estado'] }}" @if ($paso['estado'] === 'ahora') aria-current="step" @endif>
+                    <li class="seg-ruta__paso seg-ruta__paso--{{ $paso['estado'] }}" style="--i: {{ $loop->index }}" @if ($paso['estado'] === 'ahora') aria-current="step" @endif>
                         <span class="seg-ruta__punto" aria-hidden="true">
                             @if ($paso['estado'] === 'hecho')
                                 @include('publico.parciales.icono', ['nombre' => 'visto'])
