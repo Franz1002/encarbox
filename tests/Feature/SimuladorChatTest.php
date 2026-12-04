@@ -94,7 +94,7 @@ class SimuladorChatTest extends TestCase
         $this->assertSame(Respuestas::pedidoRegistrado(), $guion['pedidoRegistrado']);
         $this->assertSame(Respuestas::comprobanteRecibido('ENB-K3A7UV'), $guion['comprobanteRecibido']);
         $this->assertSame(EnlacesWhatsapp::partir(Respuestas::oficina($paquete, ' ENB-K3A7UV')), $guion['oficina']);
-        $this->assertSame(CobroDomicilio::mensaje($paquete), $guion['cobro']);
+        $this->assertSame(CobroDomicilio::mensaje($paquete, conElQr: true), $guion['cobro']);
         $this->assertSame(EnlacesWhatsapp::partir(CobroDomicilio::mensajePagoConfirmado($paquete)), $guion['pagoConfirmado']);
 
         // Sin promoción: Bs 15 del primer tramo más Bs 3 de almacenaje, y la entrega el siguiente día hábil

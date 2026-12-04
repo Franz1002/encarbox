@@ -102,7 +102,7 @@ final class SimuladorChat
             'pedirUbicacion' => Respuestas::pedirUbicacion(' ' . $codigo),
             'ubicacionRecibida' => Respuestas::ubicacionRecibida(),
             'pedidoRegistrado' => Respuestas::pedidoRegistrado(),
-            'cobro' => CobroDomicilio::mensaje($paquete),
+            'cobro' => CobroDomicilio::mensaje($paquete, conElQr: true),
             'comprobanteRecibido' => Respuestas::comprobanteRecibido($codigo),
             // Como sale por WhatsApp desde el 4 de diciembre: el seguimiento en un botón y la oficina como pin
             'pagoConfirmado' => EnlacesWhatsapp::partir(CobroDomicilio::mensajePagoConfirmado($paquete)),

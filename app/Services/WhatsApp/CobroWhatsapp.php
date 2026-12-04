@@ -69,7 +69,7 @@ class CobroWhatsapp
             $respuesta = $this->api->enviarImagen(
                 self::numero($p->destinatario_telefono),
                 $mediaId,
-                CobroDomicilio::mensaje($p),
+                CobroDomicilio::mensaje($p, conElQr: true),
                 $p->id,
             );
         } catch (Throwable $e) {

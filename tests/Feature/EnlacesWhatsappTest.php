@@ -30,7 +30,7 @@ class EnlacesWhatsappTest extends TestCase
         $this->assertSame(['texto' => 'Ver mi paquete', 'url' => $url], $partes['boton']);
         $this->assertStringNotContainsString('http', $partes['texto']);
         $this->assertStringNotContainsString('Ver en el mapa', $partes['texto']);
-        $this->assertStringContainsString("Horario: {$this->horario()}.\n\nPresente su número", $partes['texto'], 'sin un renglón vacío de más');
+        $this->assertStringContainsString("Horario: {$this->horario()}.\n\nMuestre el QR de la imagen", $partes['texto'], 'sin un renglón vacío de más');
         $this->assertStringEndsWith('Puede ver su paquete con el botón de abajo.', $partes['texto']);
     }
 
@@ -43,8 +43,8 @@ class EnlacesWhatsappTest extends TestCase
 
         // En medio del mensaje, la frase sigue con su punto
         $this->assertSame(
-            "Confirmamos su pago.\n\nPuede seguir su paquete con el botón de abajo.\n\nLe pedimos estar atento.",
-            EnlacesWhatsapp::partir("Confirmamos su pago.\n\nPuede seguir su paquete aquí: {$url}\n\nLe pedimos estar atento.")['texto'],
+            "Confirmamos su pago.\n\nPuede seguir su paquete con el botón de abajo.\n\nLe pedimos estar pendiente.",
+            EnlacesWhatsapp::partir("Confirmamos su pago.\n\nPuede seguir su paquete aquí: {$url}\n\nLe pedimos estar pendiente.")['texto'],
         );
     }
 

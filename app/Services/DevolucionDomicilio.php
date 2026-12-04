@@ -241,7 +241,7 @@ final class DevolucionDomicilio
             . "Dirección: {$sitio['direccion']}.\n"
             . "Horario: {$sitio['horario']}.\n"
             . "Ver en el mapa: {$sitio['mapa_url']}\n\n"
-            . 'Presente su número de paquete y su celular. '
+            . 'Muestre el QR de la imagen de nuestro aviso o diga su número de paquete y su celular. '
             . 'Si lo recoge otra persona, debe presentar los mismos datos y además su carnet de identidad. '
             . 'Lo que pagó por la entrega a domicilio lo arreglamos aquí, al recogerlo.'
             . "\n\nPuede ver su paquete aquí: " . SeguimientoPaquete::enlace($p);

@@ -258,7 +258,7 @@ final class SeguimientoPaquete
             'programado' => ['programado', 'Pago confirmado',
                 'Lo entregaremos' . ($diaDeEntrega ?? '') . ' en la dirección que nos indicó.'],
             'en_ruta' => ['en_ruta', 'En camino',
-                self::repartidor($p)['nombre'] . ' lo está llevando a la dirección que nos indicó. Le pedimos estar atento.'],
+                self::repartidor($p)['nombre'] . ' lo está llevando a la dirección que nos indicó. Le pedimos estar pendiente.'],
             'no_estaba' => ['no_estaba', 'No lo encontramos',
                 'Fuimos a la dirección y no pudimos entregarlo, así que el paquete volvió a nuestra oficina. Escríbanos por WhatsApp para coordinar.'],
             default => ['cobro', 'Preparando su entrega',
