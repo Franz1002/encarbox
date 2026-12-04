@@ -17,8 +17,9 @@ final class Respuestas
     /** Al tocar «Quiero domicilio»: va con el botón para compartir la ubicación (CloudApi::enviarPedidoUbicacion). */
     public static function pedirUbicacion(string $codigo): string
     {
+        // El botón por su nombre: debajo llega otro mensaje con «Marcar en el mapa», y «el botón de abajo» confundía
         return "Con gusto se lo llevamos. Para coordinar la entrega de su paquete{$codigo}, "
-            . 'toque el botón de abajo y comparta la ubicación donde desea recibirlo.';
+            . 'toque «Enviar ubicación» y comparta la ubicación donde desea recibirlo.';
     }
 
     /**
@@ -36,15 +37,14 @@ final class Respuestas
     public static function pedirOtraUbicacion(string $codigo): string
     {
         return "Perfecto. Para coordinar la entrega de su paquete{$codigo}, "
-            . 'toque el botón de abajo y comparta la ubicación donde desea recibirlo.';
+            . 'toque «Enviar ubicación» y comparta la ubicación donde desea recibirlo.';
     }
 
     /** «Sí, ahí mismo»: el domicilio quedó pedido. Sin fecha: el día se confirma con el pago. */
     public static function pedidoMismaDireccion(): string
     {
         return "Listo, registramos su pedido de entrega a domicilio en la misma dirección de la vez pasada.\n\n"
-            . "Antes de la entrega le confirmaremos el costo por este medio.\n"
-            . 'Consultas: WhatsApp 62208746 o 67547583.';
+            . 'Antes de la entrega le confirmaremos el costo por este medio.';
     }
 
     public static function ubicacionRecibida(): string
@@ -73,16 +73,14 @@ final class Respuestas
                 ? "Listo, actualizamos el lugar de entrega de su paquete {$codigo}. Se lo mostramos abajo."
                 : "Listo, recibimos el lugar donde quiere recibir su paquete {$codigo}. Se lo mostramos abajo.")
             . "\nReferencia: {$referencia}\n\n"
-            . "Antes de la entrega le confirmaremos el costo por este medio.\n"
-            . 'Consultas: WhatsApp 62208746 o 67547583.';
+            . 'Antes de la entrega le confirmaremos el costo por este medio.';
     }
 
     /** Después de la referencia: el domicilio quedó pedido. Sin fecha: el día se confirma con el pago. */
     public static function pedidoRegistrado(): string
     {
         return "Listo, registramos su pedido de entrega a domicilio.\n\n"
-            . "Antes de la entrega le confirmaremos el costo por este medio.\n"
-            . 'Consultas: WhatsApp 62208746 o 67547583.';
+            . 'Antes de la entrega le confirmaremos el costo por este medio.';
     }
 
     public static function comprobanteRecibido(string $codigo): string
@@ -100,7 +98,8 @@ final class Respuestas
             . "Dirección: {$sitio['direccion']}.\n"
             . "Horario: {$sitio['horario']}.\n"
             . "Ver en el mapa: {$sitio['mapa_url']}\n\n"
-            . 'Presente su número de paquete y su número de celular. '
+            // Desde el 4 de diciembre el aviso trae el QR del paquete: «Escanear» en Entregar paquete lo abre
+            . 'Muestre el QR de la imagen de nuestro aviso o diga su número de paquete y su celular. '
             // Como en Entregar paquete: si retira otra persona, se anotan su nombre y su carnet
             . 'Si lo recoge otra persona, debe presentar los mismos datos y además su carnet de identidad. '
             . 'El almacenaje se paga al retirar.'

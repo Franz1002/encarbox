@@ -14,7 +14,8 @@ return [
     // personal lee y responde en el panel (Conversaciones), ya no manda al cliente a otro número:
     // le dice que lo leyeron, y deja los otros dos por si es urgente y nadie mira el panel ese día.
     'whatsapp_respuesta_automatica' => "Hola, gracias por escribir a Encarbox. Recibimos su mensaje y le responderemos por aquí en horario de oficina.\n\n"
-        . "Si es urgente, escríbanos al WhatsApp 62208746 o al 67547583:\nhttps://wa.me/59162208746\nhttps://wa.me/59167547583",
+        // Los números solos (4 de diciembre): WhatsApp los deja tocar, y las direcciones wa.me se veían largas
+        . 'Si es urgente, escríbanos al WhatsApp 62208746 o al 67547583.',
     // API oficial de WhatsApp (V2). Separado de whatsapp_enabled, que era el sistema antiguo.
     'whatsapp_api_enabled' => env('WHATSAPP_API_ENABLED', false),
 

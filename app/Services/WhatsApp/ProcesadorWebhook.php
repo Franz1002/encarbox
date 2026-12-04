@@ -455,7 +455,7 @@ class ProcesadorWebhook
                 . "después envíenos el comprobante por este medio.\n\n"
                 . 'Si necesita el QR de nuevo, escríbanos al 62208746 o al 67547583.',
             'programado' => "Su pago ya está confirmado. Entregaremos su paquete {$codigo}" . rtrim(CobroDomicilio::diaDeEntrega($paquete), ',') . '.',
-            'en_ruta' => "Su paquete {$codigo} ya está en camino. Le pedimos estar atento.\n\n"
+            'en_ruta' => "Su paquete {$codigo} ya está en camino. Le pedimos estar pendiente.\n\n"
                 . 'Puede ver por dónde va aquí: ' . SeguimientoPaquete::enlace($paquete),
             default => null,
         };

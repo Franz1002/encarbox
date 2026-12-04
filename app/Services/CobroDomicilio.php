@@ -417,12 +417,16 @@ class CobroDomicilio
      * domicilio y almacenaje, sin fecha límite y sin prometer un día de entrega (ese día se le
      * confirma cuando el pago está verificado).
      * La línea del costo va entre asteriscos: WhatsApp la muestra en negrita, para que resalte.
+     *
+     * $conElQr: va debajo de la foto del QR (lo envía el sistema, CobroWhatsapp): dice «este QR». Si no, es el texto
+     * de «Enviar cobro a mano», que el personal manda con el QR aparte.
      */
-    public static function mensaje(Package $p): string
+    public static function mensaje(Package $p, bool $conElQr = false): string
     {
         return 'Hola, ' . trim((string) $p->destinatario_nombre) . ". Le escribimos de Encarbox.\n\n"
             . "*La entrega a domicilio de su paquete {$p->codigo} cuesta " . self::bs(self::total($p)) . ".*\n\n"
-            . 'Puede pagar con el QR que le enviamos. Después de pagar, envíenos el comprobante por este medio.';
+            . ($conElQr ? 'Puede pagar con este QR.' : 'Puede pagar con el QR que le enviamos.')
+            . ' Después de pagar, envíenos el comprobante por este medio.';
     }
 
     /** El mensaje para el cliente cuando su pago quedó confirmado: cuánto pagó y qué día se entrega. */
@@ -436,7 +440,7 @@ class CobroDomicilio
             . "Entregaremos su paquete {$p->codigo}{$dia} en la dirección que nos indicó.\n\n"
             // El seguimiento en la web: el día de la entrega muestra por dónde va el repartidor
             . 'Puede seguir su paquete aquí: ' . SeguimientoPaquete::enlace($p) . "\n\n"
-            . 'Le pedimos estar atento' . ($esHoy ? '' : ' ese día')
+            . 'Le pedimos estar pendiente' . ($esHoy ? '' : ' ese día')
             . '. Para cualquier consulta, nuestros números son 62208746 y 67547583.';
     }
 
