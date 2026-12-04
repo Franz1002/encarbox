@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Impresion;
 use App\Services\ColaImpresion;
+use App\Services\Contingencia;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -50,6 +51,20 @@ class ImpresionController extends Controller
         }
 
         return response()->json(['ok' => true])->header('Cache-Control', 'no-store');
+    }
+
+    /**
+     * La lista de los paquetes que esperan, para trabajar sin internet si se cae la conexión o el sistema
+     * (App\Services\Contingencia). La PC de la oficina la guarda como una página que se abre sin internet.
+     */
+    public function contingencia(Request $request): JsonResponse
+    {
+        $this->autorizar($request);
+
+        $lista = Contingencia::lista();
+        Contingencia::anotarBajada();
+
+        return response()->json($lista)->header('Cache-Control', 'no-store');
     }
 
     private function autorizar(Request $request): void

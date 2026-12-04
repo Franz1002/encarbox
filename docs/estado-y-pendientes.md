@@ -112,6 +112,8 @@ Al retomar, mira `git status`. Del 11 de noviembre quedó por comprobar en Whats
 
 Pendiente para usarlo de verdad:
 
+- Trabajar sin internet (4 de diciembre): en la PC de la oficina, después del `git pull`, cerrar la ventana de la impresora y abrirla de nuevo; a los pocos segundos dice «Lista para trabajar sin internet al día» con la ruta del archivo. Abrirlo en Chrome, guardarlo en favoritos (o un acceso directo en el escritorio) e imprimir unas hojas para anotar, para tenerlas a mano. Contarles a los socios qué hacer en cada caso (mira "Trabajar sin internet").
+
 - Enlaces y ticket como imagen (4 de diciembre): ver en un celular de verdad el botón «Ver mi paquete», el pin de la oficina y «Marcar en el mapa» con Mapbox y su confirmación por WhatsApp (con un cliente que acaba de escribir). Correr `php artisan whatsapp:crear-plantillas` en el hosting para crear `aviso_paquete_imagen_v3` y esperar que Meta la apruebe: desde ahí el aviso sale con la imagen, sin tocar nada más.
 - Casilleros: imprimir y pegar las etiquetas y armar el mueble en el hosting; después, ver el primer registro con "Automático: A1" y "Sácalos de" en una ruta real.
 - Avisos al celular (en el hosting desde el 19 de noviembre): cada uno los activa en Mi cuenta desde su celular y toca "Enviar un aviso de prueba" (en la nube no se pudo con un celular de verdad). Después, ver el primero de verdad: un comprobante, o un cobro a las 23 horas.

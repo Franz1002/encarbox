@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Services\ColaImpresion;
+use App\Services\Contingencia;
 use GuzzleHttp\Handler\CurlHandler;
 use Illuminate\Console\Command;
 use Illuminate\Http\Client\ConnectionException;
@@ -10,6 +11,7 @@ use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /**
@@ -88,6 +90,12 @@ class ImpresionAtender extends Command
     private const SEGUNDOS_PARA_MIRAR = 20;
 
     private int $proximaMirada = 0;
+
+    /** Cuándo vuelve a bajar la lista para trabajar sin internet (Contingencia). */
+    private int $proximaLista = 0;
+
+    /** Si ya se avisó que no se pudo bajar la lista: se dice una vez, no cada 5 minutos. */
+    private bool $listaFallo = false;
 
     /** Lo último que se vio de la impresora en Windows (mirarWindows), con cuándo; null si no se pudo o no hace falta. */
     private ?array $windows = null;
@@ -233,6 +241,11 @@ class ImpresionAtender extends Command
                 continue;
             }
 
+            // Con la conexión andando, cada 5 minutos: la lista para seguir entregando si después se cae (Contingencia)
+            if (! $unaVez) {
+                $this->bajarLista();
+            }
+
             if ($fallo) {
                 if ($unaVez) {
                     return self::FAILURE;
@@ -250,6 +263,47 @@ class ImpresionAtender extends Command
             }
 
             // Si imprimió algo, vuelve a preguntar enseguida: avisa lo impreso y pide lo que siga en espera
+        }
+    }
+
+    /**
+     * Baja la lista de los paquetes que esperan y la guarda como una página que se abre sin internet
+     * (App\Services\Contingencia). Nunca frena la impresión: si falla, queda la lista de antes y se intenta en un minuto.
+     */
+    private function bajarLista(): void
+    {
+        if (time() < $this->proximaLista) {
+            return;
+        }
+
+        try {
+            $lista = $this->sistema()->post('/api/impresion/contingencia')->throw()->json();
+
+            if (! is_array($lista) || ! isset($lista['paquetes']) || ! is_array($lista['paquetes'])) {
+                throw new \RuntimeException('la respuesta no es la del sistema');
+            }
+
+            $ruta = Storage::disk('local')->path(Contingencia::ARCHIVO);
+            @mkdir(dirname($ruta), 0775, true);
+
+            // Se escribe aparte y se cambia de una vez: quien la tenga abierta nunca la encuentra a medias
+            $temporal = $ruta . '.nueva';
+            file_put_contents($temporal, Contingencia::pagina($lista));
+            rename($temporal, $ruta);
+
+            if ($this->listaFallo || $this->proximaLista === 0) {
+                $this->anotar('Lista para trabajar sin internet al día: ' . $ruta);
+            }
+
+            $this->listaFallo = false;
+            $this->proximaLista = time() + Contingencia::SEGUNDOS_ENTRE_BAJADAS;
+        } catch (\Throwable $e) {
+            if (! $this->listaFallo) {
+                $this->anotar('No se pudo guardar la lista para trabajar sin internet (' . Str::limit($e->getMessage(), 120) . '). Queda la de antes; lo intento de nuevo en un minuto.', 'warn');
+            }
+
+            $this->listaFallo = true;
+            $this->proximaLista = time() + 60;
         }
     }
 
