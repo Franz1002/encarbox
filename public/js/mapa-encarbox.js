@@ -731,6 +731,8 @@ window.MapaEncarbox = (function () {
 
         // Le avisa al sistema que se creó un mapa de Mapbox: es lo que Mapbox cuenta como una carga
         function contarCarga() {
+            // En una página de un cliente la carga la cuenta el servidor al dibujarla («Marcar en el mapa»)
+            if (!MB.contar) return;
             var token = document.querySelector('meta[name="csrf-token"]');
             try {
                 fetch(MB.contar, {

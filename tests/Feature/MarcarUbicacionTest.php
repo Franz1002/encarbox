@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Package;
 use App\Models\WhatsappMensaje;
 use App\Services\MarcarUbicacion;
+use App\Services\UsoMapas;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
@@ -134,10 +135,69 @@ class MarcarUbicacionTest extends TestCase
         $this->assertStringContainsString('Marcó el lugar en el mapa', $p->domicilio_direccion);
         $this->assertNotNull($p->domicilio_fecha);
 
-        $this->assertStringContainsString('registramos su pedido de entrega a domicilio',
-            (string) WhatsappMensaje::where('direccion', 'saliente')->latest('id')->value('contenido'));
+        // Se lo confirmamos por WhatsApp: el texto con su referencia y, abajo, el pin del lugar que marcó
+        $salientes = WhatsappMensaje::where('direccion', 'saliente')->orderBy('id')->get();
+        $texto = $salientes->firstWhere('tipo', 'text');
+        $this->assertStringContainsString('recibimos el lugar donde quiere recibir su paquete ' . $paquete->codigo, (string) $texto->contenido);
+        $this->assertStringContainsString('Referencia: Casa de dos pisos, portón negro', (string) $texto->contenido);
+        $pin = $salientes->firstWhere('tipo', 'location');
+        $this->assertNotNull($pin);
+        $this->assertSame('Lugar de entrega', $pin->payload['location']['name']);
+        $this->assertEqualsWithDelta(-17.4012345, $pin->payload['location']['latitude'], 0.0000001);
 
-        $this->get($enlace)->assertOk()->assertSee('Guardamos su lugar de entrega');
+        $this->get($enlace)->assertOk()->assertSee('Guardamos su lugar de entrega')
+            ->assertSee('También se lo confirmamos en su WhatsApp');
+    }
+
+    public function test_sin_escribir_hace_24_horas_no_se_le_promete_el_whatsapp(): void
+    {
+        $paquete = $this->paqueteDelCliente(['domicilio_estado' => 'esperando_ubicacion']);
+        $enlace = $this->enlace($paquete);
+
+        $this->post($enlace, ['lat' => -17.40, 'lng' => -66.16, 'referencia' => 'Portón negro'])->assertRedirect($enlace);
+
+        $this->assertSame('solicitado', $paquete->fresh()->domicilio_estado);
+        $this->assertSame(0, WhatsappMensaje::where('direccion', 'saliente')->count(), 'fuera de las 24 horas no sale nada');
+        $this->get($enlace)->assertOk()->assertSee('Guardamos su lugar de entrega')
+            ->assertDontSee('También se lo confirmamos en su WhatsApp');
+    }
+
+    public function test_en_la_demo_la_pagina_muestra_lo_que_le_llegaria(): void
+    {
+        config(['encarbox.demo' => true]);
+        $paquete = $this->paqueteDelCliente(['domicilio_estado' => 'esperando_ubicacion']);
+        WhatsappMensaje::create(['direccion' => 'entrante', 'telefono' => self::CLIENTE, 'tipo' => 'text', 'contenido' => 'Hola', 'wamid' => 'wamid.e1']);
+        $enlace = $this->enlace($paquete);
+
+        $this->post($enlace, ['lat' => -17.40, 'lng' => -66.16, 'referencia' => 'Portón negro']);
+
+        $this->get($enlace)->assertOk()
+            ->assertSee('Demo · Esto le llegaría por WhatsApp')
+            ->assertSee('recibimos el lugar donde quiere recibir su paquete')
+            ->assertSee('[Ubicación en el mapa: Lugar de entrega, Portón negro]', false);
+    }
+
+    public function test_usa_el_mapa_de_mapbox_si_esta_en_uso_y_cuenta_la_carga(): void
+    {
+        $paquete = $this->paqueteDelCliente(['domicilio_estado' => 'esperando_ubicacion']);
+        $enlace = $this->enlace($paquete);
+
+        // Sin clave: el mapa propio, sin contar nada
+        config(['services.mapbox.token' => null]);
+        $this->get($enlace)->assertOk()->assertDontSee('window.EncarboxMapbox', false);
+        $this->assertSame(0, UsoMapas::hoy(UsoMapas::MAPBOX));
+
+        config(['services.mapbox.token' => 'pk.prueba-de-mapbox', 'services.mapbox.estilos.calles' => 'mapbox://styles/mapbox/streets-v12']);
+        $this->get($enlace)->assertOk()
+            ->assertSee('window.EncarboxMapbox', false)
+            ->assertSee('streets-v12', false)
+            ->assertDontSee('dark-v11', false);
+        $this->assertSame(1, UsoMapas::hoy(UsoMapas::MAPBOX), 'cada vez que se abre la página es una carga');
+
+        // Con el interruptor de «Uso de mapas» apagado, vuelve al propio
+        UsoMapas::encender(false);
+        $this->get($enlace)->assertOk()->assertDontSee('window.EncarboxMapbox', false);
+        $this->assertSame(1, UsoMapas::hoy(UsoMapas::MAPBOX));
     }
 
     public function test_lo_puede_corregir_mientras_no_le_cobraron(): void

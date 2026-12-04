@@ -176,4 +176,26 @@ class UsoMapas
             'contar' => route('filament.admin.mapa.carga'),
         ];
     }
+
+    /**
+     * Lo mismo para una página de un cliente, sin sesión («Marcar en el mapa»): solo las calles, que se leen mejor
+     * (el cliente no elige tipos de mapa ni sigue al tema del panel), y sin «contar»: la carga la cuenta el servidor
+     * al dibujar la página. Si Mapbox falla, la página sigue con el mapa propio, como en el panel.
+     *
+     * @return array{token: string, estilos: array<string, string>, contar: null}|null
+     */
+    public static function paraElCliente(): ?array
+    {
+        $calles = config('services.mapbox.estilos.calles');
+
+        if (! self::mapboxActivo() || blank($calles)) {
+            return null;
+        }
+
+        return [
+            'token' => (string) config('services.mapbox.token'),
+            'estilos' => ['calles' => (string) $calles],
+            'contar' => null,
+        ];
+    }
 }

@@ -63,11 +63,18 @@ final class Respuestas
             . 'y escribe una referencia.';
     }
 
-    /** Corrigió el lugar en el mapa antes del cobro. */
-    public static function ubicacionCorregida(string $codigo): string
+    /**
+     * Cuando marca el lugar en la página «Marcar en el mapa» (App\Services\MarcarUbicacion): que sepa que nos llegó.
+     * Abajo le llega el pin del lugar que marcó, para que lo vea en el chat.
+     */
+    public static function lugarMarcado(string $codigo, string $referencia, bool $corrige): string
     {
-        return "Listo, actualizamos el lugar de entrega de su paquete {$codigo}.\n\n"
-            . 'Antes de la entrega le confirmaremos el costo por este medio.';
+        return ($corrige
+                ? "Listo, actualizamos el lugar de entrega de su paquete {$codigo}. Se lo mostramos abajo."
+                : "Listo, recibimos el lugar donde quiere recibir su paquete {$codigo}. Se lo mostramos abajo.")
+            . "\nReferencia: {$referencia}\n\n"
+            . "Antes de la entrega le confirmaremos el costo por este medio.\n"
+            . 'Consultas: WhatsApp 62208746 o 67547583.';
     }
 
     /** Después de la referencia: el domicilio quedó pedido. Sin fecha: el día se confirma con el pago. */
