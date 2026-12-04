@@ -101,6 +101,18 @@ class EscanearTalonTest extends TestCase
         $this->assertSame($paquete->id, $pantalla->get('paquete')?->id);
     }
 
+    public function test_el_ticket_del_destinatario_no_dice_el_casillero(): void
+    {
+        // Desde el 4 de diciembre, a pedido de Franz: el ticket es para el cliente, el casillero es de la oficina
+        $paquete = $this->paquete(['ubicacion' => 'MOSTRADORX']);
+
+        $html = view('pdf.ticket', ['package' => $paquete, 'qrBase64' => ''])->render();
+
+        $this->assertStringContainsString($paquete->codigo, $html);
+        $this->assertStringNotContainsString('Ubicación', $html);
+        $this->assertStringNotContainsString('MOSTRADORX', $html);
+    }
+
     public function test_un_qr_que_no_es_de_encarbox_no_cambia_nada(): void
     {
         $this->actingAs($this->usuario('cajero'));
