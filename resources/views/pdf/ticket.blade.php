@@ -192,10 +192,6 @@
                 <td class="valor">{{ $package->descripcion }}</td>
             </tr>
             <tr>
-                <td class="label">Ubicación</td>
-                <td class="valor">{{ $package->ubicacion ?? '—' }}</td>
-            </tr>
-            <tr>
                 <td class="label">Costo de almacenaje</td>
                 @if (\App\Services\PagoRemitente::pagado($package))
                     {{-- Lo pagó el remitente al dejarlo (App\Services\PagoRemitente): los primeros días ya están pagados --}}
