@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\Package;
+use App\Services\TicketImagen;
 use App\Services\WhatsApp\CloudApi;
 use App\Services\WhatsApp\PlantillasNuevas;
 use Illuminate\Console\Command;
@@ -10,7 +11,8 @@ use Illuminate\Support\Carbon;
 use Throwable;
 
 /**
- * Crea en Meta las plantillas nuevas del aviso (App\Services\WhatsApp\PlantillasNuevas) y las manda a revisión. Se corre
+ * Crea en Meta las plantillas nuevas del aviso (App\Services\WhatsApp\PlantillasNuevas) y las manda a revisión: la del PDF
+ * y la de solo texto (28 de noviembre) y, desde el 4 de diciembre, la del ticket como imagen. Se corre
  * en el hosting, una vez: usa la clave de WhatsApp de ahí sin mostrarla. Lo pidió Franz el 28 de noviembre, para que Meta
  * las revise durante el fin de semana. No cambia nada de lo que se envía: hasta que Meta las apruebe y el sistema pase a
  * usarlas, siguen saliendo las de antes.
@@ -50,7 +52,7 @@ class WhatsappCrearPlantillas extends Command
             return self::FAILURE;
         }
 
-        $faltan = collect([PlantillasNuevas::AVISO_PDF, PlantillasNuevas::AVISO_TEXTO])
+        $faltan = collect([PlantillasNuevas::AVISO_PDF, PlantillasNuevas::AVISO_TEXTO, PlantillasNuevas::AVISO_IMAGEN])
             ->reject(function (string $nombre) use ($existentes): bool {
                 if ($existentes->has($nombre)) {
                     $this->line("{$nombre}: ya existe en Meta (estado {$existentes[$nombre]}): no se vuelve a crear.");
@@ -74,6 +76,8 @@ class WhatsappCrearPlantillas extends Command
             return self::SUCCESS;
         }
 
+        $pidio = $faltan;
+
         // El ticket de ejemplo para el encabezado de la que lleva el PDF: un paquete inventado, que no se guarda
         $ejemplo = null;
 
@@ -86,7 +90,19 @@ class WhatsappCrearPlantillas extends Command
             }
         }
 
-        $definiciones = PlantillasNuevas::definiciones($ejemplo);
+        // La imagen del ticket de ejemplo, para la que la lleva arriba (4 de diciembre)
+        $ejemploImagen = null;
+
+        if ($faltan->contains(PlantillasNuevas::AVISO_IMAGEN)) {
+            try {
+                $ejemploImagen = $api->subirEjemploDePlantilla(TicketImagen::png($this->paqueteDeEjemplo()), 'Encarbox-ENB-K3A7UV.png', 'image/png', $this->option('app'));
+            } catch (Throwable $e) {
+                $this->error('No se pudo subir la imagen de ejemplo: ' . $e->getMessage());
+                $faltan = $faltan->reject(fn (string $n): bool => $n === PlantillasNuevas::AVISO_IMAGEN)->values();
+            }
+        }
+
+        $definiciones = PlantillasNuevas::definiciones($ejemplo, $ejemploImagen);
         $bien = true;
 
         foreach ($faltan as $nombre) {
@@ -99,11 +115,21 @@ class WhatsappCrearPlantillas extends Command
             }
         }
 
-        return $bien && ($ejemplo !== null || ! $faltan->contains(PlantillasNuevas::AVISO_PDF)) ? self::SUCCESS : self::FAILURE;
+        // Si un ejemplo no subió, su plantilla no se creó: el comando termina mal, para volver a correrlo
+        $sinEjemplo = $ejemplo === null && $pidio->contains(PlantillasNuevas::AVISO_PDF)
+            || $ejemploImagen === null && $pidio->contains(PlantillasNuevas::AVISO_IMAGEN);
+
+        return $bien && ! $sinEjemplo ? self::SUCCESS : self::FAILURE;
     }
 
     /** El PDF del ticket de un paquete inventado (no se guarda en la base). */
     private function ticketDeEjemplo(): string
+    {
+        return $this->paqueteDeEjemplo()->generarTicketPdf()->output();
+    }
+
+    /** Un paquete inventado, que no se guarda en la base. */
+    private function paqueteDeEjemplo(): Package
     {
         $paquete = new Package([
             'remitente_nombre' => 'Tienda Sol',
@@ -117,6 +143,6 @@ class WhatsappCrearPlantillas extends Command
         $paquete->created_at = Carbon::now();
         $paquete->updated_at = Carbon::now();
 
-        return $paquete->generarTicketPdf()->output();
+        return $paquete;
     }
 }

@@ -7,6 +7,7 @@ use App\Models\WhatsappBaja;
 use App\Services\AvisoDestinatario;
 use App\Services\ComprobanteRemitente;
 use App\Services\PaquetesSinRecoger;
+use App\Services\TicketImagen;
 use Dompdf\Exception as ErrorDePdf;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Log;
@@ -41,6 +42,26 @@ class AvisosWhatsapp
         // .env del hosting quedara el nombre de una de antes, sale con lo que esa espera
         $cuerpo = fn (string $plantilla): array => ['type' => 'body', 'parameters' => $this->variables($paquete, $plantilla)];
         $botones = fn (string $plantilla): array => $this->botones($paquete, PlantillasNuevas::esNueva($plantilla) ? PlantillasNuevas::ACCIONES : self::BOTONES);
+
+        // El ticket como imagen, que se ve en el chat sin abrir nada (4 de diciembre), cuando Meta aprobó su plantilla.
+        // Si algo falla, sigue con la del PDF
+        $conImagen = (string) ($plantillas['aviso_con_imagen'] ?? '');
+
+        if (PlantillasNuevas::imagenAprobada($conImagen)) {
+            try {
+                $mediaId = $this->api->subirImagen(TicketImagen::png($paquete), TicketImagen::nombreArchivo($paquete), 'image/png');
+
+                return $this->api->enviarPlantilla(
+                    $telefono,
+                    $conImagen,
+                    $plantillas['idioma'],
+                    [['type' => 'header', 'parameters' => [['type' => 'image', 'image' => ['id' => $mediaId]]]], $cuerpo($conImagen), ...$botones($conImagen)],
+                    $paquete->id,
+                );
+            } catch (Throwable $e) {
+                Log::warning("WhatsApp: el aviso con la imagen falló para {$paquete->codigo}: {$e->getMessage()}");
+            }
+        }
 
         try {
             $archivo = "Encarbox-{$paquete->codigo}.pdf";
