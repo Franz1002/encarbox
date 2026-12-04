@@ -12,6 +12,7 @@ use App\Services\Avisos\AvisosPanel;
 use App\Services\CobroDomicilio;
 use App\Services\ComprobantePago;
 use App\Services\DevolucionDomicilio;
+use App\Services\MarcarUbicacion;
 use App\Services\RutaPorCalle;
 use App\Services\SeguimientoPaquete;
 use App\Support\DireccionAnterior;
@@ -334,7 +335,7 @@ class ProcesadorWebhook
             ], $paquete->id);
         }
 
-        return $this->api->enviarPedidoUbicacion($telefono, Respuestas::pedirUbicacion($codigo), $paquete?->id);
+        return $this->pedirLaUbicacion($telefono, Respuestas::pedirUbicacion($codigo), $paquete);
     }
 
     /**
@@ -391,7 +392,26 @@ class ProcesadorWebhook
 
         $paquete->update(['domicilio_estado' => 'esperando_ubicacion']);
 
-        return $this->api->enviarPedidoUbicacion($telefono, Respuestas::pedirOtraUbicacion(" {$paquete->codigo}"), $paquete->id);
+        return $this->pedirLaUbicacion($telefono, Respuestas::pedirOtraUbicacion(" {$paquete->codigo}"), $paquete);
+    }
+
+    /**
+     * El pedido de la ubicación de WhatsApp y, debajo, «Marcar en el mapa» (App\Services\MarcarUbicacion: 4 de
+     * diciembre, para quien no logra compartirla). Si el botón no sale, el pedido de siempre ya salió.
+     */
+    private function pedirLaUbicacion(string $telefono, string $texto, ?Package $paquete): array
+    {
+        $respuesta = $this->api->enviarPedidoUbicacion($telefono, $texto, $paquete?->id);
+
+        if ($paquete !== null) {
+            try {
+                $this->api->enviarBotonEnlace($telefono, Respuestas::marcarEnMapa(), 'Marcar en el mapa', MarcarUbicacion::enlace($paquete), $paquete->id);
+            } catch (\RuntimeException $e) {
+                Log::warning('WhatsApp: no salió el botón «Marcar en el mapa» (' . $paquete->codigo . '): ' . $e->getMessage());
+            }
+        }
+
+        return $respuesta;
     }
 
     /**

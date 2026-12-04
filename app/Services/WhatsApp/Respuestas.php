@@ -53,6 +53,23 @@ final class Respuestas
             . 'Ahora escriba una referencia del lugar (por ejemplo: casa de dos pisos, portón negro, frente a la tienda).';
     }
 
+    /**
+     * Va justo después del pedido de la ubicación, con el botón «Marcar en el mapa» (App\Services\MarcarUbicacion):
+     * para quien no logra compartirla desde WhatsApp.
+     */
+    public static function marcarEnMapa(): string
+    {
+        return 'Si no puede compartir su ubicación, toque «Marcar en el mapa»: ahí mueve el punto hasta su casa '
+            . 'y escribe una referencia.';
+    }
+
+    /** Corrigió el lugar en el mapa antes del cobro. */
+    public static function ubicacionCorregida(string $codigo): string
+    {
+        return "Listo, actualizamos el lugar de entrega de su paquete {$codigo}.\n\n"
+            . 'Antes de la entrega le confirmaremos el costo por este medio.';
+    }
+
     /** Después de la referencia: el domicilio quedó pedido. Sin fecha: el día se confirma con el pago. */
     public static function pedidoRegistrado(): string
     {
