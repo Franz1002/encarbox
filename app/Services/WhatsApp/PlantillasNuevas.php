@@ -4,6 +4,10 @@ namespace App\Services\WhatsApp;
 
 use App\Models\Package;
 use App\Services\PagoRemitente;
+use App\Support\Demo;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * Las plantillas nuevas del aviso al destinatario (28 de noviembre, a pedido de Franz): el horario nuevo, el domicilio
@@ -19,6 +23,18 @@ final class PlantillasNuevas
     public const AVISO_PDF = 'aviso_paquete_pdf_v2';
 
     public const AVISO_TEXTO = 'aviso_paquete_texto_v2';
+
+    /**
+     * La del ticket como imagen (4 de diciembre, a pedido de Franz: el PDF «parece muy oculto y la gente no lo ve»):
+     * el mismo texto y los mismos botones, con la imagen de App\Services\TicketImagen arriba. El sistema la usa sola
+     * cuando Meta la aprueba (imagenAprobada); hasta entonces sale la del PDF.
+     */
+    public const AVISO_IMAGEN = 'aviso_paquete_imagen_v3';
+
+    /** Cada cuánto se le vuelve a preguntar a Meta si ya la aprobó (con la aprobada, menos seguido). */
+    private const HORAS_SIN_APROBAR = 1;
+
+    private const HORAS_APROBADA = 6;
 
     public const IDIOMA = 'es';
 
@@ -48,12 +64,12 @@ final class PlantillasNuevas
     public const ENCABEZADO_TEXTO = 'Tiene un paquete en Encarbox';
 
     /**
-     * Cómo se le piden a Meta (POST /{waba}/message_templates), con las variables por nombre. $ejemploPdf: lo que
-     * devuelve la subida del PDF de ejemplo, para el encabezado de la que lleva el ticket.
+     * Cómo se le piden a Meta (POST /{waba}/message_templates), con las variables por nombre. $ejemploPdf y
+     * $ejemploImagen: lo que devuelve la subida del ticket de ejemplo, en PDF y en imagen, para su encabezado.
      *
      * @return array<string, array<string, mixed>> nombre => lo que se manda
      */
-    public static function definiciones(?string $ejemploPdf): array
+    public static function definiciones(?string $ejemploPdf, ?string $ejemploImagen = null): array
     {
         $cuerpo = [
             'type' => 'BODY',
@@ -82,6 +98,13 @@ final class PlantillasNuevas
                     ...$resto,
                 ],
             ],
+            self::AVISO_IMAGEN => $base + [
+                'name' => self::AVISO_IMAGEN,
+                'components' => [
+                    ['type' => 'HEADER', 'format' => 'IMAGE', 'example' => ['header_handle' => [(string) $ejemploImagen]]],
+                    ...$resto,
+                ],
+            ],
             self::AVISO_TEXTO => $base + [
                 'name' => self::AVISO_TEXTO,
                 'components' => [
@@ -95,7 +118,39 @@ final class PlantillasNuevas
     /** ¿Es una de estas? Llevan otras variables y otro orden de botones que las de antes. */
     public static function esNueva(?string $plantilla): bool
     {
-        return in_array($plantilla, [self::AVISO_PDF, self::AVISO_TEXTO], true);
+        return in_array($plantilla, [self::AVISO_PDF, self::AVISO_TEXTO, self::AVISO_IMAGEN], true);
+    }
+
+    /**
+     * ¿Meta ya aprobó la plantilla con la imagen ($nombre, la de config)? Se le pregunta cada hora mientras no, y cada
+     * 6 horas ya aprobada. Si Meta no responde, no: sale la del PDF, como siempre. En la demo, nunca.
+     */
+    public static function imagenAprobada(?string $nombre): bool
+    {
+        if (blank($nombre) || Demo::activo() || blank(config('services.whatsapp.token')) || blank(config('services.whatsapp.waba_id'))) {
+            return false;
+        }
+
+        $clave = 'whatsapp.plantilla.aprobada.' . $nombre;
+        $guardado = Cache::get($clave);
+
+        if (is_bool($guardado)) {
+            return $guardado;
+        }
+
+        try {
+            $aprobada = collect(app(CloudApi::class)->plantillasDeMeta())
+                ->contains(fn (array $p): bool => ($p['name'] ?? null) === $nombre && ($p['status'] ?? null) === 'APPROVED');
+        } catch (Throwable $e) {
+            Log::warning('WhatsApp: no se pudo preguntar si la plantilla con imagen está aprobada: ' . mb_substr($e->getMessage(), 0, 160));
+            Cache::put($clave, false, now()->addMinutes(10));
+
+            return false;
+        }
+
+        Cache::put($clave, $aprobada, now()->addHours($aprobada ? self::HORAS_APROBADA : self::HORAS_SIN_APROBAR));
+
+        return $aprobada;
     }
 
     /**

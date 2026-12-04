@@ -68,7 +68,7 @@ class CrearPlantillasTest extends TestCase
             ->filter(fn (Request $r): bool => $r->method() === 'POST' && str_ends_with((string) parse_url($r->url(), PHP_URL_PATH), '/message_templates'))
             ->keyBy(fn (Request $r): string => $r['name']);
 
-        $this->assertSame([PlantillasNuevas::AVISO_PDF, PlantillasNuevas::AVISO_TEXTO], $creadas->keys()->all());
+        $this->assertSame([PlantillasNuevas::AVISO_PDF, PlantillasNuevas::AVISO_TEXTO, PlantillasNuevas::AVISO_IMAGEN], $creadas->keys()->all());
 
         $pdf = $creadas[PlantillasNuevas::AVISO_PDF];
         $this->assertSame('UTILITY', $pdf['category']);
@@ -86,18 +86,29 @@ class CrearPlantillasTest extends TestCase
 
         $texto = $creadas[PlantillasNuevas::AVISO_TEXTO];
         $this->assertSame(['type' => 'HEADER', 'format' => 'TEXT', 'text' => 'Tiene un paquete en Encarbox'], $texto['components'][0]);
+
+        // La del ticket como imagen (4 de diciembre): el mismo texto y los mismos botones, con la imagen arriba
+        $imagen = $creadas[PlantillasNuevas::AVISO_IMAGEN];
+        $this->assertSame('UTILITY', $imagen['category']);
+        $this->assertSame('IMAGE', $imagen['components'][0]['format']);
+        $this->assertSame($pdf['components'][1]['text'], $imagen['components'][1]['text']);
+        $this->assertSame($pdf['components'][3], $imagen['components'][3]);
+        Http::assertSent(fn (Request $r): bool => str_contains($r->url(), 'upload:MTphdHRhY2g') && str_starts_with($r->body(), "\x89PNG"));
     }
 
     public function test_lo_que_ya_existe_no_se_vuelve_a_crear(): void
     {
-        $this->existentes = [['name' => PlantillasNuevas::AVISO_PDF, 'status' => 'PENDING']];
+        $this->existentes = [
+            ['name' => PlantillasNuevas::AVISO_PDF, 'status' => 'PENDING'],
+            ['name' => PlantillasNuevas::AVISO_IMAGEN, 'status' => 'APPROVED'],
+        ];
 
         $this->artisan('whatsapp:crear-plantillas')
             ->expectsOutputToContain('aviso_paquete_pdf_v2: ya existe en Meta (estado PENDING): no se vuelve a crear.')
             ->expectsOutputToContain('aviso_paquete_texto_v2: enviada a revisión')
             ->assertSuccessful();
 
-        // Sin la del PDF, no hace falta subir el ejemplo
+        // Sin la del PDF ni la de la imagen, no hace falta subir los ejemplos
         Http::assertNotSent(fn (Request $r): bool => str_contains($r->url(), '/uploads'));
     }
 

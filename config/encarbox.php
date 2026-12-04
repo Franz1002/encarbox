@@ -25,6 +25,9 @@ return [
         // variables y el domicilio primero. Las de antes eran aviso_paquete_con_pdf y aviso_paquete_destinatario
         'aviso_con_pdf' => env('WA_PLANTILLA_AVISO_PDF', 'aviso_paquete_pdf_v2'),
         'aviso_solo_texto' => env('WA_PLANTILLA_AVISO_TEXTO', 'aviso_paquete_texto_v2'),
+        // Desde el 4 de diciembre, la del ticket como imagen (PlantillasNuevas::AVISO_IMAGEN): se usa sola cuando Meta
+        // la aprueba; mientras tanto, la del PDF. Vacía, nunca
+        'aviso_con_imagen' => env('WA_PLANTILLA_AVISO_IMAGEN', 'aviso_paquete_imagen_v3'),
         // Comprobante para el remitente: encabezado con PDF y las variables
         // nombre_remitente, cantidad_paquetes y numero_recibo
         'comprobante_remitente' => env('WA_PLANTILLA_COMPROBANTE', 'comprobante_remitente'),

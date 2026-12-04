@@ -23,6 +23,9 @@ class AvisoPlantillasNuevasTest extends TestCase
     /** Si Meta rechaza la subida del PDF (para ver que sale la de solo texto). */
     private bool $pdfFalla = false;
 
+    /** Lo que Meta dice de la plantilla con la imagen del ticket (null: no existe). */
+    private ?string $estadoImagen = null;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -35,6 +38,10 @@ class AvisoPlantillasNuevasTest extends TestCase
 
         $enviados = 0;
         Http::fake(function (Request $r) use (&$enviados) {
+            if (str_ends_with((string) parse_url($r->url(), PHP_URL_PATH), '/message_templates')) {
+                return Http::response(['data' => $this->estadoImagen === null ? [] : [['name' => PlantillasNuevas::AVISO_IMAGEN, 'status' => $this->estadoImagen]]]);
+            }
+
             if (str_ends_with((string) parse_url($r->url(), PHP_URL_PATH), '/media')) {
                 return $this->pdfFalla ? Http::response(['error' => ['message' => 'falló']], 500) : Http::response(['id' => 'media-pdf-1']);
             }
@@ -88,6 +95,49 @@ class AvisoPlantillasNuevasTest extends TestCase
         );
 
         $this->assertSame(PlantillasNuevas::AVISO_PDF, WhatsappMensaje::where('direccion', 'saliente')->value('plantilla'));
+    }
+
+    public function test_con_la_plantilla_de_la_imagen_aprobada_sale_el_ticket_como_imagen(): void
+    {
+        config(['services.whatsapp.waba_id' => '300000000000003']);
+        $this->estadoImagen = 'APPROVED';
+        $paquete = $this->paquete(['destinatario_nombre' => 'María Fernández', 'remitente_nombre' => 'Tienda Sol', 'costo_almacenaje' => 3]);
+
+        app(AvisosWhatsapp::class)->avisarDestinatario($paquete);
+
+        $plantilla = $this->plantillaEnviada();
+        $this->assertSame(PlantillasNuevas::AVISO_IMAGEN, $plantilla['name']);
+        $this->assertSame(['type' => 'image', 'image' => ['id' => 'media-pdf-1']], $plantilla['components'][0]['parameters'][0]);
+        $this->assertSame('Bs 3 por semana, se paga al recogerlo', $this->variables($plantilla)['almacenaje']);
+        $this->assertSame("DOMICILIO:{$paquete->id}", collect($plantilla['components'])->where('type', 'button')->first()['parameters'][0]['payload']);
+
+        // Lo que se subió es la imagen del ticket, en PNG
+        Http::assertSent(fn (Request $r): bool => str_ends_with((string) parse_url($r->url(), PHP_URL_PATH), '/media')
+            && str_contains($r->body(), 'image/png') && str_contains($r->body(), 'Encarbox-' . $paquete->codigo . '.png'));
+    }
+
+    public function test_la_imagen_del_ticket(): void
+    {
+        $paquete = $this->paquete(['destinatario_nombre' => 'María Fernández', 'destinatario_telefono' => '+59170012345', 'remitente_nombre' => 'Tienda Sol 🌸']);
+
+        $png = \App\Services\TicketImagen::png($paquete);
+
+        // 1,91 a 1: WhatsApp la muestra entera arriba del aviso
+        $this->assertSame([1200, 628], array_slice(getimagesizefromstring($png), 0, 2));
+        $this->assertSame('Encarbox-' . $paquete->codigo . '.png', \App\Services\TicketImagen::nombreArchivo($paquete));
+    }
+
+    public function test_mientras_meta_no_aprueba_la_imagen_sigue_el_pdf(): void
+    {
+        config(['services.whatsapp.waba_id' => '300000000000003']);
+        $this->estadoImagen = 'PENDING';
+
+        app(AvisosWhatsapp::class)->avisarDestinatario($this->paquete());
+        $this->assertSame(PlantillasNuevas::AVISO_PDF, $this->plantillaEnviada()['name']);
+
+        // Se le pregunta a Meta una vez por hora, no en cada aviso
+        app(AvisosWhatsapp::class)->avisarDestinatario($this->paquete());
+        $this->assertCount(1, collect(Http::recorded())->filter(fn (array $par): bool => str_ends_with((string) parse_url($par[0]->url(), PHP_URL_PATH), '/message_templates')));
     }
 
     public function test_si_lo_pago_el_remitente_el_aviso_lo_dice(): void
