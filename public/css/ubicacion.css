@@ -1,0 +1,130 @@
+/*
+ * Marcar en el mapa dónde recibir el paquete (resources/views/publico/ubicacion.blade.php), sobre sitio.css y
+ * seguimiento.css: el mapa grande arriba, el pin que se mueve con el dedo, la referencia y el botón de confirmar.
+ */
+
+.ubi-cuerpo {
+    padding-top: clamp(20px, 4vw, 40px);
+}
+
+.ubi-form {
+    max-width: 720px;
+    margin: 0 auto;
+}
+
+.ubi-mapa {
+    display: grid;
+    gap: 10px;
+}
+
+.ubi-mapa__marco {
+    position: relative;
+}
+
+.ubi-mapa__lienzo {
+    height: min(62vh, 480px);
+    min-height: 300px;
+    border: 2px solid var(--linea);
+    border-radius: 14px;
+    overflow: hidden;
+    background: var(--papel);
+    /* Con el dedo, el mapa se mueve y no la página */
+    touch-action: none;
+}
+
+.ubi-mapa__ayuda {
+    margin: 0;
+    color: var(--tinta-2);
+    font-size: 0.95rem;
+    line-height: 1.45;
+}
+
+.ubi-gps {
+    position: absolute;
+    /* Abajo al centro, sobre el mapa: arriba están los botones del mapa */
+    bottom: 34px;
+    /* Centrado sin transform: .boton:hover usa transform y lo correría */
+    left: 0;
+    right: 0;
+    width: max-content;
+    margin: 0 auto;
+    white-space: nowrap;
+    color: var(--tinta);
+    border-color: var(--tinta);
+    z-index: 1001;
+    min-height: 44px;
+    padding: 8px 14px;
+    background: var(--blanco);
+    box-shadow: 0 6px 18px -8px rgba(0, 0, 0, 0.45);
+}
+
+.ubi-gps[aria-busy="true"] {
+    opacity: 0.7;
+}
+
+.ubi-error {
+    margin: 0;
+}
+
+.ubi-form textarea {
+    width: 100%;
+    min-height: 96px;
+    padding: 12px 16px;
+    border: 2px solid var(--linea);
+    border-radius: 14px;
+    background: var(--papel);
+    color: var(--tinta);
+    font: inherit;
+    font-size: 1.05rem;
+    line-height: 1.4;
+    resize: vertical;
+}
+
+.ubi-form textarea:focus {
+    outline: 3px solid var(--foco);
+    outline-offset: 2px;
+    background: var(--blanco);
+}
+
+.ubi-form textarea[aria-invalid="true"] {
+    border-color: var(--seg-error);
+    background: #fff6f5;
+}
+
+.ubi-confirmar {
+    width: 100%;
+    justify-content: center;
+    min-height: 56px;
+    font-size: 1.1rem;
+}
+
+.ubi-confirmar[disabled] {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.ubi-nota {
+    margin: 0;
+    color: var(--tinta-2);
+    font-size: 0.88rem;
+    text-align: center;
+}
+
+/* El pin: una gota verde con un punto blanco; la punta es el lugar exacto */
+.ubi-pin {
+    width: 40px;
+    height: 52px;
+    color: var(--verde, #16a34a);
+    filter: drop-shadow(0 4px 4px rgba(0, 0, 0, 0.35));
+    cursor: grab;
+}
+
+.ubi-pin svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+.leaflet-dragging .ubi-pin {
+    cursor: grabbing;
+}

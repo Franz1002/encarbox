@@ -102,6 +102,13 @@ class WebhookWhatsappTest extends TestCase
         return WhatsappMensaje::where('direccion', 'saliente')->where('tipo', '!=', 'location')->latest('id')->value('contenido');
     }
 
+    /** El último pedido de la ubicación de WhatsApp (después va el botón «Marcar en el mapa»). */
+    private function pedidoDeUbicacion(): ?string
+    {
+        return WhatsappMensaje::where('direccion', 'saliente')
+            ->where('payload->interactive->type', 'location_request_message')->latest('id')->value('contenido');
+    }
+
     /** La dirección del botón «Ver mi paquete» del último mensaje con botón (App\Support\EnlacesWhatsapp). */
     private function botonEnlace(): ?string
     {
@@ -506,7 +513,7 @@ class WebhookWhatsappTest extends TestCase
         $this->boton('DOMICILIO', $paquete)->assertOk();
         $this->toca('OTRA:' . $paquete->id, 'Otra dirección')->assertOk();
         $this->assertSame('esperando_ubicacion', $paquete->fresh()->domicilio_estado);
-        $this->assertStringContainsString('comparta la ubicación', (string) $this->respuesta());
+        $this->assertStringContainsString('comparta la ubicación', (string) $this->pedidoDeUbicacion());
 
         $this->llega(['type' => 'location', 'location' => ['latitude' => -17.41, 'longitude' => -66.17]])->assertOk();
         $this->llega(['type' => 'text', 'text' => ['body' => 'Edificio blanco, piso 3']])->assertOk();
@@ -542,9 +549,8 @@ class WebhookWhatsappTest extends TestCase
         $paquete = $this->paquete();
 
         $this->boton('DOMICILIO', $paquete)->assertOk();
-        $ultimo = WhatsappMensaje::where('direccion', 'saliente')->latest('id')->first();
-        $this->assertStringNotContainsString('vez pasada', (string) $ultimo->contenido);
-        $this->assertStringContainsString('comparta la ubicación', (string) $ultimo->contenido);
+        $this->assertStringNotContainsString('vez pasada', (string) $this->pedidoDeUbicacion());
+        $this->assertStringContainsString('comparta la ubicación', (string) $this->pedidoDeUbicacion());
     }
 
     public function test_un_boton_de_otro_cliente_no_cambia_nada(): void

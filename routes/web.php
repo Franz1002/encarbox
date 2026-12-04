@@ -77,6 +77,17 @@ Route::get('/seguimiento/{codigo}/en-vivo', [SeguimientoController::class, 'enVi
     ->middleware('throttle:60,1')
     ->name('seguimiento.en-vivo');
 
+// Marcar en el mapa dónde recibir el domicilio (App\Services\MarcarUbicacion), con el enlace firmado que le llega al
+// cliente por WhatsApp. La firma la revisa el controlador, para decir en palabras si el enlace venció
+Route::get('/ubicacion/{codigo}', [\App\Http\Controllers\UbicacionClienteController::class, 'mostrar'])
+    ->where('codigo', '[A-Za-z0-9-]{6,12}')
+    ->middleware('throttle:30,1,ubicacion')
+    ->name('ubicacion.marcar');
+Route::post('/ubicacion/{codigo}', [\App\Http\Controllers\UbicacionClienteController::class, 'guardar'])
+    ->where('codigo', '[A-Za-z0-9-]{6,12}')
+    ->middleware('throttle:10,1,ubicacion-guardar')
+    ->name('ubicacion.guardar');
+
 // La página privada de cada vendedor (VendedorController): sus paquetes de los últimos 30 días, con el enlace fijo
 // que se le envía por WhatsApp y va como QR en su comprobante. Corta, para que el QR del ticket sea chico
 Route::get('/v/{enlace}', [VendedorController::class, 'pagina'])
