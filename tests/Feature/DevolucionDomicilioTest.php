@@ -130,7 +130,16 @@ class DevolucionDomicilioTest extends TestCase
 
     private function respuesta(): ?string
     {
-        return $this->ultimoEnviado()?->contenido;
+        // El pin de la oficina va después del texto (4 de diciembre): la respuesta es el mensaje de antes
+        return WhatsappMensaje::where('direccion', 'saliente')->where('tipo', '!=', 'location')->latest('id')->value('contenido');
+    }
+
+    /** La dirección del botón del último mensaje con botón (App\Support\EnlacesWhatsapp). */
+    private function botonEnlace(): ?string
+    {
+        $mensaje = WhatsappMensaje::where('direccion', 'saliente')->where('payload->interactive->type', 'cta_url')->latest('id')->first();
+
+        return $mensaje?->payload['interactive']['action']['parameters']['url'] ?? null;
     }
 
     /** La pantalla de Entregar paquete con ese paquete abierto. */
@@ -189,7 +198,9 @@ class DevolucionDomicilioTest extends TestCase
         $this->assertStringContainsString("Listo. Puede recoger su paquete {$paquete->codigo} en nuestra oficina.", $respuesta);
         $this->assertStringContainsString(config('encarbox.sitio.direccion'), $respuesta);
         $this->assertStringContainsString('Lo que pagó por la entrega a domicilio lo arreglamos aquí, al recogerlo.', $respuesta);
-        $this->assertStringContainsString('Puede ver su paquete aquí: ' . SeguimientoPaquete::enlace($paquete), $respuesta);
+        $this->assertStringContainsString('Puede ver su paquete con el botón de abajo.', $respuesta);
+        $this->assertSame(SeguimientoPaquete::enlace($paquete), $this->botonEnlace());
+        $this->assertSame(1, WhatsappMensaje::where('direccion', 'saliente')->where('tipo', 'location')->count(), 'y el pin de la oficina');
         // Lo pidieron los socios: al cliente no se le dice cuánto se le devuelve
         $this->assertStringNotContainsString('Bs', $respuesta);
         $this->assertStringNotContainsString('15.00', $respuesta);
@@ -244,9 +255,10 @@ class DevolucionDomicilioTest extends TestCase
 
         $this->assertSame(
             "Su paquete {$paquete->codigo} ya salió con el repartidor y llega hoy. Si no va a estar, avísenos por aquí.\n\n"
-            . 'Puede ver por dónde va aquí: ' . SeguimientoPaquete::enlace($paquete),
+            . 'Puede ver por dónde va con el botón de abajo.',
             $this->respuesta(),
         );
+        $this->assertSame(SeguimientoPaquete::enlace($paquete), $this->botonEnlace());
 
         // No cambia: sigue en camino, sin devolución, con el aviso para el personal y el repartidor
         $paquete->refresh();

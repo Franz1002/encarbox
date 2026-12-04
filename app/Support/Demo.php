@@ -139,6 +139,15 @@ class Demo
             $texto .= "\n[Botón: " . ($boton['reply']['title'] ?? '') . ']';
         }
 
+        // El seguimiento en un botón que abre la página, y la oficina como pin de mapa (4 de diciembre)
+        if (($payload['interactive']['type'] ?? '') === 'cta_url') {
+            $texto .= "\n[Botón: " . ($payload['interactive']['action']['parameters']['display_text'] ?? '') . ']';
+        }
+
+        if ($tipo === 'location') {
+            $texto = '[Ubicación en el mapa: ' . ($payload['location']['name'] ?? '') . ', ' . ($payload['location']['address'] ?? '') . ']';
+        }
+
         return trim($texto);
     }
 

@@ -100,8 +100,11 @@ class GraciasAlEntregarTest extends TestCase
 
         // Desde el 3 de diciembre, con el enlace para calificar («¿Cómo le fue?», App\Services\Calificaciones)
         $this->assertSame("Hola, María. Entregamos su paquete {$paquete->codigo}. ¡Gracias por confiar en Encarbox!\n\n"
-            . '¿Cómo le fue? Cuéntenos aquí: ' . \App\Services\SeguimientoPaquete::enlace($paquete), $this->gracias());
-        Http::assertSent(fn (Request $r): bool => ($r['type'] ?? null) === 'text');
+            . '¿Cómo le fue? Cuéntenos con el botón de abajo.', $this->gracias());
+        // El enlace va en el botón «Calificar la entrega» (4 de diciembre)
+        Http::assertSent(fn (Request $r): bool => ($r['interactive']['type'] ?? null) === 'cta_url'
+            && $r['interactive']['action']['parameters']['url'] === \App\Services\SeguimientoPaquete::enlace($paquete)
+            && $r['interactive']['action']['parameters']['display_text'] === 'Calificar la entrega');
     }
 
     public function test_pasadas_las_24_horas_no_se_manda_nada(): void

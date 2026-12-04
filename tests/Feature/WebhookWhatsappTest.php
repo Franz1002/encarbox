@@ -36,6 +36,9 @@ class WebhookWhatsappTest extends TestCase
     /** Meta rechaza lo que el sistema le manda (por ejemplo, la respuesta al cliente). */
     private bool $metaRechaza = false;
 
+    /** Meta no acepta los mensajes con botón de enlace: sale el texto de siempre (App\Support\EnlacesWhatsapp). */
+    private bool $metaRechazaBotones = false;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -49,7 +52,11 @@ class WebhookWhatsappTest extends TestCase
 
         // Cada mensaje que sale recibe su propio número de Meta (wamid), como en la realidad
         $enviados = 0;
-        Http::fake(['graph.facebook.com/*' => function () use (&$enviados) {
+        Http::fake(['graph.facebook.com/*' => function (\Illuminate\Http\Client\Request $pedido) use (&$enviados) {
+            if ($this->metaRechazaBotones && ($pedido['interactive']['type'] ?? null) === 'cta_url') {
+                return Http::response(['error' => ['message' => '(#131009) Parameter value is not valid']], 400);
+            }
+
             if ($this->metaRechaza) {
                 return Http::response(['error' => ['message' => 'Message failed to send because more than 24 hours have passed', 'code' => 131047]], 400);
             }
@@ -91,7 +98,16 @@ class WebhookWhatsappTest extends TestCase
     /** Lo último que el sistema le respondió al cliente. */
     private function respuesta(): ?string
     {
-        return WhatsappMensaje::where('direccion', 'saliente')->latest('id')->value('contenido');
+        // El pin de la oficina va después del texto (4 de diciembre): la respuesta es el mensaje de antes
+        return WhatsappMensaje::where('direccion', 'saliente')->where('tipo', '!=', 'location')->latest('id')->value('contenido');
+    }
+
+    /** La dirección del botón «Ver mi paquete» del último mensaje con botón (App\Support\EnlacesWhatsapp). */
+    private function botonEnlace(): ?string
+    {
+        $mensaje = WhatsappMensaje::where('direccion', 'saliente')->where('payload->interactive->type', 'cta_url')->latest('id')->first();
+
+        return $mensaje?->payload['interactive']['action']['parameters']['url'] ?? null;
     }
 
     public function test_meta_verifica_el_webhook_solo_con_el_token_correcto(): void
@@ -364,7 +380,9 @@ class WebhookWhatsappTest extends TestCase
         $this->boton('OFICINA', $paquete, ['id' => 'wamid.repetido'])->assertOk();
         $this->boton('OFICINA', $paquete, ['id' => 'wamid.repetido'])->assertOk();
 
-        $this->assertSame(1, WhatsappMensaje::where('direccion', 'saliente')->count());
+        // Una sola respuesta: el texto y, debajo, el pin de la oficina
+        $this->assertSame(2, WhatsappMensaje::where('direccion', 'saliente')->count());
+        $this->assertSame(1, WhatsappMensaje::where('direccion', 'saliente')->where('tipo', 'location')->count());
     }
 
     public function test_retiro_en_oficina_responde_con_la_direccion(): void
@@ -375,8 +393,28 @@ class WebhookWhatsappTest extends TestCase
 
         $this->assertStringContainsString("Puede retirar su paquete {$paquete->codigo} en nuestra oficina", $this->respuesta());
         $this->assertStringContainsString(config('encarbox.sitio.direccion'), $this->respuesta());
-        // Y el seguimiento en la web, desde el 18 de noviembre
+        // Y el seguimiento en la web, desde el 18 de noviembre; desde el 4 de diciembre en un botón, y la oficina como
+        // pin de mapa: escritos en el texto, en el celular del cliente no siempre se podían tocar
+        $this->assertStringContainsString('Puede ver su paquete con el botón de abajo.', $this->respuesta());
+        $this->assertStringNotContainsString('http', $this->respuesta());
+        $this->assertSame(SeguimientoPaquete::enlace($paquete), $this->botonEnlace());
+
+        $pin = WhatsappMensaje::where('direccion', 'saliente')->where('tipo', 'location')->sole();
+        $this->assertSame(config('encarbox.oficina.lat'), $pin->payload['location']['latitude']);
+        $this->assertSame(config('encarbox.oficina.lng'), $pin->payload['location']['longitude']);
+        $this->assertSame('Encarbox', $pin->payload['location']['name']);
+    }
+
+    public function test_si_meta_no_acepta_el_boton_sale_el_texto_con_las_direcciones(): void
+    {
+        $paquete = $this->paquete();
+        $this->metaRechazaBotones = true;
+
+        $this->boton('OFICINA', $paquete)->assertOk();
+
         $this->assertStringContainsString('Puede ver su paquete aquí: ' . SeguimientoPaquete::enlace($paquete), $this->respuesta());
+        $this->assertStringContainsString(config('encarbox.sitio.mapa_url'), $this->respuesta());
+        $this->assertSame(0, WhatsappMensaje::where('direccion', 'saliente')->where('tipo', 'location')->count());
     }
 
     public function test_quiero_domicilio_con_el_paquete_en_camino_manda_el_seguimiento(): void
@@ -391,7 +429,8 @@ class WebhookWhatsappTest extends TestCase
 
         $this->assertSame('en_ruta', $paquete->fresh()->domicilio_estado);
         $this->assertStringContainsString("Su paquete {$paquete->codigo} ya está en camino.", $this->respuesta());
-        $this->assertStringContainsString('Puede ver por dónde va aquí: ' . SeguimientoPaquete::enlace($paquete), $this->respuesta());
+        $this->assertStringContainsString('Puede ver por dónde va con el botón de abajo.', $this->respuesta());
+        $this->assertSame(SeguimientoPaquete::enlace($paquete), $this->botonEnlace());
     }
 
     public function test_darse_de_baja(): void

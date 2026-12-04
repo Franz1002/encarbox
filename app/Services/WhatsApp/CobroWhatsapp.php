@@ -114,7 +114,7 @@ class CobroWhatsapp
         }
 
         try {
-            $this->api->enviarTexto(
+            $this->api->enviarConEnlaces(
                 self::numero($p->destinatario_telefono),
                 CobroDomicilio::mensajePagoConfirmado($p),
                 $p->id,
