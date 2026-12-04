@@ -87,11 +87,11 @@ class CrearPlantillasTest extends TestCase
         $texto = $creadas[PlantillasNuevas::AVISO_TEXTO];
         $this->assertSame(['type' => 'HEADER', 'format' => 'TEXT', 'text' => 'Tiene un paquete en Encarbox'], $texto['components'][0]);
 
-        // La del ticket como imagen (4 de diciembre): el mismo texto y los mismos botones, con la imagen arriba
+        // La del ticket como imagen (4 de diciembre): su propio texto (con el auto y el QR) y los mismos botones, con la imagen arriba
         $imagen = $creadas[PlantillasNuevas::AVISO_IMAGEN];
         $this->assertSame('UTILITY', $imagen['category']);
         $this->assertSame('IMAGE', $imagen['components'][0]['format']);
-        $this->assertSame($pdf['components'][1]['text'], $imagen['components'][1]['text']);
+        $this->assertSame(PlantillasNuevas::CUERPO_IMAGEN, $imagen['components'][1]['text']);
         $this->assertSame($pdf['components'][3], $imagen['components'][3]);
         Http::assertSent(fn (Request $r): bool => str_contains($r->url(), 'upload:MTphdHRhY2g') && str_starts_with($r->body(), "\x89PNG"));
     }
@@ -125,7 +125,7 @@ class CrearPlantillasTest extends TestCase
     public function test_solo_mostrar_no_crea_nada(): void
     {
         $this->artisan('whatsapp:crear-plantillas --solo-mostrar')
-            ->expectsOutputToContain('Solo diga su número de paquete y su celular.')
+            ->expectsOutputToContain('Muestre el QR de la imagen o diga su número de paquete y su celular.')
             ->expectsOutputToContain('No se creó nada (--solo-mostrar).')
             ->assertSuccessful();
 

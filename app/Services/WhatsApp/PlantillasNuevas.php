@@ -52,6 +52,17 @@ final class PlantillasNuevas
         . "🛵 ¿Prefiere no venir? Se lo llevamos a su casa. Toque «Quiero domicilio» y mándenos su ubicación: le diremos cuánto cuesta antes de confirmar.\n\n"
         . 'Si prefiere recogerlo, lo esperamos en Calle Colombia #235, entre Baptista y España, {{horario}}. Solo diga su número de paquete y su celular.';
 
+    /**
+     * El texto de la plantilla con imagen (4 de diciembre): la imagen ya dice el número grande, que se lo llevamos y
+     * trae el QR, así que el texto no repite «Se lo llevamos a su casa» y dice que puede mostrar el QR. Con un auto y no
+     * una moto (lo pidió Franz). Las aprobadas (PDF y texto) siguen con CUERPO: lo que ya aprobó Meta no se toca.
+     */
+    public const CUERPO_IMAGEN = "Hola, {{nombre_destinatario}}. {{nombre_remitente}} le envió un paquete y ya lo tenemos en Encarbox.\n\n"
+        . "Número de paquete: {{numero_paquete}}\n"
+        . "Almacenaje: {{almacenaje}}.\n\n"
+        . "🚗 ¿Prefiere no venir? Toque «Quiero domicilio» y mándenos su ubicación: le diremos cuánto cuesta antes de confirmar.\n\n"
+        . 'Si prefiere recogerlo, lo esperamos en Calle Colombia #235, entre Baptista y España, {{horario}}. Muestre el QR de la imagen o diga su número de paquete y su celular.';
+
     /** Los ejemplos de cada variable, que Meta pide para revisarla. */
     public const EJEMPLOS = [
         'nombre_destinatario' => 'María Fernández',
@@ -71,9 +82,9 @@ final class PlantillasNuevas
      */
     public static function definiciones(?string $ejemploPdf, ?string $ejemploImagen = null): array
     {
-        $cuerpo = [
+        $cuerpo = fn (string $texto): array => [
             'type' => 'BODY',
-            'text' => self::CUERPO,
+            'text' => $texto,
             'example' => [
                 'body_text_named_params' => collect(self::EJEMPLOS)
                     ->map(fn (string $ejemplo, string $nombre): array => ['param_name' => $nombre, 'example' => $ejemplo])
@@ -82,11 +93,11 @@ final class PlantillasNuevas
             ],
         ];
 
-        $resto = [
-            $cuerpo,
+        $pieYBotones = [
             ['type' => 'FOOTER', 'text' => self::PIE],
             ['type' => 'BUTTONS', 'buttons' => array_map(fn (string $texto): array => ['type' => 'QUICK_REPLY', 'text' => $texto], self::BOTONES)],
         ];
+        $resto = [$cuerpo(self::CUERPO), ...$pieYBotones];
 
         $base = ['language' => self::IDIOMA, 'category' => 'UTILITY', 'parameter_format' => 'NAMED'];
 
@@ -102,7 +113,8 @@ final class PlantillasNuevas
                 'name' => self::AVISO_IMAGEN,
                 'components' => [
                     ['type' => 'HEADER', 'format' => 'IMAGE', 'example' => ['header_handle' => [(string) $ejemploImagen]]],
-                    ...$resto,
+                    $cuerpo(self::CUERPO_IMAGEN),
+                    ...$pieYBotones,
                 ],
             ],
             self::AVISO_TEXTO => $base + [
@@ -175,8 +187,10 @@ final class PlantillasNuevas
     }
 
     /** El texto como lo verá el cliente con los ejemplos, para revisarlo antes de crearla. */
-    public static function textoDeEjemplo(): string
+    public static function textoDeEjemplo(?string $plantilla = null): string
     {
-        return (string) preg_replace_callback('/\{\{(\w+)\}\}/', fn (array $v): string => self::EJEMPLOS[$v[1]] ?? $v[0], self::CUERPO);
+        $cuerpo = $plantilla === self::AVISO_IMAGEN ? self::CUERPO_IMAGEN : self::CUERPO;
+
+        return (string) preg_replace_callback('/\{\{(\w+)\}\}/', fn (array $v): string => self::EJEMPLOS[$v[1]] ?? $v[0], $cuerpo);
     }
 }
