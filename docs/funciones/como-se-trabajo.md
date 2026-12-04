@@ -1,0 +1,37 @@
+# Cómo se trabajó (la versión larga)
+
+Lo que decía `CLAUDE.md` hasta el 4 de diciembre sobre cómo trabajar con Franz y con Claude Code en la nube, con su historia. Lo vigente está resumido en `CLAUDE.md`.
+
+Sistema de Encarbox (Cochabamba, Bolivia), un negocio de custodia de encomiendas: el remitente deja un paquete y el destinatario lo retira en la oficina o pide que se lo lleven a domicilio. También recibe y entrega pedidos de otros negocios.
+
+- Laravel 12 + Filament 3.3 + MySQL, en XAMPP sobre Windows. La terminal es Git Bash. Usa la API de Filament 3, no la de la versión 4.
+- Desde el 13 de noviembre de 2026 el sistema de verdad es el del hosting (Hostinger): `https://encarbox.org`, con el panel en `/admin`. Mira "Hosting".
+- Panel en `/admin`, en español. Tiene tres temas (claro, oscuro y el del equipo) y arranca en oscuro. Roles (Spatie): `admin` (Administrador), `cajero` (Caja) y, desde el 17 de noviembre, `repartidor`. Qué puede cada uno está en `App\Support\Permisos`, con la tabla que confirmó Franz: una pantalla nueva pregunta `Permisos::puede(Permisos::…)`, no por el nombre del rol.
+- Zona horaria `America/La_Paz`. Los montos se escriben `Bs 18` o `Bs 18.50` (`CobroDomicilio::bs`).
+- Lo desarrolla Franz, que además atiende en la oficina. Lo usan cuatro personas: Franz y tres socios. Todos con celulares Android (lo dijo Franz el 19 de noviembre): lo que sea solo del iPhone no es prioridad.
+
+### Cómo trabajar con Franz
+
+- Siempre en español, paso a paso, con instrucciones cortas y directas. Antes de un cambio grande, di en una línea qué vas a tocar.
+- Una función por commit, con mensaje en español: `feat: …`, `fix: …`, `docs: …`, `test: …`.
+- No hagas `git commit` ni `git push`, ni cambies o unas ramas, sin que Franz lo pida. La excepción es la rama propia de una sesión en la nube (mira "Claude Code en la nube"). Al terminar un cambio dile qué cambió, cómo probarlo y qué commit propones (archivos y mensaje).
+- Franz prueba a mano, en el navegador y con WhatsApp real. Desde el 17 de noviembre también hay pruebas automáticas (mira "Pruebas automáticas"): antes de darle algo por terminado, `php artisan test` tiene que pasar entero. Pasa además `php -l` por cada archivo PHP que tocaste y `node --check` por cada `.js`.
+- El servidor, la cola y el túnel suelen estar abiertos en ventanas de Franz. Pregunta antes de arrancar otros.
+- Rama principal: `main`, desde el 20 de noviembre de 2026. Es la que usan el hosting y la PC de la oficina, y la que propone GitHub. Ese día se le unió `feature/mapa-domicilios` (la V2 y la V3, que el hosting y la oficina usaban desde el 13 de noviembre) con un commit de unión (Franz1002/encarbox#22, `ca0b2a4`): la V1 ya estaba entera adentro, así que no hubo choques. La V1 quedó en `release/v1`. `feature/mapa-domicilios` y las otras ramas viejas se borraron de GitHub el 21 de noviembre (todo lo que tenían ya estaba en `main`): quedan `main` y `release/v1`, y la rama de cada función mientras dura. Una copia que todavía siga a `feature/mapa-domicilios` (la laptop, si no se actualizó) se pasa a `main` como el hosting: `git fetch` y `git checkout -B main --track origin/main`. Las funciones nuevas van en su propia rama, que sale de `main`, y vuelven a `main` con un PR.
+- Textos para clientes: de "usted", cortos y corteses. Textos del panel, para el personal: de "tú", claros y sin tecnicismos.
+- Fechas escritas "11 de noviembre" (`App\Support\Domicilio::fechaLegible`) y horas en 24 h ("14:52").
+- Comentarios del código en español y explicando el porqué, como en el resto del proyecto.
+- Los comandos que se le pasan a Franz son los que hay que correr, en orden, y los corre todos. Uno que es solo por si algo falla (volver atrás, deshacer) no va entre los pasos: se le da recién si hace falta. El 21 de noviembre, el de volver a los guiones de antes iba al final de la lista, lo corrió después de instalar y hubo que instalar de nuevo. Un comando que borra algo se arma para que se cuide solo: comprueba antes lo que tiene que estar bien y, si no, no borra nada y lo dice; y borra sin `-r` (los archivos de la carpeta y después `rmdir`). Así se borró `~/guiones-antes/` ese mismo día.
+- Varios agentes a la vez (una revisión o una crítica con «ultracode»): solo si de verdad hace falta, por ejemplo en un cambio delicado de cobros, clientes o seguridad. Lo pidió Franz el 20 de noviembre, para no gastar de más. Lo demás, sin ellos.
+
+### Claude Code en la nube (desde el 18 de noviembre)
+
+Hasta el 18 de noviembre Claude trabajó en una copia aparte y le pasaba a Franz un zip, que él subía desde la PC de la oficina. Desde entonces se sigue con Claude Code, y lo recomendado es una sesión en la nube (claude.ai/code) con este repositorio, desde la rama `main` (hasta el 20 de noviembre, desde `feature/mapa-domicilios`).
+
+- En la nube no hay `.env` de verdad, y así tiene que seguir. Para las pruebas basta `composer install` y un `.env` vacío (`touch .env`), como en GitHub. Para levantar el sistema y mirar una pantalla: `cp .env.example .env`, `php artisan key:generate`, `touch database/database.sqlite` y `php artisan migrate` (el ejemplo ya usa SQLite); las cuentas de prueba se crean a mano. Nunca con datos ni claves del hosting.
+- Cada función va en la rama de la sesión: al terminarla, `php artisan test` entero, `php -l` y `node --check` de lo que tocaste, un commit con su mensaje en español y push de esa rama. Franz revisa los cambios, crea el PR hacia `main`, espera la marca verde de las pruebas de GitHub y lo une con "Squash and merge": así queda un commit por función. Después corre `~/actualizar-encarbox.sh` en el hosting.
+- Sin que Franz lo pida: nada de push a `main`, ni unir un PR.
+- Antes de programar una función, las preguntas de diseño van con opciones y una marcada "(Recomendado)". Al terminarla, se anota en "Avance" de `docs/plan-seguridad-pruebas-y-mejoras.md` y, si cambia algo de lo que dice este archivo, aquí.
+- La PC de la oficina vuelve a ser solo `git pull` (mira "Seguridad"). Claude Code en esa PC (Git Bash, en `C:\xampp\htdocs\encarbox`) es solo para lo que necesita esa máquina, como la impresora térmica y su ventana; ahí las pruebas tardan más de 3 minutos.
+- El PR de cada función lo crea Franz, hacia `main`: es la base que propone GitHub (hasta el 20 de noviembre la base era `feature/mapa-domicilios` y había que cambiarla; el 18 de noviembre, el botón de la interfaz de Claude Code abrió un PR de esa rama hacia `main`, Franz1002/encarbox#1, que Franz cerró sin unir). Las funciones nuevas van en ramas propias, como `feature/v3-escanear-talon`; ya unida, Franz la borra en GitHub ("Delete branch" en ese PR). Al unir, GitHub propone como título del commit el del PR, que sale del nombre de la rama (así quedó `b065ad2`, "Feature/v3 escanear talon (#2)"): se cambia por el "feat: …" en el cuadro de "Squash and merge", antes de confirmar. Lo que es solo documentación, Franz puede pedir que se suba directo a `main` (el 19 de noviembre, la nota de que el escaneo ya estaba en el hosting). "Squash and merge" y "Rebase and merge" escriben commits nuevos: sirven para la rama de una función, nunca para unir una rama que el hosting o la oficina ya tienen bajada (por eso #22 fue con "Create a merge commit").
+- Los documentos `claude/…` que se nombran aquí (por ejemplo `claude/hosting-hostinger.md`) están en el proyecto "Sistema Encarbox" de claude.ai, no en el repositorio: si hace falta algo de ahí, pídeselo a Franz. Tienen datos del servidor y no se copian al repositorio.
