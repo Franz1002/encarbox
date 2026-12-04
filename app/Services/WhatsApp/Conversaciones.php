@@ -169,6 +169,7 @@ class Conversaciones
                     'ubicacion' => self::ubicacion($m),
                     'contactos' => self::contactos($m),
                     'botones' => self::botones($m),
+                    'boton_enlace' => self::botonEnlace($m),
                     'pdf' => self::pdf($m),
                     'cita' => $cita,
                     'reaccion' => filled($reacciones[$m->wamid] ?? null) ? $reacciones[$m->wamid] : null,
@@ -278,8 +279,9 @@ class Conversaciones
             'direccion' => filled($u['address'] ?? null) ? (string) $u['address'] : null,
             'enlace' => 'https://www.google.com/maps/search/?api=1&query=' . $lat . ',' . $lng,
             'coordenadas' => number_format($lat, 5, '.', '') . ', ' . number_format($lng, 5, '.', ''),
-            // La que usó el sistema para un domicilio queda con su paquete
-            'para_domicilio' => $m->package_id !== null,
+            // La que usó el sistema para un domicilio queda con su paquete (la de la oficina, que manda el sistema, también:
+            // esa no es para un domicilio)
+            'para_domicilio' => $m->direccion === 'entrante' && $m->package_id !== null,
         ];
     }
 
@@ -321,6 +323,28 @@ class Conversaciones
             'location_request_message' => ['📍 Enviar ubicación'],
             default => [],
         };
+    }
+
+    /**
+     * El botón que abre una página («Ver mi paquete», 4 de diciembre: App\Support\EnlacesWhatsapp), con su dirección, para
+     * tocarlo también desde el panel. Null si el mensaje no lo lleva.
+     *
+     * @return array{texto: string, url: string}|null
+     */
+    private static function botonEnlace(WhatsappMensaje $m): ?array
+    {
+        $interactivo = (array) ($m->payload['interactive'] ?? []);
+        $parametros = (array) ($interactivo['action']['parameters'] ?? []);
+
+        if ($m->direccion !== 'saliente' || ($interactivo['type'] ?? null) !== 'cta_url' || ! filled($parametros['url'] ?? null)) {
+            return null;
+        }
+
+        $url = (string) $parametros['url'];
+
+        return preg_match('#^https?://#i', $url) === 1
+            ? ['texto' => (string) ($parametros['display_text'] ?? 'Abrir'), 'url' => $url]
+            : null;
     }
 
     /** El PDF de una plantilla (el ticket del aviso, el comprobante del recibo), para abrirlo desde la conversación. */

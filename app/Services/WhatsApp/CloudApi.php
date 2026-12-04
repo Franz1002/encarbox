@@ -4,8 +4,10 @@ namespace App\Services\WhatsApp;
 
 use App\Models\WhatsappMensaje;
 use App\Support\Demo;
+use App\Support\EnlacesWhatsapp;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use RuntimeException;
 
@@ -45,6 +47,77 @@ class CloudApi
             'type' => 'text',
             'text' => ['body' => $texto, 'preview_url' => false],
         ], $packageId);
+    }
+
+    /**
+     * Un texto con un botón debajo que abre una página (solo dentro de las 24 h). Lo usa el seguimiento del paquete: una
+     * dirección escrita en el texto, en el celular del cliente, a veces no se puede tocar (4 de diciembre).
+     */
+    public function enviarBotonEnlace(string $telefono, string $texto, string $boton, string $url, ?int $packageId = null): array
+    {
+        return $this->enviar([
+            'messaging_product' => 'whatsapp',
+            'to' => $this->numero($telefono),
+            'type' => 'interactive',
+            'interactive' => [
+                'type' => 'cta_url',
+                'body' => ['text' => mb_substr($texto, 0, 1024)],
+                'action' => [
+                    'name' => 'cta_url',
+                    'parameters' => ['display_text' => mb_substr($boton, 0, 20), 'url' => $url],
+                ],
+            ],
+        ], $packageId);
+    }
+
+    /** Un pin de mapa de WhatsApp, que se toca y abre el mapa (solo dentro de las 24 h). */
+    public function enviarUbicacion(string $telefono, float $lat, float $lng, string $nombre, string $direccion, ?int $packageId = null): array
+    {
+        return $this->enviar([
+            'messaging_product' => 'whatsapp',
+            'to' => $this->numero($telefono),
+            'type' => 'location',
+            'location' => ['latitude' => $lat, 'longitude' => $lng, 'name' => $nombre, 'address' => $direccion],
+        ], $packageId);
+    }
+
+    /**
+     * Un texto que lleva el seguimiento o la dirección de la oficina (App\Support\EnlacesWhatsapp): el seguimiento sale
+     * como botón y la oficina como pin, debajo. Si Meta no acepta el botón, sale el texto de siempre, con la dirección
+     * escrita: el cliente recibe su respuesta igual. Devuelve la respuesta del mensaje principal.
+     */
+    public function enviarConEnlaces(string $telefono, string $texto, ?int $packageId = null): array
+    {
+        $partes = EnlacesWhatsapp::partir($texto);
+
+        if ($partes['boton'] === null && ! $partes['oficina']) {
+            return $this->enviarTexto($telefono, $texto, $packageId);
+        }
+
+        try {
+            $respuesta = $partes['boton'] !== null
+                ? $this->enviarBotonEnlace($telefono, $partes['texto'], $partes['boton']['texto'], $partes['boton']['url'], $packageId)
+                : $this->enviarTexto($telefono, $partes['texto'], $packageId);
+        } catch (RuntimeException $e) {
+            Log::warning("WhatsApp: el mensaje con botón no salió, va como texto: {$e->getMessage()}");
+
+            return $this->enviarTexto($telefono, $texto, $packageId);
+        }
+
+        if ($partes['oficina']) {
+            $oficina = config('encarbox.oficina');
+            $sitio = config('encarbox.sitio');
+
+            try {
+                $this->enviarUbicacion($telefono, (float) $oficina['lat'], (float) $oficina['lng'], 'Encarbox', $sitio['direccion'] . ', Cochabamba', $packageId);
+            } catch (RuntimeException $e) {
+                // Sin el pin, la dirección de Google Maps escrita, como antes
+                Log::warning("WhatsApp: la ubicación de la oficina no salió: {$e->getMessage()}");
+                $this->enviarTexto($telefono, 'Ver en el mapa: ' . $sitio['mapa_url'], $packageId);
+            }
+        }
+
+        return $respuesta;
     }
 
     /** Mensaje con el botón "Enviar ubicación" de WhatsApp (solo dentro de las 24 h). */

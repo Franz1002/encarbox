@@ -6,6 +6,7 @@ use App\Models\Package;
 use App\Services\WhatsApp\PlantillasNuevas;
 use App\Services\WhatsApp\Respuestas;
 use App\Support\Domicilio;
+use App\Support\EnlacesWhatsapp;
 
 /**
  * El simulador del chat de WhatsApp (1 de diciembre, a pedido de Franz): para grabar videos de cómo se pide un
@@ -103,8 +104,10 @@ final class SimuladorChat
             'pedidoRegistrado' => Respuestas::pedidoRegistrado(),
             'cobro' => CobroDomicilio::mensaje($paquete),
             'comprobanteRecibido' => Respuestas::comprobanteRecibido($codigo),
-            'pagoConfirmado' => CobroDomicilio::mensajePagoConfirmado($paquete),
-            'oficina' => Respuestas::oficina($paquete, ' ' . $codigo),
+            // Como sale por WhatsApp desde el 4 de diciembre: el seguimiento en un botón y la oficina como pin
+            'pagoConfirmado' => EnlacesWhatsapp::partir(CobroDomicilio::mensajePagoConfirmado($paquete)),
+            'oficina' => EnlacesWhatsapp::partir(Respuestas::oficina($paquete, ' ' . $codigo)),
+            'direccion' => config('encarbox.sitio.direccion') . ', Cochabamba',
             'codigo' => $codigo,
             'destinatario' => (string) $paquete->destinatario_nombre,
             'remitente' => (string) $paquete->remitente_nombre,

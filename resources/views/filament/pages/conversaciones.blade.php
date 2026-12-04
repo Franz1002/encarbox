@@ -192,7 +192,17 @@
                             @endif
 
                             @if (filled($m['texto']))
-                                <p class="wa-globo__texto">@if ($m['vista'] === 'boton')Tocó «{{ $m['texto'] }}»@else{{ $m['texto'] }}@endif</p>
+                                {{-- Los enlaces se tocan, como en WhatsApp (4 de diciembre): el texto va escapado antes --}}
+                                <p class="wa-globo__texto">@if ($m['vista'] === 'boton')Tocó «{{ $m['texto'] }}»@else{!! \App\Support\TextoConEnlaces::html($m['texto']) !!}@endif</p>
+                            @endif
+
+                            @if ($b = $m['boton_enlace'])
+                                <div class="wa-botones">
+                                    <a class="wa-botones__boton wa-botones__boton--enlace" href="{{ $b['url'] }}" target="_blank" rel="noopener noreferrer">
+                                        <x-filament::icon icon="heroicon-m-arrow-top-right-on-square" class="wa-botones__icono" />
+                                        {{ $b['texto'] }}
+                                    </a>
+                                </div>
                             @endif
 
                             @if ($m['botones'] !== [])

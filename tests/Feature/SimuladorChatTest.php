@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Support\EnlacesWhatsapp;
 use App\Models\Promocion;
 use App\Services\CobroDomicilio;
 use App\Services\Promociones;
@@ -92,16 +93,18 @@ class SimuladorChatTest extends TestCase
         $this->assertSame(Respuestas::ubicacionRecibida(), $guion['ubicacionRecibida']);
         $this->assertSame(Respuestas::pedidoRegistrado(), $guion['pedidoRegistrado']);
         $this->assertSame(Respuestas::comprobanteRecibido('ENB-K3A7UV'), $guion['comprobanteRecibido']);
-        $this->assertSame(Respuestas::oficina($paquete, ' ENB-K3A7UV'), $guion['oficina']);
+        $this->assertSame(EnlacesWhatsapp::partir(Respuestas::oficina($paquete, ' ENB-K3A7UV')), $guion['oficina']);
         $this->assertSame(CobroDomicilio::mensaje($paquete), $guion['cobro']);
-        $this->assertSame(CobroDomicilio::mensajePagoConfirmado($paquete), $guion['pagoConfirmado']);
+        $this->assertSame(EnlacesWhatsapp::partir(CobroDomicilio::mensajePagoConfirmado($paquete)), $guion['pagoConfirmado']);
 
         // Sin promoción: Bs 15 del primer tramo más Bs 3 de almacenaje, y la entrega el siguiente día hábil
         $this->assertStringContainsString('*La entrega a domicilio de su paquete ENB-K3A7UV cuesta Bs 18.*', $guion['cobro']);
         $this->assertStringContainsString('Hola, Alejandro Vargas. Le escribimos de Encarbox.', $guion['cobro']);
-        $this->assertStringContainsString('Confirmamos su pago de Bs 18.', $guion['pagoConfirmado']);
-        $this->assertStringContainsString('el martes 1 de diciembre', $guion['pagoConfirmado']);
-        $this->assertStringContainsString(url('/seguimiento/ENB-K3A7UV'), $guion['oficina']);
+        $this->assertStringContainsString('Confirmamos su pago de Bs 18.', $guion['pagoConfirmado']['texto']);
+        $this->assertStringContainsString('el martes 1 de diciembre', $guion['pagoConfirmado']['texto']);
+        // Como por WhatsApp (4 de diciembre): el seguimiento en un botón y la oficina como pin
+        $this->assertSame(['texto' => 'Ver mi paquete', 'url' => url('/seguimiento/ENB-K3A7UV')], $guion['oficina']['boton']);
+        $this->assertTrue($guion['oficina']['oficina']);
         $this->assertSame(['domicilio' => 'Bs 15', 'normal' => 'Bs 15', 'almacenaje' => 'Bs 3', 'total' => 'Bs 18', 'promocion' => null], $guion['precio']);
     }
 
@@ -113,7 +116,7 @@ class SimuladorChatTest extends TestCase
         $guion = SimuladorChat::guion();
 
         $this->assertStringContainsString('cuesta Bs 13.*', $guion['cobro']);
-        $this->assertStringContainsString('Confirmamos su pago de Bs 13.', $guion['pagoConfirmado']);
+        $this->assertStringContainsString('Confirmamos su pago de Bs 13.', $guion['pagoConfirmado']['texto']);
         $this->assertSame(['domicilio' => 'Bs 10', 'normal' => 'Bs 15', 'almacenaje' => 'Bs 3', 'total' => 'Bs 13', 'promocion' => 'Sin micros'], $guion['precio']);
 
         // La página lo trae también en el comprobante de ejemplo y en el QR

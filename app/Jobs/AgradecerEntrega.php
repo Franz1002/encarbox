@@ -66,7 +66,7 @@ class AgradecerEntrega implements ShouldQueue
         }
 
         try {
-            $api->enviarTexto($paquete->destinatario_telefono, self::mensaje($paquete), $paquete->id);
+            $api->enviarConEnlaces($paquete->destinatario_telefono, self::mensaje($paquete), $paquete->id);
         } catch (Throwable $e) {
             Log::warning("WhatsApp: no se pudo mandar el gracias del paquete {$paquete->codigo}: " . Str::limit($e->getMessage(), 160));
         }

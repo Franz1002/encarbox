@@ -190,7 +190,7 @@ class ProcesadorWebhook
         // Un paquete que ya no está en la oficina (se devolvió al remitente, pasó el plazo de custodia) no se retira ni
         // se lleva: se le dice, y nada cambia. La baja sí vale
         if ($paquete && in_array($paquete->estado, ['devuelto', 'abandonado'], true) && $accion !== 'BAJA') {
-            $this->api->enviarTexto($telefono, $this->yaNoEsta($paquete), $paquete->id);
+            $this->api->enviarConEnlaces($telefono, $this->yaNoEsta($paquete), $paquete->id);
 
             return;
         }
@@ -225,7 +225,7 @@ class ProcesadorWebhook
     private function retiroEnOficina(string $telefono, ?Package $paquete, string $codigo): array
     {
         if ($paquete?->estado === 'entregado') {
-            return $this->api->enviarTexto($telefono, "Su paquete{$codigo} ya fue entregado.", $paquete->id);
+            return $this->api->enviarConEnlaces($telefono, "Su paquete{$codigo} ya fue entregado.", $paquete->id);
         }
 
         if ($paquete && DevolucionDomicilio::puedePasarAOficina($paquete)) {
@@ -238,12 +238,12 @@ class ProcesadorWebhook
         if ($paquete && DevolucionDomicilio::enCamino($paquete)) {
             DevolucionDomicilio::anotarQuePideOficina($paquete);
 
-            return $this->api->enviarTexto($telefono, DevolucionDomicilio::respuestaEnCamino($paquete), $paquete->id);
+            return $this->api->enviarConEnlaces($telefono, DevolucionDomicilio::respuestaEnCamino($paquete), $paquete->id);
         }
 
         // Ya lo había pasado a la oficina (tocó otra vez): lo mismo que la primera vez
         if ($paquete && DevolucionDomicilio::pendiente($paquete) !== null) {
-            return $this->api->enviarTexto($telefono, DevolucionDomicilio::respuestaRecojo($paquete), $paquete->id);
+            return $this->api->enviarConEnlaces($telefono, DevolucionDomicilio::respuestaRecojo($paquete), $paquete->id);
         }
 
         if ($paquete && CobroDomicilio::puedeQuitar($paquete)) {
@@ -252,7 +252,7 @@ class ProcesadorWebhook
             if (in_array($paquete->domicilio_estado, CobroDomicilio::SE_CONFIRMA, true) && ComprobantePago::tiene($paquete)) {
                 DevolucionDomicilio::anotarQuePideOficina($paquete);
 
-                return $this->api->enviarTexto($telefono, DevolucionDomicilio::respuestaPagoEnRevision($paquete), $paquete->id);
+                return $this->api->enviarConEnlaces($telefono, DevolucionDomicilio::respuestaPagoEnRevision($paquete), $paquete->id);
             }
 
             // Sin pagar (o de vuelta en la oficina, "no estaba"): deja de ser a domicilio
@@ -262,7 +262,7 @@ class ProcesadorWebhook
             $paquete->update(['domicilio_estado' => null]);
         }
 
-        return $this->api->enviarTexto($telefono, $this->textoOficina($paquete, $codigo), $paquete?->id);
+        return $this->api->enviarConEnlaces($telefono, $this->textoOficina($paquete, $codigo), $paquete?->id);
     }
 
     /**
@@ -272,7 +272,7 @@ class ProcesadorWebhook
     private function loRecoge(string $telefono, Package $paquete): array
     {
         if (DevolucionDomicilio::pasarAOficina($paquete, 'WhatsApp (el cliente tocó "Sí, lo recojo")')) {
-            return $this->api->enviarTexto($telefono, DevolucionDomicilio::respuestaRecojo($paquete), $paquete->id);
+            return $this->api->enviarConEnlaces($telefono, DevolucionDomicilio::respuestaRecojo($paquete), $paquete->id);
         }
 
         return $this->retiroEnOficina($telefono, $paquete, " {$paquete->codigo}");
@@ -285,15 +285,15 @@ class ProcesadorWebhook
     private function seLoLlevamos(string $telefono, Package $paquete): ?array
     {
         if ($paquete->estado === 'entregado') {
-            return $this->api->enviarTexto($telefono, "Su paquete {$paquete->codigo} ya fue entregado.", $paquete->id);
+            return $this->api->enviarConEnlaces($telefono, "Su paquete {$paquete->codigo} ya fue entregado.", $paquete->id);
         }
 
         if (DevolucionDomicilio::puedePasarAOficina($paquete) || DevolucionDomicilio::enCamino($paquete)) {
-            return $this->api->enviarTexto($telefono, DevolucionDomicilio::respuestaLlevar($paquete), $paquete->id);
+            return $this->api->enviarConEnlaces($telefono, DevolucionDomicilio::respuestaLlevar($paquete), $paquete->id);
         }
 
         if (! $paquete->domicilio) {
-            return $this->api->enviarTexto($telefono, DevolucionDomicilio::respuestaQuiereDomicilio($paquete), $paquete->id);
+            return $this->api->enviarConEnlaces($telefono, DevolucionDomicilio::respuestaQuiereDomicilio($paquete), $paquete->id);
         }
 
         return null;
@@ -309,7 +309,7 @@ class ProcesadorWebhook
     {
         // Eligió recogerlo en la oficina con la entrega pagada: no se rehace solo, lo coordina el personal
         if ($paquete && DevolucionDomicilio::pendiente($paquete) !== null) {
-            return $this->api->enviarTexto($telefono, DevolucionDomicilio::respuestaQuiereDomicilio($paquete), $paquete->id);
+            return $this->api->enviarConEnlaces($telefono, DevolucionDomicilio::respuestaQuiereDomicilio($paquete), $paquete->id);
         }
 
         // Si antes había pedido recogerlo en la oficina (DevolucionDomicilio::aviso), ahora quiere que se lo lleven:
@@ -320,7 +320,7 @@ class ProcesadorWebhook
 
         // Un domicilio que ya está cobrado, pagado o entregado no se empieza de nuevo
         if ($paquete && ($respuesta = $this->domicilioEnMarcha($paquete)) !== null) {
-            return $this->api->enviarTexto($telefono, $respuesta, $paquete->id);
+            return $this->api->enviarConEnlaces($telefono, $respuesta, $paquete->id);
         }
 
         $paquete?->update(['domicilio_estado' => 'esperando_ubicacion']);
@@ -348,7 +348,7 @@ class ProcesadorWebhook
         if ($paquete->estado !== 'pendiente' || $paquete->domicilio || $paquete->domicilio_estado !== 'esperando_ubicacion') {
             $respuesta = $this->domicilioEnMarcha($paquete);
 
-            return $respuesta !== null ? $this->api->enviarTexto($telefono, $respuesta, $paquete->id) : null;
+            return $respuesta !== null ? $this->api->enviarConEnlaces($telefono, $respuesta, $paquete->id) : null;
         }
 
         $anterior = DireccionAnterior::de($paquete);
@@ -377,7 +377,7 @@ class ProcesadorWebhook
         // Como al recibir la referencia: el aviso antes de responderle
         AvisosCelular::avisar('pedido', $paquete);
 
-        return $this->api->enviarTexto($telefono, Respuestas::pedidoMismaDireccion(), $paquete->id);
+        return $this->api->enviarConEnlaces($telefono, Respuestas::pedidoMismaDireccion(), $paquete->id);
     }
 
     /** «Otra dirección»: se le pide la ubicación, como a quien pide su primer domicilio. */
@@ -386,7 +386,7 @@ class ProcesadorWebhook
         if ($paquete->estado !== 'pendiente' || $paquete->domicilio || ! in_array($paquete->domicilio_estado, ['esperando_ubicacion', null], true)) {
             $respuesta = $this->domicilioEnMarcha($paquete);
 
-            return $respuesta !== null ? $this->api->enviarTexto($telefono, $respuesta, $paquete->id) : null;
+            return $respuesta !== null ? $this->api->enviarConEnlaces($telefono, $respuesta, $paquete->id) : null;
         }
 
         $paquete->update(['domicilio_estado' => 'esperando_ubicacion']);
@@ -464,7 +464,7 @@ class ProcesadorWebhook
 
         $registro->update(['package_id' => $paquete->id]);
 
-        $this->api->enviarTexto($registro->telefono, Respuestas::ubicacionRecibida(), $paquete->id);
+        $this->api->enviarConEnlaces($registro->telefono, Respuestas::ubicacionRecibida(), $paquete->id);
 
         return true;
     }
@@ -496,7 +496,7 @@ class ProcesadorWebhook
         AvisosCelular::avisar('pedido', $paquete);
 
         // Sin fecha: el día de entrega se le confirma cuando su pago está verificado
-        $this->api->enviarTexto($registro->telefono, Respuestas::pedidoRegistrado(), $paquete->id);
+        $this->api->enviarConEnlaces($registro->telefono, Respuestas::pedidoRegistrado(), $paquete->id);
 
         return true;
     }
@@ -531,7 +531,7 @@ class ProcesadorWebhook
         AvisosCelular::avisar('comprobante', $paquete);
 
         try {
-            $this->api->enviarTexto($registro->telefono, Respuestas::comprobanteRecibido($paquete->codigo), $paquete->id);
+            $this->api->enviarConEnlaces($registro->telefono, Respuestas::comprobanteRecibido($paquete->codigo), $paquete->id);
         } finally {
             // El archivo se baja al final: si WhatsApp tarda, el cliente ya tiene su respuesta. Y aunque la respuesta
             // falle: el comprobante es lo que el personal tiene que mirar
@@ -569,7 +569,7 @@ class ProcesadorWebhook
             ['package_id' => $paquete?->id, 'origen' => 'boton'],
         );
 
-        return $this->api->enviarTexto(
+        return $this->api->enviarConEnlaces(
             $telefono,
             "Listo, no le enviaremos más avisos por este medio.\n\n"
             . 'Si tiene un paquete pendiente, puede retirarlo en nuestra oficina con su número de paquete y su celular. '
@@ -598,7 +598,7 @@ class ProcesadorWebhook
         }
 
         try {
-            $this->api->enviarTexto($telefono, $texto);
+            $this->api->enviarConEnlaces($telefono, $texto);
         } catch (Throwable $e) {
             Log::warning('WhatsApp respuesta automática: ' . $e->getMessage());
         }

@@ -49,6 +49,9 @@
     var PIN_ROJO = '<svg viewBox="0 0 26 36" aria-hidden="true"><path d="M13 1C6.4 1 1 6.3 1 12.9 1 21.8 13 35 13 35s12-'
         + '13.2 12-22.1C25 6.3 19.6 1 13 1z" fill="#ea4335" stroke="#b3261e"/><circle cx="13" cy="13" r="4.6" '
         + 'fill="#7f1d1d"/></svg>';
+    // El botón que abre una página: una flecha que sale de un cuadro, como el de WhatsApp
+    var ENLACE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"'
+        + ' fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     var PDF = '<svg class="sim-doc__icono" viewBox="0 0 26 32" aria-hidden="true"><path d="M3 0h14l9 9v20a3 3 0 0 1-3 '
         + '3H3a3 3 0 0 1-3-3V3a3 3 0 0 1 3-3z" fill="#e5483d"/><path d="M17 0v6a3 3 0 0 0 3 3h6z" fill="#f4a29b"/>'
         + '<text x="13" y="25" text-anchor="middle" font-size="7.5" font-weight="700" fill="#fff" '
@@ -168,6 +171,26 @@
         return entra(contenido('entra', formatear(texto)));
     }
 
+    // Un mensaje del sistema con el seguimiento en un botón y, si es la oficina, el pin del mapa debajo (EnlacesWhatsapp)
+    function entraConEnlaces(m) {
+        var html = contenido('entra', formatear(m.texto));
+
+        if (m.boton) {
+            html += '<div class="sim-botones"><button type="button" data-enlace>' + ENLACE + '<span>'
+                + escapar(m.boton.texto) + '</span></button></div>';
+        }
+
+        entra(html);
+
+        if (m.oficina) {
+            despues(900, function () {
+                entra('<div class="sim-mapa"><span class="sim-pin">' + PIN_ROJO + '</span></div>'
+                    + '<div class="sim-contenido"><div class="sim-texto"><b>Encarbox</b><br>' + escapar(guion.direccion)
+                    + '<span class="sim-hueco"></span></div>' + marcaHora('entra') + '</div>', 'sim-globo--mapa');
+            });
+        }
+    }
+
     function sale(html, clase) {
         sonar('sale');
         var msj = fila('sale', html, clase);
@@ -224,7 +247,7 @@
             despues(RESPUESTA, pedirUbicacion);
         } else {
             paso = 'fin';
-            despues(RESPUESTA, function () { entraTexto(guion.oficina); });
+            despues(RESPUESTA, function () { entraConEnlaces(guion.oficina); });
         }
     }
 
@@ -288,7 +311,7 @@
                 // «Confirmar pago», también del personal
                 despues(PERSONAL, function () {
                     paso = 'fin';
-                    entraTexto(guion.pagoConfirmado);
+                    entraConEnlaces(guion.pagoConfirmado);
                 });
             });
         }

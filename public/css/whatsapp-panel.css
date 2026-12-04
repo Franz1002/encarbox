@@ -835,6 +835,24 @@ button.wc-dia:focus-visible { outline: 2px solid var(--eb-accent); outline-offse
     text-align: center;
 }
 
+/* El botón que abre una página («Ver mi paquete»): este sí se toca, como en el celular del cliente */
+.wa-botones__boton--enlace {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.3rem;
+    text-decoration: none;
+}
+.wa-botones__boton--enlace:hover { text-decoration: underline; }
+.wa-botones__icono { width: 0.95rem; height: 0.95rem; }
+
+/* Un enlace dentro del texto de un mensaje */
+.wa-globo__texto a {
+    color: var(--eb-accent);
+    text-decoration: underline;
+    overflow-wrap: anywhere;
+}
+
 /* Las palomitas: ✓ enviado, ✓✓ entregado, ✓✓ en azul leído */
 .wa-globo__pie { display: flex; align-items: center; justify-content: flex-end; gap: 0.25rem; }
 .wa-palomitas { display: inline-flex; color: var(--eb-text-muted); }
