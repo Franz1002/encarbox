@@ -3,8 +3,12 @@
 namespace App\Services;
 
 use App\Models\Package;
+use App\Models\Vendedor;
+use App\Support\Telefono;
 use App\Support\DibujoGd;
 use App\Support\NombreYApellido;
+use Endroid\QrCode\QrCode;
+use Endroid\QrCode\Writer\PngWriter;
 use RuntimeException;
 
 /**
@@ -22,7 +26,7 @@ final class TicketImagen
 
     public const ANCHO = 1200;
 
-    public const ALTO = 628;
+    public const ALTO = 820;
 
     private const K = 2;
 
@@ -49,11 +53,11 @@ final class TicketImagen
         self::circulo($imagen, 1060, 90, 260, self::VERDE, 0.10);
 
         self::cabecera($imagen);
-        self::saludo($imagen, $paquete);
+        // Con logo, el saludo deja lugar a su círculo
+        self::saludo($imagen, $paquete, self::logoDelVendedor($imagen, $paquete) ? 520 : 640);
         self::numero($imagen, (string) $paquete->codigo);
+        self::qr($imagen, $paquete);
         self::domicilio($imagen);
-
-        self::textoCentrado($imagen, 'Calle Colombia #235, entre Baptista y España · encarbox.org', 'Medio', 22, self::CLARO, self::ANCHO / 2, 600, 1120, 18);
 
         $final = imagecreatetruecolor(self::ANCHO, self::ALTO);
         imagecopyresampled($final, $imagen, 0, 0, 0, 0, self::ANCHO, self::ALTO, self::ANCHO * self::K, self::ALTO * self::K);
@@ -95,20 +99,46 @@ final class TicketImagen
     }
 
     /** «Hola, María», «Tiene un paquete» grande y, debajo, de quién. */
-    private static function saludo(\GdImage $imagen, Package $paquete): void
+    private static function saludo(\GdImage $imagen, Package $paquete, float $max): void
     {
         $nombre = self::limpio(explode(' ', trim(NombreYApellido::de((string) $paquete->destinatario_nombre)))[0] ?? '');
         $remitente = self::limpio((string) $paquete->remitente_nombre);
 
         if ($nombre !== '') {
-            self::texto($imagen, self::ajustar('Hola, ' . $nombre, 'Medio', 28, 640), 'Medio', 28, self::CLARO, 56, 150);
+            self::texto($imagen, self::ajustar('Hola, ' . $nombre, 'Medio', 28, $max), 'Medio', 28, self::CLARO, 56, 150);
         }
 
-        self::texto($imagen, 'Tiene un paquete', 'Fuerte', 56, self::BLANCO, 56, 208);
+        self::texto($imagen, 'Tiene un paquete', 'Fuerte', $max < 640 ? 49 : 56, self::BLANCO, 56, 208);
 
         if ($remitente !== '') {
-            self::texto($imagen, self::ajustar('Se lo envió ' . $remitente, 'Medio', 28, 640), 'Medio', 28, self::CLARO, 56, 252);
+            self::texto($imagen, self::ajustar('Se lo envió ' . $remitente, 'Medio', 28, $max), 'Medio', 28, self::CLARO, 56, 252);
         }
+    }
+
+    /**
+     * El logo del vendedor que lo envió, en un círculo con borde blanco, si lo tiene. Solo busca: no anota a nadie
+     * (Vendedor::delPaquete lo haría). Si algo falla, la imagen sale sin logo.
+     */
+    private static function logoDelVendedor(\GdImage $imagen, Package $paquete): bool
+    {
+        try {
+            $telefono = Telefono::normalizar($paquete->remitente_telefono);
+            $vendedor = $telefono !== null ? Vendedor::query()->where('telefono', $telefono)->first() : null;
+            $archivo = $vendedor !== null ? LogoVendedor::archivo($vendedor, 'icono-512') : null;
+            $logo = $archivo !== null ? @imagecreatefrompng($archivo) : false;
+        } catch (\Throwable) {
+            $logo = false;
+        }
+
+        if ($logo === false) {
+            return false;
+        }
+
+        self::circulo($imagen, 652, 204, 52, self::BLANCO);
+        self::enCirculo($imagen, $logo, 652, 204, 48);
+        imagedestroy($logo);
+
+        return true;
     }
 
     /** La tarjeta blanca con el número de paquete, grande: lo que dice al recogerlo. */
@@ -121,20 +151,43 @@ final class TicketImagen
         self::texto($imagen, 'Díganos este número y su celular al recogerlo.', 'Medio', 21, self::TINTA_2, 92, 496);
     }
 
-    /** A la derecha: que se lo podemos llevar, con el botón de abajo. */
+    /**
+     * A la derecha, el QR en su tarjeta blanca. El borde blanco es el margen que pide el lector: con menos de unos
+     * 28 px arriba, la imagen entera no se leía (se probó con qr-scanner, el lector de «Escanear»). Si no se puede armar,
+     * la tarjeta queda con el número: la imagen sale igual.
+     */
+    private static function qr(\GdImage $imagen, Package $paquete): void
+    {
+        self::rectangulo($imagen, 728, 112, 416, 418, 28, self::BLANCO);
+
+        try {
+            $png = (new PngWriter())->write(new QrCode(data: $paquete->qrDelTicket(), size: 600, margin: 0))->getString();
+            $qr = @imagecreatefromstring($png);
+        } catch (\Throwable) {
+            $qr = false;
+        }
+
+        if ($qr !== false) {
+            imagecopyresampled($imagen, $qr, 768 * self::K, 140 * self::K, 0, 0, 336 * self::K, 336 * self::K, imagesx($qr), imagesy($qr));
+            imagedestroy($qr);
+        }
+
+        self::textoCentrado($imagen, 'Muéstrelo al recogerlo', 'Fuerte', 21, self::TINTA_2, 936, 514, 380);
+    }
+
+    /** Abajo, a todo el ancho: que se lo podemos llevar, con el botón de abajo. */
     private static function domicilio(\GdImage $imagen): void
     {
-        self::rectangulo($imagen, 736, 160, 408, 366, 28, self::VERDE, 0.14);
-        self::rectangulo($imagen, 736, 160, 408, 8, 4, self::VERDE);
+        self::rectangulo($imagen, 56, 566, 1088, 206, 28, self::VERDE, 0.14);
+        self::rectangulo($imagen, 56, 566, 1088, 8, 4, self::VERDE);
 
-        self::texto($imagen, '¿Prefiere no venir?', 'Fuerte', 34, self::BLANCO, 768, 230);
-        self::texto($imagen, 'Se lo llevamos', 'Fuerte', 34, self::VERDE, 768, 274);
-        self::texto($imagen, 'a su casa.', 'Fuerte', 34, self::VERDE, 768, 318);
+        self::texto($imagen, '¿Prefiere no venir?', 'Fuerte', 44, self::BLANCO, 96, 650);
+        self::texto($imagen, 'Se lo llevamos a su casa.', 'Fuerte', 44, self::VERDE, 96, 708);
 
-        self::rectangulo($imagen, 768, 372, 344, 64, 32, self::VERDE);
-        self::textoCentrado($imagen, 'Quiero domicilio', 'Fuerte', 28, self::AZUL, 768 + 172, 414, 312);
+        self::rectangulo($imagen, 728, 604, 380, 76, 38, self::VERDE);
+        self::textoCentrado($imagen, 'Quiero domicilio', 'Fuerte', 32, self::AZUL, 728 + 190, 654, 340);
 
-        self::texto($imagen, 'Toque el botón de abajo', 'Medio', 22, self::CLARO, 768, 480);
-        self::texto($imagen, 'en este mensaje.', 'Medio', 22, self::CLARO, 768, 508);
+        self::textoCentrado($imagen, 'Toque el botón de abajo', 'Medio', 22, self::CLARO, 728 + 190, 722, 400);
+        self::textoCentrado($imagen, 'en este mensaje.', 'Medio', 22, self::CLARO, 728 + 190, 750, 400);
     }
 }

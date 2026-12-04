@@ -122,9 +122,57 @@ class AvisoPlantillasNuevasTest extends TestCase
 
         $png = \App\Services\TicketImagen::png($paquete);
 
-        // 1,91 a 1: WhatsApp la muestra entera arriba del aviso
-        $this->assertSame([1200, 628], array_slice(getimagesizefromstring($png), 0, 2));
+        // Más alta que 1,91 a 1 desde que lleva el QR y el domicilio abajo
+        $this->assertSame([1200, 820], array_slice(getimagesizefromstring($png), 0, 2));
         $this->assertSame('Encarbox-' . $paquete->codigo . '.png', \App\Services\TicketImagen::nombreArchivo($paquete));
+    }
+
+    public function test_la_plantilla_con_imagen_tiene_su_propio_texto(): void
+    {
+        $definiciones = PlantillasNuevas::definiciones('pdf', 'imagen');
+        $cuerpo = fn (string $nombre): string => collect($definiciones[$nombre]['components'])->firstWhere('type', 'BODY')['text'];
+
+        // Las aprobadas siguen con su texto; la de imagen, con el suyo: un auto, sin repetir lo de la imagen y con el QR
+        $this->assertSame(PlantillasNuevas::CUERPO, $cuerpo(PlantillasNuevas::AVISO_PDF));
+        $this->assertSame(PlantillasNuevas::CUERPO, $cuerpo(PlantillasNuevas::AVISO_TEXTO));
+        $this->assertSame(PlantillasNuevas::CUERPO_IMAGEN, $cuerpo(PlantillasNuevas::AVISO_IMAGEN));
+        $this->assertStringContainsString('🚗', PlantillasNuevas::CUERPO_IMAGEN);
+        $this->assertStringNotContainsString('🛵', PlantillasNuevas::CUERPO_IMAGEN);
+        $this->assertStringContainsString('Muestre el QR de la imagen', PlantillasNuevas::CUERPO_IMAGEN);
+
+        // Las mismas variables que la de antes, así el envío no cambia; y sin «código», que Meta rechaza
+        preg_match_all('/\{\{(\w+)\}\}/', PlantillasNuevas::CUERPO_IMAGEN, $variables);
+        $this->assertEqualsCanonicalizing(array_keys(PlantillasNuevas::EJEMPLOS), $variables[1]);
+        $this->assertStringNotContainsStringIgnoringCase('código', PlantillasNuevas::CUERPO_IMAGEN);
+    }
+
+    public function test_la_imagen_lleva_el_logo_del_vendedor_si_lo_tiene(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('local');
+        $paquete = $this->paquete(['remitente_nombre' => 'Tienda Sol', 'remitente_telefono' => '+59170000099']);
+        $centro = function (string $png): array {
+            $imagen = imagecreatefromstring($png);
+            $c = imagecolorat($imagen, 652, 204);
+
+            return [($c >> 16) & 0xFF, ($c >> 8) & 0xFF, $c & 0xFF];
+        };
+
+        // Sin vendedor con logo, ahí está el fondo azul
+        $this->assertSame([0, 17, 71], $centro(\App\Services\TicketImagen::png($paquete)));
+
+        // Un logo rojo: el centro del círculo queda rojo
+        $logo = imagecreatetruecolor(300, 300);
+        imagefill($logo, 0, 0, imagecolorallocate($logo, 255, 255, 255));
+        imagefilledrectangle($logo, 60, 60, 239, 239, imagecolorallocate($logo, 220, 30, 40));
+        ob_start();
+        imagepng($logo);
+        $vendedor = \App\Models\Vendedor::anotar('+59170000099', 'Tienda Sol');
+        \App\Services\LogoVendedor::guardar($vendedor, \Illuminate\Http\UploadedFile::fake()->createWithContent('logo.png', (string) ob_get_clean()));
+
+        [$r, $g, $b] = $centro(\App\Services\TicketImagen::png($paquete));
+        $this->assertGreaterThan(180, $r);
+        $this->assertLessThan(80, $g);
+        $this->assertLessThan(90, $b);
     }
 
     public function test_mientras_meta_no_aprueba_la_imagen_sigue_el_pdf(): void

@@ -29,9 +29,10 @@ class WhatsappCrearPlantillas extends Command
 
     public function handle(CloudApi $api): int
     {
-        $this->line('El texto, como le llegaría a un cliente:');
+        // El de la plantilla con imagen, la última que se sumó (las de PDF y de texto ya están aprobadas)
+        $this->line('El texto de ' . PlantillasNuevas::AVISO_IMAGEN . ', como le llegaría a un cliente, debajo de la imagen:');
         $this->newLine();
-        $this->line(PlantillasNuevas::textoDeEjemplo());
+        $this->line(PlantillasNuevas::textoDeEjemplo(PlantillasNuevas::AVISO_IMAGEN));
         $this->newLine();
         $this->line(PlantillasNuevas::PIE);
         $this->line('Botones: ' . implode(' · ', PlantillasNuevas::BOTONES));
