@@ -128,3 +128,36 @@
 .leaflet-dragging .ubi-pin {
     cursor: grabbing;
 }
+
+/* Después de guardar: que se lo confirmamos por WhatsApp */
+.ubi-listo {
+    font-weight: 700;
+}
+
+/* En la demo: lo que le llegaría por WhatsApp, como un globo del chat */
+.ubi-demo {
+    margin-top: 16px;
+    padding: 12px 14px;
+    border: 2px dashed var(--linea);
+    border-radius: 14px;
+    background: var(--papel);
+    color: var(--tinta);
+    text-align: left;
+}
+
+.ubi-demo__titulo {
+    margin: 0 0 8px;
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--tinta-2);
+}
+
+.ubi-demo__mensaje {
+    margin: 0 0 8px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #dcf8c6;
+    color: #111;
+    font-size: 0.95rem;
+    line-height: 1.4;
+}

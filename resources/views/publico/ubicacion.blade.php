@@ -16,6 +16,8 @@
 @php
     $v = fn (string $archivo) => asset($archivo) . '?v=' . filemtime(public_path($archivo));
     $resultado = session('ubicacion_resultado');
+    $porWhatsapp = (bool) session('ubicacion_whatsapp');
+    $demoWhatsapp = (array) session('ubicacion_demo', []);
     $s = config('encarbox.sitio');
     $hablar = $paquete ? 'https://wa.me/' . $s['whatsapp'] . '?text=' . rawurlencode('Hola, quiero cambiar el lugar de entrega de mi paquete ' . $paquete->codigo . '.') : null;
     $punto = old('lat') && old('lng') ? ['lat' => (float) old('lat'), 'lng' => (float) old('lng')] : $punto;
@@ -33,6 +35,10 @@
 
 @if ($modo === 'marcar')
     @push('guiones')
+        @if ($mapbox)
+            {{-- El mapa de Mapbox (solo las calles), si está en uso: mapa-encarbox.js lo lee al crear el mapa --}}
+            <script>window.EncarboxMapbox = @js($mapbox);</script>
+        @endif
         <script src="{{ $v('vendor/leaflet/leaflet.js') }}" defer></script>
         <script src="{{ $v('js/mapa-encarbox.js') }}" defer></script>
         <script type="application/json" id="ubi-datos">@json(['oficina' => config('encarbox.oficina'), 'punto' => $punto])</script>
@@ -67,7 +73,18 @@
             <p>Mientras marcaba el lugar, le enviamos el costo de la entrega. Si necesita cambiar el lugar, escríbanos por WhatsApp.</p>
         @elseif ($resultado)
             <h1>{{ $resultado === 'pedido' ? '¡Listo! Guardamos su lugar de entrega' : '¡Listo! Cambiamos su lugar de entrega' }}</h1>
+            @if ($porWhatsapp)
+                <p class="ubi-listo">✓ También se lo confirmamos en su WhatsApp, con el lugar marcado.</p>
+            @endif
             <p>Antes de la entrega le confirmaremos el costo por WhatsApp. Si se equivocó, puede mover el punto y guardarlo otra vez.</p>
+            @if ($demoWhatsapp !== [])
+                <div class="ubi-demo">
+                    <p class="ubi-demo__titulo">Demo · Esto le llegaría por WhatsApp</p>
+                    @foreach ($demoWhatsapp as $texto)
+                        <p class="ubi-demo__mensaje">{!! nl2br(e($texto)) !!}</p>
+                    @endforeach
+                </div>
+            @endif
         @else
             <h1>¿Dónde le llevamos su paquete?</h1>
             <p>Mueva el punto hasta su casa o toque «Usar mi ubicación». Después escriba una referencia y confirme.</p>

@@ -125,32 +125,44 @@ class MarcarUbicacion
             AvisosCelular::avisar('pedido', $paquete);
         }
 
-        self::responder($paquete, $resultado);
-
         return $resultado;
     }
 
     /**
-     * Se lo confirma por WhatsApp, como si lo hubiera mandado por ahí: solo si escribió en las últimas 24 horas
-     * (gratis) y no pidió la baja. Si no sale, la página ya se lo dijo.
+     * Se lo confirma por WhatsApp, para que sepa que nos llegó: el texto con su referencia y, debajo, el pin del lugar
+     * que marcó. Solo si escribió en las últimas 24 horas (gratis: lo normal, porque acaba de tocar «Quiero domicilio»)
+     * y no pidió la baja. Devuelve si salió el texto, para que la página lo diga; si no salió, la página igual le
+     * dice que lo guardamos.
      */
-    private static function responder(Package $paquete, string $resultado): void
+    public static function confirmar(Package $paquete, string $resultado): bool
     {
         $telefono = (string) $paquete->destinatario_telefono;
 
-        if (! config('encarbox.whatsapp_api_enabled') || ! CobroWhatsapp::puedeResponder($telefono)
-            || WhatsappBaja::estaDeBaja($telefono)) {
-            return;
+        if ($resultado === 'no_se_puede' || ! config('encarbox.whatsapp_api_enabled')
+            || ! CobroWhatsapp::puedeResponder($telefono) || WhatsappBaja::estaDeBaja($telefono)) {
+            return false;
+        }
+
+        $referencia = self::referencia($paquete);
+        $api = app(CloudApi::class);
+
+        try {
+            $api->enviarTexto($telefono, Respuestas::lugarMarcado((string) $paquete->codigo, $referencia, $resultado === 'corregido'), $paquete->id);
+        } catch (Throwable $e) {
+            Log::warning('WhatsApp: no salió la confirmación de la ubicación marcada en el mapa (' . $paquete->codigo . '): ' . $e->getMessage());
+
+            return false;
         }
 
         try {
-            app(CloudApi::class)->enviarConEnlaces(
-                $telefono,
-                $resultado === 'pedido' ? Respuestas::pedidoRegistrado() : Respuestas::ubicacionCorregida($paquete->codigo),
-                $paquete->id,
-            );
+            // WhatsApp corta la dirección del pin: la referencia va entera en el texto de arriba
+            $api->enviarUbicacion($telefono, (float) $paquete->domicilio_lat, (float) $paquete->domicilio_lng,
+                'Lugar de entrega', mb_strimwidth($referencia, 0, 100, '…'), $paquete->id);
         } catch (Throwable $e) {
-            Log::warning('WhatsApp: no salió la confirmación de la ubicación marcada en el mapa (' . $paquete->codigo . '): ' . $e->getMessage());
+            // El texto ya le dijo que nos llegó: sin el pin, igual sabe
+            Log::warning('WhatsApp: no salió el pin del lugar marcado en el mapa (' . $paquete->codigo . '): ' . $e->getMessage());
         }
+
+        return true;
     }
 }

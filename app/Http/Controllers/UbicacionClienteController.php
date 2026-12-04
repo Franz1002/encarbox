@@ -3,8 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Models\Package;
+use App\Models\WhatsappMensaje;
 use App\Services\MarcarUbicacion;
 use App\Services\Recojos;
+use App\Services\UsoMapas;
+use App\Support\Demo;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -60,9 +63,26 @@ class UbicacionClienteController extends Controller
             return $volver->withErrors($errores)->withInput();
         }
 
-        $resultado = MarcarUbicacion::guardar($paquete, (float) $lat, (float) $lng, $referencia);
+        // En la demo nada sale a Meta: lo que le llegaría por WhatsApp se muestra en la misma página, porque el
+        // cliente no tiene la pantalla del panel donde la demo lo enseña (App\Support\Demo)
+        $ultimoAntes = Demo::activo() ? (int) WhatsappMensaje::max('id') : 0;
 
-        return $volver->with('ubicacion_resultado', $resultado);
+        $resultado = MarcarUbicacion::guardar($paquete, (float) $lat, (float) $lng, $referencia);
+        $whatsapp = MarcarUbicacion::confirmar($paquete->refresh(), $resultado);
+
+        $volver = $volver->with('ubicacion_resultado', $resultado)->with('ubicacion_whatsapp', $whatsapp);
+
+        if (Demo::activo()) {
+            $volver->with('ubicacion_demo', WhatsappMensaje::query()
+                ->where('id', '>', $ultimoAntes)
+                ->where('direccion', 'saliente')
+                ->orderBy('id')
+                ->get(['payload'])
+                ->map(fn (WhatsappMensaje $m): string => Demo::textoDelMensaje((array) $m->payload))
+                ->all());
+        }
+
+        return $volver;
     }
 
     /** El paquete, solo con la firma buena y sin vencer. */
@@ -77,7 +97,17 @@ class UbicacionClienteController extends Controller
 
     private function vista(string $modo, ?Package $paquete, int $estado = 200): Response
     {
+        // El mapa de Mapbox, más fácil de leer que el propio, si está en uso (con la clave, el interruptor de
+        // «Uso de mapas» y sin pasar el corte del mes). Es una carga por cada vez que se abre: se cuenta aquí, al
+        // dibujar la página, y no con un aviso desde el navegador, que una página pública no debe poder sumar
+        $mapbox = $modo === 'marcar' ? UsoMapas::paraElCliente() : null;
+
+        if ($mapbox !== null) {
+            UsoMapas::sumar(UsoMapas::MAPBOX);
+        }
+
         return response()->view('publico.ubicacion', [
+            'mapbox' => $mapbox,
             'modo' => $modo,
             'paquete' => $paquete,
             'referencia' => $paquete ? MarcarUbicacion::referencia($paquete) : '',
