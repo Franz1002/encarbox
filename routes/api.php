@@ -11,4 +11,6 @@ Route::prefix('impresion')->middleware('throttle:120,1')->group(function () {
     Route::post('{impresion}/resultado', [ImpresionController::class, 'resultado'])
         ->whereNumber('impresion')
         ->name('impresion.resultado');
+    // La lista para trabajar sin internet (App\Services\Contingencia), que la PC guarda cada 5 minutos
+    Route::post('contingencia', [ImpresionController::class, 'contingencia'])->name('impresion.contingencia');
 });
