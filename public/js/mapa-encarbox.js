@@ -72,6 +72,10 @@ window.MapaEncarbox = (function () {
         return out;
     }
 
+    // Lo más cerca que se acerca (5 de diciembre, a pedido de Franz: hasta 17 se veía una cuadra; con 19, una casa).
+    // Los datos propios tienen la precisión de un metro y Mapbox llega a 22, así que los dos aguantan.
+    var MAX_ZOOM = 19;
+
     var CLASES = ['minor', 'tertiary', 'secondary', 'primary', 'trunk'];
     var ANCHO = {
         minor: [0.4, 0.55, 0.8, 1.5, 2.8, 5, 9],
@@ -98,7 +102,10 @@ window.MapaEncarbox = (function () {
             radio: null,
             limites: true,
             distritos: false,
-            alTocar: null
+            alTocar: null,
+            // El botón de pantalla completa (5 de diciembre, a pedido de Franz). true: agranda el mapa; un elemento:
+            // agranda ese (el mapa con lo que lleva encima, como la ficha del Mapa de domicilios); false: sin botón
+            pantallaCompleta: true
         }, opciones || {});
 
         el.classList.add('mapa-encarbox');
@@ -184,7 +191,7 @@ window.MapaEncarbox = (function () {
         var FRENO_EN_EL_BORDE = 0.85;
 
         var map = L.map(cont, L.extend({
-            zoomControl: false, minZoom: 11, maxZoom: 17, zoomSnap: 1,
+            zoomControl: false, minZoom: 11, maxZoom: MAX_ZOOM, zoomSnap: 1,
             maxBounds: L.latLngBounds([bb[0] - 0.06, bb[1] - 0.1], [bb[2] + 0.06, bb[3] + 0.1]),
             maxBoundsViscosity: FRENO_EN_EL_BORDE, zoomAnimation: !reducido, fadeAnimation: !reducido
         }, GIRA ? {
@@ -258,6 +265,80 @@ window.MapaEncarbox = (function () {
         });
         new BotonOficina().addTo(map);
 
+        // ── Pantalla completa ──
+        // El mapa (o lo que se pidió con pantallaCompleta) pasa a cubrir toda la ventana con CSS (.me-completa), por
+        // debajo de las ventanas de Filament (z-index 40): así «Cobrar» o «Confirmar pago» se siguen viendo encima. Si el
+        // navegador deja, además se pide la pantalla completa de verdad para toda la página (sin la barra del navegador):
+        // de un elemento solo, esas ventanas, que están en otro lado de la página, no se verían.
+        // Se sale con el mismo botón, Escape o el gesto de atrás del celular (por eso deja una marca en el historial).
+        var completa = { abierta: false, boton: null, caja: null };
+        var htmlRaiz = document.documentElement;
+        var completaQuieta = function () { setTimeout(function () { map.invalidateSize(); }, 60); };
+        var completaBoton = function () {
+            if (!completa.boton) return;
+            var t = completa.abierta ? 'Salir de pantalla completa' : 'Pantalla completa';
+            completa.boton.title = t;
+            completa.boton.setAttribute('aria-label', t);
+            completa.boton.setAttribute('aria-pressed', completa.abierta ? 'true' : 'false');
+            completa.boton.innerHTML = completa.abierta
+                ? '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 4v5H4"/><path d="M15 4v5h5"/><path d="M9 20v-5H4"/><path d="M15 20v-5h5"/></svg>'
+                : '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 9V4h5"/><path d="M20 9V4h-5"/><path d="M4 15v5h5"/><path d="M20 15v5h-5"/></svg>';
+        };
+        var completaCerrarYa = function () {
+            if (!completa.abierta) return;
+            completa.abierta = false;
+            completa.caja.classList.remove('me-completa');
+            htmlRaiz.classList.remove('me-completa-abierta');
+            if (document.fullscreenElement === htmlRaiz && document.exitFullscreen) {
+                document.exitFullscreen().catch(function () { /* ya estaba fuera */ });
+            }
+            completaBoton();
+            completaQuieta();
+        };
+        var completaCerrar = function () {
+            if (!completa.abierta) return;
+            // Si dejó su marca en el historial, se sale yendo atrás (popstate la cierra): así el gesto de atrás
+            // que venga después no se come una página
+            if (history.state && history.state.ebMapaCompleto) history.back();
+            else completaCerrarYa();
+        };
+        var completaAbrir = function () {
+            if (completa.abierta) return;
+            completa.abierta = true;
+            completa.caja.classList.add('me-completa');
+            htmlRaiz.classList.add('me-completa-abierta');
+            try { history.pushState(Object.assign({}, history.state || {}, { ebMapaCompleto: true }), ''); } catch (e) { /* sin historial */ }
+            if (htmlRaiz.requestFullscreen && !document.fullscreenElement) {
+                htmlRaiz.requestFullscreen().catch(function () { /* el navegador no lo permite: queda la del CSS */ });
+            }
+            completaBoton();
+            completaQuieta();
+        };
+        var completaAtras = function () { if (completa.abierta) completaCerrarYa(); };
+        var completaTecla = function (e) { if (e.key === 'Escape' && completa.abierta) completaCerrar(); };
+        // Escape (o el sistema) sacó la pantalla completa del navegador: el mapa vuelve a su lugar
+        var completaFuera = function () { if (completa.abierta && !document.fullscreenElement) completaCerrar(); };
+
+        if (o.pantallaCompleta) {
+            completa.caja = o.pantallaCompleta.nodeType === 1 ? o.pantallaCompleta : el;
+            var BotonCompleta = L.Control.extend({
+                options: { position: 'topright' },
+                onAdd: function () {
+                    var div = L.DomUtil.create('div', 'leaflet-bar');
+                    completa.boton = L.DomUtil.create('button', 'me-completa-btn', div);
+                    completa.boton.type = 'button';
+                    completaBoton();
+                    L.DomEvent.disableClickPropagation(div);
+                    L.DomEvent.on(completa.boton, 'click', function () { if (completa.abierta) completaCerrar(); else completaAbrir(); });
+                    return div;
+                }
+            });
+            new BotonCompleta().addTo(map);
+            window.addEventListener('popstate', completaAtras);
+            document.addEventListener('keydown', completaTecla);
+            document.addEventListener('fullscreenchange', completaFuera);
+        }
+
         // Con el giro, los paneles propios van dentro de los del complemento: los dibujos (calles, límites, zonas)
         // en el que gira; los textos y las marcas en el que no, para que se sigan leyendo derechos
         [['base', 210, true], ['limites', 300, true], ['zonas', 350, true], ['etiquetas', 450, false], ['marcas', 620, false]].forEach(function (p) {
@@ -317,13 +398,16 @@ window.MapaEncarbox = (function () {
 
         function estiloBase() {
             var z = map.getZoom(), i = Math.max(0, Math.min(6, z - 11));
+            // Más allá de 17 las tablas no siguen: cada paso más cerca, las calles y los ríos el doble de anchos
+            // (una calle mide lo mismo en metros, y a cada paso un metro ocupa el doble en la pantalla)
+            var mas = z > 17 ? Math.pow(2, z - 17) : 1;
             parques.setStyle({ fillColor: T.park });
             agua.setStyle({ fillColor: T.water });
             Object.keys(rios).forEach(function (c) {
-                rios[c].setStyle({ color: T.waterway, weight: ANCHO_RIO[c][i], opacity: c === 'river' ? 1 : 0.85 });
+                rios[c].setStyle({ color: T.waterway, weight: ANCHO_RIO[c][i] * mas, opacity: c === 'river' ? 1 : 0.85 });
             });
             CLASES.forEach(function (c) {
-                var w = ANCHO[c][i];
+                var w = ANCHO[c][i] * mas;
                 var bajo = c === 'minor' ? z <= 13 : z <= 12;
                 vias[c].borde.setStyle({ color: bajo ? T.roadLo : (c === 'minor' ? T.roadCase : T.roadCaseMajor), weight: bajo ? w : w + 2, opacity: 1 });
                 vias[c].relleno.setStyle({ color: T.road[c], weight: w, opacity: bajo ? 0 : 1 });
@@ -1166,7 +1250,20 @@ window.MapaEncarbox = (function () {
                 if (si) { distritos.addTo(map); distritosEt.addTo(map); } else { map.removeLayer(distritos); map.removeLayer(distritosEt); }
             },
             mostrarLimites: function (si) { if (si) limites.addTo(map); else map.removeLayer(limites); },
+            // La pantalla completa: abrirla, cerrarla y saber si está abierta
+            pantallaCompleta: function (si) {
+                if (si === undefined) return completa.abierta;
+                if (!completa.caja) return false;
+                if (si) completaAbrir(); else completaCerrar();
+                return completa.abierta;
+            },
             destruir: function () {
+                if (completa.caja) {
+                    completaCerrarYa();
+                    window.removeEventListener('popstate', completaAtras);
+                    document.removeEventListener('keydown', completaTecla);
+                    document.removeEventListener('fullscreenchange', completaFuera);
+                }
                 obs.disconnect();
                 if (ro) ro.disconnect();
                 clearTimeout(esperaGL);

@@ -241,6 +241,8 @@ window.miRuta = function (cfg) {
                 datos: cfg.datos,
                 oficina: cfg.oficina,
                 anillos: [],
+                // Mi ruta ya tiene su propio «mapa grande», con la hoja de la parada
+                pantallaCompleta: false,
             }).then(function (m) {
                 mapa = m;
                 capa = m.capa('paquetes');
