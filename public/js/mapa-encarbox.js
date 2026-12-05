@@ -72,9 +72,10 @@ window.MapaEncarbox = (function () {
         return out;
     }
 
-    // Lo más cerca que se acerca (5 de diciembre, a pedido de Franz: hasta 17 se veía una cuadra; con 19, una casa).
+    // Lo más cerca que se acerca (5 de diciembre, a pedido de Franz: hasta 17 se veía una cuadra; pidió más, y después
+    // «aún más»: con 21, la puerta de una casa).
     // Los datos propios tienen la precisión de un metro y Mapbox llega a 22, así que los dos aguantan.
-    var MAX_ZOOM = 19;
+    var MAX_ZOOM = 21;
 
     var CLASES = ['minor', 'tertiary', 'secondary', 'primary', 'trunk'];
     var ANCHO = {

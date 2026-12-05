@@ -35,9 +35,9 @@ class MapaPantallaCompletaTest extends TestCase
         $this->assertMatchesRegularExpression('/\.me-completa \{[^}]*z-index: 39/s', $css);
     }
 
-    public function test_se_acerca_hasta_19(): void
+    public function test_se_acerca_hasta_21(): void
     {
-        $this->assertStringContainsString('var MAX_ZOOM = 19;', $this->js('mapa-encarbox.js'));
+        $this->assertStringContainsString('var MAX_ZOOM = 21;', $this->js('mapa-encarbox.js'));
         $this->assertStringContainsString('maxZoom: MAX_ZOOM', $this->js('mapa-encarbox.js'));
     }
 }
