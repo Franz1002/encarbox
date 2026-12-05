@@ -229,11 +229,13 @@
 
 .eb-tarifas-nota {
     display: block;
+}
 
 /* Las sugerencias del remitente (vendedores) debajo de su nombre; la lista va en <body> */
 .eb-remitentes {
     position: absolute;
-    z-index: 45;
+    /* Encima de las ventanas de Filament (Recojo grande la usa en una) */
+    z-index: 60;
     margin: 0;
     padding: 0.25rem;
     list-style: none;

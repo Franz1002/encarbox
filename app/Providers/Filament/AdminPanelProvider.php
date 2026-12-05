@@ -135,6 +135,8 @@ class AdminPanelProvider extends PanelProvider
                 scopes: [
                     \App\Filament\Resources\PackageResource\Pages\CreatePackage::class,
                     \App\Filament\Resources\PackageResource\Pages\EditPackage::class,
+                    // Recojo grande: las sugerencias de vendedores al anotar quién los trae
+                    \App\Filament\Pages\RecojoGrande::class,
                 ],
             )
             ->renderHook(

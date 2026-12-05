@@ -1,0 +1,43 @@
+/* Paquetes → Recojo grande (App\Filament\Pages\RecojoGrande). Colores del panel (--eb-…), así sigue el tema claro y el
+   oscuro. */
+.eb-recojo { display: grid; gap: 1rem; }
+.eb-recojo__intro, .eb-recojo__vacio { color: var(--eb-text-muted); margin: 0; max-width: 60rem; }
+.eb-recojo__tarjeta {
+  background: var(--eb-surface);
+  border: 1px solid var(--eb-border);
+  border-radius: .75rem;
+  padding: 1rem;
+  display: grid;
+  gap: .75rem;
+}
+.eb-recojo__cabeza { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; }
+.eb-recojo__nombre { font-size: 1.15rem; font-weight: 700; color: var(--eb-text); margin: 0; }
+.eb-recojo__datos { color: var(--eb-text-muted); font-size: .875rem; margin: .15rem 0 0; }
+.eb-recojo__cuenta { margin: 0; color: var(--eb-text-muted); text-align: right; line-height: 1.1; }
+.eb-recojo__cuenta strong { font-size: 2rem; color: var(--eb-text); }
+.eb-recojo__cuenta span { display: block; font-size: .8rem; }
+.eb-recojo__barra { height: .5rem; border-radius: 999px; background: var(--eb-track); overflow: hidden; }
+.eb-recojo__barra span { display: block; height: 100%; background: var(--eb-success); transition: width .3s; }
+.eb-recojo__ojo { margin: 0; color: var(--eb-danger); font-size: .875rem; }
+.eb-recojo__tandas { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.eb-recojo__etiqueta { color: var(--eb-text); font-weight: 600; margin-right: .25rem; }
+.eb-recojo__tanda {
+  min-width: 3.25rem;
+  padding: .55rem .9rem;
+  text-align: center;
+  font-weight: 700;
+  font-size: 1.05rem;
+  border-radius: .5rem;
+  background: var(--eb-accent);
+  color: #fff;
+  text-decoration: none;
+}
+.eb-recojo__tanda:hover, .eb-recojo__tanda:focus-visible { filter: brightness(1.1); }
+.eb-recojo__ultimos summary { cursor: pointer; color: var(--eb-text-muted); font-size: .875rem; }
+.eb-recojo__ultimos ul, .eb-recojo__terminados ul { margin: .5rem 0 0; padding-left: 1.1rem; color: var(--eb-text); font-size: .875rem; }
+.eb-recojo__pie { display: flex; justify-content: flex-end; }
+.eb-recojo__terminados h3 { margin: 0; font-weight: 600; color: var(--eb-text-muted); font-size: .9rem; }
+@media (max-width: 640px) {
+  .eb-recojo__cuenta { text-align: left; }
+  .eb-recojo__tanda { flex: 1; }
+}

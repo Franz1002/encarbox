@@ -21,6 +21,9 @@ use App\Support\Exito;
 use App\Support\CasillerosDelRegistro;
 use App\Support\OpcionesRegistro;
 use App\Services\DevolucionesVendedora;
+use App\Services\RecojosGrandes;
+use App\Models\RecojoGrande;
+use App\Filament\Pages\RecojoGrande as PaginaRecojoGrande;
 use App\Support\Permisos;
 use App\Support\Telefono;
 use Filament\Actions\Action;
@@ -53,6 +56,16 @@ class CreatePackage extends CreateRecord
     private bool $esDevolucion = false;
 
     private bool $comprobantePorWhatsapp = false;
+
+    /**
+     * Una tanda de un recojo grande (App\Services\RecojosGrandes): el remitente es el del recojo, los paquetes van a su
+     * recibo y solo salen los talones; el comprobante, al terminar el recojo. Bloqueada: la pone el servidor al abrir.
+     */
+    #[Locked]
+    public ?int $recojoId = null;
+
+    /** Los paquetes que guardó este registro (en un recojo grande, solo los de la tanda; si no, los del recibo). */
+    private array $idsRegistrados = [];
 
     /**
      * ¿El casillero de este registro es automático (la lista "Automático: B4") o escrito a mano? Se decide al abrir la
@@ -88,7 +101,52 @@ class CreatePackage extends CreateRecord
 
         parent::mount();
 
+        $this->empezarTanda();
         $this->retomarCaptura();
+    }
+
+    public function getTitle(): string
+    {
+        $recojo = $this->recojo();
+
+        return $recojo !== null ? 'Tanda · ' . $recojo->remitente_nombre : parent::getTitle();
+    }
+
+    /** El recojo grande de esta tanda, si es una (y sigue abierto). */
+    public function recojo(): ?RecojoGrande
+    {
+        return $this->recojoId ? RecojoGrande::find($this->recojoId) : null;
+    }
+
+    /**
+     * Desde «Recojo grande»: ?recojo=7&tanda=5 abre el registro con el remitente del recojo y 5 paquetes en blanco (la
+     * tarifa, la del primero, como al agregar uno). Un recojo terminado o que no existe abre un registro normal.
+     */
+    private function empezarTanda(): void
+    {
+        $id = (int) request()->query('recojo', 0);
+        $recojo = $id > 0 ? RecojoGrande::find($id) : null;
+
+        if ($recojo === null || ! $recojo->abierto()) {
+            return;
+        }
+
+        $this->recojoId = $recojo->id;
+        $tanda = (int) request()->query('tanda', 1);
+        $tanda = in_array($tanda, RecojosGrandes::TANDAS, true) ? $tanda : 1;
+
+        $this->data['remitente_nombre'] = $recojo->remitente_nombre;
+        $this->data['remitente_telefono'] = Telefono::corto($recojo->remitente_telefono);
+        $this->data['es_devolucion'] = false;
+
+        $items = array_filter((array) ($this->data['paquetes'] ?? []), 'is_array');
+        $modelo = reset($items) ?: [];
+
+        for ($i = count($items); $i < $tanda; $i++) {
+            $items[(string) Str::uuid()] = $modelo;
+        }
+
+        $this->data['paquetes'] = $items;
     }
 
     public function create(bool $another = false): void
@@ -109,11 +167,31 @@ class CreatePackage extends CreateRecord
         $this->imprimirComprobante = (bool) ($data['imprimir_comprobante'] ?? true);
         $this->comprobantePorWhatsapp = (bool) ($data['comprobante_whatsapp'] ?? false);
 
-        // Se recuerda para el próximo registro de esta persona (solo las casillas que vio)
-        OpcionesRegistro::recordar(auth()->user(), array_filter([
-            'imprimir' => $data['imprimir_comprobante'] ?? null,
-            'whatsapp' => $data['comprobante_whatsapp'] ?? null,
-        ], fn ($valor): bool => $valor !== null));
+        // Una tanda de un recojo grande: el remitente es el del recojo (lo que mande la página no cuenta) y el
+        // comprobante sale al terminar el recojo, con todos sus paquetes
+        if ($this->recojoId !== null) {
+            $recojo = $this->recojo();
+
+            if ($recojo === null || ! $recojo->abierto()) {
+                throw ValidationException::withMessages(['data.remitente_nombre' => 'Ese recojo ya se terminó. Vuelve a «Recojo grande».']);
+            }
+
+            $data['remitente_nombre'] = $recojo->remitente_nombre;
+            $data['remitente_telefono'] = $recojo->remitente_telefono;
+            $data['es_devolucion'] = false;
+            $data['imprimir_comprobante'] = false;
+            $data['comprobante_whatsapp'] = false;
+            $this->imprimirComprobante = false;
+            $this->comprobantePorWhatsapp = false;
+        }
+
+        // Se recuerda para el próximo registro de esta persona (solo las casillas que vio; no en una tanda)
+        if ($this->recojoId === null) {
+            OpcionesRegistro::recordar(auth()->user(), array_filter([
+                'imprimir' => $data['imprimir_comprobante'] ?? null,
+                'whatsapp' => $data['comprobante_whatsapp'] ?? null,
+            ], fn ($valor): bool => $valor !== null));
+        }
 
         // Una devolución a la vendedora: sin costo, sin pago del remitente, al lugar DEVOLUCIONES (fuera del mueble y del
         // reparto) y con el comprobante impreso, que se lleva quien la deja. Nada por WhatsApp: a la vendedora se le avisa
@@ -195,8 +273,21 @@ class CreatePackage extends CreateRecord
     private function crearRecibo(array $data, array $casilleros): Model
     {
         $this->capturasUsadas = [];
+        $this->idsRegistrados = [];
 
         return DB::transaction(function () use ($data, $casilleros) {
+            // En un recojo grande, todas las tandas van al mismo recibo. La fila del recojo queda bloqueada hasta el
+            // final: si dos personas guardan tandas a la vez, la segunda espera y usa el recibo de la primera
+            $reciboRecojo = null;
+
+            if ($this->recojoId !== null) {
+                try {
+                    $reciboRecojo = RecojosGrandes::reciboParaTanda($this->recojoId);
+                } catch (\InvalidArgumentException $e) {
+                    throw ValidationException::withMessages(['data.remitente_nombre' => $e->getMessage()]);
+                }
+            }
+
             $comunes = [
                 'remitente_nombre' => $data['remitente_nombre'],
                 'remitente_telefono' => $data['remitente_telefono'],
@@ -234,17 +325,25 @@ class CreatePackage extends CreateRecord
                 $paquete = Package::create(array_merge(
                     $comunes,
                     $datosPaquete,
-                    ['lote' => $primero?->lote]
+                    ['lote' => $primero?->lote ?? $reciboRecojo]
                 ));
+                $this->idsRegistrados[] = $paquete->getKey();
 
                 if ($this->esDevolucion) {
                     $paquete->forceFill(['devolucion_vendedora' => true])->save();
                 }
 
                 if (!$primero) {
-                    $paquete->update([
-                        'lote' => 'R-' . str_pad((string) $paquete->id, 5, '0', STR_PAD_LEFT),
-                    ]);
+                    if ($reciboRecojo === null) {
+                        $paquete->update([
+                            'lote' => 'R-' . str_pad((string) $paquete->id, 5, '0', STR_PAD_LEFT),
+                        ]);
+
+                        if ($this->recojoId !== null) {
+                            RecojosGrandes::ponerRecibo($this->recojoId, $paquete->lote);
+                        }
+                    }
+
                     $primero = $paquete;
                 }
 
@@ -807,13 +906,27 @@ class CreatePackage extends CreateRecord
                 ->icon('heroicon-o-plus')
                 ->color('gray')
                 ->alpineClickHandler("\$wire.mountFormComponentAction('data.paquetes', 'add')"),
-            ...(static::canCreateAnother() ? [$this->getCreateAnotherFormAction()->label('Registrar y empezar otro recibo')->extraAttributes(['class' => 'eb-registro-secundario'])] : []),
+            ...(static::canCreateAnother() && $this->recojoId === null ? [$this->getCreateAnotherFormAction()->label('Registrar y empezar otro recibo')->extraAttributes(['class' => 'eb-registro-secundario'])] : []),
             $this->getCancelFormAction()->extraAttributes(['class' => 'eb-registro-secundario']),
         ];
     }
 
+    /** Los paquetes que guardó este registro (en un recojo grande, solo los de esta tanda). */
+    private function paquetesRegistrados()
+    {
+        return Package::query()->whereKey($this->idsRegistrados ?: [$this->record->getKey()])->orderBy('id');
+    }
+
     protected function getCreatedNotificationTitle(): ?string
     {
+        if ($this->recojoId !== null) {
+            $tanda = count($this->idsRegistrados);
+            $recojo = $this->recojo();
+
+            return ($tanda === 1 ? 'Tanda registrada: 1 paquete' : "Tanda registrada: {$tanda} paquetes")
+                . ($recojo ? ' · van ' . RecojosGrandes::cuenta($recojo) : '');
+        }
+
         $total = Package::where('lote', $this->record->lote)->count();
 
         return $total > 1
@@ -833,7 +946,7 @@ class CreatePackage extends CreateRecord
             return null;
         }
 
-        $paquetes = Package::query()->where('lote', $this->record->lote)->orderBy('id')
+        $paquetes = $this->paquetesRegistrados()
             ->get(['destinatario_nombre', 'ubicacion', 'remitente_pago', 'remitente_pago_metodo']);
         $partes = [];
 
@@ -866,6 +979,10 @@ class CreatePackage extends CreateRecord
 
     protected function getRedirectUrl(): string
     {
+        if ($this->recojoId !== null) {
+            return PaginaRecojoGrande::getUrl();
+        }
+
         return $this->getResource()::getUrl('index');
     }
 
@@ -882,6 +999,11 @@ class CreatePackage extends CreateRecord
                 ->success()
                 ->duration(15000)
                 ->send();
+        } elseif ($this->recojoId !== null) {
+            // Una tanda de un recojo grande: sus talones y los avisos de sus destinatarios. El comprobante, «Recibimos
+            // sus paquetes» y anotarlo como vendedor, al terminar el recojo (App\Services\RecojosGrandes::terminar)
+            $this->imprimirTickets();
+            $this->avisarDestinatarios();
         } else {
             $this->anotarVendedor();
             $this->imprimirTickets();
@@ -893,7 +1015,7 @@ class CreatePackage extends CreateRecord
 
         // El check verde de «salió bien» (public/js/efectos.js). Sin «Registrar y empezar otro recibo», la pantalla
         // vuelve a la lista: lo muestra la página que se abre
-        $cuantos = Package::where('lote', $this->record->lote)->count();
+        $cuantos = $this->recojoId !== null ? count($this->idsRegistrados) : Package::where('lote', $this->record->lote)->count();
         Exito::mostrar($this, $cuantos === 1 ? 'Registrado' : "{$cuantos} registrados", seVa: ! $this->otroRecibo);
     }
 
@@ -925,7 +1047,9 @@ class CreatePackage extends CreateRecord
 
         try {
             TicketTermico::imprimir(
-                TicketTermico::paquetesDelRecibo($this->record),
+                $this->recojoId !== null
+                    ? $this->paquetesRegistrados()->with('registradoPor')->get()
+                    : TicketTermico::paquetesDelRecibo($this->record),
                 conRecibo: $this->imprimirComprobante,
             );
         } catch (\Throwable $e) {
@@ -996,7 +1120,7 @@ class CreatePackage extends CreateRecord
         }
 
         // Queda anotado que se pidió avisarle: si el aviso no llega, el panel lo muestra arriba
-        Package::where('lote', $this->record->lote)
+        $this->paquetesRegistrados()
             ->whereNotNull('destinatario_telefono')
             ->get()
             ->each(function (Package $paquete): void {

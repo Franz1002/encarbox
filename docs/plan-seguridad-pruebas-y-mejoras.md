@@ -309,6 +309,7 @@ Franz aprobó guardar los dos un año y qué anota la bitácora (mira "Lo que ya
 - **Tarifas de un toque, 5 de diciembre**. A pedido de Franz, que cobra desde Bs 2 los más chicos: botones Bs 2, 3, 5 y 7 debajo de la tarifa en Registrar y Editar. El sitio web no cambia. Sin migraciones. `TarifasRapidasTest`.
 - **El remitente con sugerencias, 5 de diciembre**. A pedido de Franz: al escribir el nombre del remitente, los vendedores que coinciden; al elegir uno, su celular se llena solo. Sin migraciones. `RemitenteBuscadorTest`.
 - **Devoluciones a la vendedora, 5 de diciembre**. A pedido de Franz: «Es una devolución a la vendedora» en Registrar. Sin costo, sin plantillas, al lugar DEVOLUCIONES, con su talón y su comprobante, y «Avisar a la vendedora» desde el WhatsApp de la oficina con un mensaje que se puede cambiar. Con una migración. Mira `docs/funciones/devoluciones-a-la-vendedora.md`. `DevolucionesVendedoraTest`.
+- **Recojo grande, 5 de diciembre**. A pedido de Franz, para un vendedor que trae 100 paquetes: Paquetes → Recojo grande. Se anota quién los trae y cuántos son, y se registran por tandas de 1, 5 o 10 con un contador. Cada tanda imprime sus talones y avisa a sus destinatarios; todo va en un mismo recibo y el comprobante (impreso y por WhatsApp) sale al terminar. Con una migración. De paso, a `registro.css` le faltaba una `}` desde que se juntaron dos ramas (las sugerencias del remitente salían sin estilo): `CssLlavesTest` lo revisa en todos los estilos. Mira `docs/funciones/recojo-grande.md`. `RecojoGrandeTest`.
 
 ## Preguntas abiertas
 
