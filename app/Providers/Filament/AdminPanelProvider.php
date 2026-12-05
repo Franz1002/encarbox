@@ -203,6 +203,9 @@ class AdminPanelProvider extends PanelProvider
                 Route::post('avisos/probar', [AvisosController::class, 'probar'])->middleware('throttle:10,1,avisos-probar')->name('avisos.probar');
                 // La campana (App\Services\Avisos\AvisosPanel): lo nuevo, para mostrarlo flotando, y el número al día. La pide
                 // cada página abierta, sola: como la ubicación, no cuenta como uso de la sesión
+                // Registrar paquete: las sugerencias del remitente al escribir su nombre (vendedores anotados)
+                Route::get('registro/remitentes', \App\Http\Controllers\RemitentesController::class)
+                    ->middleware('throttle:120,1,remitentes')->name('registro.remitentes');
                 Route::get('avisos/campana', CampanaController::class)->middleware('throttle:60,1,campana')->name('avisos.campana');
                 // Registrar con la cámara del celular (App\Services\CapturaEtiquetas): la página de la cámara que abre el QR, las
                 // fotos que manda (cada una se lee: pocas por minuto), «Deshacer», lo que pregunta la PC cada 2 segundos (solo,

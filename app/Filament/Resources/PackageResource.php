@@ -607,6 +607,12 @@ class PackageResource extends Resource
                     ->schema([
                         Forms\Components\TextInput::make('remitente_nombre')
                             ->label('Nombre')
+                            // Al escribir, los vendedores que coinciden; al elegir uno se llena también su celular
+                            // (RemitentesController y public/js/registro.js). Lo que no está en la lista se escribe igual
+                            ->extraInputAttributes([
+                                'data-eb-remitente' => route('filament.admin.registro.remitentes'),
+                                'autocomplete' => 'off',
+                            ])
                             ->required(),
                         Telefono::conPais(Forms\Components\TextInput::make('remitente_telefono'))
                             ->label('Celular')

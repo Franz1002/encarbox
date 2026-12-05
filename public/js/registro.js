@@ -226,6 +226,142 @@
             campo.dispatchEvent(new Event('blur'));
         } catch (e) { /* el campo se sigue escribiendo a mano */ }
     };
+    // ── El remitente: sugerencias de vendedores al escribir su nombre (RemitentesController) ──
+    // La lista va en <body>, fuera de lo que Livewire vuelve a dibujar. Al elegir uno se escriben su nombre y su
+    // celular, como si se hubieran tecleado; el celular sale del campo para que se ofrezcan sus pedidos anotados.
+    // Lo que no está en la lista se sigue escribiendo a mano.
+    var sugerencias = (function () {
+        var lista = null, campo = null, items = [], elegido = -1, reloj = null, ultimo = '', pedido = 0;
+
+        function caja() {
+            if (lista) return lista;
+            lista = document.createElement('ul');
+            lista.className = 'eb-remitentes';
+            lista.setAttribute('role', 'listbox');
+            lista.hidden = true;
+            // mousedown y no click: el clic sacaría el foco del nombre antes, y la lista se cerraría
+            lista.addEventListener('mousedown', function (e) {
+                var li = e.target.closest('li[data-i]');
+                if (!li) return;
+                e.preventDefault();
+                elegir(Number(li.getAttribute('data-i')));
+            });
+            document.body.appendChild(lista);
+            return lista;
+        }
+
+        function cerrar() {
+            if (lista) lista.hidden = true;
+            items = [];
+            elegido = -1;
+            if (campo) campo.removeAttribute('aria-activedescendant');
+        }
+
+        function ubicar() {
+            if (!lista || lista.hidden || !campo) return;
+            var r = campo.getBoundingClientRect();
+            lista.style.left = (r.left + window.scrollX) + 'px';
+            lista.style.top = (r.bottom + window.scrollY + 4) + 'px';
+            lista.style.width = Math.max(r.width, 260) + 'px';
+        }
+
+        function dibujar() {
+            var ul = caja();
+            ul.innerHTML = '';
+            items.forEach(function (v, i) {
+                var li = document.createElement('li');
+                li.setAttribute('data-i', String(i));
+                li.setAttribute('role', 'option');
+                li.id = 'eb-remitente-' + i;
+                if (i === elegido) li.className = 'eb-remitente--elegido';
+                var nombre = document.createElement('span');
+                nombre.className = 'eb-remitente__nombre';
+                nombre.textContent = v.nombre;
+                var cel = document.createElement('span');
+                cel.className = 'eb-remitente__celular';
+                cel.textContent = v.celular;
+                li.appendChild(nombre);
+                li.appendChild(cel);
+                ul.appendChild(li);
+            });
+            ul.hidden = items.length === 0;
+            if (campo) {
+                if (elegido >= 0) campo.setAttribute('aria-activedescendant', 'eb-remitente-' + elegido);
+                else campo.removeAttribute('aria-activedescendant');
+            }
+            ubicar();
+        }
+
+        function escribir(input, valor) {
+            input.value = valor;
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+
+        function elegir(i) {
+            var v = items[i];
+            if (!v || !campo) return;
+            var form = campo.closest('form') || document;
+            var celular = form.querySelector('input[id$="remitente_telefono"]');
+            escribir(campo, v.nombre);
+            ultimo = v.nombre;
+            if (celular) {
+                escribir(celular, v.celular);
+                // Sale del celular como al teclearlo: así se ofrece «Traer sus pedidos anotados» y el país se pone al día
+                celular.dispatchEvent(new Event('blur'));
+            }
+            cerrar();
+        }
+
+        function buscar(input) {
+            campo = input;
+            var q = input.value.trim();
+            if (q === ultimo) return;
+            ultimo = q;
+            clearTimeout(reloj);
+            if (q.length < 2) { cerrar(); return; }
+            reloj = setTimeout(function () {
+                var este = ++pedido;
+                fetch(input.getAttribute('data-eb-remitente') + '?q=' + encodeURIComponent(q), {
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                    credentials: 'same-origin'
+                }).then(function (r) { return r.ok ? r.json() : { vendedores: [] }; })
+                    .then(function (d) {
+                        // Solo la respuesta de lo último escrito, y si el campo sigue con el foco
+                        if (este !== pedido || document.activeElement !== input) return;
+                        items = (d && d.vendedores) || [];
+                        elegido = -1;
+                        dibujar();
+                    })
+                    .catch(function () { cerrar(); });
+            }, 180);
+        }
+
+        document.addEventListener('input', function (e) {
+            var t = e.target;
+            if (t && t.matches && t.matches('input[data-eb-remitente]') && e.isTrusted) buscar(t);
+        });
+
+        document.addEventListener('keydown', function (e) {
+            var t = e.target;
+            if (!t || !t.matches || !t.matches('input[data-eb-remitente]') || !lista || lista.hidden || !items.length) return;
+            if (e.key === 'ArrowDown') { e.preventDefault(); elegido = (elegido + 1) % items.length; dibujar(); }
+            else if (e.key === 'ArrowUp') { e.preventDefault(); elegido = (elegido - 1 + items.length) % items.length; dibujar(); }
+            else if (e.key === 'Enter' && elegido >= 0) { e.preventDefault(); e.stopPropagation(); elegir(elegido); }
+            else if (e.key === 'Escape') { e.preventDefault(); cerrar(); }
+        }, true);
+
+        document.addEventListener('focusout', function (e) {
+            if (e.target && e.target.matches && e.target.matches('input[data-eb-remitente]')) {
+                setTimeout(cerrar, 120);
+                ultimo = '';
+            }
+        });
+
+        window.addEventListener('resize', ubicar);
+        window.addEventListener('scroll', ubicar, { passive: true, capture: true });
+
+        return { cerrar: cerrar };
+    })();
 
     var alEntrar = new WeakMap();
 
