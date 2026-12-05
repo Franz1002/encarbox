@@ -15,7 +15,7 @@
 # Lo corre una tarea programada de Hostinger (hPanel → Avanzado → Cron Jobs), una vez por noche:
 #     bash /home/<usuario>/domains/encarbox.org/sistema/scripts/hosting/respaldo-encarbox.sh
 #
-# Necesita, una sola vez (mira "Respaldos" en CLAUDE.md):
+# Necesita, una sola vez (mira docs/funciones/respaldos.md):
 #   - rclone en ~/bin/rclone, conectado al Drive con el nombre "drive-encarbox" (solo ve lo que él mismo creó);
 #   - ~/.encarbox-respaldo.cnf con el usuario y la contraseña de MySQL: lo arma `php artisan respaldo:preparar`.
 #

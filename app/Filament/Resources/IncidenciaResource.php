@@ -274,7 +274,7 @@ class IncidenciaResource extends Resource
 
     /**
      * Los campos para anotar una incidencia. Los mismos en Paquetes, en el Mapa de domicilios y en Mi ruta.
-     * Las fotos no van a la carpeta pública: storeFiles(false) y una regla propia (mira CLAUDE.md, "Trampas").
+     * Las fotos no van a la carpeta pública: storeFiles(false) y una regla propia (mira docs/trampas.md).
      */
     public static function campos(): array
     {

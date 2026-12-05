@@ -1,0 +1,9 @@
+# Devolver al remitente
+
+Desde el 28 de noviembre, a pedido de Franz (Franz1002/encarbox#53): el comprador canceló el pedido y el paquete vuelve a quien lo envió (pasó con un paquete de su mejor vendedora, a la que no se le cobró nada). Lo lleva `App\Services\DevolucionRemitente`.
+
+- Lo que eligió Franz, con las opciones recomendadas: un estado propio, `devuelto`, que no cuenta como entregado al cliente; el almacenaje se elige al devolverlo, sin cobro por defecto (se puede cobrar, en efectivo o QR, y entra a la caja como almacenaje que pagó el remitente); se ve en la página del vendedor, en el seguimiento web (sin el motivo) y en Paquetes → Entregados, con su marca; y lo hacen administradores y caja (`Permisos::REGISTRAR`), con la bitácora («paquetes»).
+- En Paquetes, en los tres puntos de un paquete que espera en la oficina sin domicilio (uno con un domicilio en marcha primero se quita del mapa): «Devolver al remitente», con por qué (viene escrito «El comprador canceló el pedido»; hasta 160 letras) y el almacenaje. Revisa y cambia en una sola consulta: si otra persona lo entregó mientras tanto, no cambia nada.
+- Libera su casillero solo y va a Paquetes → Entregados, con su marca y el filtro «Solo devueltos al remitente».
+- El vendedor lo ve en su página («Se lo devolvimos», con la fecha, sin el motivo: lo sabe él) y en su resumen del mes («Se los devolvimos: 1»). El seguimiento web dice «Se devolvió al remitente». Si el comprador toca después un botón del aviso de WhatsApp, se le dice que ya no está en la oficina y nada cambia (lo mismo con un paquete abandonado).
+- La migración `add_devuelto_to_packages_table` suma `devuelto` al estado de los paquetes y cinco columnas vacías (`devuelto_at`, `devuelto_por`, `devuelto_motivo`, `devuelto_cobro` y `devuelto_metodo`). Probada también en MariaDB, de ida y de vuelta. Lo prueba `DevolucionRemitenteTest`.
