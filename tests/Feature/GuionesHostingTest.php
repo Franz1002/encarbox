@@ -47,6 +47,7 @@ class GuionesHostingTest extends TestCase
         File::put($this->carpeta . '/bin/php', <<<'BASH'
             #!/usr/bin/env bash
             printf '%s|%s\n' "$PWD" "$*" >> "$PRUEBA/php.log"
+            if [ -f "$PWD/storage/framework/actualizando-encarbox" ]; then echo "$*" >> "$PRUEBA/con-marca.log"; fi
             if [ "$*" = "artisan sitio:revisar" ]; then
                 echo "${SITIO_DICE:-El sitio responde bien: https://encarbox.test/up}"
             else
@@ -401,6 +402,47 @@ class GuionesHostingTest extends TestCase
         $this->assertMatchesRegularExpression('#^\d{2}/\d{2}/\d{4} \d{2}:\d{2}:\d{2}\n$#', File::get($this->casa . '/cola-encarbox.ultima'));
         $this->assertStringContainsString('queue:work', File::get($this->casa . '/cola-encarbox.log'));
         $this->assertSame('', $corrida->output());
+    }
+
+    public function test_mientras_se_actualiza_la_cola_salta_su_vuelta(): void
+    {
+        $this->sistemaSuelto();
+        $marca = $this->sistema . '/storage/framework/actualizando-encarbox';
+        File::ensureDirectoryExists(dirname($marca));
+        File::put($marca, "ahora\n");
+        $cola = ['/bin/sh', $this->sistema . '/scripts/hosting/cola-encarbox.sh'];
+
+        $corrida = $this->correr($cola, ['HOME' => false], desde: '/');
+
+        $this->assertTrue($corrida->successful(), $corrida->errorOutput());
+        $this->assertSame([], $this->llamadas());
+        // Igual anota la hora (la tarea programada corre) y dice por qué no atendió
+        $this->assertFileExists($this->casa . '/cola-encarbox.ultima');
+        $this->assertStringContainsString('Se está actualizando el sistema: esta vuelta se salta', File::get($this->casa . '/cola-encarbox.log'));
+
+        // Una marca vieja (la actualización se cortó a la mitad) no frena la cola
+        touch($marca, time() - 16 * 60);
+        $this->assertTrue($this->correr($cola, ['HOME' => false], desde: '/')->successful());
+        $this->assertSame(['artisan queue:work --stop-when-empty --max-time=50'], $this->llamadas());
+    }
+
+    public function test_actualizar_pone_la_marca_mientras_trabaja_y_la_quita_al_terminar(): void
+    {
+        $this->sistemaConGit();
+        $marca = $this->sistema . '/storage/framework/actualizando-encarbox';
+
+        $corrida = $this->correr(['/bin/bash', $this->sistema . '/scripts/hosting/actualizar-encarbox.sh']);
+
+        $this->assertTrue($corrida->successful(), $corrida->errorOutput());
+        // Todos los pasos (también optimize) corrieron con la marca puesta
+        $this->assertSame(self::PASOS, File::lines($this->carpeta . '/con-marca.log')->filter()->values()->all());
+        $this->assertFileDoesNotExist($marca);
+
+        // Si un paso falla, la marca se quita igual
+        File::delete($this->carpeta . '/con-marca.log');
+        $fallida = $this->correr(['/bin/bash', $this->sistema . '/scripts/hosting/actualizar-encarbox.sh'], ['FALLA_EN' => 'migrate']);
+        $this->assertFalse($fallida->successful());
+        $this->assertFileDoesNotExist($marca);
     }
 
     public function test_el_registro_de_la_cola_no_crece_sin_fin(): void

@@ -37,4 +37,13 @@ if [ -f "$REGISTRO" ] && [ "$(( $(wc -c < "$REGISTRO") ))" -gt 1048576 ]; then
     tail -c 204800 "$REGISTRO" | tail -n +2 > "$REGISTRO.corto" && mv -f "$REGISTRO.corto" "$REGISTRO"
 fi
 
+# Mientras ~/actualizar-encarbox.sh trabaja, esta vuelta se salta (lo que espera sale en la próxima, al minuto): si
+# arrancara justo cuando `optimize` rehace los archivos guardados, no los encontraría y anotaría un error. Una marca
+# de hace más de 15 minutos es de una actualización que se cortó a la mitad: no se le hace caso
+MARCA="$SISTEMA/storage/framework/actualizando-encarbox"
+if [ -f "$MARCA" ] && [ -z "$(find "$MARCA" -mmin +15 2>/dev/null)" ]; then
+    echo "$(TZ=America/La_Paz date '+%d/%m/%Y %H:%M:%S') Se está actualizando el sistema: esta vuelta se salta" >> "$REGISTRO"
+    exit 0
+fi
+
 exec "$PHP" artisan queue:work --stop-when-empty --max-time=50 >> "$REGISTRO" 2>&1
