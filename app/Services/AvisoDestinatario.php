@@ -8,6 +8,7 @@ use App\Support\MotivoWhatsapp;
 use App\Support\Telefono;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * El seguimiento del aviso de WhatsApp al destinatario ("tiene un paquete en Encarbox"): se anota
@@ -29,15 +30,45 @@ class AvisoDestinatario
     private const DE_ANTES = ['aviso_paquete_con_pdf', 'aviso_paquete_destinatario'];
 
     /**
-     * Las plantillas del aviso: las que se usan (con el PDF del ticket y, si el PDF falla, la de solo texto) primero, y
-     * después las de antes, para que lo que ya se mandó con ellas se siga reconociendo (en Conversaciones, en Costos y al
-     * revisar si el aviso llegó).
+     * Las plantillas del aviso: las que se usan (con la imagen del ticket, con el PDF y, si fallan, la de solo texto)
+     * primero, y después las de antes, para que lo que ya se mandó con ellas se siga reconociendo (en Conversaciones, en
+     * Costos, al revisar si el aviso llegó y para no mandarlo dos veces).
+     *
+     * La de la imagen faltaba hasta el 5 de diciembre: desde que Meta la aprobó, cada aviso con imagen salía arriba como
+     * «no salió» a los 10 minutos (ese día, 80 de un recibo que habían llegado) y un reintento lo habría mandado otra vez.
      */
     public static function plantillas(): array
     {
         $plantillas = config('encarbox.whatsapp_plantillas');
 
-        return array_values(array_unique(array_filter([$plantillas['aviso_con_pdf'], $plantillas['aviso_solo_texto'], ...self::DE_ANTES])));
+        return array_values(array_unique(array_filter([
+            $plantillas['aviso_con_imagen'] ?? null,
+            $plantillas['aviso_con_pdf'] ?? null,
+            $plantillas['aviso_solo_texto'] ?? null,
+            ...self::DE_ANTES,
+        ])));
+    }
+
+    /**
+     * Los paquetes cuyo aviso todavía espera su turno en la cola. Con un recibo grande (80 paquetes), la cola del hosting
+     * los manda de a poco, una vuelta por minuto: mientras sigan ahí no se dice que «no salió».
+     *
+     * @return array<int, true>
+     */
+    private static function enLaCola(): array
+    {
+        try {
+            return DB::table('jobs')
+                ->where('payload', 'like', '%EnviarAvisoWhatsapp%')
+                ->pluck('payload')
+                ->map(fn (string $payload): ?int => preg_match('/packageId\\\\?";i:(\d+);/', $payload, $m) === 1 ? (int) $m[1] : null)
+                ->filter()
+                ->mapWithKeys(fn (int $id): array => [$id => true])
+                ->all();
+        } catch (\Throwable) {
+            // Sin la tabla de la cola (otra cola, como en las pruebas): se mira solo el tiempo, como antes
+            return [];
+        }
     }
 
     /** Anota que se pidió avisarle. Un pedido nuevo reabre un aviso del panel que se había quitado. */
@@ -56,6 +87,8 @@ class AvisoDestinatario
      */
     public static function sinEntregar(): Collection
     {
+        $enLaCola = self::enLaCola();
+
         return Package::query()
             ->whereNotNull('aviso_pedido_at')
             ->whereNull('aviso_cerrado_at')
@@ -64,7 +97,7 @@ class AvisoDestinatario
             ->orderBy('aviso_pedido_at')
             ->orderBy('id')
             ->get()
-            ->map(function (Package $paquete): ?array {
+            ->map(function (Package $paquete) use ($enLaCola): ?array {
                 $pedido = Carbon::parse($paquete->aviso_pedido_at);
 
                 // Manda el último intento: si el PDF falló y salió la plantilla de solo texto, llegó
@@ -75,8 +108,10 @@ class AvisoDestinatario
                     ->first();
 
                 $fallo = $ultimo?->estado === 'failed';
+                // Mientras su envío espera en la cola no «nunca salió»: va saliendo de a poco
                 $nuncaSalio = (! $ultimo || $ultimo->created_at->lt($pedido->copy()->subMinute()))
-                    && $pedido->lt(now()->subMinutes(self::MINUTOS_PARA_ENVIAR));
+                    && $pedido->lt(now()->subMinutes(self::MINUTOS_PARA_ENVIAR))
+                    && ! isset($enLaCola[$paquete->id]);
 
                 if (! $fallo && ! $nuncaSalio) {
                     return null;
