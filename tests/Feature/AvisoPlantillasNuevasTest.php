@@ -229,7 +229,7 @@ class AvisoPlantillasNuevasTest extends TestCase
     public function test_lo_que_salio_con_las_de_antes_sigue_siendo_un_aviso(): void
     {
         $this->assertSame(
-            ['aviso_paquete_pdf_v2', 'aviso_paquete_texto_v2', 'aviso_paquete_con_pdf', 'aviso_paquete_destinatario'],
+            ['aviso_paquete_imagen_v3', 'aviso_paquete_pdf_v2', 'aviso_paquete_texto_v2', 'aviso_paquete_con_pdf', 'aviso_paquete_destinatario'],
             AvisoDestinatario::plantillas(),
         );
 
