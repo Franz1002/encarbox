@@ -46,6 +46,17 @@ principal() {
     # La carpeta del sistema es la de este archivo, dos niveles arriba (scripts/hosting)
     cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
+    # Mientras se actualiza, la cola de cada minuto (cola-encarbox.sh) salta su vuelta: si arranca justo cuando
+    # `optimize` rehace los archivos guardados (las rutas, la configuración), no los encuentra y anota un error en
+    # «Errores del sistema» (pasó el 5 de diciembre de 2026). La marca se quita al terminar, salga bien o mal; si
+    # quedara (la conexión se cortó a la mitad), la cola no le hace caso pasados 15 minutos. Un guion nuevo que
+    # sigue con `exec` pone la suya
+    local marca
+    marca="$(pwd)/storage/framework/actualizando-encarbox"
+    mkdir -p storage/framework
+    date > "$marca"
+    trap 'rm -f "'"$marca"'"' EXIT
+
     local yo="scripts/hosting/actualizar-encarbox.sh"
     # El Composer 2 de Hostinger. Se llama con php adelante, como estaba
     local composer="${ENCARBOX_COMPOSER:-/usr/local/bin/composer2}"
