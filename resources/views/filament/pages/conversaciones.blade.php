@@ -28,11 +28,33 @@
                     <x-filament::input type="search" wire:model.live.debounce.400ms="buscar"
                         placeholder="Nombre o celular" aria-label="Buscar una conversación" />
                 </x-filament::input.wrapper>
+
+                {{-- Todos · No leídos · Le escribieron, con cuántas hay en cada uno --}}
+                <div class="wa-filtros" role="group" aria-label="Mostrar">
+                    @foreach ($filtros as $clave => $nombre)
+                        <button type="button" wire:click="filtrar('{{ $clave }}')"
+                            class="wa-filtro {{ $filtro === $clave ? 'wa-filtro--elegido' : '' }}"
+                            aria-pressed="{{ $filtro === $clave ? 'true' : 'false' }}">
+                            {{ $nombre }}
+                            @if (($cuentas[$clave] ?? 0) > 0)
+                                <span class="wa-filtro__n {{ $clave === 'sin_leer' ? 'wa-filtro__n--nuevo' : '' }}">{{ $cuentas[$clave] }}</span>
+                            @endif
+                        </button>
+                    @endforeach
+                </div>
             </div>
 
             @if ($lista->isEmpty())
                 <p class="wa-vacio">
-                    {{ $buscar !== '' ? 'No hay conversaciones con ese nombre o celular.' : 'Todavía no hay mensajes. Aparecen aquí cuando el sistema envía un aviso o un cliente escribe.' }}
+                    @if ($buscar !== '')
+                        No hay conversaciones con ese nombre o celular{{ $filtro !== 'todos' ? ' en «' . $filtros[$filtro] . '»' : '' }}.
+                    @elseif ($filtro === 'sin_leer')
+                        No hay mensajes sin leer.
+                    @elseif ($filtro === 'escribieron')
+                        Todavía ningún cliente escribió a este WhatsApp.
+                    @else
+                        Todavía no hay mensajes. Aparecen aquí cuando el sistema envía un aviso o un cliente escribe.
+                    @endif
                 </p>
             @else
                 <ul class="wa-personas">
@@ -57,6 +79,15 @@
                             </button>
                         </li>
                     @endforeach
+
+                    @if ($hayMas)
+                        <li class="wa-mas">
+                            <button type="button" wire:click="verMas" class="wa-mas__boton">
+                                <span wire:loading.remove wire:target="verMas">Ver más conversaciones</span>
+                                <span wire:loading wire:target="verMas">Cargando…</span>
+                            </button>
+                        </li>
+                    @endif
                 </ul>
             @endif
         </aside>

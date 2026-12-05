@@ -53,6 +53,12 @@ class Conversaciones extends Page
 
     public string $buscar = '';
 
+    /** El filtro de arriba de la lista: todos, sin_leer o escribieron (Servicio::FILTROS). */
+    public string $filtro = 'todos';
+
+    /** Cuántas conversaciones se muestran: «Ver más» suma otras 80. */
+    public int $mostrar = Servicio::MAXIMO_EN_LISTA;
+
     public string $texto = '';
 
     /** La foto o el documento elegido para mandar (📎 o la cámara), con el texto como lo de debajo. */
@@ -132,6 +138,24 @@ class Conversaciones extends Page
         if ($mirando && $this->telefono !== null) {
             Servicio::marcarVista($this->telefono);
         }
+    }
+
+    public function filtrar(string $filtro): void
+    {
+        $this->filtro = array_key_exists($filtro, Servicio::FILTROS) ? $filtro : 'todos';
+        $this->mostrar = Servicio::MAXIMO_EN_LISTA;
+    }
+
+    /** Al cambiar la búsqueda, se empieza otra vez por las primeras. */
+    public function updatedBuscar(): void
+    {
+        $this->mostrar = Servicio::MAXIMO_EN_LISTA;
+    }
+
+    /** «Ver más», al final de la lista: las 80 que siguen. */
+    public function verMas(): void
+    {
+        $this->mostrar = min($this->mostrar + Servicio::MAXIMO_EN_LISTA, 5000);
     }
 
     /** En el celular: volver a la lista. */
@@ -222,8 +246,21 @@ class Conversaciones extends Page
             }
         }
 
+        // Lo que llegue de afuera no puede pedir un filtro que no existe ni una lista sin fin
+        if (! array_key_exists($this->filtro, Servicio::FILTROS)) {
+            $this->filtro = 'todos';
+        }
+        $this->mostrar = max(Servicio::MAXIMO_EN_LISTA, min($this->mostrar, 5000));
+
+        // Una de más, para saber si queda algo para «Ver más»
+        $lista = Servicio::lista($this->buscar, $this->filtro, $this->mostrar + 1);
+        $hayMas = $lista->count() > $this->mostrar;
+
         return [
-            'lista' => Servicio::lista($this->buscar),
+            'lista' => $lista->take($this->mostrar),
+            'hayMas' => $hayMas,
+            'filtros' => Servicio::FILTROS,
+            'cuentas' => Servicio::cuentas(),
             'hilo' => $hilo,
             'contacto' => $contacto,
             'abiertaHasta' => $abiertaHasta,
