@@ -26,6 +26,14 @@
                 @if ($laPc['pc'])
                     <p class="im-estado__pc">PC «{{ $laPc['pc'] }}»@if ($laPc['impresora'] && ! $laPc['prueba']) · impresora «{{ $laPc['impresora'] }}»@endif</p>
                 @endif
+                {{-- La lista para trabajar sin internet (App\Services\Contingencia), que esa PC guarda cada 5 minutos --}}
+                <p class="im-estado__pc">
+                    @if ($listaSinInternet)
+                        Lista para trabajar sin internet: la guardó la PC de la oficina {{ $listaSinInternet->isToday() ? 'hoy' : 'el ' . \App\Support\Domicilio::fechaLegible($listaSinInternet) }} a las {{ $listaSinInternet->format('H:i') }}.
+                    @else
+                        La PC de la oficina todavía no guardó la lista para trabajar sin internet: cierra su ventana y ábrela de nuevo.
+                    @endif
+                </p>
 
                 @if ($laPc['prueba'])
                     <p class="im-alerta">
