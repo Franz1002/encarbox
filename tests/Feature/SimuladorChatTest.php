@@ -7,6 +7,7 @@ use App\Models\Promocion;
 use App\Services\CobroDomicilio;
 use App\Services\Promociones;
 use App\Services\SimuladorChat;
+use App\Services\TicketImagen;
 use App\Services\WhatsApp\Respuestas;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -79,13 +80,19 @@ class SimuladorChatTest extends TestCase
         $guion = SimuladorChat::guion();
         $paquete = SimuladorChat::paquete();
 
-        // El aviso: la plantilla de Meta con sus variables puestas, el PDF y los botones
+        // El aviso: la plantilla de Meta con sus variables puestas, la imagen y los botones
         // El cliente de ejemplo es un varón (lo pidió Franz)
         $this->assertStringStartsWith('Hola, Alejandro Vargas. Tienda Sol le envió un paquete', $guion['aviso']['texto']);
         $this->assertStringContainsString("Número de paquete: ENB-K3A7UV\nAlmacenaje: Bs 3 por semana, se paga al recogerlo.", $guion['aviso']['texto']);
         $this->assertStringContainsString('de lunes a viernes de 9:00 a 19:00', $guion['aviso']['texto']);
         $this->assertStringNotContainsString('{{', $guion['aviso']['texto']);
-        $this->assertSame('Encarbox-ENB-K3A7UV.pdf', $guion['aviso']['archivo']);
+        // La plantilla con el ticket como imagen (desde el 5 de diciembre): su texto y la imagen que arma el sistema
+        $this->assertStringContainsString('Muestre el QR de la imagen', $guion['aviso']['texto']);
+        $this->assertStringContainsString('🚗', $guion['aviso']['texto']);
+        $this->assertStringStartsWith('data:image/png;base64,', $guion['aviso']['imagen']);
+        $png = base64_decode(substr($guion['aviso']['imagen'], strlen('data:image/png;base64,')));
+        $this->assertSame([TicketImagen::ANCHO, TicketImagen::ALTO], array_slice(getimagesizefromstring($png), 0, 2));
+        $this->assertArrayNotHasKey('archivo', $guion['aviso']);
         $this->assertSame(['Quiero domicilio', 'Recoger en oficina', 'No deseo avisos'], $guion['aviso']['botones']);
 
         // Lo que responde el webhook y lo que manda el cobro, de donde los saca el sistema

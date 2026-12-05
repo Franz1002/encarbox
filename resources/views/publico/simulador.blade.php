@@ -188,16 +188,6 @@
 
 {{-- ── Lo que el guion copia en el chat ───────────────────────────────────────────────────────────────────── --}}
 
-{{-- El comienzo del ticket en PDF del aviso (resources/views/pdf/ticket.blade.php), como su vista previa --}}
-<template data-plantilla="ticket">
-    <div class="sim-tk">
-        <div class="sim-tk__cabeza"><img src="{{ asset('img/logo-documentos.png') }}" alt=""><span>Comprobante de encomienda</span></div>
-        <div class="sim-tk__codigo"><small>Código de recojo</small><b>{{ $guion['codigo'] }}</b></div>
-        <div class="sim-tk__fila"><span>Remitente</span><b>{{ $guion['remitente'] }}</b></div>
-        <div class="sim-tk__fila"><span>Destinatario</span><b>{{ $guion['destinatario'] }}</b></div>
-    </div>
-</template>
-
 {{-- El QR del cobro: uno de ejemplo, que lleva al sitio, y lo dice --}}
 <template data-plantilla="qr">
     <div class="sim-qr">

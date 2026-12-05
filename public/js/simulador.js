@@ -52,12 +52,8 @@
     // El botón que abre una página: una flecha que sale de un cuadro, como el de WhatsApp
     var ENLACE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"'
         + ' fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-    var PDF = '<svg class="sim-doc__icono" viewBox="0 0 26 32" aria-hidden="true"><path d="M3 0h14l9 9v20a3 3 0 0 1-3 '
-        + '3H3a3 3 0 0 1-3-3V3a3 3 0 0 1 3-3z" fill="#e5483d"/><path d="M17 0v6a3 3 0 0 0 3 3h6z" fill="#f4a29b"/>'
-        + '<text x="13" y="25" text-anchor="middle" font-size="7.5" font-weight="700" fill="#fff" '
-        + 'font-family="Roboto, Arial, sans-serif">PDF</text></svg>';
-    var DOCUMENTO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1'
-        + 'V4a1 1 0 0 1 1-1z" fill="#8696a0"/><path d="M14 3v5h5z" fill="#c4ccd1"/></svg>';
+    var CAMARA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l1.5 2H20a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 '
+        + '1 0 0 1 1-1h3.5z" fill="#8696a0"/><circle cx="12" cy="12.5" r="3.6" fill="#ffffff"/></svg>';
     var TIENDA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5V20h16V9.5M3 4h18l1 5c0 1.4-1.1 2.5-2.5 2.5'
         + 'S17 10.4 17 9c0 1.4-1.1 2.5-2.5 2.5S12 10.4 12 9c0 1.4-1.1 2.5-2.5 2.5S7 10.4 7 9c0 1.4-1.1 2.5-2.5 2.5S2 10.4 '
         + '2 9z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
@@ -215,12 +211,9 @@
         }).join('');
 
         paso = 'aviso';
+        // Arriba, el ticket como imagen, como llega con la plantilla aviso_paquete_imagen_v3
         entra(
-            '<div class="sim-doc">'
-                + '<div class="sim-doc__vista" aria-hidden="true">' + plantilla('ticket') + '</div>'
-                + '<div class="sim-doc__barra">' + PDF + '<span class="sim-doc__nombre">' + escapar(a.archivo) + '</span></div>'
-                + '<div class="sim-doc__datos">1 página · PDF · 52 kB</div>'
-            + '</div>'
+            (a.imagen ? '<div class="sim-aviso-foto"><img src="' + a.imagen + '" alt="Ticket del paquete"></div>' : '')
             + '<div class="sim-contenido">'
                 + '<div class="sim-texto">' + formatear(a.texto) + '</div>'
                 + '<div class="sim-pie">' + escapar(a.pie) + '<span class="sim-hueco"></span></div>'
@@ -238,7 +231,9 @@
             return;
         }
 
-        var cita = '<div class="sim-cita"><b>Encarbox</b><span>' + DOCUMENTO + escapar(guion.aviso.archivo) + '</span></div>';
+        // Citar una imagen, como en WhatsApp: «📷 Foto» y la miniatura a la derecha
+        var cita = '<div class="sim-cita sim-cita--foto"><div class="sim-cita__texto"><b>Encarbox</b><span>' + CAMARA + 'Foto</span></div>'
+            + (guion.aviso.imagen ? '<img src="' + guion.aviso.imagen + '" alt="">' : '') + '</div>';
         sale('<div class="sim-contenido">' + cita + '<div class="sim-texto">' + escapar(guion.aviso.botones[i])
             + '<span class="sim-hueco"></span></div>' + marcaHora('sale') + '</div>');
 

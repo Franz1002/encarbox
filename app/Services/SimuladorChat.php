@@ -65,6 +65,18 @@ final class SimuladorChat
         return ['normal' => $normal, 'precio' => $precio, 'promocion' => $precio < $normal ? (string) $promocion?->nombre : null];
     }
 
+    /** La imagen del ticket del aviso, dentro de la página (no se guarda en ningún lado). Null si GD fallara. */
+    private static function imagenDelAviso(Package $paquete): ?string
+    {
+        try {
+            return 'data:image/png;base64,' . base64_encode(TicketImagen::png($paquete));
+        } catch (\Throwable $e) {
+            report($e);
+
+            return null;
+        }
+    }
+
     /**
      * Todo lo que muestra el chat, en el orden en que llega.
      *
@@ -88,13 +100,14 @@ final class SimuladorChat
         $aviso = (string) preg_replace_callback(
             '/\{\{(\w+)\}\}/',
             fn (array $v): string => $variables[$v[1]] ?? $v[0],
-            PlantillasNuevas::CUERPO,
+            PlantillasNuevas::CUERPO_IMAGEN,
         );
 
         return [
+            // El aviso con el ticket como imagen (la plantilla aviso_paquete_imagen_v3, desde el 5 de diciembre también
+            // aquí): la misma imagen que arma el sistema (TicketImagen), con el paquete de ejemplo
             'aviso' => [
-                // Como lo sube AvisosWhatsapp
-                'archivo' => "Encarbox-{$codigo}.pdf",
+                'imagen' => self::imagenDelAviso($paquete),
                 'texto' => $aviso,
                 'pie' => PlantillasNuevas::PIE,
                 'botones' => PlantillasNuevas::BOTONES,
