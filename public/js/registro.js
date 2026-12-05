@@ -208,6 +208,25 @@
 
     window.EncarboxMayusculas = { nombre: nombre, descripcion: descripcion };
 
+    // Las tarifas de un toque (Bs 2, 3, 5, 7: PackageResource::tarifasRapidas). Escribe el precio en el campo de la
+    // tarifa y sale de él, como si lo hubieran tecleado: Livewire avisa al servidor igual que siempre (los casilleros, lo
+    // que paga el remitente). Con el mismo precio no hace nada
+    window.EncarboxTarifaRapida = function (boton) {
+        try {
+            var caja = boton.closest('.fi-fo-field-wrp');
+            var campo = caja && caja.querySelector('input');
+            var monto = boton.getAttribute('data-tarifa');
+
+            if (!campo || campo.disabled || monto === null) return;
+            if (campo.value !== '' && Number(campo.value) === Number(monto)) return;
+
+            campo.value = monto;
+            campo.dispatchEvent(new Event('input', { bubbles: true }));
+            campo.dispatchEvent(new Event('change', { bubbles: true }));
+            campo.dispatchEvent(new Event('blur'));
+        } catch (e) { /* el campo se sigue escribiendo a mano */ }
+    };
+
     var alEntrar = new WeakMap();
 
     // Lo que tenía el campo al entrar, para saber al salir si cambió

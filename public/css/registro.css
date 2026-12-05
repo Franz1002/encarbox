@@ -202,3 +202,31 @@
     color: var(--eb-accent);
     text-decoration: underline;
 }
+
+/* Las tarifas de un toque, debajo de la tarifa (PackageResource::tarifasRapidas) */
+.eb-tarifas-rapidas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-bottom: 0.35rem;
+}
+
+.eb-tarifa-rapida {
+    min-width: 3.25rem;
+    padding: 0.3rem 0.6rem;
+    border: 1px solid var(--eb-border);
+    border-radius: 999px;
+    background: var(--eb-surface);
+    color: var(--eb-text);
+    font-size: 0.8125rem;
+    font-weight: 600;
+}
+
+.eb-tarifa-rapida:hover {
+    border-color: var(--eb-accent-line);
+    background: var(--eb-accent-soft);
+}
+
+.eb-tarifas-nota {
+    display: block;
+}
