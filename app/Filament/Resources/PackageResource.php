@@ -607,6 +607,12 @@ class PackageResource extends Resource
             ->send();
     }
 
+    /** ¿El registro es una tanda de un recojo grande (App\Services\RecojosGrandes)? */
+    public static function enRecojoGrande(mixed $livewire): bool
+    {
+        return $livewire instanceof Pages\CreatePackage && $livewire->recojoId !== null;
+    }
+
     public static function form(Form $form): Form
     {
         // El casillero del registro (automático o escrito) queda como estaba al abrir la página: si alguien lo cambia en
@@ -618,6 +624,10 @@ class PackageResource extends Resource
             ->schema([
                 Forms\Components\Section::make('Remitente')
                     ->icon('heroicon-o-user-circle')
+                    // Una tanda de un recojo grande: el remitente es el del recojo y no se cambia aquí
+                    ->description(fn ($livewire): ?string => self::enRecojoGrande($livewire)
+                        ? 'Tanda del recojo grande: ' . \App\Services\RecojosGrandes::cuenta($livewire->recojo()) . ' registrados. Solo salen los talones; el comprobante, al terminar el recojo.'
+                        : null)
                     ->schema([
                         // Devolución a la vendedora (App\Services\DevolucionesVendedora): un cliente deja un producto
                         // para devolvérselo a su vendedora. Sin costo, sin plantilla de WhatsApp y al lugar DEVOLUCIONES
@@ -626,7 +636,7 @@ class PackageResource extends Resource
                             ->helperText(fn (Get $get): string => $get('es_devolucion')
                                 ? 'Quien lo deja va aquí, de remitente; la vendedora, de destinataria. No cuesta nada, no se le manda la plantilla de WhatsApp y espera en ' . \App\Services\DevolucionesVendedora::LUGAR . '. Después, en Paquetes, «Avisar a la vendedora».'
                                 : 'Márcalo si un cliente deja un producto para devolvérselo a su vendedora.')
-                            ->visibleOn('create')
+                            ->visible(fn (string $operation, $livewire): bool => $operation === 'create' && ! self::enRecojoGrande($livewire))
                             ->live()
                             ->columnSpanFull(),
                         Forms\Components\TextInput::make('remitente_nombre')
@@ -637,9 +647,13 @@ class PackageResource extends Resource
                                 'data-eb-remitente' => route('filament.admin.registro.remitentes'),
                                 'autocomplete' => 'off',
                             ])
+                            ->disabled(fn ($livewire): bool => self::enRecojoGrande($livewire))
+                            ->dehydrated()
                             ->required(),
                         Telefono::conPais(Forms\Components\TextInput::make('remitente_telefono'))
                             ->label('Celular')
+                            ->disabled(fn ($livewire): bool => self::enRecojoGrande($livewire))
+                            ->dehydrated()
                             ->required()
                             ->formatStateUsing(fn (?string $state): ?string => filled($state) ? Telefono::corto($state) : $state)
                             ->rule(Telefono::regla())
@@ -737,7 +751,8 @@ class PackageResource extends Resource
                 Forms\Components\Section::make('Comprobante del remitente')
                     ->icon('heroicon-o-clipboard-document-list')
                     ->description('Los talones de cada paquete se imprimen siempre. Se recuerda lo que elijas para el próximo registro.')
-                    ->visible(fn (string $operation): bool => $operation === 'create'
+                    ->visible(fn (string $operation, $livewire): bool => $operation === 'create'
+                        && ! self::enRecojoGrande($livewire)
                         && (static::seImprimeAlRegistrar() || static::comprobantePorWhatsappDisponible()))
                     ->schema([
                         Forms\Components\Checkbox::make('imprimir_comprobante')
