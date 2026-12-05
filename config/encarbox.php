@@ -106,6 +106,10 @@ return [
     // Costo sugerido al registrar (se puede cambiar en cada paquete según el tamaño)
     'costo_por_defecto' => (float) env('COSTO_POR_DEFECTO', 3),
 
+    // Los precios que se eligen con un toque al lado de la tarifa, en Registrar y Editar (5 de diciembre, a pedido de
+    // Franz: Bs 2 para los más chicos). Solo en el sistema: los del sitio web son los de sitio.tarifas
+    'tarifas_rapidas' => [2, 3, 5, 7],
+
     // Líneas de términos al pie del recibo del remitente (lo completo está en /terminos del sitio). Que se retira con el
     // código y el celular ya lo dice el recibo, junto al código (20 de noviembre: recibos más cortos)
     'terminos' => [
