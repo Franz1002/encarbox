@@ -218,6 +218,8 @@ window.mapaDomicilios = function (cfg) {
                 oficina: cfg.oficina,
                 anillos: [],
                 alTocar: function (ll) { self.tocarMapa(ll); },
+                // A pantalla completa va el mapa con su ficha y el aviso de «Ubicar en el mapa»
+                pantallaCompleta: this.$refs.mapa.parentElement,
             }).then(function (m) {
                 mapa = m;
                 capa = m.capa('paquetes');

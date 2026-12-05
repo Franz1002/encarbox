@@ -86,6 +86,35 @@
 .mapa-encarbox .me-oficina-btn { display: block; border: 0; cursor: pointer; position: relative; }
 .mapa-encarbox .me-oficina-btn::after { content: ""; position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--me-band); box-shadow: 0 0 0 3px var(--me-green); }
 
+.mapa-encarbox .leaflet-bar .me-completa-btn { display: grid; place-items: center; padding: 0; border: 0; cursor: pointer; }
+.mapa-encarbox .leaflet-bar .me-completa-btn svg { display: block; }
+.mapa-encarbox .leaflet-bar .me-completa-btn:focus-visible { outline: 2px solid var(--me-ink); outline-offset: -3px; }
+
+/* Pantalla completa (5 de diciembre): el mapa, o lo que lo envuelve, tapa la ventana por debajo de las ventanas de
+   Filament (z-index 40), así «Cobrar» o «Confirmar pago» se siguen viendo encima */
+.me-completa {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 39 !important;
+  width: auto !important;
+  height: auto !important;
+  max-width: none !important;
+  max-height: none !important;
+  margin: 0 !important;
+  border-radius: 0 !important;
+  background: var(--me-land, #e9edf3);
+}
+.dark .me-completa { background: var(--me-land, #1b2230); }
+.me-completa.mapa-encarbox,
+.me-completa .mapa-encarbox {
+  height: 100% !important;
+  min-height: 0 !important;
+  width: 100% !important;
+  border-radius: 0 !important;
+}
+html.me-completa-abierta,
+html.me-completa-abierta body { overflow: hidden !important; }
+
 .mapa-encarbox .me-icono { background: none; border: 0; }
 .mapa-encarbox .me-lbl {
   position: absolute; left: 0; top: 0;
