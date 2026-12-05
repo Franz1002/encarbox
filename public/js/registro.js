@@ -300,8 +300,10 @@
         function elegir(i) {
             var v = items[i];
             if (!v || !campo) return;
-            var form = campo.closest('form') || document;
-            var celular = form.querySelector('input[id$="remitente_telefono"]');
+            // El celular de al lado: el del remitente o, en una devolución, el de la vendedora de ese paquete
+            var sufijo = campo.getAttribute('data-eb-celular') || 'remitente_telefono';
+            var caja = campo.closest('.fi-fo-repeater-item') || campo.closest('form') || document;
+            var celular = caja.querySelector('input[id$="' + sufijo + '"]');
             escribir(campo, v.nombre);
             ultimo = v.nombre;
             if (celular) {

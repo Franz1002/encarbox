@@ -213,7 +213,15 @@ class TicketTermico
         );
         $this->p->setEmphasis(false);
         $this->linea();
-        $this->datoConCelular('Remitente:', $primero->remitente_nombre, $this->celular($primero->remitente_telefono));
+
+        // Una devolución a la vendedora (App\Services\DevolucionesVendedora): lo deja un cliente para su vendedora, sin costo
+        if ($primero->devolucion_vendedora) {
+            $this->p->setEmphasis(true);
+            $this->parrafo('DEVOLUCION A LA VENDEDORA');
+            $this->p->setEmphasis(false);
+        }
+
+        $this->datoConCelular($primero->devolucion_vendedora ? 'Lo deja:' : 'Remitente:', $primero->remitente_nombre, $this->celular($primero->remitente_telefono));
 
         match (true) {
             $cuantos === 1 => $this->detalleUnico($primero),
@@ -278,7 +286,7 @@ class TicketTermico
     /** Un solo paquete: quién lo recibe, qué es, el almacenaje y el código de retiro en letra grande. */
     private function detalleUnico(Package $paquete): void
     {
-        $this->datoConCelular('Destinatario:', $paquete->destinatario_nombre, $this->celular($paquete->destinatario_telefono));
+        $this->datoConCelular($paquete->devolucion_vendedora ? 'Vendedora:' : 'Destinatario:', $paquete->destinatario_nombre, $this->celular($paquete->destinatario_telefono));
         $this->p->feed(1);
         $this->parrafo($this->queEs($paquete, conUnBulto: true));
 
@@ -289,7 +297,9 @@ class TicketTermico
         $dias = config('encarbox.periodo_dias');
 
         // Lo pagó el remitente al dejarlo (App\Services\PagoRemitente): el recibo es su comprobante de pago
-        if (PagoRemitente::pagado($paquete)) {
+        if ($paquete->devolucion_vendedora) {
+            $this->parrafo('Sin costo: la vendedora lo retira con este código y su celular.');
+        } elseif (PagoRemitente::pagado($paquete)) {
             $this->p->setEmphasis(true);
             $this->parrafo("Almacenaje {$dias} días: " . $this->bs((float) $paquete->remitente_pago) . ' PAGADO' . $this->comoPago($paquete));
             $this->p->setEmphasis(false);
@@ -331,7 +341,7 @@ class TicketTermico
             $this->datoConCelular(($i + 1) . ')', $paquete->destinatario_nombre, $this->celular($paquete->destinatario_telefono), '   ');
             $this->parrafo($this->queEs($paquete), '   ');
             $this->conCodigo(
-                '   Almacenaje ' . $this->bs((float) $paquete->costo_almacenaje) . (PagoRemitente::pagado($paquete) ? ' PAGADO' : ''),
+                $paquete->devolucion_vendedora ? '   Sin costo' : '   Almacenaje ' . $this->bs((float) $paquete->costo_almacenaje) . (PagoRemitente::pagado($paquete) ? ' PAGADO' : ''),
                 $paquete->codigo,
             );
         }
@@ -467,6 +477,7 @@ class TicketTermico
         }
 
         $this->parrafo(match (true) {
+            $paquetes->every(fn (Package $paquete): bool => (bool) $paquete->devolucion_vendedora) => 'Sin costo: la vendedora los retira con su código y su celular.',
             $pagados->isEmpty() => "Almacenaje por {$dias} días: lo paga cada uno al retirar, con su código y su celular.",
             $pagados->count() === $paquetes->count() => "Almacenaje por {$dias} días ya pagado; lo que siga se paga al retirar, con su código y su celular.",
             $compacto => "Almacenaje por {$dias} días: los que no tienen monto lo pagan al retirar, con su código y su celular.",

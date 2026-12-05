@@ -90,6 +90,10 @@ class Package extends Model
         // Tampoco están en $fillable: los anota ese servicio
         'aviso_vendedor_at' => 'datetime',
         'abandonado_at' => 'datetime',
+        // Devoluciones a la vendedora (App\Services\DevolucionesVendedora). Tampoco están en $fillable: se marcan al
+        // registrar y «Avisar a la vendedora» anota a quién le escribió
+        'devolucion_vendedora' => 'boolean',
+        'devolucion_avisada_at' => 'datetime',
         // «Devolver al remitente» (App\Services\DevolucionRemitente). Tampoco están en $fillable: los anota ese servicio
         'devuelto_at' => 'datetime',
         'devuelto_cobro' => 'decimal:2',

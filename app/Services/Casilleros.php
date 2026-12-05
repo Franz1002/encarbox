@@ -313,7 +313,9 @@ final class Casilleros
         }
 
         $fuera = $paquetes
-            ->reject(fn (Package $p): bool => isset($resultado[self::normalizar($p->ubicacion)]))
+            // Las devoluciones a la vendedora esperan en su propio lugar, fuera del mueble (App\Services\DevolucionesVendedora)
+            ->reject(fn (Package $p): bool => isset($resultado[self::normalizar($p->ubicacion)])
+                || self::normalizar($p->ubicacion) === \App\Services\DevolucionesVendedora::LUGAR)
             ->map(fn (Package $p): array => ['id' => (int) $p->id, 'codigo' => (string) $p->codigo, 'ubicacion' => (string) $p->ubicacion])
             ->values()
             ->all();

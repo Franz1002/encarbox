@@ -52,3 +52,34 @@
   font-weight: 600;
   color: var(--eb-accent);
 }
+
+/* «Avisar a la vendedora» (devoluciones): el mensaje se puede cambiar antes de abrir WhatsApp */
+.eb-avisar-vendedora__texto {
+    display: block;
+    width: 100%;
+    margin-top: 0.5rem;
+    padding: 0.6rem 0.75rem;
+    border: 1px solid var(--eb-border);
+    border-radius: 0.5rem;
+    background: var(--eb-field, var(--eb-surface));
+    color: var(--eb-text);
+    font: inherit;
+    font-size: 0.9rem;
+    line-height: 1.45;
+    resize: vertical;
+}
+
+.eb-avisar-vendedora__boton {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 0.75rem;
+    padding: 0.5rem 1rem;
+    border-radius: 0.5rem;
+    background: var(--eb-success);
+    color: #fff;
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+
+.eb-avisar-vendedora__boton:hover { filter: brightness(0.92); }
