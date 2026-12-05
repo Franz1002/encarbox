@@ -44,6 +44,8 @@ final class PaquetesSinRecoger
         return $consulta
             ->where('estado', 'pendiente')
             ->where('domicilio', false)
+            // Una devolución a la vendedora tiene su propio aviso (App\Services\DevolucionesVendedora)
+            ->where('devolucion_vendedora', false)
             ->where('created_at', '<', self::limite());
     }
 
@@ -58,6 +60,7 @@ final class PaquetesSinRecoger
     {
         return $paquete->estado === 'pendiente'
             && ! $paquete->domicilio
+            && ! $paquete->devolucion_vendedora
             && $paquete->diasAlmacenaje() >= self::DIAS;
     }
 

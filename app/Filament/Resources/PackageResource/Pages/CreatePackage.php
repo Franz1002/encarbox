@@ -20,6 +20,7 @@ use App\Services\TicketTermico;
 use App\Support\Exito;
 use App\Support\CasillerosDelRegistro;
 use App\Support\OpcionesRegistro;
+use App\Services\DevolucionesVendedora;
 use App\Support\Permisos;
 use App\Support\Telefono;
 use Filament\Actions\Action;
@@ -47,6 +48,9 @@ class CreatePackage extends CreateRecord
      * como siempre fue: el ticket se imprime y el WhatsApp no sale.
      */
     private bool $imprimirComprobante = true;
+
+    /** Este recibo es una devolución a la vendedora (App\Services\DevolucionesVendedora): sin costo ni plantillas. */
+    private bool $esDevolucion = false;
 
     private bool $comprobantePorWhatsapp = false;
 
@@ -110,6 +114,25 @@ class CreatePackage extends CreateRecord
             'imprimir' => $data['imprimir_comprobante'] ?? null,
             'whatsapp' => $data['comprobante_whatsapp'] ?? null,
         ], fn ($valor): bool => $valor !== null));
+
+        // Una devolución a la vendedora: sin costo, sin pago del remitente, al lugar DEVOLUCIONES (fuera del mueble y del
+        // reparto) y con el comprobante impreso, que se lleva quien la deja. Nada por WhatsApp: a la vendedora se le avisa
+        // a mano desde Paquetes («Avisar a la vendedora»)
+        $this->esDevolucion = (bool) ($data['es_devolucion'] ?? false);
+        unset($data['es_devolucion']);
+
+        if ($this->esDevolucion) {
+            $this->imprimirComprobante = true;
+            $this->comprobantePorWhatsapp = false;
+
+            foreach (array_keys($data['paquetes']) as $clave) {
+                $data['paquetes'][$clave]['costo_almacenaje'] = 0;
+                $data['paquetes'][$clave]['pago_remitente'] = false;
+                $data['paquetes'][$clave]['ubicacion'] = DevolucionesVendedora::LUGAR;
+            }
+
+            return $this->crearRecibo($data, array_fill(0, count($data['paquetes']), DevolucionesVendedora::LUGAR));
+        }
 
         // Con el casillero automático (App\Services\Casilleros), el reparto final se hace en fila, con cómo está el mueble
         // en ese momento: si dos personas registran a la vez, nadie se lleva el mismo último lugar. Un paquete en
@@ -213,6 +236,10 @@ class CreatePackage extends CreateRecord
                     $datosPaquete,
                     ['lote' => $primero?->lote]
                 ));
+
+                if ($this->esDevolucion) {
+                    $paquete->forceFill(['devolucion_vendedora' => true])->save();
+                }
 
                 if (!$primero) {
                     $paquete->update([
@@ -845,12 +872,24 @@ class CreatePackage extends CreateRecord
     protected function afterCreate(): void
     {
         $this->capturasAlRegistrar();
-        $this->anotarVendedor();
-        $this->imprimirTickets();
-        $this->enviarWhatsapp();
-        // El remitente está en el mostrador: su comprobante entra a la cola antes que los avisos
-        $this->enviarComprobanteAlRemitente();
-        $this->avisarDestinatarios();
+
+        if ($this->esDevolucion) {
+            // Quien la deja no es un vendedor, y a la vendedora no se le manda la plantilla: se le avisa a mano
+            $this->imprimirTickets();
+            Notification::make()
+                ->title('Devolución registrada')
+                ->body('Espera en ' . DevolucionesVendedora::LUGAR . '. Avísale a la vendedora desde Paquetes, con «Avisar a la vendedora».')
+                ->success()
+                ->duration(15000)
+                ->send();
+        } else {
+            $this->anotarVendedor();
+            $this->imprimirTickets();
+            $this->enviarWhatsapp();
+            // El remitente está en el mostrador: su comprobante entra a la cola antes que los avisos
+            $this->enviarComprobanteAlRemitente();
+            $this->avisarDestinatarios();
+        }
 
         // El check verde de «salió bien» (public/js/efectos.js). Sin «Registrar y empezar otro recibo», la pantalla
         // vuelve a la lista: lo muestra la página que se abre

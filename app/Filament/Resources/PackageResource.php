@@ -13,6 +13,7 @@ use App\Services\CobroDomicilio;
 use App\Services\ComprobanteRemitente;
 use App\Services\DevolucionDomicilio;
 use App\Services\DevolucionRemitente;
+use App\Services\DevolucionesVendedora;
 use App\Services\PagoRemitente;
 use App\Services\PaquetesSinRecoger;
 use App\Services\Promociones;
@@ -85,6 +86,11 @@ class PackageResource extends Resource
         $automatico = $registro && $automatico;
         $casillero = static::campoCasillero($registro, $automatico);
 
+        // Una devolución a la vendedora espera en DEVOLUCIONES, fuera del mueble: no se elige casillero (CreatePackage)
+        if ($registro) {
+            $casillero->visible(fn (Get $get): bool => ! $get('../../es_devolucion'));
+        }
+
         $campos = array_values(array_filter([
             // El pedido que el vendedor anotó en su página, si se trajo de ahí (App\Services\PedidosVendedor): al guardar
             // queda unido a su paquete
@@ -117,7 +123,12 @@ class PackageResource extends Resource
             // redibujaba todo el formulario y tardaba segundos. La mayúscula la pone la página (public/js/registro.js,
             // la misma regla) y el servidor la vuelve a poner al guardar
             Forms\Components\TextInput::make('destinatario_nombre')
-                ->label('Destinatario')
+                ->label(fn (Get $get): string => $registro && $get('../../es_devolucion') ? 'Vendedora (a quien se le devuelve)' : 'Destinatario')
+                // En una devolución, la destinataria es la vendedora: al escribir, las sugerencias de vendedores, como en
+                // el remitente (public/js/registro.js), que llenan también su celular
+                ->extraInputAttributes(fn (Get $get): array => $registro && $get('../../es_devolucion')
+                    ? ['data-eb-remitente' => route('filament.admin.registro.remitentes'), 'data-eb-celular' => 'destinatario_telefono', 'autocomplete' => 'off']
+                    : [], merge: true)
                 ->required()
                 ->live(onBlur: true, condition: ! $registro)
                 ->afterStateUpdated(fn (?string $state, Forms\Set $set) => $set('destinatario_nombre', Mayusculas::nombre($state)))
@@ -158,6 +169,8 @@ class PackageResource extends Resource
 
             Forms\Components\TextInput::make('costo_almacenaje')
                 ->label('Tarifa de almacenaje')
+                // Una devolución a la vendedora no cuesta nada: se guarda en Bs 0 (CreatePackage)
+                ->visible(fn (Get $get): bool => ! ($registro && $get('../../es_devolucion')))
                 ->numeric()
                 ->minValue(0)
                 ->prefix('Bs.')
@@ -176,6 +189,7 @@ class PackageResource extends Resource
             // Cómo pagó se elige una vez, abajo, en "Pago del remitente"
             $registro ? Forms\Components\Checkbox::make('pago_remitente')
                 ->label('El remitente paga el almacenaje ahora')
+                ->visible(fn (Get $get): bool => ! $get('../../es_devolucion'))
                 ->helperText('Paga la tarifa: los primeros ' . config('encarbox.periodo_dias') . ' días. Si el destinatario lo retira después, paga solo lo que siga.')
                 ->live() : null,
 
@@ -605,8 +619,18 @@ class PackageResource extends Resource
                 Forms\Components\Section::make('Remitente')
                     ->icon('heroicon-o-user-circle')
                     ->schema([
+                        // Devolución a la vendedora (App\Services\DevolucionesVendedora): un cliente deja un producto
+                        // para devolvérselo a su vendedora. Sin costo, sin plantilla de WhatsApp y al lugar DEVOLUCIONES
+                        Forms\Components\Toggle::make('es_devolucion')
+                            ->label('Es una devolución a la vendedora')
+                            ->helperText(fn (Get $get): string => $get('es_devolucion')
+                                ? 'Quien lo deja va aquí, de remitente; la vendedora, de destinataria. No cuesta nada, no se le manda la plantilla de WhatsApp y espera en ' . \App\Services\DevolucionesVendedora::LUGAR . '. Después, en Paquetes, «Avisar a la vendedora».'
+                                : 'Márcalo si un cliente deja un producto para devolvérselo a su vendedora.')
+                            ->visibleOn('create')
+                            ->live()
+                            ->columnSpanFull(),
                         Forms\Components\TextInput::make('remitente_nombre')
-                            ->label('Nombre')
+                            ->label(fn (Get $get): string => $get('es_devolucion') ? 'Quien lo deja' : 'Nombre')
                             // Al escribir, los vendedores que coinciden; al elegir uno se llena también su celular
                             // (RemitentesController y public/js/registro.js). Lo que no está en la lista se escribe igual
                             ->extraInputAttributes([
@@ -725,7 +749,7 @@ class PackageResource extends Resource
                             ->label('Enviar el comprobante al remitente por WhatsApp')
                             ->helperText('Le llega el PDF del recibo con todos sus paquetes. Cada envío tiene costo: márcalo cuando el remitente no se lleva el ticket impreso.')
                             ->default(fn (): bool => OpcionesRegistro::de(auth()->user())['whatsapp'])
-                            ->visible(fn (): bool => static::comprobantePorWhatsappDisponible()),
+                            ->visible(fn (Get $get): bool => static::comprobantePorWhatsappDisponible() && ! $get('es_devolucion')),
                     ])
                     ->columns(2),
 
@@ -1116,6 +1140,11 @@ class PackageResource extends Resource
 
                 // Los que cumplieron el plazo de custodia (App\Services\PlazoCustodia), contados como los 7 días: en Retiro
                 // en oficina, los que tienen «Avisar al remitente» o ya se le avisó. Lo enciende también el botón de arriba
+                // Las devoluciones a la vendedora (App\Services\DevolucionesVendedora)
+                Tables\Filters\Filter::make('devoluciones_vendedora')
+                    ->label('Solo devoluciones a la vendedora')
+                    ->toggle()
+                    ->query(fn (Builder $query): Builder => $query->where('devolucion_vendedora', true)),
                 Tables\Filters\Filter::make('vencidos')
                     ->label("{$plazo} días o más")
                     ->toggle()
@@ -1203,6 +1232,9 @@ class PackageResource extends Resource
                     ->url(fn (Package $record): string => EntregaPaquete::getUrl(['paquete' => $record->id])),
 
                 static::accionEscribirle(),
+
+                // Una devolución a la vendedora: avisarle desde el WhatsApp de la oficina (App\Services\DevolucionesVendedora)
+                static::accionAvisarVendedora(),
 
                 // Con una promoción encendida (App\Services\Promociones): ofrecérsela a los que esperan en la oficina
                 static::accionOfrecerPromocion($tarjetas),
@@ -1619,6 +1651,48 @@ class PackageResource extends Resource
     }
 
     /**
+     * «Avisar a la vendedora», en una devolución que espera en la oficina (App\Services\DevolucionesVendedora). Como
+     * «Escribirle»: la ventana trae el mensaje ya escrito, que se puede cambiar, «Escribirle por WhatsApp» lo abre en el
+     * WhatsApp de la oficina con lo que diga el cuadro (gratis) y «Ya le avisé» lo anota. Ya avisada, sigue en los tres
+     * puntos por si hay que escribirle otra vez.
+     */
+    protected static function accionAvisarVendedora(): Tables\Actions\Action
+    {
+        return Tables\Actions\Action::make('avisarVendedora')
+            ->label('Avisar a la vendedora')
+            ->icon('heroicon-m-arrow-uturn-left')
+            ->color('success')
+            ->extraAttributes(['class' => 'eb-accion-escribir'])
+            ->authorize(fn (): bool => Permisos::puede(Permisos::REGISTRAR))
+            ->visible(fn (Package $record): bool => (bool) $record->devolucion_vendedora && $record->estado === 'pendiente')
+            ->modalHeading('Avisar a la vendedora')
+            ->modalDescription(fn (Package $record): string => 'Para ' . trim((string) $record->destinatario_nombre)
+                . ', al ' . Telefono::corto($record->destinatario_telefono) . '. La devolución espera en ' . DevolucionesVendedora::LUGAR . '.')
+            ->modalContent(fn (Package $record) => view('filament.paquetes.avisar-vendedora', [
+                'mensaje' => DevolucionesVendedora::mensaje($record),
+                'numero' => Telefono::paraWhatsapp($record->destinatario_telefono),
+                'avisado' => DevolucionesVendedora::avisado($record),
+                'largo' => DevolucionesVendedora::LARGO_MAXIMO,
+            ]))
+            ->modalWidth(MaxWidth::ExtraLarge)
+            ->modalSubmitActionLabel('Ya le avisé')
+            ->modalSubmitAction(fn (StaticAction $action): StaticAction => $action->color('primary'))
+            ->action(function (Package $record): void {
+                if (DevolucionesVendedora::anotarAviso($record, auth()->user())) {
+                    Notification::make()->title('Anotado: le avisaste a ' . trim((string) $record->destinatario_nombre))->success()->send();
+
+                    return;
+                }
+
+                Notification::make()
+                    ->title('Ya estaba anotado')
+                    ->body(DevolucionesVendedora::avisado($record) ?? 'La devolución ya no espera en la oficina.')
+                    ->warning()
+                    ->send();
+            });
+    }
+
+    /**
      * "Ofrecer promoción", con una promoción encendida (App\Services\Promociones; lo eligió Franz el 30 de noviembre:
      * el sistema no le escribe solo al cliente). Como "Escribirle": la ventana muestra el mensaje tal cual le llega,
      * "Escribirle por WhatsApp" lo abre ya escrito en el WhatsApp de la oficina (gratis) y "Ya le escribí" lo anota,
@@ -1736,6 +1810,14 @@ class PackageResource extends Resource
         }
 
         $promocion = Promociones::activa();
+
+        // Una devolución a la vendedora lo dice siempre, con si ya se le avisó
+        if ($paquete->devolucion_vendedora) {
+            return array_values(array_filter([
+                'Devolución a la vendedora (' . DevolucionesVendedora::LUGAR . ')',
+                DevolucionesVendedora::avisado($paquete) ?? 'Falta avisarle a la vendedora',
+            ]));
+        }
 
         return array_values(array_filter([
             PaquetesSinRecoger::escrito($paquete),

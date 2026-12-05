@@ -308,6 +308,7 @@ Franz aprobó guardar los dos un año y qué anota la bitácora (mira "Lo que ya
 - **Trabajar sin internet, 4 de diciembre**. Franz preguntó qué pasa si se cae internet o el hosting. Eligió la lista de contingencia: la ventana de la impresora guarda cada 5 minutos, en la PC de la oficina, una página que se abre sin internet con los paquetes que esperan (número, talón, nombre, celular, casillero y cuánto cobrar en los próximos 7 días), la guía de qué hacer y la hoja para anotar. La página «Impresora» dice cuándo se guardó. Mira `docs/funciones/trabajar-sin-internet.md`. Lo prueba `ContingenciaTest`.
 - **Tarifas de un toque, 5 de diciembre**. A pedido de Franz, que cobra desde Bs 2 los más chicos: botones Bs 2, 3, 5 y 7 debajo de la tarifa en Registrar y Editar. El sitio web no cambia. Sin migraciones. `TarifasRapidasTest`.
 - **El remitente con sugerencias, 5 de diciembre**. A pedido de Franz: al escribir el nombre del remitente, los vendedores que coinciden; al elegir uno, su celular se llena solo. Sin migraciones. `RemitenteBuscadorTest`.
+- **Devoluciones a la vendedora, 5 de diciembre**. A pedido de Franz: «Es una devolución a la vendedora» en Registrar. Sin costo, sin plantillas, al lugar DEVOLUCIONES, con su talón y su comprobante, y «Avisar a la vendedora» desde el WhatsApp de la oficina con un mensaje que se puede cambiar. Con una migración. Mira `docs/funciones/devoluciones-a-la-vendedora.md`. `DevolucionesVendedoraTest`.
 
 ## Preguntas abiertas
 
