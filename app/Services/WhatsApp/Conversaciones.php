@@ -34,8 +34,18 @@ class Conversaciones
     /** Horas que dura abierta la conversación desde el último mensaje del cliente. */
     public const HORAS_DE_VENTANA = 24;
 
-    /** Cuántas conversaciones se listan y cuántos mensajes se muestran de cada una. */
+    /** Cuántas conversaciones se listan de entrada (y cuántas más con «Ver más») y cuántos mensajes se muestran de cada una. */
     public const MAXIMO_EN_LISTA = 80;
+
+    /**
+     * Los filtros de arriba de la lista (5 de diciembre, a pedido de Franz): todas, las que tienen algo sin leer y las
+     * que el cliente escribió alguna vez (así no se mezclan con los cientos de avisos que nadie respondió).
+     */
+    public const FILTROS = [
+        'todos' => 'Todos',
+        'sin_leer' => 'No leídos',
+        'escribieron' => 'Le escribieron',
+    ];
 
     public const MAXIMO_EN_HILO = 200;
 
@@ -43,13 +53,15 @@ class Conversaciones
     public const LARGO_MAXIMO = 1000;
 
     /**
-     * Las conversaciones, la más reciente primero. $buscar: parte del nombre o del celular.
+     * Las conversaciones, la más reciente primero. $buscar: parte del nombre o del celular. $filtro: uno de FILTROS.
+     * $cuantos: hasta cuántas (la pantalla pide una más para saber si va «Ver más»).
      *
      * @return Collection<int, array{telefono: string, numero: string, nombre: ?string, perfil: ?string, texto: string, mio: bool, cuando: Carbon, sin_leer: int, abierta: bool}>
      */
-    public static function lista(string $buscar = ''): Collection
+    public static function lista(string $buscar = '', string $filtro = 'todos', int $cuantos = self::MAXIMO_EN_LISTA): Collection
     {
         $buscar = trim($buscar);
+        $cuantos = max(1, $cuantos);
 
         $ultimos = WhatsappMensaje::query()
             ->selectRaw('MAX(id) as id')
@@ -66,9 +78,11 @@ class Conversaciones
                     }
                 });
             })
+            ->when($filtro === 'sin_leer', fn ($q) => $q->whereIn('telefono', self::conSinLeer()))
+            ->when($filtro === 'escribieron', fn ($q) => $q->whereIn('telefono', self::queEscribieron()))
             ->groupBy('telefono')
             ->orderByDesc('id')
-            ->limit(self::MAXIMO_EN_LISTA)
+            ->limit($cuantos)
             ->pluck('id');
 
         $mensajes = WhatsappMensaje::whereIn('id', $ultimos)->orderByDesc('id')->get();
@@ -596,12 +610,36 @@ class Conversaciones
      */
     public static function conNovedades(): int
     {
+        return self::conSinLeer()->distinct()->count('whatsapp_mensajes.telefono');
+    }
+
+    /** Cuántas hay en cada filtro de arriba de la lista (sin contar la búsqueda). @return array<string, int> */
+    public static function cuentas(): array
+    {
+        return [
+            'todos' => WhatsappMensaje::where('telefono', '!=', '')->distinct()->count('telefono'),
+            'sin_leer' => self::conNovedades(),
+            'escribieron' => self::queEscribieron()->distinct()->count('telefono'),
+        ];
+    }
+
+    /** Los celulares con algo escrito por el cliente que nadie leyó (la misma regla que el número del menú). */
+    private static function conSinLeer(): Builder
+    {
         return self::paraLeer(WhatsappMensaje::query())
             ->leftJoin('whatsapp_vistos', 'whatsapp_vistos.telefono', '=', 'whatsapp_mensajes.telefono')
             ->where(fn ($q) => $q->whereNull('whatsapp_vistos.visto_at')
                 ->orWhereColumn('whatsapp_mensajes.created_at', '>', 'whatsapp_vistos.visto_at'))
-            ->distinct()
-            ->count('whatsapp_mensajes.telefono');
+            ->select('whatsapp_mensajes.telefono');
+    }
+
+    /** Los celulares que alguna vez mandaron algo (un texto, una foto, un botón): no solo recibieron avisos. */
+    private static function queEscribieron(): Builder
+    {
+        return WhatsappMensaje::query()
+            ->where('direccion', 'entrante')
+            ->where('telefono', '!=', '')
+            ->select('telefono');
     }
 
     /**

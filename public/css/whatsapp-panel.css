@@ -26,6 +26,67 @@
     border-bottom: 1px solid var(--eb-border);
 }
 
+.wa-filtros {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-top: 0.6rem;
+}
+
+.wa-filtro {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.3rem 0.75rem;
+    border: 1px solid var(--eb-border);
+    border-radius: 999px;
+    background: var(--eb-surface);
+    color: var(--eb-text-muted);
+    font-size: 0.8125rem;
+    font-weight: 600;
+}
+
+.wa-filtro:hover { background: var(--eb-hover); }
+
+.wa-filtro--elegido {
+    border-color: var(--eb-accent-line);
+    background: var(--eb-accent-soft);
+    color: var(--eb-text);
+}
+
+.wa-filtro__n {
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--eb-text-muted);
+}
+
+.wa-filtro__n--nuevo {
+    min-width: 1.2rem;
+    padding: 0 0.35rem;
+    border-radius: 999px;
+    background: var(--eb-accent);
+    color: var(--eb-ink);
+    text-align: center;
+}
+
+.wa-mas {
+    padding: 0.75rem;
+    text-align: center;
+}
+
+.wa-mas__boton {
+    width: 100%;
+    padding: 0.55rem;
+    border: 1px solid var(--eb-border);
+    border-radius: 0.5rem;
+    background: var(--eb-surface);
+    color: var(--eb-text);
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+
+.wa-mas__boton:hover { background: var(--eb-hover); }
+
 .wa-personas {
     flex: 1;
     min-height: 0;
