@@ -202,3 +202,41 @@
     color: var(--eb-accent);
     text-decoration: underline;
 }
+
+/* Las sugerencias del remitente (vendedores) debajo de su nombre; la lista va en <body> */
+.eb-remitentes {
+    position: absolute;
+    z-index: 45;
+    margin: 0;
+    padding: 0.25rem;
+    list-style: none;
+    max-height: 18rem;
+    overflow-y: auto;
+    border: 1px solid var(--eb-border);
+    border-radius: 0.6rem;
+    background: var(--eb-surface);
+    box-shadow: 0 10px 25px -8px rgba(0, 0, 0, 0.35);
+}
+
+.eb-remitentes li {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.5rem 0.65rem;
+    border-radius: 0.45rem;
+    cursor: pointer;
+    color: var(--eb-text);
+    font-size: 0.875rem;
+}
+
+.eb-remitentes li:hover,
+.eb-remitentes li.eb-remitente--elegido {
+    background: var(--eb-accent-soft);
+}
+
+.eb-remitente__nombre { font-weight: 600; }
+
+.eb-remitente__celular {
+    color: var(--eb-text-muted);
+    font-variant-numeric: tabular-nums;
+}
