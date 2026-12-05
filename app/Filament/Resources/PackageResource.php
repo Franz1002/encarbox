@@ -165,7 +165,9 @@ class PackageResource extends Resource
                 ->disabled(fn(string $operation, ?\Illuminate\Database\Eloquent\Model $record) => $operation === 'edit' && $record?->estado === 'entregado')
                 // Avisa al salir del campo: con ella se reparten los casilleros y se suma lo que paga el remitente
                 ->live(onBlur: true, condition: $automatico || $registro)
-                ->helperText('Por cada ' . config('encarbox.periodo_dias') . ' días. Normalmente Bs 3; cámbiala según el tamaño. La paga el destinatario al retirar, o el remitente al dejarlo.')
+                ->helperText(fn (string $operation, ?\Illuminate\Database\Eloquent\Model $record) => $operation === 'edit' && $record?->estado === 'entregado'
+                    ? 'Por cada ' . config('encarbox.periodo_dias') . ' días.'
+                    : self::tarifasRapidas())
                 ->required(),
 
             $automatico ? $casillero : null,
@@ -268,6 +270,27 @@ class PackageResource extends Resource
                 ->columns(2)
                 ->columnSpanFull(),
         ];
+    }
+
+    /**
+     * Debajo de la tarifa: los precios de un toque (encarbox.tarifas_rapidas: Bs 2, 3, 5 y 7) y para qué es. El botón
+     * escribe el precio en el campo y sale de él, como si lo hubieran tecleado: así se reparten los casilleros y se suma
+     * lo que paga el remitente igual que siempre (public/js/registro.js, EncarboxTarifaRapida).
+     */
+    public static function tarifasRapidas(): HtmlString
+    {
+        $botones = collect(config('encarbox.tarifas_rapidas', []))
+            ->map(fn ($monto) => (float) $monto)
+            ->filter(fn (float $monto) => $monto >= 0)
+            ->map(fn (float $monto) => '<button type="button" class="eb-tarifa-rapida" data-tarifa="' . e((string) $monto) . '"'
+                . ' x-on:click="window.EncarboxTarifaRapida && window.EncarboxTarifaRapida($el)">'
+                . e(CobroDomicilio::bs($monto)) . '</button>')
+            ->implode('');
+
+        return new HtmlString(
+            ($botones !== '' ? '<span class="eb-tarifas-rapidas" role="group" aria-label="Tarifa de un toque">' . $botones . '</span>' : '')
+            . '<span class="eb-tarifas-nota">Por cada ' . e((string) config('encarbox.periodo_dias')) . ' días, según el tamaño. La paga el destinatario al retirar, o el remitente al dejarlo.</span>'
+        );
     }
 
     /** ¿Algo de «Más datos» no es lo de siempre? Entonces se ve, aunque el interruptor esté apagado. */
