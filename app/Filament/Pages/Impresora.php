@@ -84,6 +84,7 @@ class Impresora extends Page
             'quitados' => $tickets->where('estado', Impresion::QUITADA)->sortByDesc('updated_at')->values(),
             'horasDeEspera' => ColaImpresion::HORAS_DE_ESPERA,
             'diasTalones' => ColaImpresion::DIAS_DE_ESPERA_TALONES,
+            'listaSinInternet' => \App\Services\Contingencia::ultimaBajada(),
         ];
     }
 
