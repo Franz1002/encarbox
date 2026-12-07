@@ -220,8 +220,10 @@ window.MapaEncarbox = (function () {
     // Mide los primeros dibujos completos de un lienzo. Si dos tardan mucho, pasa a liviano. Deja de medir enseguida
     function vigilarDibujo(r) {
         if (liviano) return;
-        var deAntes = r._redraw, lentos = 0, medidos = 0;
+        var deAntes = r._redraw, lentos = 0, medidos = 0, listo = false;
+        // No se devuelve el _redraw de antes al terminar: otro (el diagnóstico) pudo envolver a este
         r._redraw = function () {
+            if (listo) return deAntes.apply(this, arguments);
             var t0 = performance.now();
             deAntes.apply(this, arguments);
             var dt = performance.now() - t0;
@@ -230,7 +232,7 @@ window.MapaEncarbox = (function () {
             medidos++;
             if (dt > DIBUJO_LENTO_MS) lentos++;
             if (lentos >= 2) ponerLiviano('el mapa tardó ' + Math.round(dt) + ' ms en dibujarse');
-            if (liviano || medidos >= 8) r._redraw = deAntes;
+            if (liviano || medidos >= 8) listo = true;
         };
     }
 
@@ -758,7 +760,7 @@ window.MapaEncarbox = (function () {
         // configurar), a elegir con el botón de capas. Va debajo de todo lo nuestro (límites, zonas, marcas). El mapa propio queda a la vista hasta
         // que Mapbox termina de cargar y vuelve solo si Mapbox falla: nunca queda la pantalla sin mapa.
         var MB = window.EncarboxMapbox || null;
-        var capaGL = null, glListo = false, tipo = 'simple', pedido = null, esperaGL = null;
+        var capaGL = null, glListo = false, tipo = 'simple', pedido = null, esperaGL = null, cargaMapboxMs = null;
         var botonTipos = null, menuTipos = null, controlMarca = null, nota = null, relojNota = null;
         var CLAVE_BASE = 'encarbox-mapa-base';
         // Si Mapbox rechaza la clave o un límite, este navegador deja de intentarlo solo por un rato: si no,
@@ -1059,6 +1061,7 @@ window.MapaEncarbox = (function () {
                         // Cargó bien: si venía en pausa por un rechazo anterior, ya no hace falta
                         reanudar();
                         glListo = true;
+                        cargaMapboxMs = performance.now() - desde;
                         if (performance.now() - desde > CARGA_LENTA_MS) ponerLiviano('Mapbox tardó ' + Math.round((performance.now() - desde) / 1000) + ' s en cargar');
                         tipo = pedido || tipo;
                         pedido = null;
@@ -1323,6 +1326,86 @@ window.MapaEncarbox = (function () {
         // Quien eligió el simple se queda con él, y así tampoco gasta una carga. Si Mapbox viene rechazando
         // los pedidos, por un rato se arranca en el mapa propio sin intentarlo
         if (MB) aplicar(enPausa() ? 'simple' : tipoInicial());
+
+        diagnostico();
+
+        /* ---------- diagnóstico ---------- */
+        // Para saber qué es lo lento en un celular que no se puede conectar a una computadora (7 de diciembre: el de
+        // Franz). Se enciende abriendo cualquier página con ?mapa-diagnostico=1 (=0 lo apaga) y este navegador lo
+        // recuerda. Muestra en el mapa cuánto tarda cada parte y cómo va el último movimiento, para mandar una captura
+        function diagnostico() {
+            var pide = new URLSearchParams(location.search).get('mapa-diagnostico');
+            try {
+                if (pide === '1') localStorage.setItem('encarbox-mapa-diagnostico', '1');
+                if (pide === '0') localStorage.removeItem('encarbox-mapa-diagnostico');
+                if (localStorage.getItem('encarbox-mapa-diagnostico') !== '1') return;
+            } catch (e) { if (pide !== '1') return; }
+
+            var caja = document.createElement('div');
+            caja.className = 'me-diagnostico';
+            el.appendChild(caja);
+
+            var D = { dibujos: 0, dibujoUlt: 0, dibujoMax: 0, etqMs: 0, largas: 0, largaMax: 0, mov: null };
+            var redrawAntes = rBase._redraw;
+            rBase._redraw = function () {
+                var t0 = performance.now();
+                redrawAntes.apply(this, arguments);
+                var dt = performance.now() - t0;
+                if (dt < 1) return;
+                D.dibujos++; D.dibujoUlt = dt; D.dibujoMax = Math.max(D.dibujoMax, dt);
+            };
+            map.off('moveend', actualizarEtiquetas);
+            map.on('moveend', function () {
+                var t0 = performance.now();
+                actualizarEtiquetas();
+                D.etqMs = performance.now() - t0;
+            });
+            // Las tareas que traban la página (más de 50 ms sin poder responder a los dedos)
+            try {
+                new PerformanceObserver(function (lista) {
+                    lista.getEntries().forEach(function (t) { D.largas++; D.largaMax = Math.max(D.largaMax, t.duration); });
+                }).observe({ entryTypes: ['longtask'] });
+            } catch (e) { /* este navegador no las mide */ }
+
+            // Un movimiento (arrastrar, acercar, alejar): cuántos cuadros por segundo y el cuadro más largo
+            var cuadros = 0, inicio = 0, ultimo = 0, peor = 0, midiendo = false;
+            function paso(t) {
+                if (!midiendo) return;
+                if (ultimo) peor = Math.max(peor, t - ultimo);
+                ultimo = t; cuadros++;
+                requestAnimationFrame(paso);
+            }
+            map.on('movestart zoomstart', function () {
+                if (midiendo) return;
+                midiendo = true; cuadros = 0; peor = 0; ultimo = 0; inicio = performance.now();
+                requestAnimationFrame(paso);
+            });
+            map.on('moveend', function () {
+                if (!midiendo) return;
+                midiendo = false;
+                var dur = performance.now() - inicio;
+                D.mov = { ms: dur, fps: cuadros / Math.max(dur / 1000, 0.001), peor: peor };
+                mostrar();
+            });
+
+            function n(x) { return Math.round(x); }
+            function mostrar() {
+                var lienzo = rBase._container, t = map.getSize(), etq = 0;
+                for (var i = 0; i < marcadores.length; i++) if (marcadores[i]) etq++;
+                caja.textContent = [
+                    'Diagnóstico del mapa (?mapa-diagnostico=0 lo apaga)',
+                    'Liviano: ' + (liviano ? 'sí' : 'no') + ' · finura ' + finuraReal + ' → Mapbox ' + window.devicePixelRatio,
+                    'Mapa ' + t.x + '×' + t.y + ' · lienzo ' + (lienzo ? lienzo.width + '×' + lienzo.height : '—'),
+                    'Fondo: ' + (glListo ? 'Mapbox (' + tipo + ')' + (cargaMapboxMs ? ', cargó en ' + (cargaMapboxMs / 1000).toFixed(1) + ' s' : '') : 'mapa simple'),
+                    'Dibujo simple: ' + D.dibujos + ' veces, último ' + n(D.dibujoUlt) + ' ms, máx ' + n(D.dibujoMax) + ' ms',
+                    'Nombres: ' + etq + ' a la vista, ' + n(D.etqMs) + ' ms',
+                    'Trabas: ' + D.largas + ', la peor ' + n(D.largaMax) + ' ms',
+                    'Zoom ' + map.getZoom() + (D.mov ? ' · último movimiento: ' + n(D.mov.fps) + ' cuadros/s, peor cuadro ' + n(D.mov.peor) + ' ms' : ' · mueve el mapa para medir')
+                ].join('\n');
+            }
+            mostrar();
+            setInterval(mostrar, 2000);
+        }
 
         return {
             map: map,
