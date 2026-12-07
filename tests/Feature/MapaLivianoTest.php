@@ -39,4 +39,18 @@ class MapaLivianoTest extends TestCase
         $this->assertStringContainsString("get('mapa-diagnostico')", $mapa);
         $this->assertMatchesRegularExpression('/\.me-diagnostico \{[^}]*pointer-events: none;/s', $css);
     }
+
+    public function test_las_animaciones_de_mi_ruta_no_repintan_la_pagina(): void
+    {
+        $css = (string) file_get_contents(public_path('css/mi-ruta.css'));
+
+        // El latido y la onda solo crecen y se apagan (transform y opacity): nada de animar una sombra
+        $this->assertMatchesRegularExpression('/@keyframes mr-latido \{[^}]*transform: scale\(1\); opacity/s', $css);
+        preg_match('/@keyframes mr-latido \{(?:[^{}]*\{[^}]*\})*\s*\}/s', $css, $bloque);
+        $this->assertNotEmpty($bloque);
+        $this->assertStringNotContainsString('box-shadow', $bloque[0]);
+        // Y en el modo liviano, quietas
+        $this->assertStringContainsString('.eb-mapa-liviano .mapa-encarbox .mr-yo::after { animation: none; }', $css);
+        $this->assertStringContainsString("classList.add('eb-mapa-liviano')", (string) file_get_contents(public_path('js/mapa-encarbox.js')));
+    }
 }
