@@ -108,7 +108,17 @@ html.mr-bloqueo body { overflow: hidden; }
 .mr-ubic-texto p:not(.mr-ubic-titulo) { color: var(--eb-text-muted); }
 .mr-ubic-titulo { font-weight: 600; }
 .mr-ubic-punto { flex: none; align-self: flex-start; width: 0.625rem; height: 0.625rem; margin-top: 0.3rem; border-radius: 50%; background: var(--eb-text-muted); }
-.mr-ubic-activa .mr-ubic-punto { background: var(--eb-success); animation: mr-latido 2s ease-out infinite; }
+.mr-ubic-activa .mr-ubic-punto { position: relative; background: var(--eb-success); }
+/* El latido va en un aro aparte que solo crece y se apaga (transform y opacity): eso lo mueve la parte gráfica del
+   celular sin volver a pintar la página. Antes animaba una sombra, y la página se repintaba unas 78 veces por segundo
+   todo el rato que la ubicación estaba encendida: en un celular de pantalla fina, con el mapa detrás, se trababa (7 de
+   diciembre, el de Franz) */
+.mr-ubic-activa .mr-ubic-punto::after {
+  content: ""; position: absolute; inset: 0; border-radius: 50%;
+  background: var(--eb-success);
+  will-change: transform, opacity;
+  animation: mr-latido 2s ease-out infinite;
+}
 .mr-ubic-pedir { background: var(--eb-accent-soft); border-color: var(--eb-accent-line); }
 .mr-ubic-pedir .mr-ubic-punto { background: var(--eb-accent); }
 .mr-ubic-bloqueada,
@@ -118,8 +128,8 @@ html.mr-bloqueo body { overflow: hidden; }
 .mr-ubic-sin_senal .mr-ubic-punto,
 .mr-ubic-no_soportada .mr-ubic-punto { background: var(--eb-danger); }
 @keyframes mr-latido {
-  0% { box-shadow: 0 0 0 0 rgba(var(--success-500), 0.55); }
-  70%, 100% { box-shadow: 0 0 0 0.5rem rgba(var(--success-500), 0); }
+  0% { transform: scale(1); opacity: 0.55; }
+  70%, 100% { transform: scale(2.6); opacity: 0; }
 }
 
 /* "Pantalla siempre encendida": un interruptor chico, al final del aviso */
@@ -165,6 +175,8 @@ html.mr-bloqueo body { overflow: hidden; }
 .mapa-encarbox .mr-yo::after {
   content: ""; position: absolute; inset: -3px; border-radius: 50%;
   border: 2px solid var(--c); opacity: 0;
+  /* En una capa propia: la onda crece sin repintar el mapa */
+  will-change: transform, opacity;
   animation: mr-onda 2.4s ease-out infinite;
 }
 @keyframes mr-onda {
@@ -187,7 +199,7 @@ html.mr-bloqueo body { overflow: hidden; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .mr-ubic-activa .mr-ubic-punto,
+  .mr-ubic-activa .mr-ubic-punto::after,
   .mapa-encarbox .mr-yo::after { animation: none; }
   .mr-ubic-interruptor,
   .mr-ubic-interruptor::after { transition: none; }
@@ -220,3 +232,6 @@ html.mr-bloqueo body { overflow: hidden; }
     color: var(--eb-text);
     font-size: 0.9375rem;
 }
+/* En el modo liviano del mapa (un celular al que dibujar le cuesta: mira "Mapa liviano"), sin animaciones */
+.eb-mapa-liviano .mr-ubic-activa .mr-ubic-punto::after,
+.eb-mapa-liviano .mapa-encarbox .mr-yo::after { animation: none; }

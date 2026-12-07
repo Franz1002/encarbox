@@ -176,6 +176,8 @@ window.MapaEncarbox = (function () {
     // Mapbox no tiene una opción para la finura: la lee de window.devicePixelRatio cada vez que dibuja o cambia de
     // tamaño. En modo liviano se le da otra (al resto de la página no le cambia nada: Leaflet la leyó al cargar)
     function toparFinura() {
+        // Para los estilos: en liviano, Mi ruta apaga sus animaciones (mi-ruta.css)
+        if (liviano) document.documentElement.classList.add('eb-mapa-liviano');
         if (!liviano || finuraReal <= FINURA_MAPBOX_LIVIANO) return;
         try {
             Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: function () { return FINURA_MAPBOX_LIVIANO; } });
