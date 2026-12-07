@@ -1,0 +1,33 @@
+<?php
+
+namespace Tests\Feature;
+
+use Tests\TestCase;
+
+/**
+ * El mapa liviano (7 de diciembre, a pedido de Franz: en su celular el mapa no llegaba a cargar y al acercar o alejar
+ * se trababa). Lo que hace se probó en un celular simulado con el procesador 20 veces más lento: pasa solo a liviano y
+ * dibuja la mitad de puntos; en uno rápido no cambia nada. Aquí se cuida que siga puesto.
+ */
+class MapaLivianoTest extends TestCase
+{
+    public function test_el_mapa_baja_la_nitidez_si_tarda_y_lo_recuerda(): void
+    {
+        $mapa = (string) file_get_contents(public_path('js/mapa-encarbox.js'));
+
+        $this->assertStringContainsString("var CLAVE_LIVIANO = 'encarbox-mapa-liviano';", $mapa);
+        // Mide el mapa propio y la carga de Mapbox
+        $this->assertStringContainsString('vigilarDibujo(rBase);', $mapa);
+        $this->assertStringContainsString("ponerLiviano('Mapbox no cargó en '", $mapa);
+        // Los lienzos a un punto por punto y Mapbox a 1,5
+        $this->assertStringContainsString('m = liviano ? 1 : (L.Browser.retina ? 2 : 1);', $mapa);
+        $this->assertStringContainsString('var FINURA_MAPBOX_LIVIANO = 1.5;', $mapa);
+    }
+
+    public function test_los_dos_dedos_son_del_mapa_desde_que_empieza_a_cargar(): void
+    {
+        $css = (string) file_get_contents(public_path('css/mapa-encarbox.css'));
+
+        $this->assertMatchesRegularExpression('/\.mapa-encarbox,\s*\.mapa-encarbox \.leaflet-container \{\s*touch-action: none;/', $css);
+    }
+}
