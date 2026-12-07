@@ -204,3 +204,11 @@ html.me-completa-abierta body { overflow: hidden !important; }
 .mapa-encarbox .me-norte-n { fill: var(--me-green); stroke: var(--me-ink); stroke-width: 1; stroke-linejoin: round; }
 .mapa-encarbox .me-norte-s { fill: var(--me-panel); stroke: var(--me-ink); stroke-width: 1; stroke-linejoin: round; }
 .mapa-encarbox .leaflet-bar .me-norte-btn:focus-visible { outline: 2px solid var(--me-ink); outline-offset: -3px; }
+
+/* Los dedos sobre el mapa son siempre del mapa, también mientras dice «Cargando el mapa…» (7 de diciembre: en un
+   celular lento el mapa tardaba en armarse y, si en ese rato se usaban dos dedos, Chrome agrandaba la página entera
+   y no se veían los botones). Leaflet pone esto recién al terminar de armarlo */
+.mapa-encarbox,
+.mapa-encarbox .leaflet-container {
+    touch-action: none;
+}

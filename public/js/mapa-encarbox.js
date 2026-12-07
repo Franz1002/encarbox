@@ -157,6 +157,83 @@ window.MapaEncarbox = (function () {
         });
     }
 
+    /* ---------- mapa liviano ---------- */
+    // Mapa liviano (7 de diciembre, a pedido de Franz: en su Honor X7b, de pantalla muy fina y gráficos modestos, el
+    // mapa tardaba tanto que Mapbox no llegaba a cargar, y al acercar o alejar se trababa, también el simple; en otro
+    // celular más simple andaba bien). Los dos mapas se dibujan con más puntos que los de la pantalla: el propio, al
+    // doble (lo hace Leaflet en las pantallas finas), y el de Mapbox, a la finura de la pantalla (casi el triple en ese
+    // celular). Si dibujar el mapa propio o cargar Mapbox tarda mucho, se baja la nitidez: el propio a un punto por
+    // punto y Mapbox a 1,5. Se ve apenas menos nítido y dibuja de 2 a 4 veces menos. Este navegador lo recuerda
+    // (borrar los datos del sitio lo vuelve a medir). Donde anda bien, no cambia nada
+    var CLAVE_LIVIANO = 'encarbox-mapa-liviano';
+    // Lo que se considera lento: un dibujo del mapa propio (en una computadora tarda unos pocos milisegundos) y la
+    // carga de Mapbox (con buena conexión, 2 o 3 segundos)
+    var DIBUJO_LENTO_MS = 60, CARGA_LENTA_MS = 12000;
+    var FINURA_MAPBOX_LIVIANO = 1.5;
+    var finuraReal = window.devicePixelRatio || 1;
+    var liviano = (function () { try { return localStorage.getItem(CLAVE_LIVIANO) === '1'; } catch (e) { return false; } })();
+
+    // Mapbox no tiene una opción para la finura: la lee de window.devicePixelRatio cada vez que dibuja o cambia de
+    // tamaño. En modo liviano se le da otra (al resto de la página no le cambia nada: Leaflet la leyó al cargar)
+    function toparFinura() {
+        if (!liviano || finuraReal <= FINURA_MAPBOX_LIVIANO) return;
+        try {
+            Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: function () { return FINURA_MAPBOX_LIVIANO; } });
+        } catch (e) { /* el navegador no deja: queda como estaba */ }
+    }
+    toparFinura();
+
+    function ponerLiviano(motivo) {
+        if (liviano) return;
+        liviano = true;
+        try { localStorage.setItem(CLAVE_LIVIANO, '1'); } catch (e) { /* sin permiso para guardar: vale para esta vez */ }
+        toparFinura();
+        console.info('Mapa: modo liviano (' + motivo + ')');
+        // Cada mapa de la página se vuelve a dibujar con menos puntos
+        window.dispatchEvent(new CustomEvent('encarbox-mapa-liviano'));
+    }
+
+    // Los lienzos de Leaflet: lo mismo que su _update (Leaflet 1.9), pero con la escala del modo liviano. Si no, al
+    // doble en las pantallas finas, como siempre
+    function lienzosLivianos() {
+        var P = L.Canvas.prototype;
+        if (P._ebLiviano) return;
+        P._ebLiviano = true;
+        L.Canvas.include({
+            _update: function () {
+                if (this._map._animatingZoom && this._bounds) return;
+                L.Renderer.prototype._update.call(this);
+                var b = this._bounds, caja = this._container, t = b.getSize(),
+                    m = liviano ? 1 : (L.Browser.retina ? 2 : 1);
+                L.DomUtil.setPosition(caja, b.min);
+                caja.width = m * t.x;
+                caja.height = m * t.y;
+                caja.style.width = t.x + 'px';
+                caja.style.height = t.y + 'px';
+                if (m !== 1) this._ctx.scale(m, m);
+                this._ctx.translate(-b.min.x, -b.min.y);
+                this.fire('update');
+            }
+        });
+    }
+
+    // Mide los primeros dibujos completos de un lienzo. Si dos tardan mucho, pasa a liviano. Deja de medir enseguida
+    function vigilarDibujo(r) {
+        if (liviano) return;
+        var deAntes = r._redraw, lentos = 0, medidos = 0;
+        r._redraw = function () {
+            var t0 = performance.now();
+            deAntes.apply(this, arguments);
+            var dt = performance.now() - t0;
+            // Un dibujo de un pedacito (al tocar una línea) no cuenta
+            if (dt < 2) return;
+            medidos++;
+            if (dt > DIBUJO_LENTO_MS) lentos++;
+            if (lentos >= 2) ponerLiviano('el mapa tardó ' + Math.round(dt) + ' ms en dibujarse');
+            if (liviano || medidos >= 8) r._redraw = deAntes;
+        };
+    }
+
     function construir(el, cont, G, o) {
         // Hasta dónde se ve al abrir, en km en línea recta, cuando no hay anillos (o.radio; si no, 6 km)
         var RADIO = parseFloat(o.radio) > 0 ? Math.min(parseFloat(o.radio), 60) : 6;
@@ -364,8 +441,10 @@ window.MapaEncarbox = (function () {
             };
             return lienzo;
         }
+        lienzosLivianos();
         var rBase = calmarAlGirar(L.canvas({ pane: 'base', padding: 0.4 }));
         var rLim = calmarAlGirar(L.canvas({ pane: 'limites', padding: 0.4 }));
+        vigilarDibujo(rBase);
         var rZonas = L.svg({ pane: 'zonas', padding: 0.5 });
 
         function op(x) { return L.extend({ interactive: false }, x); }
@@ -968,14 +1047,19 @@ window.MapaEncarbox = (function () {
                     // Mapbox cuenta la carga al crear el mapa, llegue o no a dibujarse: aquí también
                     contarCarga();
 
-                    var gl = capaGL.getMapboxMap();
-                    esperaGL = setTimeout(function () { if (capaGL === esta && !glListo) fallar('Mapbox tardó demasiado'); }, ESPERA_MAPBOX);
+                    var gl = capaGL.getMapboxMap(), desde = performance.now();
+                    esperaGL = setTimeout(function () { if (capaGL === esta && !glListo) {
+                        // Tardó tanto que se dejó: la próxima vez, liviano, para que llegue a cargar
+                        ponerLiviano('Mapbox no cargó en ' + (ESPERA_MAPBOX / 1000) + ' s');
+                        fallar('Mapbox tardó demasiado');
+                    } }, ESPERA_MAPBOX);
                     gl.once('load', function () {
                         if (capaGL !== esta) return;
                         clearTimeout(esperaGL);
                         // Cargó bien: si venía en pausa por un rechazo anterior, ya no hace falta
                         reanudar();
                         glListo = true;
+                        if (performance.now() - desde > CARGA_LENTA_MS) ponerLiviano('Mapbox tardó ' + Math.round((performance.now() - desde) / 1000) + ' s en cargar');
                         tipo = pedido || tipo;
                         pedido = null;
                         basePropia(false);
@@ -997,6 +1081,16 @@ window.MapaEncarbox = (function () {
                 })
                 .catch(function (e) { fallar((e && e.message) || 'no cargó'); });
         }
+
+        // Al pasar a liviano (mira "mapa liviano"), este mapa se vuelve a dibujar con menos puntos: los lienzos propios
+        // y, si está, el de Mapbox, que al cambiar de tamaño lee la finura nueva
+        window.addEventListener('encarbox-mapa-liviano', function () {
+            if (!map._loaded) return;
+            [rBase, rLim].forEach(function (r) { if (r._map) r._update(); });
+            if (capaGL && glListo) {
+                try { var gl = capaGL.getMapboxMap(); if (gl._resize) gl._resize(); else gl.resize(); } catch (e) { /* Mapbox ya no está */ }
+            }
+        });
 
         function aplicar(id) {
             if (!MB || id === 'simple' || !MB.estilos[id]) { quitarMapbox(); return; }
