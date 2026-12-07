@@ -30,4 +30,13 @@ class MapaLivianoTest extends TestCase
 
         $this->assertMatchesRegularExpression('/\.mapa-encarbox,\s*\.mapa-encarbox \.leaflet-container \{\s*touch-action: none;/', $css);
     }
+
+    public function test_el_diagnostico_se_enciende_con_la_direccion_y_no_tapa_los_toques(): void
+    {
+        $mapa = (string) file_get_contents(public_path('js/mapa-encarbox.js'));
+        $css = (string) file_get_contents(public_path('css/mapa-encarbox.css'));
+
+        $this->assertStringContainsString("get('mapa-diagnostico')", $mapa);
+        $this->assertMatchesRegularExpression('/\.me-diagnostico \{[^}]*pointer-events: none;/s', $css);
+    }
 }

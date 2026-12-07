@@ -212,3 +212,19 @@ html.me-completa-abierta body { overflow: hidden !important; }
 .mapa-encarbox .leaflet-container {
     touch-action: none;
 }
+
+/* El diagnóstico del mapa (?mapa-diagnostico=1): encima de todo, abajo a la izquierda, sin tapar los toques */
+.me-diagnostico {
+    position: absolute;
+    left: 6px;
+    bottom: 22px;
+    z-index: 1000;
+    max-width: calc(100% - 60px);
+    padding: 6px 8px;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, .78);
+    color: #fff;
+    font: 11px/1.35 ui-monospace, Menlo, Consolas, monospace;
+    white-space: pre-wrap;
+    pointer-events: none;
+}
