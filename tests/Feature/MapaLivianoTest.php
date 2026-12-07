@@ -53,4 +53,17 @@ class MapaLivianoTest extends TestCase
         $this->assertStringContainsString('.eb-mapa-liviano .mapa-encarbox .mr-yo::after { animation: none; }', $css);
         $this->assertStringContainsString("classList.add('eb-mapa-liviano')", (string) file_get_contents(public_path('js/mapa-encarbox.js')));
     }
+
+    public function test_con_mapbox_los_limites_los_dibuja_mapbox_y_no_el_lienzo(): void
+    {
+        $mapa = (string) file_get_contents(public_path('js/mapa-encarbox.js'));
+
+        // Las líneas punteadas van como capas de Mapbox cuando es el fondo, y vuelven al lienzo sin él
+        $this->assertStringContainsString("id: 'encarbox-limites'", $mapa);
+        $this->assertStringContainsString("'line-dasharray': l.guion", $mapa);
+        $this->assertStringContainsString("gl.on('style.load'", $mapa);
+        $this->assertMatchesRegularExpression('/basePropia\(true\);\s*lineasEnMapbox\(\);/', $mapa);
+        // Para comparar en un celular: ?mapa-limites=lienzo
+        $this->assertStringContainsString("get('mapa-limites') === 'lienzo'", $mapa);
+    }
 }

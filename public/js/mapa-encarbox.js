@@ -884,6 +884,7 @@ window.MapaEncarbox = (function () {
             capaGL = null; glListo = false; pedido = null; tipo = 'simple';
             paneMapbox.style.opacity = '';
             basePropia(true);
+            lineasEnMapbox();
             atribuir();
             pintarTipos();
         }
@@ -1063,6 +1064,9 @@ window.MapaEncarbox = (function () {
                         // Cargó bien: si venía en pausa por un rechazo anterior, ya no hace falta
                         reanudar();
                         glListo = true;
+                        lineasEnMapbox();
+                        // Cambiar de estilo (Calles, Oscuro, Satélite) borra lo agregado: se vuelve a poner
+                        gl.on('style.load', function () { if (capaGL === esta && glListo) lineasEnMapbox(); });
                         cargaMapboxMs = performance.now() - desde;
                         if (performance.now() - desde > CARGA_LENTA_MS) ponerLiviano('Mapbox tardó ' + Math.round((performance.now() - desde) / 1000) + ' s en cargar');
                         tipo = pedido || tipo;
@@ -1145,6 +1149,58 @@ window.MapaEncarbox = (function () {
         alTema.push(function () {
             if (MB && capaGL && !eligio()) aplicar(tipoInicial());
         });
+
+        /* ---------- límites y distritos dibujados por Mapbox ---------- */
+        // Con el fondo de Mapbox, las líneas punteadas de los límites municipales y de los distritos las dibuja Mapbox, no
+        // el lienzo de Leaflet (7 de diciembre). En el celular de Franz (Honor X7b, Adreno 610) cada redibujo de esa línea
+        // punteada en el lienzo trababa la parte gráfica de 3 a 6 segundos (medido con las trazas de Chrome por USB): al
+        // acercar o alejar, Mi ruta quedaba congelada. Mapbox dibuja sus líneas en unos milisegundos. Con el mapa simple
+        // siguen en el lienzo. ?mapa-limites=lienzo deja el lienzo también con Mapbox, para comparar
+        var verLimites = !!o.limites, verDistritos = !!o.distritos;
+        var LIMITES_EN_LIENZO = new URLSearchParams(location.search).get('mapa-limites') === 'lienzo';
+        var LINEAS_MB = [
+            // El guion de Mapbox se mide en anchos de línea: '7 6' con 1,4 de ancho son unos 5 y 4,3
+            { id: 'encarbox-limites', capa: limites, ver: function () { return verLimites; }, color: function () { return T.limite; },
+                ancho: ['step', ['zoom'], 1.2, 14, 1.6], guion: [5, 4.3] },
+            { id: 'encarbox-distritos', capa: distritos, ver: function () { return verDistritos; }, color: function () { return T.distrito; },
+                ancho: 1.1, guion: [1.8, 3.6] }
+        ];
+        function geoDe(capa) {
+            var lineas = capa.getLatLngs();
+            if (lineas.length && !Array.isArray(lineas[0])) lineas = [lineas];
+            return {
+                type: 'Feature', properties: {},
+                geometry: { type: 'MultiLineString', coordinates: lineas.map(function (l) { return l.map(function (p) { return [p.lng, p.lat]; }); }) }
+            };
+        }
+        function lineasEnMapbox() {
+            // Antes de armar la lista (Mapbox se quitó mientras el mapa se armaba), no hay nada que mover todavía
+            if (!LINEAS_MB) return;
+            var gl = null;
+            try { gl = !LIMITES_EN_LIENZO && capaGL && glListo ? capaGL.getMapboxMap() : null; } catch (e) { gl = null; }
+            LINEAS_MB.forEach(function (l) {
+                var enMapbox = false;
+                if (gl) {
+                    try {
+                        if (!gl.getSource(l.id)) gl.addSource(l.id, { type: 'geojson', data: geoDe(l.capa) });
+                        if (!gl.getLayer(l.id)) {
+                            gl.addLayer({ id: l.id, type: 'line', source: l.id, layout: { 'line-join': 'round' },
+                                paint: { 'line-width': l.ancho, 'line-dasharray': l.guion, 'line-opacity': 0.9 } });
+                        }
+                        gl.setPaintProperty(l.id, 'line-color', l.color());
+                        gl.setLayoutProperty(l.id, 'visibility', l.ver() ? 'visible' : 'none');
+                        enMapbox = true;
+                    } catch (e) {
+                        // El estilo todavía no estaba listo u otro error: esta vez van en el lienzo, como siempre
+                        console.warn('Mapa: los límites quedan en el lienzo (' + ((e && e.message) || e) + ')');
+                    }
+                }
+                var enLienzo = l.ver() && !enMapbox;
+                if (enLienzo && !map.hasLayer(l.capa)) l.capa.addTo(map);
+                if (!enLienzo && map.hasLayer(l.capa)) map.removeLayer(l.capa);
+            });
+        }
+        alTema.push(lineasEnMapbox);
 
         /* ---------- giro del mapa ---------- */
         // En el celular se gira con dos dedos; en la computadora, con Shift + la rueda o arrastrando con el botón
@@ -1427,9 +1483,11 @@ window.MapaEncarbox = (function () {
             colores: function () { return T; },
             alCambiarTema: function (fn) { alTema.push(fn); },
             mostrarDistritos: function (si) {
-                if (si) { distritos.addTo(map); distritosEt.addTo(map); } else { map.removeLayer(distritos); map.removeLayer(distritosEt); }
+                verDistritos = !!si;
+                if (si) distritosEt.addTo(map); else map.removeLayer(distritosEt);
+                lineasEnMapbox();
             },
-            mostrarLimites: function (si) { if (si) limites.addTo(map); else map.removeLayer(limites); },
+            mostrarLimites: function (si) { verLimites = !!si; lineasEnMapbox(); },
             // La pantalla completa: abrirla, cerrarla y saber si está abierta
             pantallaCompleta: function (si) {
                 if (si === undefined) return completa.abierta;
