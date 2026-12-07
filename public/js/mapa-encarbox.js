@@ -1052,6 +1052,7 @@ window.MapaEncarbox = (function () {
                     contarCarga();
 
                     var gl = capaGL.getMapboxMap(), desde = performance.now();
+                    if (window.EncarboxMomento) window.EncarboxMomento('Mapbox empezó a cargar');
                     esperaGL = setTimeout(function () { if (capaGL === esta && !glListo) {
                         // Tardó tanto que se dejó: la próxima vez, liviano, para que llegue a cargar
                         ponerLiviano('Mapbox no cargó en ' + (ESPERA_MAPBOX / 1000) + ' s');
@@ -1064,6 +1065,7 @@ window.MapaEncarbox = (function () {
                         reanudar();
                         glListo = true;
                         cargaMapboxMs = performance.now() - desde;
+                        if (window.EncarboxMomento) window.EncarboxMomento('Mapbox cargó');
                         if (performance.now() - desde > CARGA_LENTA_MS) ponerLiviano('Mapbox tardó ' + Math.round((performance.now() - desde) / 1000) + ' s en cargar');
                         tipo = pedido || tipo;
                         pedido = null;
@@ -1347,7 +1349,18 @@ window.MapaEncarbox = (function () {
             caja.className = 'me-diagnostico';
             el.appendChild(caja);
 
-            var D = { dibujos: 0, dibujoUlt: 0, dibujoMax: 0, etqMs: 0, largas: 0, largaMax: 0, mov: null };
+            var D = { dibujos: 0, dibujoUlt: 0, dibujoMax: 0, etqMs: 0, largas: 0, largaMax: 0, mov: null, peor: null, momentos: [] };
+            // Qué pasaba en cada momento, para ubicar la peor traba (Mapbox cargando, un movimiento, la ruta)
+            function momento(que) { D.momentos.push([performance.now(), que]); if (D.momentos.length > 40) D.momentos.shift(); }
+            function queHabia(t) {
+                var antes = null;
+                D.momentos.forEach(function (m) { if (m[0] <= t + 50) antes = m; });
+                return antes ? antes[1] + ' (' + ((t - antes[0]) / 1000).toFixed(1) + ' s antes)' : 'al abrir la página';
+            }
+            map.on('movestart', function () { momento('movimiento'); });
+            map.on('zoomstart', function () { momento('acercar/alejar'); });
+            if (capaGL) momento('Mapbox ' + (glListo ? 'ya estaba' : 'cargando'));
+            window.EncarboxMomento = momento;
             var redrawAntes = rBase._redraw;
             rBase._redraw = function () {
                 var t0 = performance.now();
@@ -1362,12 +1375,36 @@ window.MapaEncarbox = (function () {
                 actualizarEtiquetas();
                 D.etqMs = performance.now() - t0;
             });
-            // Las tareas que traban la página (más de 50 ms sin poder responder a los dedos)
+            // Las trabas: cuadros de la página de más de 50 ms sin responder a los dedos, desde que abrió (buffered).
+            // Chrome dice además qué las causó: qué guion y desde dónde, y cuánto fue dibujar y acomodar la página
+            function anotarTraba(t) {
+                D.largas++;
+                D.largaMax = Math.max(D.largaMax, t.duration);
+                if (D.peor && D.peor.duration >= t.duration) return;
+                var guiones = (t.scripts || []).slice().sort(function (a, b) { return b.duration - a.duration; });
+                var g = guiones[0];
+                var archivo = g && g.sourceURL ? g.sourceURL.split('/').pop().split('?')[0] : '';
+                var dibujo = t.renderStart ? (t.startTime + t.duration - t.renderStart) : null;
+                D.peor = {
+                    duration: t.duration,
+                    cuando: t.startTime,
+                    guion: g ? (n(g.duration) + ' ms en ' + (g.invoker || g.invokerType || '?') + (archivo ? ' (' + archivo + (g.sourceFunctionName ? ' ' + g.sourceFunctionName : '') + ')' : '')) : 'ninguno',
+                    dibujo: dibujo !== null ? n(dibujo) : null,
+                    forzado: g && g.forcedStyleAndLayoutDuration ? n(g.forcedStyleAndLayoutDuration) : 0
+                };
+            }
+            var conCuadros = false;
             try {
-                new PerformanceObserver(function (lista) {
-                    lista.getEntries().forEach(function (t) { D.largas++; D.largaMax = Math.max(D.largaMax, t.duration); });
-                }).observe({ entryTypes: ['longtask'] });
-            } catch (e) { /* este navegador no las mide */ }
+                new PerformanceObserver(function (lista) { lista.getEntries().forEach(anotarTraba); })
+                    .observe({ type: 'long-animation-frame', buffered: true });
+                conCuadros = true;
+            } catch (e) { /* un navegador sin esta medida: se usan las tareas largas */ }
+            if (!conCuadros) {
+                try {
+                    new PerformanceObserver(function (lista) { lista.getEntries().forEach(anotarTraba); })
+                        .observe({ type: 'longtask', buffered: true });
+                } catch (e) { /* este navegador no las mide */ }
+            }
 
             // Un movimiento (arrastrar, acercar, alejar): cuántos cuadros por segundo y el cuadro más largo
             var cuadros = 0, inicio = 0, ultimo = 0, peor = 0, midiendo = false;
@@ -1402,8 +1439,10 @@ window.MapaEncarbox = (function () {
                     'Dibujo simple: ' + D.dibujos + ' veces, último ' + n(D.dibujoUlt) + ' ms, máx ' + n(D.dibujoMax) + ' ms',
                     'Nombres: ' + etq + ' a la vista, ' + n(D.etqMs) + ' ms',
                     'Trabas: ' + D.largas + ', la peor ' + n(D.largaMax) + ' ms',
+                    D.peor ? 'La peor, a los ' + (D.peor.cuando / 1000).toFixed(1) + ' s de abrir, tras ' + queHabia(D.peor.cuando) : '',
+                    D.peor ? '  guion: ' + D.peor.guion + (D.peor.forzado ? ' · acomodar ' + D.peor.forzado + ' ms' : '') + (D.peor.dibujo !== null ? ' · dibujar ' + D.peor.dibujo + ' ms' : '') : '',
                     'Zoom ' + map.getZoom() + (D.mov ? ' · último movimiento: ' + n(D.mov.fps) + ' cuadros/s, peor cuadro ' + n(D.mov.peor) + ' ms' : ' · mueve el mapa para medir')
-                ].join('\n');
+                ].filter(Boolean).join('\n');
             }
             mostrar();
             setInterval(mostrar, 2000);

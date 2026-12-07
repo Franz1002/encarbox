@@ -37,6 +37,8 @@ class MapaLivianoTest extends TestCase
         $css = (string) file_get_contents(public_path('css/mapa-encarbox.css'));
 
         $this->assertStringContainsString("get('mapa-diagnostico')", $mapa);
+        // Qué causó la peor traba: Chrome lo dice con los cuadros largos
+        $this->assertStringContainsString("type: 'long-animation-frame', buffered: true", $mapa);
         $this->assertMatchesRegularExpression('/\.me-diagnostico \{[^}]*pointer-events: none;/s', $css);
     }
 
