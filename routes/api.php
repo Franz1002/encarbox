@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\ImpresionController;
+use App\Http\Controllers\TiendaApiController;
 use Illuminate\Support\Facades\Route;
 
 // Impresión con el sistema en el hosting. La PC de la oficina (`php artisan impresion:atender`)
@@ -13,4 +14,15 @@ Route::prefix('impresion')->middleware('throttle:120,1')->group(function () {
         ->name('impresion.resultado');
     // La lista para trabajar sin internet (App\Services\Contingencia), que la PC guarda cada 5 minutos
     Route::post('contingencia', [ImpresionController::class, 'contingencia'])->name('impresion.contingencia');
+});
+
+// La tienda en línea (sistema aparte; mira "Tienda en línea") trae de aquí a sus vendedoras. Se identifica con la clave
+// TIENDA_TOKEN. Solo lee el nombre, el celular y el logo: nunca el enlace ni los paquetes. POST, como las de arriba, para que
+// ninguna caché del camino guarde la respuesta.
+Route::prefix('tienda')->middleware('throttle:60,1')->group(function () {
+    Route::post('vendedores/buscar', [TiendaApiController::class, 'buscar'])->name('tienda.vendedores.buscar');
+    Route::post('vendedores', [TiendaApiController::class, 'vendedores'])->name('tienda.vendedores');
+    Route::post('vendedores/{vendedor}/logo', [TiendaApiController::class, 'logo'])
+        ->whereNumber('vendedor')
+        ->name('tienda.vendedores.logo');
 });

@@ -53,6 +53,8 @@ class Acceso extends Model
         // El enlace privado de un vendedor (VendedorController)
         'vendedor' => ['Abrió el enlace de un vendedor', 'success'],
         'vendedor_fallido' => ['Enlace de vendedor que no existe', 'danger'],
+        // La consulta de la tienda en línea (TiendaApiController) con una clave que no es la del sistema
+        'tienda_clave' => ['Consulta de la tienda con otra clave', 'danger'],
     ];
 
     /** Los que cuentan como intento fallido de una conexión. */
@@ -107,7 +109,7 @@ class Acceso extends Model
             $deLaCuenta = $tipo === 'ingreso' ? self::fallosDeLaCuenta($usuario) : 0;
 
             $sospechoso = match ($tipo) {
-                'bloqueo', 'seguimiento_frenado' => true,
+                'bloqueo', 'seguimiento_frenado', 'tienda_clave' => true,
                 'fallido', 'bloqueada', 'demasiados', 'seguimiento_fallido', 'vendedor_fallido' => $deLaConexion + 1 >= self::FALLOS_SOSPECHOSOS,
                 'ingreso' => $deLaCuenta >= self::FALLOS_ANTES_DE_ENTRAR || $deLaConexion >= self::FALLOS_SOSPECHOSOS,
                 'seguimiento', 'vendedor' => $deLaConexion >= self::FALLOS_SOSPECHOSOS,

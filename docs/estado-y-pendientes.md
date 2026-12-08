@@ -108,10 +108,13 @@ Y ese mismo día, de las promociones que eligieron los socios, la imagen «Compr
 
 El 4 de diciembre, a pedido de Franz: los enlaces de WhatsApp como botón y pin (el seguimiento y la oficina se tocan), «Marcar en el mapa» para la ubicación del domicilio y la plantilla del aviso con el ticket como imagen (mira "WhatsApp (API oficial de Meta)" y "Domicilio: estados y cobro por QR"). Ese mismo día, después de probarlo en la demo: «Marcar en el mapa» se confirma por WhatsApp con el pin del lugar y usa Mapbox, y el ticket PDF del destinatario ya no dice el casillero. Se revisó que no quedaran horarios viejos: solo están en código que no se usa (el WhatsApp viejo en Node, `Package::enviarConfirmacionARemitenteSiAplica`) y en comentarios.
 
+El 8 de diciembre, la consulta privada para la tienda en línea (mira "Tienda en línea"): la tienda trae de aquí el nombre, el celular y el logo de sus vendedoras, con la clave `TIENDA_TOKEN`. Solo lee y sin migraciones.
+
 Al retomar, mira `git status`. Del 11 de noviembre quedó por comprobar en WhatsApp real que "Quiero domicilio" no reinicie un domicilio ya cobrado.
 
 Pendiente para usarlo de verdad:
 
+- Tienda en línea (8 de diciembre): poner la misma clave en `TIENDA_TOKEN` (aquí) y `ENCARBOX_TOKEN` (en la tienda) y traer la primera vendedora desde la tienda.
 - Trabajar sin internet (4 de diciembre): en la PC de la oficina, después del `git pull`, cerrar la ventana de la impresora y abrirla de nuevo; a los pocos segundos dice «Lista para trabajar sin internet al día» con la ruta del archivo. Abrirlo en Chrome, guardarlo en favoritos (o un acceso directo en el escritorio) e imprimir unas hojas para anotar, para tenerlas a mano. Contarles a los socios qué hacer en cada caso (mira "Trabajar sin internet").
 
 - Enlaces y ticket como imagen (4 de diciembre): ver en un celular de verdad el botón «Ver mi paquete», el pin de la oficina y «Marcar en el mapa» con Mapbox y su confirmación por WhatsApp (con un cliente que acaba de escribir). Correr `php artisan whatsapp:crear-plantillas` en el hosting para crear `aviso_paquete_imagen_v3` y esperar que Meta la apruebe: desde ahí el aviso sale con la imagen, sin tocar nada más.

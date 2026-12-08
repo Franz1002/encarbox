@@ -66,6 +66,10 @@ return [
     'impresion_url' => env('IMPRESION_URL'),
     'impresion_token' => env('IMPRESION_TOKEN'),
 
+    // La tienda en línea (sistema aparte, mira "Tienda en línea") trae de aquí a sus vendedoras: nombre, celular y logo.
+    // La clave la comparten los dos .env (aquí TIENDA_TOKEN; en la tienda, ENCARBOX_TOKEN). Sin clave, la consulta no existe.
+    'tienda_token' => env('TIENDA_TOKEN'),
+
     // Fuentes para dibujar el talón. En Windows, Arial. En el hosting (Linux), Liberation Sans,
     // que viene con el proyecto y mide lo mismo que Arial: el talón sale igual.
     'fuente_regular' => env('FUENTE_REGULAR', PHP_OS_FAMILY === 'Windows'
