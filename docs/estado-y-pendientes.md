@@ -114,11 +114,14 @@ Ese mismo 8 de diciembre, los pedidos de la tienda (etapa 3 de la tienda; mira "
 
 Y después, también el 8 de diciembre: la tienda pregunta cada 10 minutos cómo van sus pedidos (`POST /api/tienda/pedidos/estado`, con las palabras del seguimiento y su enlace) y marca «Entregado» lo que se entregó aquí. Lo registrado de la tienda ya no se borra a los 30 días. Sin migraciones.
 
+El 9 de diciembre, el domicilio de la tienda desde el principio (mira "Tienda en línea"): un pedido a domicilio llega con su dirección; su aviso es la plantilla nueva `aviso_paquete_domicilio_v1` («toque «Enviar mi ubicación»») y, con la ubicación, el domicilio queda pedido con la dirección de la tienda, sin preguntar la referencia. La migración `add_tienda_domicilio_to_pedidos_vendedor_table` suma dos columnas vacías. La plantilla se crea en Meta con `php artisan whatsapp:crear-plantillas`; hasta que la aprueben sale el aviso de siempre.
+
 Al retomar, mira `git status`. Del 11 de noviembre quedó por comprobar en WhatsApp real que "Quiero domicilio" no reinicie un domicilio ya cobrado.
 
 Pendiente para usarlo de verdad:
 
 - Pedidos de la tienda (8 de diciembre): llegar y quitarse, probado por Franz ese día. Falta ver uno de verdad registrado y entregado: que en la tienda diga cómo va y quede «Entregado» solo.
+- El domicilio de la tienda (9 de diciembre): crear la plantilla en Meta (`php artisan whatsapp:crear-plantillas`), ver que la aprueben y probar un pedido a domicilio de verdad: el aviso nuevo, «Enviar mi ubicación» y que quede pedido sin la referencia.
 - Trabajar sin internet (4 de diciembre): en la PC de la oficina, después del `git pull`, cerrar la ventana de la impresora y abrirla de nuevo; a los pocos segundos dice «Lista para trabajar sin internet al día» con la ruta del archivo. Abrirlo en Chrome, guardarlo en favoritos (o un acceso directo en el escritorio) e imprimir unas hojas para anotar, para tenerlas a mano. Contarles a los socios qué hacer en cada caso (mira "Trabajar sin internet").
 
 - Enlaces y ticket como imagen (4 de diciembre): ver en un celular de verdad el botón «Ver mi paquete», el pin de la oficina y «Marcar en el mapa» con Mapbox y su confirmación por WhatsApp (con un cliente que acaba de escribir). Correr `php artisan whatsapp:crear-plantillas` en el hosting para crear `aviso_paquete_imagen_v3` y esperar que Meta la apruebe: desde ahí el aviso sale con la imagen, sin tocar nada más.

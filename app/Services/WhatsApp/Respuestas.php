@@ -47,6 +47,16 @@ final class Respuestas
             . 'Antes de la entrega le confirmaremos el costo por este medio.';
     }
 
+    /**
+     * Al recibir la ubicación de un pedido de la tienda a domicilio (9 de diciembre): la dirección ya la escribió al
+     * comprar, así que no se le pide la referencia. Se la repite, para que vea con qué se lo llevamos.
+     */
+    public static function pedidoConDireccionDeLaTienda(string $direccion): string
+    {
+        return "Gracias, recibimos su ubicación. Registramos su pedido de entrega a domicilio con la dirección de su pedido: {$direccion}\n\n"
+            . 'Antes de la entrega le confirmaremos el costo por este medio.';
+    }
+
     public static function ubicacionRecibida(): string
     {
         return "Gracias, recibimos su ubicación.\n\n"

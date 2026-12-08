@@ -13,6 +13,7 @@ use App\Services\CobroDomicilio;
 use App\Services\ComprobantePago;
 use App\Services\DevolucionDomicilio;
 use App\Services\MarcarUbicacion;
+use App\Services\PedidosTienda;
 use App\Services\RutaPorCalle;
 use App\Services\SeguimientoPaquete;
 use App\Support\DireccionAnterior;
@@ -484,6 +485,17 @@ class ProcesadorWebhook
 
         $registro->update(['package_id' => $paquete->id]);
 
+        // Un pedido de la tienda a domicilio (9 de diciembre): la dirección y la referencia ya las escribió al comprar.
+        // Con la ubicación queda pedido: no se le vuelve a preguntar
+        $direccion = PedidosTienda::direccion($paquete);
+
+        if ($direccion !== null) {
+            $this->pedirDomicilio($paquete, $direccion);
+            $this->api->enviarConEnlaces($registro->telefono, Respuestas::pedidoConDireccionDeLaTienda($direccion), $paquete->id);
+
+            return true;
+        }
+
         $this->api->enviarConEnlaces($registro->telefono, Respuestas::ubicacionRecibida(), $paquete->id);
 
         return true;
@@ -498,27 +510,32 @@ class ProcesadorWebhook
             return false;
         }
 
-        $referencia = mb_substr(trim((string) $registro->contenido), 0, 300);
-        $fecha = Domicilio::siguienteDiaHabil();
-
-        $paquete->update([
-            'domicilio'           => true,
-            'domicilio_direccion' => trim(($paquete->domicilio_direccion ? $paquete->domicilio_direccion . "\n" : '')
-                . 'Referencia del cliente: ' . $referencia),
-            'domicilio_estado'    => 'solicitado',
-            'domicilio_fecha'     => $fecha,
-        ]);
-
         $registro->update(['package_id' => $paquete->id]);
 
-        // A quienes cobran (la campana y el celular): ya se le puede cobrar. Antes de responderle: si Meta rechaza la
-        // respuesta, el pedido quedó igual y el aviso tiene que salir
-        AvisosCelular::avisar('pedido', $paquete);
+        // Antes de responderle: si Meta rechaza la respuesta, el pedido quedó igual y el aviso tiene que salir
+        $this->pedirDomicilio($paquete, mb_substr(trim((string) $registro->contenido), 0, 300));
 
         // Sin fecha: el día de entrega se le confirma cuando su pago está verificado
         $this->api->enviarConEnlaces($registro->telefono, Respuestas::pedidoRegistrado(), $paquete->id);
 
         return true;
+    }
+
+    /**
+     * Con la ubicación y la referencia, queda pedido el domicilio para el siguiente día hábil, y se avisa a quienes cobran
+     * (la campana y el celular): ya se le puede cobrar.
+     */
+    private function pedirDomicilio(Package $paquete, string $referencia): void
+    {
+        $paquete->update([
+            'domicilio'           => true,
+            'domicilio_direccion' => trim(($paquete->domicilio_direccion ? $paquete->domicilio_direccion . "\n" : '')
+                . 'Referencia del cliente: ' . $referencia),
+            'domicilio_estado'    => 'solicitado',
+            'domicilio_fecha'     => Domicilio::siguienteDiaHabil(),
+        ]);
+
+        AvisosCelular::avisar('pedido', $paquete);
     }
 
     /**

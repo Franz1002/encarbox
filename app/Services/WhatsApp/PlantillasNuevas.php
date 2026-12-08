@@ -31,6 +31,15 @@ final class PlantillasNuevas
      */
     public const AVISO_IMAGEN = 'aviso_paquete_imagen_v3';
 
+    /**
+     * La de un pedido de la tienda en línea a domicilio (9 de diciembre, lo eligió Franz): el cliente ya pidió que se lo
+     * lleven al comprar, así que no se le pregunta si prefiere no venir. Pide la ubicación de una vez: el primer botón
+     * hace lo mismo que «Quiero domicilio» (WhatsApp no deja pedirla sin que el cliente toque algo antes). Sin imagen y
+     * sin el almacenaje: el cobro dice cuánto es todo junto. El sistema la usa sola cuando Meta la aprueba (aprobada);
+     * hasta entonces sale el aviso de siempre.
+     */
+    public const AVISO_DOMICILIO = 'aviso_paquete_domicilio_v1';
+
     /** Cada cuánto se le vuelve a preguntar a Meta si ya la aprobó (con la aprobada, menos seguido). */
     private const HORAS_SIN_APROBAR = 1;
 
@@ -40,6 +49,9 @@ final class PlantillasNuevas
 
     /** En este orden: el domicilio primero. El sistema manda cada botón con su acción, por su lugar. */
     public const BOTONES = ['Quiero domicilio', 'Recoger en oficina', 'No deseo avisos'];
+
+    /** Los de la del domicilio de la tienda: las mismas acciones (ACCIONES), en el mismo orden. */
+    public const BOTONES_DOMICILIO = ['Enviar mi ubicación', 'Prefiero recogerlo', 'No deseo avisos'];
 
     /** La acción de cada botón, en el mismo orden (ProcesadorWebhook::responderBoton). */
     public const ACCIONES = ['DOMICILIO', 'OFICINA', 'BAJA'];
@@ -63,6 +75,14 @@ final class PlantillasNuevas
         . "🚗 ¿Prefiere no venir? Toque «Quiero domicilio» y mándenos su ubicación: le diremos cuánto cuesta antes de confirmar.\n\n"
         . 'Si prefiere recogerlo, lo esperamos en Calle Colombia #235, entre Baptista y España, {{horario}}. Muestre el QR de la imagen o diga su número de paquete y su celular.';
 
+    /** El texto de la del domicilio de la tienda (AVISO_DOMICILIO): sin el almacenaje, que va en el cobro. */
+    public const CUERPO_DOMICILIO = "Hola, {{nombre_destinatario}}. Su pedido de {{nombre_remitente}} ya está en Encarbox.\n\n"
+        . "Número de paquete: {{numero_paquete}}\n\n"
+        . "🚗 Para llevárselo a su casa, toque «Enviar mi ubicación». Le diremos cuánto cuesta la entrega antes de confirmar.\n\n"
+        . 'Si prefiere recogerlo, lo esperamos en Calle Colombia #235, entre Baptista y España, {{horario}}. Solo diga su número de paquete y su celular.';
+
+    public const ENCABEZADO_DOMICILIO = 'Su pedido está en Encarbox';
+
     /** Los ejemplos de cada variable, que Meta pide para revisarla. */
     public const EJEMPLOS = [
         'nombre_destinatario' => 'María Fernández',
@@ -82,11 +102,13 @@ final class PlantillasNuevas
      */
     public static function definiciones(?string $ejemploPdf, ?string $ejemploImagen = null): array
     {
+        // Solo los ejemplos de las variables que lleva ese texto: Meta rechaza uno de más
         $cuerpo = fn (string $texto): array => [
             'type' => 'BODY',
             'text' => $texto,
             'example' => [
                 'body_text_named_params' => collect(self::EJEMPLOS)
+                    ->filter(fn (string $ejemplo, string $nombre): bool => str_contains($texto, '{{' . $nombre . '}}'))
                     ->map(fn (string $ejemplo, string $nombre): array => ['param_name' => $nombre, 'example' => $ejemplo])
                     ->values()
                     ->all(),
@@ -124,20 +146,30 @@ final class PlantillasNuevas
                     ...$resto,
                 ],
             ],
+            self::AVISO_DOMICILIO => $base + [
+                'name' => self::AVISO_DOMICILIO,
+                'components' => [
+                    ['type' => 'HEADER', 'format' => 'TEXT', 'text' => self::ENCABEZADO_DOMICILIO],
+                    $cuerpo(self::CUERPO_DOMICILIO),
+                    ['type' => 'FOOTER', 'text' => self::PIE],
+                    ['type' => 'BUTTONS', 'buttons' => array_map(fn (string $texto): array => ['type' => 'QUICK_REPLY', 'text' => $texto], self::BOTONES_DOMICILIO)],
+                ],
+            ],
         ];
     }
 
     /** ¿Es una de estas? Llevan otras variables y otro orden de botones que las de antes. */
     public static function esNueva(?string $plantilla): bool
     {
-        return in_array($plantilla, [self::AVISO_PDF, self::AVISO_TEXTO, self::AVISO_IMAGEN], true);
+        return in_array($plantilla, [self::AVISO_PDF, self::AVISO_TEXTO, self::AVISO_IMAGEN, self::AVISO_DOMICILIO], true);
     }
 
     /**
-     * ¿Meta ya aprobó la plantilla con la imagen ($nombre, la de config)? Se le pregunta cada hora mientras no, y cada
-     * 6 horas ya aprobada. Si Meta no responde, no: sale la del PDF, como siempre. En la demo, nunca.
+     * ¿Meta ya aprobó esta plantilla ($nombre, la de config: la de la imagen o la del domicilio de la tienda)? Se le
+     * pregunta cada hora mientras no, y cada 6 horas ya aprobada. Si Meta no responde, no: sale el aviso de siempre. En
+     * la demo, nunca.
      */
-    public static function imagenAprobada(?string $nombre): bool
+    public static function aprobada(?string $nombre): bool
     {
         if (blank($nombre) || Demo::activo() || blank(config('services.whatsapp.token')) || blank(config('services.whatsapp.waba_id'))) {
             return false;
@@ -154,7 +186,7 @@ final class PlantillasNuevas
             $aprobada = collect(app(CloudApi::class)->plantillasDeMeta())
                 ->contains(fn (array $p): bool => ($p['name'] ?? null) === $nombre && ($p['status'] ?? null) === 'APPROVED');
         } catch (Throwable $e) {
-            Log::warning('WhatsApp: no se pudo preguntar si la plantilla con imagen está aprobada: ' . mb_substr($e->getMessage(), 0, 160));
+            Log::warning("WhatsApp: no se pudo preguntar si la plantilla {$nombre} está aprobada: " . mb_substr($e->getMessage(), 0, 160));
             Cache::put($clave, false, now()->addMinutes(10));
 
             return false;
@@ -189,7 +221,11 @@ final class PlantillasNuevas
     /** El texto como lo verá el cliente con los ejemplos, para revisarlo antes de crearla. */
     public static function textoDeEjemplo(?string $plantilla = null): string
     {
-        $cuerpo = $plantilla === self::AVISO_IMAGEN ? self::CUERPO_IMAGEN : self::CUERPO;
+        $cuerpo = match ($plantilla) {
+            self::AVISO_IMAGEN => self::CUERPO_IMAGEN,
+            self::AVISO_DOMICILIO => self::CUERPO_DOMICILIO,
+            default => self::CUERPO,
+        };
 
         return (string) preg_replace_callback('/\{\{(\w+)\}\}/', fn (array $v): string => self::EJEMPLOS[$v[1]] ?? $v[0], $cuerpo);
     }

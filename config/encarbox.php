@@ -29,6 +29,9 @@ return [
         // Desde el 4 de diciembre, la del ticket como imagen (PlantillasNuevas::AVISO_IMAGEN): se usa sola cuando Meta
         // la aprueba; mientras tanto, la del PDF. Vacía, nunca
         'aviso_con_imagen' => env('WA_PLANTILLA_AVISO_IMAGEN', 'aviso_paquete_imagen_v3'),
+        // Desde el 9 de diciembre, la de un pedido de la tienda a domicilio (PlantillasNuevas::AVISO_DOMICILIO): pide la
+        // ubicación de una vez. Se usa sola cuando Meta la aprueba; mientras tanto, el aviso de siempre. Vacía, nunca
+        'aviso_domicilio' => env('WA_PLANTILLA_AVISO_DOMICILIO', 'aviso_paquete_domicilio_v1'),
         // Comprobante para el remitente: encabezado con PDF y las variables
         // nombre_remitente, cantidad_paquetes y numero_recibo
         'comprobante_remitente' => env('WA_PLANTILLA_COMPROBANTE', 'comprobante_remitente'),

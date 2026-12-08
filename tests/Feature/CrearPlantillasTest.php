@@ -68,7 +68,7 @@ class CrearPlantillasTest extends TestCase
             ->filter(fn (Request $r): bool => $r->method() === 'POST' && str_ends_with((string) parse_url($r->url(), PHP_URL_PATH), '/message_templates'))
             ->keyBy(fn (Request $r): string => $r['name']);
 
-        $this->assertSame([PlantillasNuevas::AVISO_PDF, PlantillasNuevas::AVISO_TEXTO, PlantillasNuevas::AVISO_IMAGEN], $creadas->keys()->all());
+        $this->assertSame([PlantillasNuevas::AVISO_PDF, PlantillasNuevas::AVISO_TEXTO, PlantillasNuevas::AVISO_IMAGEN, PlantillasNuevas::AVISO_DOMICILIO], $creadas->keys()->all());
 
         $pdf = $creadas[PlantillasNuevas::AVISO_PDF];
         $this->assertSame('UTILITY', $pdf['category']);
@@ -94,6 +94,19 @@ class CrearPlantillasTest extends TestCase
         $this->assertSame(PlantillasNuevas::CUERPO_IMAGEN, $imagen['components'][1]['text']);
         $this->assertSame($pdf['components'][3], $imagen['components'][3]);
         Http::assertSent(fn (Request $r): bool => str_contains($r->url(), 'upload:MTphdHRhY2g') && str_starts_with($r->body(), "\x89PNG"));
+
+        // La del pedido de la tienda a domicilio (9 de diciembre): pide la ubicación de una vez, sin el almacenaje (y sin
+        // su ejemplo: Meta rechaza uno de más), con las mismas acciones en otras palabras
+        $domicilio = $creadas[PlantillasNuevas::AVISO_DOMICILIO];
+        $this->assertSame('UTILITY', $domicilio['category']);
+        $this->assertSame(['type' => 'HEADER', 'format' => 'TEXT', 'text' => 'Su pedido está en Encarbox'], $domicilio['components'][0]);
+        $this->assertStringContainsString('toque «Enviar mi ubicación»', $domicilio['components'][1]['text']);
+        $this->assertStringNotContainsString('código', mb_strtolower($domicilio['components'][1]['text']));
+        $this->assertSame(
+            ['nombre_destinatario', 'nombre_remitente', 'numero_paquete', 'horario'],
+            array_column($domicilio['components'][1]['example']['body_text_named_params'], 'param_name'),
+        );
+        $this->assertSame(['Enviar mi ubicación', 'Prefiero recogerlo', 'No deseo avisos'], array_column($domicilio['components'][3]['buttons'], 'text'));
     }
 
     public function test_lo_que_ya_existe_no_se_vuelve_a_crear(): void
@@ -125,7 +138,7 @@ class CrearPlantillasTest extends TestCase
     public function test_solo_mostrar_no_crea_nada(): void
     {
         $this->artisan('whatsapp:crear-plantillas --solo-mostrar')
-            ->expectsOutputToContain('Muestre el QR de la imagen o diga su número de paquete y su celular.')
+            ->expectsOutputToContain('toque «Enviar mi ubicación». Le diremos cuánto cuesta la entrega antes de confirmar.')
             ->expectsOutputToContain('No se creó nada (--solo-mostrar).')
             ->assertSuccessful();
 
