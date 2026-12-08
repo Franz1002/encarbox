@@ -19,15 +19,17 @@ Este archivo tiene solo lo que vale para cualquier cambio. El detalle de cada fu
 - `docs/plan-seguridad-pruebas-y-mejoras.md`: el plan del 17 de noviembre y su «Avance».
 - `docs/guia-google.md`: Search Console y la ficha de Google Maps.
 
-Al terminar una función: se anota en «Avance» del plan, en su archivo de `docs/funciones/` (o uno nuevo, con su línea en `docs/mapa-del-codigo.md`) y en `docs/estado-y-pendientes.md` si deja algo pendiente. Aquí solo si cambia una regla de este archivo.
+Al hacer el commit de una función (no en cada cambio): se anota en «Avance» del plan, en su archivo de `docs/funciones/` (o uno nuevo, con su línea en `docs/mapa-del-codigo.md`) y en `docs/estado-y-pendientes.md` si deja algo pendiente. Aquí solo si cambia una regla de este archivo.
 
 ## Cómo trabajar con Franz
 
 - Siempre en español, paso a paso, con instrucciones cortas y directas. Antes de un cambio grande, di en una línea qué vas a tocar.
 - Antes de programar una función, las preguntas de diseño van con opciones y una marcada «(Recomendado)».
-- Una función por commit, con mensaje en español: `feat: …`, `fix: …`, `docs: …`, `test: …`.
-- Al terminar un cambio dile qué cambió, cómo probarlo y qué commit propones (archivos y mensaje).
-- Antes de darle algo por terminado: `php artisan test` entero (`--parallel` vale), `php -l` de cada archivo PHP que tocaste y `node --check` de cada `.js`. Franz además prueba a mano, en el navegador y con WhatsApp real.
+- **Ahorrar tokens** (desde el 8 de diciembre, a pedido de Franz):
+  - Commit, push, PR y unir el PR **solo cuando Franz lo pida** («haz commit», «súbelo», «únelo»). Una función por commit, con mensaje en español: `feat: …`, `fix: …`, `docs: …`, `test: …`. No se espera la marca verde de GitHub dando vueltas: se mira recién cuando pide unir.
+  - Pruebas: al hacer un cambio, solo las de lo que se tocó (`php artisan test --filter=…`), `php -l` de cada archivo PHP tocado y `node --check` de cada `.js`. Todas (`php artisan test --parallel`), solo antes de un PR o cuando Franz lo pida. Franz además prueba a mano, en el navegador y con WhatsApp real.
+  - Navegador y capturas: solo si Franz lo pide o si el cambio es de cómo se ve algo y no se puede comprobar de otra forma.
+  - Respuestas cortas: qué cambió y cómo probarlo, en pocas líneas. No leer archivos enteros si basta con buscar.
 - Textos para clientes: de «usted», cortos y corteses. Textos del panel, para el personal: de «tú», claros y sin tecnicismos.
 - Comentarios del código en español y explicando el porqué, como en el resto del proyecto.
 - Los comandos que se le pasan a Franz son los que hay que correr, en orden, y los corre todos. Uno que es solo por si algo falla (volver atrás, deshacer) no va entre los pasos: se le da recién si hace falta. Un comando que borra algo comprueba antes lo que tiene que estar bien y, si no, no borra nada y lo dice; y borra sin `-r` (los archivos y después `rmdir`).
@@ -38,9 +40,9 @@ Al terminar una función: se anota en «Avance» del plan, en su archivo de `doc
 ## Ramas, PR y hosting
 
 - Rama principal: `main`, la que usan el hosting y la PC de la oficina. La V1 quedó en `release/v1`.
-- Cada función va en su propia rama, que sale de `main` (en una sesión en la nube, la rama de la sesión). Al terminarla: las pruebas, un commit y push de esa rama.
+- Cada función va en su propia rama, que sale de `main` (en una sesión en la nube, la rama de la sesión). El commit y el push, cuando Franz los pide (mira «Ahorrar tokens»).
 - Sin que Franz lo pida: nada de `git commit` ni `git push` fuera de la rama de la sesión, ni push directo a `main`.
-- Desde el 5 de diciembre, Franz pidió que Claude una él mismo cada PR ("siempre hazlo tú"): al terminar una función, crear el PR hacia `main`, esperar la marca verde de las pruebas de GitHub y unirlo con "Squash and merge" (título "feat: …"). Franz corre después `~/actualizar-encarbox.sh` y borra la rama en GitHub (desde aquí no se puede). Nada de push directo a `main`.
+- Claude abre y une el PR él mismo, pero desde el 8 de diciembre **solo cuando Franz lo pide** («súbelo»: todas las pruebas, commit, push y PR; «únelo»: esperar la marca verde y unir). Antes, desde el 5 de diciembre, lo hacía al terminar cada función. Franz corre después `~/actualizar-encarbox.sh` y borra la rama en GitHub (desde aquí no se puede). Nada de push directo a `main`.
 - El PR va hacia `main`. Se espera la marca verde de las pruebas de GitHub y se une con «Squash and merge», con el título cambiado por el «feat: …» (GitHub propone el nombre de la rama). Después se borra la rama («Delete branch») y Franz corre `~/actualizar-encarbox.sh` en el hosting. «Squash» y «Rebase» escriben commits nuevos: nunca para unir una rama que el hosting o la oficina ya tienen bajada (para eso, «Create a merge commit»).
 - Una copia que todavía siga a `feature/mapa-domicilios` (borrada de GitHub el 21 de noviembre) se pasa a `main`: `git fetch` y `git checkout -B main --track origin/main`.
 - En la nube no hay `.env` de verdad, y así tiene que seguir. Para las pruebas basta `composer install` y un `.env` vacío (`touch .env`). Para levantar el sistema y mirar una pantalla: `cp .env.example .env`, `php artisan key:generate`, `touch database/database.sqlite` y `php artisan migrate`; las cuentas de prueba se crean a mano. Nunca con datos ni claves del hosting. Para mostrar algo con datos de ejemplo, la demo (mira "Demo").
