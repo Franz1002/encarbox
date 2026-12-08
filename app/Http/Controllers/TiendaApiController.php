@@ -91,7 +91,7 @@ class TiendaApiController extends Controller
         $this->autorizar($request);
 
         [$estado, $errores] = PedidosTienda::anotar($request->only([
-            'numero', 'cliente_nombre', 'cliente_celular', 'que_es', 'remitente_nombre', 'remitente_telefono',
+            'numero', 'cliente_nombre', 'cliente_celular', 'que_es', 'remitente_nombre', 'remitente_telefono', 'entrega', 'direccion',
         ]));
 
         return $errores !== []

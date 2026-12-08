@@ -54,7 +54,10 @@ class MarcarUbicacion
         return $paquete->domicilio_estado === 'solicitado';
     }
 
-    /** La referencia que escribió la última vez, para traerla escrita. */
+    /**
+     * La referencia que escribió la última vez, para traerla escrita. Si todavía no escribió ninguna y es un pedido de la
+     * tienda a domicilio, la dirección que escribió al comprar (9 de diciembre).
+     */
     public static function referencia(Package $paquete): string
     {
         $ultima = '';
@@ -65,7 +68,7 @@ class MarcarUbicacion
             }
         }
 
-        return $ultima;
+        return $ultima !== '' ? $ultima : mb_substr((string) PedidosTienda::direccion($paquete), 0, self::LARGO_REFERENCIA);
     }
 
     /**

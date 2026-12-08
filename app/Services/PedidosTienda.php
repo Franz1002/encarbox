@@ -16,6 +16,10 @@ use Illuminate\Support\Facades\DB;
  *
  * Lo que Franz eligió (8 de diciembre): pasan todos los pedidos (para retirar en la oficina y a domicilio), uno por
  * pedido aunque tenga productos de varias vendedoras (el remitente es la tienda), y llegan solos al confirmarlos.
+ *
+ * El domicilio desde el principio (9 de diciembre, lo eligió Franz): el cliente ya eligió «A domicilio» y escribió su
+ * dirección en la tienda. Su aviso le pide la ubicación de una vez (PlantillasNuevas::AVISO_DOMICILIO) y, al mandarla, el
+ * domicilio queda pedido con la dirección de la tienda como referencia: no se le vuelve a preguntar.
  */
 class PedidosTienda
 {
@@ -26,7 +30,8 @@ class PedidosTienda
      * Anota el pedido de la tienda o, si ya estaba por traer, lo pone al día (la tienda lo reintenta si no le llegó la
      * respuesta: nunca queda dos veces). Uno ya registrado no se toca. [su estado o null, errores por campo].
      *
-     * @param  array<string, mixed>  $entrada  numero, cliente_nombre, cliente_celular, que_es, remitente_nombre, remitente_telefono
+     * @param  array<string, mixed>  $entrada  numero, cliente_nombre, cliente_celular, que_es, remitente_nombre, remitente_telefono,
+     *                                        entrega («domicilio» u «oficina») y direccion (la de un domicilio)
      * @return array{0: ?array<string, mixed>, 1: array<string, string>}
      */
     public static function anotar(array $entrada): array
@@ -49,8 +54,15 @@ class PedidosTienda
             return [null, $errores];
         }
 
+        // Sin «entrega» (la tienda de antes), para retirar en la oficina: como siempre
+        $domicilio = ($entrada['entrega'] ?? null) === 'domicilio';
+        $entrega = [
+            'tienda_entrega' => $domicilio ? 'domicilio' : 'oficina',
+            'tienda_direccion' => $domicilio ? (self::direccionLimpia($entrada['direccion'] ?? null) ?: null) : null,
+        ];
+
         try {
-            return DB::transaction(fn () => self::guardar($numero, $vendedor, $datos));
+            return DB::transaction(fn () => self::guardar($numero, $vendedor, $datos, $entrega));
         } catch (UniqueConstraintViolationException) {
             // Dos envíos del mismo pedido a la vez: el otro ya lo anotó
             return [self::estado(PedidoVendedor::query()->where('tienda_pedido', $numero)->firstOrFail()), []];
@@ -137,8 +149,33 @@ class PedidosTienda
         ];
     }
 
+    /**
+     * El pedido de la tienda a domicilio que se registró como este paquete, o null (uno para retirar en la oficina, de
+     * un vendedor o registrado a mano).
+     */
+    public static function aDomicilio(Package $paquete): ?PedidoVendedor
+    {
+        if (! $paquete->exists) {
+            return null;
+        }
+
+        return PedidoVendedor::query()
+            ->where('package_id', $paquete->getKey())
+            ->whereNotNull('tienda_pedido')
+            ->where('tienda_entrega', 'domicilio')
+            ->first();
+    }
+
+    /** La dirección que el cliente escribió en la tienda para este paquete, o null si no es un domicilio de la tienda. */
+    public static function direccion(Package $paquete): ?string
+    {
+        $direccion = trim((string) self::aDomicilio($paquete)?->tienda_direccion);
+
+        return $direccion !== '' ? $direccion : null;
+    }
+
     /** @return array{0: array<string, mixed>, 1: array<string, string>} */
-    private static function guardar(string $numero, Vendedor $vendedor, array $datos): array
+    private static function guardar(string $numero, Vendedor $vendedor, array $datos, array $entrega): array
     {
         $pedido = PedidoVendedor::query()->with('paquete')->where('tienda_pedido', $numero)->lockForUpdate()->first();
 
@@ -153,7 +190,7 @@ class PedidosTienda
         $pedido ??= new PedidoVendedor;
         $pedido->fill($datos);
         // Fuera de $fillable a propósito: el vendedor y el número los pone solo este servicio
-        $pedido->forceFill(['vendedor_id' => $vendedor->getKey(), 'tienda_pedido' => $numero]);
+        $pedido->forceFill(['vendedor_id' => $vendedor->getKey(), 'tienda_pedido' => $numero, ...$entrega]);
         // Uno que se volvió a mandar cuenta sus 30 días desde ahora (PedidosVendedor::DIAS)
         if ($pedido->exists) {
             $pedido->created_at = now();
@@ -168,6 +205,14 @@ class PedidosTienda
         $numero = mb_strtoupper(trim(self::texto($numero)));
 
         return preg_match(self::NUMERO, $numero) ? $numero : null;
+    }
+
+    /** En un solo renglón (va en el mensaje al cliente y en la dirección del domicilio), hasta 300 letras. */
+    private static function direccionLimpia(mixed $valor): string
+    {
+        $texto = is_scalar($valor) ? trim(preg_replace('/\s+/u', ' ', (string) $valor) ?? '') : '';
+
+        return mb_substr($texto, 0, 300);
     }
 
     private static function texto(mixed $valor): string

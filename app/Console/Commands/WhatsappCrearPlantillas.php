@@ -13,7 +13,8 @@ use Throwable;
 /**
  * Crea en Meta las plantillas nuevas del aviso (App\Services\WhatsApp\PlantillasNuevas) y las manda a revisión: la del PDF
  * y la de solo texto (28 de noviembre) y, desde el 4 de diciembre, la del ticket como imagen. Se corre
- * en el hosting, una vez: usa la clave de WhatsApp de ahí sin mostrarla. Lo pidió Franz el 28 de noviembre, para que Meta
+ * en el hosting, una vez: usa la clave de WhatsApp de ahí sin mostrarla. Desde el 9 de diciembre, también la del pedido de
+ * la tienda a domicilio (PlantillasNuevas::AVISO_DOMICILIO). Lo pidió Franz el 28 de noviembre, para que Meta
  * las revise durante el fin de semana. No cambia nada de lo que se envía: hasta que Meta las apruebe y el sistema pase a
  * usarlas, siguen saliendo las de antes.
  *
@@ -29,13 +30,14 @@ class WhatsappCrearPlantillas extends Command
 
     public function handle(CloudApi $api): int
     {
-        // El de la plantilla con imagen, la última que se sumó (las de PDF y de texto ya están aprobadas)
-        $this->line('El texto de ' . PlantillasNuevas::AVISO_IMAGEN . ', como le llegaría a un cliente, debajo de la imagen:');
+        // El de la del domicilio de la tienda, la última que se sumó (las demás ya están aprobadas)
+        $this->line('El texto de ' . PlantillasNuevas::AVISO_DOMICILIO . ', como le llegaría a un cliente:');
         $this->newLine();
-        $this->line(PlantillasNuevas::textoDeEjemplo(PlantillasNuevas::AVISO_IMAGEN));
+        $this->line(PlantillasNuevas::ENCABEZADO_DOMICILIO);
+        $this->line(PlantillasNuevas::textoDeEjemplo(PlantillasNuevas::AVISO_DOMICILIO));
         $this->newLine();
         $this->line(PlantillasNuevas::PIE);
-        $this->line('Botones: ' . implode(' · ', PlantillasNuevas::BOTONES));
+        $this->line('Botones: ' . implode(' · ', PlantillasNuevas::BOTONES_DOMICILIO));
         $this->newLine();
 
         if (blank(config('services.whatsapp.token')) || blank(config('services.whatsapp.waba_id'))) {
@@ -53,7 +55,7 @@ class WhatsappCrearPlantillas extends Command
             return self::FAILURE;
         }
 
-        $faltan = collect([PlantillasNuevas::AVISO_PDF, PlantillasNuevas::AVISO_TEXTO, PlantillasNuevas::AVISO_IMAGEN])
+        $faltan = collect([PlantillasNuevas::AVISO_PDF, PlantillasNuevas::AVISO_TEXTO, PlantillasNuevas::AVISO_IMAGEN, PlantillasNuevas::AVISO_DOMICILIO])
             ->reject(function (string $nombre) use ($existentes): bool {
                 if ($existentes->has($nombre)) {
                     $this->line("{$nombre}: ya existe en Meta (estado {$existentes[$nombre]}): no se vuelve a crear.");

@@ -7,6 +7,7 @@ use App\Models\WhatsappBaja;
 use App\Services\AvisoDestinatario;
 use App\Services\ComprobanteRemitente;
 use App\Services\PaquetesSinRecoger;
+use App\Services\PedidosTienda;
 use App\Services\TicketImagen;
 use Dompdf\Exception as ErrorDePdf;
 use Illuminate\Http\Client\ConnectionException;
@@ -43,11 +44,29 @@ class AvisosWhatsapp
         $cuerpo = fn (string $plantilla): array => ['type' => 'body', 'parameters' => $this->variables($paquete, $plantilla)];
         $botones = fn (string $plantilla): array => $this->botones($paquete, PlantillasNuevas::esNueva($plantilla) ? PlantillasNuevas::ACCIONES : self::BOTONES);
 
+        // Un pedido de la tienda a domicilio (9 de diciembre): el cliente ya lo pidió al comprar, así que su aviso le pide
+        // la ubicación de una vez, cuando Meta aprobó su plantilla. Si algo falla, sale el aviso de siempre
+        $domicilio = (string) ($plantillas['aviso_domicilio'] ?? '');
+
+        if (PedidosTienda::aDomicilio($paquete) !== null && PlantillasNuevas::aprobada($domicilio)) {
+            try {
+                return $this->api->enviarPlantilla(
+                    $telefono,
+                    $domicilio,
+                    $plantillas['idioma'],
+                    [$cuerpo($domicilio), ...$botones($domicilio)],
+                    $paquete->id,
+                );
+            } catch (Throwable $e) {
+                Log::warning("WhatsApp: el aviso del domicilio de la tienda falló para {$paquete->codigo}: {$e->getMessage()}");
+            }
+        }
+
         // El ticket como imagen, que se ve en el chat sin abrir nada (4 de diciembre), cuando Meta aprobó su plantilla.
         // Si algo falla, sigue con la del PDF
         $conImagen = (string) ($plantillas['aviso_con_imagen'] ?? '');
 
-        if (PlantillasNuevas::imagenAprobada($conImagen)) {
+        if (PlantillasNuevas::aprobada($conImagen)) {
             try {
                 $mediaId = $this->api->subirImagen(TicketImagen::png($paquete), TicketImagen::nombreArchivo($paquete), 'image/png');
 
@@ -254,7 +273,10 @@ class AvisosWhatsapp
         ];
 
         if (PlantillasNuevas::esNueva($plantilla)) {
-            $variables[] = $this->texto('almacenaje', PlantillasNuevas::almacenaje($paquete), 120);
+            // La del domicilio de la tienda no lleva el almacenaje: el cobro dice cuánto es todo junto
+            if ($plantilla !== PlantillasNuevas::AVISO_DOMICILIO) {
+                $variables[] = $this->texto('almacenaje', PlantillasNuevas::almacenaje($paquete), 120);
+            }
             $variables[] = $this->texto('horario', PaquetesSinRecoger::horario(), 200);
 
             return $variables;
