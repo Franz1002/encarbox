@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Package;
 use App\Models\PedidoVendedor;
 use App\Models\Vendedor;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -74,18 +75,65 @@ class PedidosTienda
         // Revisa y borra en una sola consulta: si justo lo registraron, no se borra
         $borrado = PedidoVendedor::query()->whereKey($pedido->getKey())->where('estado', 'pendiente')->delete() > 0;
 
-        return $borrado ? ['numero' => $numero, 'estado' => 'quitado'] : self::estado($pedido->refresh());
+        return $borrado ? ['numero' => $numero, 'estado' => 'quitado'] : self::estado($pedido->refresh()->load('paquete'));
     }
 
-    /** @return array{numero: string, estado: string, codigo: ?string} */
+    /** Cuántos pide la tienda de una vez al ponerse al día. */
+    public const MAX_NUMEROS = 200;
+
+    /**
+     * Cómo van los pedidos de la tienda, para que se ponga al día (cada 10 minutos). Solo los suyos: se buscan por su
+     * número de la tienda, nunca por el número del paquete. Los que no están (nunca llegaron, se quitaron o pasaron 30
+     * días sin registrarse) vienen como «no_esta».
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function estados(mixed $numeros): array
+    {
+        $numeros = collect(is_array($numeros) ? $numeros : [])
+            ->map(fn ($n) => self::numero($n))
+            ->filter()
+            ->unique()
+            ->take(self::MAX_NUMEROS)
+            ->values();
+
+        $pedidos = PedidoVendedor::query()->with('paquete.repartidor')->whereIn('tienda_pedido', $numeros)->get()->keyBy('tienda_pedido');
+
+        return $numeros->map(fn (string $numero) => isset($pedidos[$numero])
+            ? self::estado($pedidos[$numero])
+            : ['numero' => $numero, 'estado' => 'no_esta'])->all();
+    }
+
+    /** @return array{numero: string, estado: string, codigo: ?string, paquete: ?array<string, ?string>} */
     public static function estado(PedidoVendedor $pedido): array
     {
         $registrado = $pedido->estado === 'registrado';
+        $paquete = $registrado ? $pedido->paquete : null;
 
         return [
             'numero' => $pedido->tienda_pedido,
             'estado' => $registrado ? 'registrado' : 'por_traer',
-            'codigo' => $registrado ? $pedido->paquete?->codigo : null,
+            'codigo' => $paquete?->codigo,
+            'paquete' => $paquete ? self::paquete($paquete) : null,
+        ];
+    }
+
+    /**
+     * Cómo va el paquete, con las mismas palabras que ve el cliente en el seguimiento (SeguimientoPaquete::estado):
+     * clave (oficina, cobro, pago, en_ruta, entregado, devuelto…), titulo («En camino») y el enlace del seguimiento.
+     * Sin montos, sin la dirección y sin quién lo lleva.
+     *
+     * @return array{clave: string, titulo: string, entregado_at: ?string, seguimiento: string}
+     */
+    private static function paquete(Package $paquete): array
+    {
+        $seguimiento = SeguimientoPaquete::estado($paquete);
+
+        return [
+            'clave' => $seguimiento['clave'],
+            'titulo' => $seguimiento['titulo'],
+            'entregado_at' => $paquete->estado === 'entregado' ? $paquete->fecha_entrega?->toAtomString() : null,
+            'seguimiento' => SeguimientoPaquete::enlace($paquete),
         ];
     }
 

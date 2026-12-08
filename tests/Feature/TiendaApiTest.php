@@ -7,6 +7,7 @@ use App\Models\PedidoVendedor;
 use App\Models\Vendedor;
 use App\Services\LogoVendedor;
 use App\Services\PedidosVendedor;
+use Illuminate\Support\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -123,7 +124,7 @@ class TiendaApiTest extends TestCase
         $this->consultar('pedidos', $this->pedidoTienda())
             ->assertOk()
             ->assertHeader('Cache-Control', 'no-store, private')
-            ->assertExactJson(['pedido' => ['numero' => 'T-0001', 'estado' => 'por_traer', 'codigo' => null]]);
+            ->assertExactJson(['pedido' => ['numero' => 'T-0001', 'estado' => 'por_traer', 'codigo' => null, 'paquete' => null]]);
 
         $tienda = Vendedor::query()->where('telefono', '+59170000055')->sole();
         $pedido = PedidoVendedor::query()->sole();
@@ -169,7 +170,10 @@ class TiendaApiTest extends TestCase
         $paquete = $this->paquete(['remitente_telefono' => '70000055', 'destinatario_nombre' => 'Ana Pérez']);
         PedidosVendedor::registrar($pedido->id, $paquete, 'x');
 
-        $registrado = ['numero' => 'T-0001', 'estado' => 'registrado', 'codigo' => $paquete->codigo];
+        $registrado = ['numero' => 'T-0001', 'estado' => 'registrado', 'codigo' => $paquete->codigo, 'paquete' => [
+            'clave' => 'oficina', 'titulo' => 'Lo esperamos en la oficina', 'entregado_at' => null,
+            'seguimiento' => route('seguimiento.paquete', ['codigo' => $paquete->codigo]),
+        ]];
         $this->consultar('pedidos', $this->pedidoTienda(['cliente_nombre' => 'Otra Persona']))
             ->assertOk()->assertExactJson(['pedido' => $registrado]);
         $this->assertSame('Ana Pérez', $pedido->fresh()->destinatario_nombre);
@@ -186,5 +190,47 @@ class TiendaApiTest extends TestCase
         }
 
         $this->consultar('pedidos', $this->pedidoTienda())->assertStatus(422)->assertJsonStructure(['errores' => ['general']]);
+    }
+
+    public function test_la_tienda_trae_como_van_sus_pedidos(): void
+    {
+        $this->consultar('pedidos', $this->pedidoTienda())->assertOk();
+        $this->consultar('pedidos', $this->pedidoTienda(['numero' => 'T-0002', 'que_es' => 'T-0002: 1 Gorra']))->assertOk();
+        $this->consultar('pedidos', $this->pedidoTienda(['numero' => 'T-0003', 'que_es' => 'T-0003: 1 Reloj']))->assertOk();
+
+        $porNumero = PedidoVendedor::query()->get()->keyBy('tienda_pedido');
+        $enOficina = $this->paquete(['remitente_telefono' => '70000055']);
+        PedidosVendedor::registrar($porNumero['T-0002']->id, $enOficina, 'x');
+        $entregado = $this->paquete(['remitente_telefono' => '70000055'], ['estado' => 'entregado', 'fecha_entrega' => now()]);
+        PedidosVendedor::registrar($porNumero['T-0003']->id, $entregado, 'x');
+
+        $pedidos = $this->consultar('pedidos/estado', ['numeros' => ['T-0001', 't-0002', 'T-0003', 'T-0099', 'no es número']])
+            ->assertOk()->assertHeader('Cache-Control', 'no-store, private')
+            ->json('pedidos');
+
+        $this->assertSame(['T-0001', 'T-0002', 'T-0003', 'T-0099'], array_column($pedidos, 'numero'));
+        $this->assertSame(['por_traer', 'registrado', 'registrado', 'no_esta'], array_column($pedidos, 'estado'));
+        $this->assertSame([$enOficina->codigo, 'oficina', 'Lo esperamos en la oficina'],
+            [$pedidos[1]['codigo'], $pedidos[1]['paquete']['clave'], $pedidos[1]['paquete']['titulo']]);
+        $this->assertSame(['entregado', $entregado->fecha_entrega->toAtomString()],
+            [$pedidos[2]['paquete']['clave'], $pedidos[2]['paquete']['entregado_at']]);
+        $this->assertSame(route('seguimiento.paquete', ['codigo' => $entregado->codigo]), $pedidos[2]['paquete']['seguimiento']);
+
+        $this->consultar('pedidos/estado', ['numeros' => ['T-0001']], clave: null)->assertForbidden();
+    }
+
+    public function test_lo_registrado_de_la_tienda_no_se_olvida_a_los_30_dias(): void
+    {
+        $this->consultar('pedidos', $this->pedidoTienda())->assertOk();
+        $this->consultar('pedidos', $this->pedidoTienda(['numero' => 'T-0002', 'que_es' => 'T-0002: 1 Gorra']))->assertOk();
+        $registrado = PedidoVendedor::query()->where('tienda_pedido', 'T-0001')->sole();
+        PedidosVendedor::registrar($registrado->id, $this->paquete(['remitente_telefono' => '70000055']), 'x');
+
+        Carbon::setTestNow(now()->addDays(31));
+        PedidosVendedor::olvidarViejos();
+        Carbon::setTestNow();
+
+        // El registrado queda (la tienda lo sigue); el que nadie trajo en 30 días, no
+        $this->assertSame(['T-0001'], PedidoVendedor::query()->pluck('tienda_pedido')->all());
     }
 }

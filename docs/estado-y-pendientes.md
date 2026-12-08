@@ -112,11 +112,13 @@ El 8 de diciembre, la consulta privada para la tienda en línea (mira "Tienda en
 
 Ese mismo 8 de diciembre, los pedidos de la tienda (etapa 3 de la tienda; mira "Tienda en línea"): al confirmar un pedido allá, llega aquí como pedido por traer de la tienda y se registra con «Traer pedidos de un vendedor». Si lo cancelan allá antes de registrarlo, se quita. La migración `add_tienda_pedido_to_pedidos_vendedor_table` suma una columna vacía.
 
+Y después, también el 8 de diciembre: la tienda pregunta cada 10 minutos cómo van sus pedidos (`POST /api/tienda/pedidos/estado`, con las palabras del seguimiento y su enlace) y marca «Entregado» lo que se entregó aquí. Lo registrado de la tienda ya no se borra a los 30 días. Sin migraciones.
+
 Al retomar, mira `git status`. Del 11 de noviembre quedó por comprobar en WhatsApp real que "Quiero domicilio" no reinicie un domicilio ya cobrado.
 
 Pendiente para usarlo de verdad:
 
-- Pedidos de la tienda (8 de diciembre): confirmar un pedido de prueba en la tienda, verlo en «Traer pedidos de un vendedor» (con el nombre de la tienda) y registrarlo; cancelar otro antes de registrarlo y ver que se quita.
+- Pedidos de la tienda (8 de diciembre): llegar y quitarse, probado por Franz ese día. Falta ver uno de verdad registrado y entregado: que en la tienda diga cómo va y quede «Entregado» solo.
 - Trabajar sin internet (4 de diciembre): en la PC de la oficina, después del `git pull`, cerrar la ventana de la impresora y abrirla de nuevo; a los pocos segundos dice «Lista para trabajar sin internet al día» con la ruta del archivo. Abrirlo en Chrome, guardarlo en favoritos (o un acceso directo en el escritorio) e imprimir unas hojas para anotar, para tenerlas a mano. Contarles a los socios qué hacer en cada caso (mira "Trabajar sin internet").
 
 - Enlaces y ticket como imagen (4 de diciembre): ver en un celular de verdad el botón «Ver mi paquete», el pin de la oficina y «Marcar en el mapa» con Mapbox y su confirmación por WhatsApp (con un cliente que acaba de escribir). Correr `php artisan whatsapp:crear-plantillas` en el hosting para crear `aviso_paquete_imagen_v3` y esperar que Meta la apruebe: desde ahí el aviso sale con la imagen, sin tocar nada más.

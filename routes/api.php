@@ -28,4 +28,5 @@ Route::prefix('tienda')->middleware('throttle:60,1')->group(function () {
         ->name('tienda.vendedores.logo');
     Route::post('pedidos', [TiendaApiController::class, 'pedido'])->name('tienda.pedidos');
     Route::post('pedidos/quitar', [TiendaApiController::class, 'quitarPedido'])->name('tienda.pedidos.quitar');
+    Route::post('pedidos/estado', [TiendaApiController::class, 'estadosPedidos'])->name('tienda.pedidos.estado');
 });
