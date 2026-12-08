@@ -3,8 +3,10 @@
 namespace Tests\Feature;
 
 use App\Models\Acceso;
+use App\Models\PedidoVendedor;
 use App\Models\Vendedor;
 use App\Services\LogoVendedor;
+use App\Services\PedidosVendedor;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -101,5 +103,88 @@ class TiendaApiTest extends TestCase
         $this->consultar('vendedores', ['ids' => [$sol->id]])->assertJsonPath('vendedores.0.logo', $sol->fresh()->logo);
         $respuesta = $this->consultar("vendedores/{$sol->id}/logo")->assertOk()->assertHeader('Content-Type', 'image/png');
         $this->assertSame([512, 512], array_slice(getimagesize($respuesta->baseResponse->getFile()->getPathname()), 0, 2));
+    }
+
+    /** Un pedido confirmado en la tienda, como lo manda la tienda. */
+    private function pedidoTienda(array $mas = []): array
+    {
+        return $mas + [
+            'numero' => 'T-0001',
+            'cliente_nombre' => 'ana pérez',
+            'cliente_celular' => '71234567',
+            'que_es' => 'T-0001: 2 Polera roja (M); 1 Funda',
+            'remitente_nombre' => 'Mi Tienda',
+            'remitente_telefono' => '+59170000055',
+        ];
+    }
+
+    public function test_un_pedido_de_la_tienda_queda_por_traer_una_sola_vez(): void
+    {
+        $this->consultar('pedidos', $this->pedidoTienda())
+            ->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private')
+            ->assertExactJson(['pedido' => ['numero' => 'T-0001', 'estado' => 'por_traer', 'codigo' => null]]);
+
+        $tienda = Vendedor::query()->where('telefono', '+59170000055')->sole();
+        $pedido = PedidoVendedor::query()->sole();
+        $this->assertSame([$tienda->id, 'Ana Pérez', '+59171234567', 'T-0001: 2 Polera roja (M), 1 Funda', 'T-0001'],
+            [$pedido->vendedor_id, $pedido->destinatario_nombre, $pedido->destinatario_telefono, $pedido->descripcion, $pedido->tienda_pedido]);
+
+        // La tienda lo reintenta (o lo corrige): se pone al día, no se repite
+        $this->consultar('pedidos', $this->pedidoTienda(['cliente_nombre' => 'Ana Pérez Rojas']))->assertOk();
+        $this->assertSame('Ana Pérez Rojas', PedidoVendedor::query()->sole()->destinatario_nombre);
+
+        // En la oficina se trae como los de cualquier vendedor
+        $this->assertArrayHasKey($tienda->id, PedidosVendedor::vendedoresConPedidos());
+    }
+
+    public function test_un_pedido_sin_datos_dice_lo_que_falta_y_sin_clave_no_entra(): void
+    {
+        $this->consultar('pedidos', $this->pedidoTienda(['numero' => 'hola', 'cliente_celular' => '123']))
+            ->assertStatus(422)
+            ->assertJsonStructure(['errores' => ['numero', 'celular']]);
+        $this->consultar('pedidos', $this->pedidoTienda(), clave: null)->assertForbidden();
+        $this->consultar('pedidos/quitar', ['numero' => 'T-0001'], clave: 'otra')->assertForbidden();
+
+        $this->assertSame(0, PedidoVendedor::count());
+    }
+
+    public function test_cancelado_en_la_tienda_se_quita_si_sigue_por_traer(): void
+    {
+        $this->consultar('pedidos', $this->pedidoTienda())->assertOk();
+
+        $this->consultar('pedidos/quitar', ['numero' => 't-0001'])
+            ->assertOk()->assertExactJson(['pedido' => ['numero' => 'T-0001', 'estado' => 'quitado']]);
+        $this->assertSame(0, PedidoVendedor::count());
+
+        // Otra vez, o uno que nunca llegó: no hay nada que quitar
+        $this->consultar('pedidos/quitar', ['numero' => 'T-0001'])
+            ->assertOk()->assertExactJson(['pedido' => ['numero' => 'T-0001', 'estado' => 'no_esta']]);
+    }
+
+    public function test_uno_ya_registrado_no_se_cambia_ni_se_quita(): void
+    {
+        $this->consultar('pedidos', $this->pedidoTienda())->assertOk();
+        $pedido = PedidoVendedor::query()->sole();
+        $paquete = $this->paquete(['remitente_telefono' => '70000055', 'destinatario_nombre' => 'Ana Pérez']);
+        PedidosVendedor::registrar($pedido->id, $paquete, 'x');
+
+        $registrado = ['numero' => 'T-0001', 'estado' => 'registrado', 'codigo' => $paquete->codigo];
+        $this->consultar('pedidos', $this->pedidoTienda(['cliente_nombre' => 'Otra Persona']))
+            ->assertOk()->assertExactJson(['pedido' => $registrado]);
+        $this->assertSame('Ana Pérez', $pedido->fresh()->destinatario_nombre);
+
+        $this->consultar('pedidos/quitar', ['numero' => 'T-0001'])->assertOk()->assertExactJson(['pedido' => $registrado]);
+        $this->assertSame(1, PedidoVendedor::count());
+    }
+
+    public function test_la_tienda_no_pasa_del_maximo_de_pedidos_por_traer(): void
+    {
+        $tienda = Vendedor::anotar('+59170000055', 'Mi Tienda');
+        foreach (range(1, PedidosVendedor::MAXIMO) as $n) {
+            PedidosVendedor::agregar($tienda, ['nombre' => "Cliente {$n}", 'celular' => '7' . str_pad((string) $n, 7, '0', STR_PAD_LEFT), 'que_es' => 'Caja']);
+        }
+
+        $this->consultar('pedidos', $this->pedidoTienda())->assertStatus(422)->assertJsonStructure(['errores' => ['general']]);
     }
 }
