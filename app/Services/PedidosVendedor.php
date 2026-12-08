@@ -253,13 +253,17 @@ final class PedidosVendedor
         ];
     }
 
-    /** Borra lo que nadie trajo en DIAS días y lo registrado hace más de DIAS días (ya está en su paquete). */
+    /**
+     * Borra lo que nadie trajo en DIAS días y lo registrado hace más de DIAS días (ya está en su paquete). Lo
+     * registrado de la tienda en línea queda: es cómo la tienda encuentra su paquete (PedidosTienda::estados).
+     */
     public static function olvidarViejos(): int
     {
         return PedidoVendedor::query()
             ->where(fn (Builder $q) => $q
                 ->where(fn (Builder $q) => $q->where('estado', 'pendiente')->where('created_at', '<', self::desde()))
-                ->orWhere(fn (Builder $q) => $q->where('estado', 'registrado')->where('registrado_at', '<', self::desde())))
+                ->orWhere(fn (Builder $q) => $q->where('estado', 'registrado')->where('registrado_at', '<', self::desde())
+                    ->whereNull('tienda_pedido')))
             ->delete();
     }
 

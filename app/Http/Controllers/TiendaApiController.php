@@ -18,7 +18,8 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
  *
  * No hay sesión: se identifica con la clave TIENDA_TOKEN, que solo conocen los dos sistemas. De los vendedores sale
  * solo el nombre, el celular y la versión del logo: el enlace privado (encarbox.org/v/…) y los paquetes de los
- * vendedores nunca salen de aquí. De los pedidos de la tienda, solo su estado y el número de su paquete.
+ * vendedores nunca salen de aquí. De los pedidos de la tienda, solo su estado, el número de su paquete y cómo va
+ * (con las palabras del seguimiento).
  */
 class TiendaApiController extends Controller
 {
@@ -104,6 +105,14 @@ class TiendaApiController extends Controller
         $this->autorizar($request);
 
         return response()->json(['pedido' => PedidosTienda::quitar($request->input('numero'))])->header('Cache-Control', 'no-store');
+    }
+
+    /** Cómo van sus pedidos (hasta 200 números de la tienda), para ponerse al día. */
+    public function estadosPedidos(Request $request): JsonResponse
+    {
+        $this->autorizar($request);
+
+        return response()->json(['pedidos' => PedidosTienda::estados($request->input('numeros'))])->header('Cache-Control', 'no-store');
     }
 
     /** @return array{id: int, nombre: string, telefono: string, logo: ?string, actualizado: ?string} */
