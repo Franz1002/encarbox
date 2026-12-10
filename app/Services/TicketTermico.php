@@ -619,7 +619,8 @@ class TicketTermico
     }
     // ------------------------------------------------------------------
     // TALÓN PARA PEGAR EN EL PAQUETE
-    // (sin código de retiro, celulares ni costos; el QR lleva la referencia)
+    
+    // (sin código de retiro ni costos; lleva el celular del destinatario)
     // ------------------------------------------------------------------
 
     /**
@@ -768,6 +769,16 @@ class TicketTermico
         }
 
         $this->escribir($img, 'Ingreso: ' . $paquete->created_at->format('d/m/Y'), $m, $y + 22, 24, $regular, $negro);
+
+        // Celular del destinatario, a la derecha de la misma línea (así el talón no cambia de tamaño)
+        $celular = $this->celular($paquete->destinatario_telefono);
+
+        if ($celular !== '') {
+            $textoCelular = 'Cel: ' . $celular;
+            $xCelular = $ancho - $m - $this->anchoTexto($textoCelular, 24, $negrita);
+            $this->escribir($img, $textoCelular, $xCelular, $y + 22, 24, $negrita, $negro);
+        }
+
         $y += 30;
 
         if ($extras !== '') {
@@ -795,6 +806,11 @@ class TicketTermico
         $this->linea();
         $this->parrafo('Contiene: ' . $this->descripcionDelBulto($paquete, $bulto, $bultos));
         $this->parrafo('Para: ' . $paquete->destinatario_nombre);
+
+        if ($paquete->destinatario_telefono) {
+            $this->parrafo('Cel: ' . $this->celular($paquete->destinatario_telefono));
+        }
+
         $this->izqDer('Ingreso: ' . $paquete->created_at->format('d/m/Y'), 'Bulto ' . $bulto . '/' . $bultos);
 
         $extras = $this->extras($paquete);
