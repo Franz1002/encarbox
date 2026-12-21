@@ -30,6 +30,8 @@ class User extends Authenticatable implements FilamentUser
         'celular',
         'password',
         'activo',
+        // Su sucursal (V4, parte 4a). Vacía es «Todas»: solo un administrador, el general
+        'sucursal_id',
     ];
 
     /**
@@ -91,6 +93,12 @@ class User extends Authenticatable implements FilamentUser
                 throw new AuthorizationException('La cuenta del superusuario no se puede borrar.');
             }
         });
+    }
+
+    /** Su sucursal (V4). Sin sucursal es «Todas»: un administrador general. */
+    public function sucursal(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(Sucursal::class);
     }
 
     /** ¿Esta cuenta es de un superusuario que no es quien está mirando? Entonces no la puede cambiar. */

@@ -58,6 +58,12 @@ abstract class TestCase extends BaseTestCase
         $usuario = User::factory()->create($datos + ['activo' => true]);
         $usuario->assignRole($rol);
 
+        // Como en el sistema (V4): caja y los repartidores son de una sucursal, la principal si no se dice otra; un
+        // administrador sin sucursal es el general
+        if ($rol !== 'admin' && ! array_key_exists('sucursal_id', $datos)) {
+            $usuario->forceFill(['sucursal_id' => \App\Models\Sucursal::query()->where('principal', true)->value('id')])->saveQuietly();
+        }
+
         // Como la lee el sistema al iniciar sesión: con los valores que pone la base
         return $usuario->fresh();
     }

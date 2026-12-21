@@ -5,6 +5,7 @@ namespace App\Filament\Resources;
 use App\Filament\Resources\UserResource\Pages;
 use App\Models\User;
 use App\Services\BloqueoCuentas;
+use App\Services\Sucursales;
 use App\Support\Permisos;
 use App\Support\Telefono;
 use Closure;
@@ -28,6 +29,9 @@ class UserResource extends Resource
 
     /** Los roles con su nombre para el personal. Qué puede cada uno: App\Support\Permisos. */
     public const ROLES = Permisos::ROLES;
+
+    /** En la lista de sucursales de una cuenta, «Todas»: se guarda vacía (el administrador general). */
+    public const TODAS = 'todas';
 
     // Solo el administrador gestiona usuarios; las cuentas no se borran, se desactivan
     public static function canViewAny(): bool
@@ -118,6 +122,28 @@ class UserResource extends Resource
                         ->disabled(fn (?Model $record) => $record?->getKey() === auth()->id())
                         ->helperText('Administrador: todo. Caja: registra y entrega en la oficina, cobra los domicilios y ve la caja; las zonas, el QR y los costos solo los mira. Repartidor: solo Mi ruta y sus entregas a domicilio.'),
 
+                    // La sucursal de la cuenta (V4, parte 4a, 21 de diciembre). «Todas» es el administrador general: solo
+                    // un administrador. Caja y los repartidores, siempre una. Nadie cambia la suya (como el rol): un
+                    // general que se pone una sucursal perdería Usuarios en ese momento
+                    Forms\Components\Select::make('sucursal_id')
+                        ->label('Sucursal')
+                        ->options(fn (): array => [self::TODAS => 'Todas (administrador general)'] + Sucursales::opciones())
+                        ->default(fn (): ?int => \App\Models\Sucursal::query()->where('principal', true)->value('id'))
+                        ->required()
+                        ->native(true)
+                        ->formatStateUsing(fn (mixed $state, string $operation): mixed => $operation === 'edit' && $state === null ? self::TODAS : $state)
+                        ->dehydrateStateUsing(fn (mixed $state): ?int => $state === self::TODAS || blank($state) ? null : (int) $state)
+                        ->rule(fn (Forms\Get $get): Closure => function (string $attribute, mixed $value, Closure $fail) use ($get): void {
+                            if ($value === self::TODAS && $get('rol') !== Permisos::ADMIN) {
+                                $fail('Caja y los repartidores son de una sucursal: elige cuál.');
+                            } elseif ($value !== self::TODAS && ! array_key_exists((int) $value, Sucursales::opciones())) {
+                                $fail('Elige una sucursal de la lista.');
+                            }
+                        })
+                        ->validationMessages(['required' => 'Elige la sucursal de esta persona.'])
+                        ->disabled(fn (?Model $record) => $record?->getKey() === auth()->id())
+                        ->helperText('Dónde trabaja. Un administrador de una sucursal hace todo lo de esa sucursal, pero no ve Usuarios ni cambia los ajustes de la empresa. «Todas» es el administrador general.'),
+
                     Forms\Components\Toggle::make('activo')
                         ->label('Cuenta activa')
                         ->default(true)
@@ -164,6 +190,10 @@ class UserResource extends Resource
                     ->label('Rol')
                     ->badge()
                     ->formatStateUsing(fn ($state) => self::ROLES[$state] ?? $state),
+
+                Tables\Columns\TextColumn::make('sucursal.nombre')
+                    ->label('Sucursal')
+                    ->placeholder('Todas'),
 
                 Tables\Columns\IconColumn::make('activo')
                     ->label('Activa')
@@ -257,6 +287,7 @@ class UserResource extends Resource
                         'correo' => $record->email,
                         'celular' => filled($record->celular) ? Telefono::corto($record->celular) : null,
                         'rol' => self::ROLES[$record->roles->first()?->name] ?? 'Sin rol',
+                        'sucursal' => $record->sucursal?->nombre ?? 'Todas las sucursales',
                         'activo' => (bool) $record->activo,
                         'superusuario' => (bool) $record->superusuario,
                         'bloqueo' => BloqueoCuentas::texto($record->email),

@@ -96,7 +96,8 @@ class BitacoraTest extends TestCase
         $this->assertSame('cuentas', $anotada->area);
         $this->assertSame('Creó la cuenta de Ana Pérez', $anotada->descripcion);
         $this->assertSame($socio->id, $anotada->user_id);
-        $this->assertSame(['Correo: ana@ejemplo.invalid', 'Celular: 71234567', 'Rol: Caja', 'Cuenta: activa'], $anotada->lineas());
+        // Desde el 21 de diciembre (V4), también su sucursal
+        $this->assertSame(['Correo: ana@ejemplo.invalid', 'Celular: 71234567', 'Rol: Caja', 'Sucursal: Cochabamba', 'Cuenta: activa'], $anotada->lineas());
         $this->assertTrue($anotada->sujeto->is(User::where('email', 'ana@ejemplo.invalid')->sole()));
         $this->assertStringNotContainsString('una-clave-larga', $this->todoLoAnotado());
     }
