@@ -79,9 +79,11 @@ class ResumenNegocio
         ];
         $esCorreccion = fn ($q) => $q->where('tipo', 'ajuste')->whereNotNull('codigo')->where('codigo', '!=', '');
 
-        // Lo que no es una corrección de un paquete: en su día, como siempre
+        // Lo que no es una corrección de un paquete: en su día, como siempre. Sin las salidas (los gastos y retiros, V4
+        // parte 4c): no son ingresos, y restarlas de lo cobrado confundía
         $filas = Movimiento::query()
             ->whereBetween('fecha', [$inicio, $fin])
+            ->whereNotIn('tipo', Movimiento::SALIDAS)
             ->whereNot($esCorreccion)
             ->get(['tipo', 'metodo', 'monto', 'user_id', 'fecha'])
             ->map(fn (Movimiento $m) => $fila($m, $m->fecha));
@@ -265,7 +267,16 @@ class ResumenNegocio
         $d = $desde->toDateString();
         $h = $hasta->toDateString();
 
-        $sinCerrar = Movimiento::query()->where('id', '>', (int) CierreCaja::max('hasta_id'));
+        // Cada caja contra su propio último cierre (V4, parte 4c: una caja por sucursal). Con el máximo de todas, el
+        // general mirando «Todas» daba por cerrado lo de una sucursal que la otra ya había pasado
+        $ultimos = CierreCaja::query()->selectRaw('sucursal_id, MAX(hasta_id) as hasta')->groupBy('sucursal_id')->pluck('hasta', 'sucursal_id');
+        $sinCerrar = Movimiento::query()->where(function ($q) use ($ultimos): void {
+            $q->whereNotIn('sucursal_id', $ultimos->keys()->all())->orWhereNull('sucursal_id');
+
+            foreach ($ultimos as $sucursal => $hasta) {
+                $q->orWhere(fn ($una) => $una->where('sucursal_id', $sucursal)->where('id', '>', (int) $hasta));
+            }
+        });
 
         $cierres = CierreCaja::query()
             ->whereBetween('created_at', [$desde->copy()->startOfDay(), $hasta->copy()->endOfDay()])

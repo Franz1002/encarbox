@@ -41,7 +41,10 @@ class ListMovimientos extends ListRecords
 
                     return Excel::download(
                         new InformeContador($data['desde'], $data['hasta']),
-                        "libro-de-caja_{$data['desde']}_a_{$data['hasta']}.xlsx"
+                        // Con varias sucursales, el nombre dice de cuál (V4, parte 4c)
+                        'libro-de-caja' . (\App\Services\Sucursales::hayVarias() && \App\Services\Sucursales::filtro() !== null
+                            ? '_' . \Illuminate\Support\Str::slug(\App\Services\Sucursales::nombreDe(\App\Services\Sucursales::filtro()))
+                            : '') . "_{$data['desde']}_a_{$data['hasta']}.xlsx"
                     );
                 }),
 

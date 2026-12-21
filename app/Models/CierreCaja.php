@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Sucursales;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\HtmlString;
@@ -11,6 +12,7 @@ class CierreCaja extends Model
     protected $table = 'cierres_caja';
 
     protected $fillable = [
+        'sucursal_id',
         'user_id',
         'user_nombre',
         'desde_id',
@@ -48,9 +50,21 @@ class CierreCaja extends Model
         'resumen' => 'array',
     ];
 
+    public const FILTRO_SUCURSAL = 'sucursal';
+
     protected static function booted(): void
     {
+        // Cada oficina ve sus cierres en el panel (V4, parte 4c), con el mismo filtro que los paquetes
+        static::addGlobalScope(self::FILTRO_SUCURSAL, function (\Illuminate\Database\Eloquent\Builder $consulta): void {
+            if (($sucursal = Sucursales::filtro()) !== null) {
+                $consulta->where($consulta->getModel()->qualifyColumn('sucursal_id'), $sucursal);
+            }
+        });
+
         static::creating(function (CierreCaja $cierre) {
+            // La caja que se cierra (Sucursales::deLaCaja)
+            $cierre->sucursal_id ??= Sucursales::deLaCaja() ?? Sucursales::idPrincipal();
+
             if ($cierre->user_id === null && auth()->check()) {
                 $cierre->user_id = auth()->id();
             }
@@ -70,23 +84,44 @@ class CierreCaja extends Model
         return $this->belongsTo(User::class, 'user_id');
     }
 
-    public static function ultimo(): ?self
+    public function sucursal(): BelongsTo
     {
-        return static::query()->latest('id')->first();
+        return $this->belongsTo(Sucursal::class);
     }
 
-    /** ¿Hay movimientos en el libro que todavía no pertenecen a ningún cierre? */
-    public static function hayPendientes(): bool
+    /**
+     * El último cierre de una caja (V4, parte 4c: una por sucursal). Sin decir cuál, la que se mira
+     * (Sucursales::deLaCaja). Los números de los movimientos son de todo el libro, pero cada cierre toma solo los de su
+     * caja: «desde el último cierre de esta caja».
+     */
+    public static function ultimo(?int $sucursal = null): ?self
     {
-        return (int) Movimiento::max('id') > (int) static::max('hasta_id');
+        $sucursal ??= Sucursales::deLaCaja();
+
+        return static::query()->where('sucursal_id', $sucursal)->latest('id')->first();
     }
 
-    /** Cantidad de movimientos sin cerrar hasta el punto indicado. */
-    public static function contarPendientes(int $hastaId): int
+    /** El último movimiento de esa caja (0 si no tiene). */
+    public static function ultimoMovimiento(?int $sucursal = null): int
     {
-        $desdeId = (int) static::max('hasta_id');
+        return (int) Movimiento::query()->deLaCaja($sucursal ?? Sucursales::deLaCaja())->max('id');
+    }
 
-        return Movimiento::where('id', '>', $desdeId)->where('id', '<=', $hastaId)->count();
+    /** ¿Hay movimientos de esa caja que todavía no pertenecen a ningún cierre? */
+    public static function hayPendientes(?int $sucursal = null): bool
+    {
+        $sucursal ??= Sucursales::deLaCaja();
+
+        return $sucursal !== null && self::ultimoMovimiento($sucursal) > (int) (self::ultimo($sucursal)?->hasta_id ?? 0);
+    }
+
+    /** Cantidad de movimientos de esa caja sin cerrar hasta el punto indicado. */
+    public static function contarPendientes(int $hastaId, ?int $sucursal = null): int
+    {
+        $sucursal ??= Sucursales::deLaCaja();
+        $desdeId = (int) (self::ultimo($sucursal)?->hasta_id ?? 0);
+
+        return Movimiento::query()->deLaCaja($sucursal)->where('id', '>', $desdeId)->where('id', '<=', $hastaId)->count();
     }
 
     /**
@@ -99,8 +134,11 @@ class CierreCaja extends Model
         float $contado,
         float $retiro,
         ?float $qrVerificado = null,
+        ?int $sucursal = null,
     ): array {
+        // Solo los de esa caja (V4, parte 4c)
         $movimientos = Movimiento::query()
+            ->deLaCaja($sucursal ?? Sucursales::deLaCaja())
             ->where('id', '>', $desdeId)
             ->where('id', '<=', $hastaId);
 
@@ -124,9 +162,16 @@ class CierreCaja extends Model
             }
         }
 
-        $efectivoCobrado = round(array_sum(array_column($porTipo, 'efectivo')), 2);
+        // Las salidas (los gastos y los retiros del día, V4 parte 4c) van aparte de lo cobrado: restan del efectivo que
+        // tendría que haber, pero no son un cobro. Vienen en negativo
+        $cobros = array_diff_key($porTipo, array_flip(Movimiento::SALIDAS));
+        $salidas = array_intersect_key($porTipo, array_flip(Movimiento::SALIDAS));
+
+        $efectivoCobrado = round(array_sum(array_column($cobros, 'efectivo')), 2);
+        $salidasEfectivo = round(-array_sum(array_column($salidas, 'efectivo')), 2);
+        // Lo que tendría que estar en la cuenta: lo cobrado por QR menos lo que se pagó desde la cuenta
         $qrEsperado = round(array_sum(array_column($porTipo, 'qr')), 2);
-        $efectivoEsperado = round($fondoInicial + $efectivoCobrado, 2);
+        $efectivoEsperado = round($fondoInicial + $efectivoCobrado - $salidasEfectivo, 2);
 
         return [
             'movimientos' => (int) array_sum(array_column($porTipo, 'n')),
@@ -134,6 +179,7 @@ class CierreCaja extends Model
             'ultima_fecha' => (clone $movimientos)->max('fecha'),
             'fondo_inicial' => round($fondoInicial, 2),
             'efectivo_cobrado' => $efectivoCobrado,
+            'salidas' => $salidasEfectivo,
             'efectivo_esperado' => $efectivoEsperado,
             'efectivo_contado' => round($contado, 2),
             'diferencia' => round($contado - $efectivoEsperado, 2),
@@ -170,6 +216,7 @@ class CierreCaja extends Model
             'movimientos' => $this->movimientos,
             'fondo_inicial' => (float) $this->fondo_inicial,
             'efectivo_cobrado' => (float) $this->efectivo_cobrado,
+            'salidas' => (float) ($this->resumen['salidas'] ?? 0),
             'efectivo_esperado' => (float) $this->efectivo_esperado,
             'efectivo_contado' => (float) $this->efectivo_contado,
             'diferencia' => (float) $this->diferencia,
@@ -223,6 +270,7 @@ class CierreCaja extends Model
         $html .= '<table style="width:100%; border-collapse:collapse; font-size:.95rem;">'
             . $fila('Fondo inicial de caja', $bs($c['fondo_inicial']))
             . $fila('+ Efectivo cobrado en el período', $bs($c['efectivo_cobrado']))
+            . ((float) ($c['salidas'] ?? 0) > 0 ? $fila('− Salidas (gastos y retiros)', $bs((float) $c['salidas'])) : '')
             . $fila('= Efectivo esperado', $bs($c['efectivo_esperado']), 'font-weight:600; border-top:1px solid rgba(255,255,255,.2);')
             . $fila('Efectivo contado', $bs($c['efectivo_contado']))
             . $fila('Diferencia', $texto, 'font-weight:700; color:' . $color . ';')
@@ -241,6 +289,39 @@ class CierreCaja extends Model
         $html .= '</table>';
 
         return new HtmlString($html);
+    }
+
+    /**
+     * El cierre en un paso (V4, parte 4c): cuánto efectivo tendría que haber, con de dónde sale, antes de contar. Lo
+     * del QR va abajo, para mirar (no se escribe).
+     */
+    public static function deberiaHtml(array $c): HtmlString
+    {
+        $bs = fn (float $valor): string => e(\App\Services\CajaAhora::bs($valor));
+        // «El fondo (Bs 100) más lo cobrado en efectivo (Bs 45), menos las salidas (Bs 12.50).»
+        $frase = 'El fondo (' . $bs((float) $c['fondo_inicial']) . ') más lo cobrado en efectivo (' . $bs((float) $c['efectivo_cobrado']) . ')'
+            . ((float) ($c['salidas'] ?? 0) > 0 ? ', menos las salidas (' . $bs((float) $c['salidas']) . ')' : '') . '.';
+
+        $html = '<p style="font-size:1.5rem; font-weight:700; margin:0;">' . $bs((float) $c['efectivo_esperado']) . '</p>'
+            . '<p style="opacity:.75; margin:.25rem 0 0;">' . $frase . '</p>';
+
+        if ((float) $c['qr_esperado'] !== 0.0) {
+            $html .= '<p style="opacity:.75; margin:.25rem 0 0;">Por QR: ' . $bs((float) $c['qr_esperado']) . ' (en la cuenta, no en la caja).</p>';
+        }
+
+        return new HtmlString($html);
+    }
+
+    /** «Cuadra», «Sobran Bs 5» o «Faltan Bs 5», con su color, y lo que queda de cambio para mañana. */
+    public static function cuadraHtml(array $c): HtmlString
+    {
+        $diferencia = (float) $c['diferencia'];
+        $cuadra = abs($diferencia) < 0.005;
+        $color = $cuadra ? '#22c55e' : ($diferencia > 0 ? '#e8a33d' : '#ef4444');
+        $texto = $cuadra ? 'Cuadra' : ($diferencia > 0 ? 'Sobran ' : 'Faltan ') . \App\Services\CajaAhora::bs(abs($diferencia));
+
+        return new HtmlString('<p style="font-weight:700; color:' . $color . '; margin:0;">' . e($texto) . '</p>'
+            . '<p style="opacity:.75; margin:.25rem 0 0;">Queda de cambio para mañana: ' . e(\App\Services\CajaAhora::bs((float) $c['fondo_final'])) . '.</p>');
     }
 
     private static function numero(mixed $valor): float

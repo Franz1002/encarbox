@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\MovimientoResource\Widgets;
 
+use App\Models\Movimiento;
 use App\Filament\Resources\MovimientoResource\Pages\ListMovimientos;
 use Filament\Widgets\Concerns\InteractsWithPageTable;
 use Filament\Widgets\StatsOverviewWidget as BaseWidget;
@@ -21,14 +22,21 @@ class ResumenCaja extends BaseWidget
     protected function getStats(): array
     {
         $consulta = $this->getPageTableQuery()->reorder();
+        // Lo cobrado, sin las salidas (los gastos y retiros, V4 parte 4c), que van en su propia tarjeta
+        $cobros = (clone $consulta)->whereNotIn('tipo', Movimiento::SALIDAS);
 
-        $total = (float) (clone $consulta)->sum('monto');
-        $efectivo = (float) (clone $consulta)->where('metodo', 'efectivo')->sum('monto');
-        $qr = (float) (clone $consulta)->where('metodo', 'qr')->sum('monto');
+        $total = (float) (clone $cobros)->sum('monto');
+        $efectivo = (float) (clone $cobros)->where('metodo', 'efectivo')->sum('monto');
+        $qr = (float) (clone $cobros)->where('metodo', 'qr')->sum('monto');
+        $salidas = -(float) (clone $consulta)->whereIn('tipo', Movimiento::SALIDAS)->sum('monto');
         $cantidad = (clone $consulta)->count();
         $modificados = (clone $consulta)->where('modificado', true)->count();
 
         return [
+            ...($salidas > 0 ? [Stat::make('Salidas', 'Bs ' . number_format($salidas, 2))
+                ->description('Gastos y retiros')
+                ->color('danger')] : []),
+
             Stat::make('Total cobrado', 'Bs ' . number_format($total, 2))
                 ->description($cantidad . ' movimiento(s)')
                 ->color('success'),

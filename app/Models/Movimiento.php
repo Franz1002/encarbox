@@ -16,9 +16,30 @@ class Movimiento extends Model
         'recargo' => 'Recargo',
         'domicilio' => 'Domicilio',
         'ajuste' => 'Ajuste',
+        // Las salidas (V4, parte 4c, 21 de diciembre; lo pidió el contador): un gasto o un retiro, en negativo
+        'gasto' => 'Gasto',
+        'retiro' => 'Retiro',
     ];
 
+    /** Lo que sale de la caja (App\Services\SalidasCaja). Va en negativo, como una devolución. */
+    public const SALIDAS = ['gasto', 'retiro'];
+
+    /** Las categorías de un gasto (las eligió Franz el 21 de diciembre). */
+    public const CATEGORIAS = [
+        'transporte' => 'Transporte',
+        'materiales' => 'Materiales',
+        'servicios' => 'Servicios',
+        'sueldos' => 'Sueldos',
+        'otro' => 'Otro',
+    ];
+
+    /** El nombre del filtro por sucursal, para saltarlo donde hace falta (como en Package). */
+    public const FILTRO_SUCURSAL = 'sucursal';
+
     protected $fillable = [
+        'sucursal_id',
+        'categoria',
+        'comprobante',
         'fecha',
         'tipo',
         'package_id',
@@ -43,8 +64,26 @@ class Movimiento extends Model
 
     protected static function booted(): void
     {
+        // Cada oficina ve su caja en el panel (V4, parte 4c), con el mismo filtro que los paquetes
+        // (App\Services\Sucursales::filtro). Las cuentas de la caja, además, piden la suya (Sucursales::deLaCaja)
+        static::addGlobalScope(self::FILTRO_SUCURSAL, function (Builder $consulta): void {
+            if (($sucursal = \App\Services\Sucursales::filtro()) !== null) {
+                $consulta->where($consulta->getModel()->qualifyColumn('sucursal_id'), $sucursal);
+            }
+        });
+
         static::creating(function (Movimiento $movimiento) {
             $movimiento->fecha ??= now();
+
+            // La caja del paquete (un cobro va a la caja de la oficina del paquete, aunque lo cobre un repartidor de
+            // otra); sin paquete (una salida, un ajuste), la de quien lo anota
+            if (empty($movimiento->sucursal_id)) {
+                $delPaquete = $movimiento->package_id !== null
+                    ? Package::withoutGlobalScope(Package::FILTRO_SUCURSAL)->whereKey($movimiento->package_id)->value('sucursal_id')
+                    : null;
+
+                $movimiento->sucursal_id = $delPaquete ?? \App\Services\Sucursales::deLaCaja() ?? \App\Services\Sucursales::paraRegistrar();
+            }
 
             // Por defecto, cobra quien tiene la sesión iniciada
             if ($movimiento->user_id === null && auth()->check()) {
@@ -64,6 +103,17 @@ class Movimiento extends Model
     public function package(): BelongsTo
     {
         return $this->belongsTo(Package::class);
+    }
+
+    public function sucursal(): BelongsTo
+    {
+        return $this->belongsTo(Sucursal::class);
+    }
+
+    /** Solo los de esa caja (V4, parte 4c). */
+    public function scopeDeLaCaja(Builder $consulta, ?int $sucursal): Builder
+    {
+        return $consulta->where($consulta->getModel()->qualifyColumn('sucursal_id'), $sucursal);
     }
 
     public function usuario(): BelongsTo

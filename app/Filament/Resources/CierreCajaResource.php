@@ -93,6 +93,11 @@ class CierreCajaResource extends Resource
                     ->fontFamily(FontFamily::Mono)
                     ->sortable(),
 
+                // De qué caja, solo mirando todas las sucursales (V4, parte 4c)
+                Tables\Columns\TextColumn::make('sucursal.nombre')
+                    ->label('Sucursal')
+                    ->visible(fn (): bool => \App\Services\Sucursales::hayVarias() && \App\Services\Sucursales::filtro() === null),
+
                 Tables\Columns\TextColumn::make('user_nombre')
                     ->label('Cajero')
                     ->searchable(),

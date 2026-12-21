@@ -214,6 +214,10 @@ class AdminPanelProvider extends PanelProvider
                     ->whereNumber('vendedor')
                     ->middleware('throttle:30,1,compra-segura')
                     ->name('vendedores.compra-segura');
+                // La foto del recibo de un gasto o un retiro de caja (App\Services\SalidasCaja): fuera de la carpeta pública
+                Route::get('caja/salidas/{movimiento}/recibo', \App\Http\Controllers\SalidaComprobanteController::class)
+                    ->whereNumber('movimiento')
+                    ->name('caja.salida.recibo');
                 // El selector de sucursal del administrador general (V4, parte 4b)
                 Route::post('sucursal/vista', \App\Http\Controllers\SucursalVistaController::class)
                     ->middleware('throttle:30,1,sucursal-vista')

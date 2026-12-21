@@ -1084,7 +1084,8 @@ class TicketTermico
         foreach (Movimiento::TIPOS as $tipo => $etiqueta) {
             $fila = $c['por_tipo'][$tipo] ?? null;
 
-            if (!$fila || (int) ($fila['n'] ?? 0) === 0) {
+            // Las salidas (gastos y retiros, V4 parte 4c) no son cobros: van abajo, en su línea
+            if (!$fila || (int) ($fila['n'] ?? 0) === 0 || in_array($tipo, Movimiento::SALIDAS, true)) {
                 continue;
             }
 
@@ -1105,6 +1106,11 @@ class TicketTermico
 
         $this->izqDer('Fondo inicial', $this->bs($c['fondo_inicial']));
         $this->izqDer('+ Efectivo cobrado', $this->bs($c['efectivo_cobrado']));
+
+        if ((float) ($c['salidas'] ?? 0) > 0) {
+            $this->izqDer('- Salidas (gastos, retiros)', $this->bs((float) $c['salidas']));
+        }
+
         $this->izqDer('= Efectivo esperado', $this->bs($c['efectivo_esperado']));
         $this->izqDer('Efectivo contado', $this->bs($c['efectivo_contado']));
 

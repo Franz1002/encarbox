@@ -62,17 +62,28 @@ class MovimientoResource extends Resource
                     ->fontFamily(FontFamily::Mono)
                     ->sortable(),
 
+                // De qué caja, solo mirando todas las sucursales (V4, parte 4c)
+                Tables\Columns\TextColumn::make('sucursal.nombre')
+                    ->label('Sucursal')
+                    ->visible(fn (): bool => \App\Services\Sucursales::hayVarias() && \App\Services\Sucursales::filtro() === null),
+
                 Tables\Columns\TextColumn::make('tipo')
                     ->label('Tipo')
                     ->badge()
-                    ->formatStateUsing(fn ($state) => Movimiento::TIPOS[$state] ?? $state)
+                    // Una salida, con su categoría: «Gasto · Transporte» (App\Services\SalidasCaja)
+                    ->formatStateUsing(fn ($state, Movimiento $record) => \App\Services\SalidasCaja::etiqueta($record))
                     ->color(fn (string $state) => match ($state) {
                         'registro' => 'success',
                         'recargo' => 'warning',
                         'domicilio' => 'info',
-                        'ajuste' => 'danger',
+                        'ajuste', 'retiro' => 'danger',
                         default => 'gray',
-                    }),
+                    })
+                    // La foto del recibo de una salida, si la tiene
+                    ->url(fn (Movimiento $record): ?string => filled($record->comprobante)
+                        ? route('filament.admin.caja.salida.recibo', ['movimiento' => $record->getKey()])
+                        : null, shouldOpenInNewTab: true)
+                    ->icon(fn (Movimiento $record): ?string => filled($record->comprobante) ? 'heroicon-m-paper-clip' : null),
 
                 Tables\Columns\TextColumn::make('codigo')
                     ->label('Código')
