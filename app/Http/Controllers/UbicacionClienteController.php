@@ -4,7 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\Package;
 use App\Models\WhatsappMensaje;
+use App\Services\CotizarDomicilio;
 use App\Services\MarcarUbicacion;
+use App\Support\DireccionAnterior;
+use Illuminate\Http\JsonResponse;
 use App\Services\Recojos;
 use App\Services\UsoMapas;
 use App\Support\Demo;
@@ -18,6 +21,10 @@ use Illuminate\Http\Response;
  *
  * - GET  /ubicacion/ENB-K3A7UV?expires=…&signature=…  el mapa, su GPS, el pin y la referencia
  * - POST la misma dirección                            lo guarda
+ *
+ * Desde el 21 de diciembre, como Yango (App\Services\CotizarDomicilio): al mover el punto, la página pide el precio a
+ * la misma dirección (accion=precio, responde JSON) y lo muestra con la ruta; «Confirmar» cobra solo y le manda el QR
+ * por WhatsApp, y «Mejor lo recojo en la oficina» (accion=oficina) cancela el domicilio.
  *
  * Sin la firma, o vencida, no muestra nada del paquete. No muestra datos del cliente: solo el número de paquete y, si
  * ya lo había marcado, su punto y su referencia (que escribió él).
@@ -35,12 +42,26 @@ class UbicacionClienteController extends Controller
         return $this->vista(MarcarUbicacion::sePuede($paquete) ? 'marcar' : 'cerrado', $paquete);
     }
 
-    public function guardar(Request $request, string $codigo): RedirectResponse|Response
+    public function guardar(Request $request, string $codigo): RedirectResponse|Response|JsonResponse
     {
         $paquete = $this->paquete($request, $codigo);
+        $accion = (string) $request->input('accion');
 
         if ($paquete === null) {
-            return $this->vista('vencido', null, 403);
+            return $accion === 'precio' ? response()->json(['zona' => 'vencido'], 403) : $this->vista('vencido', null, 403);
+        }
+
+        // Vuelve a la misma dirección, con la firma: así el formulario sigue sirviendo
+        $volver = redirect()->to($request->getRequestUri());
+
+        // El precio de un lugar, mientras mueve el punto (no guarda nada)
+        if ($accion === 'precio') {
+            return $this->precio($request, $paquete);
+        }
+
+        // «Mejor lo recojo en la oficina»: no pide el lugar ni la referencia
+        if ($accion === 'oficina') {
+            return $volver->with('ubicacion_resultado', CotizarDomicilio::recogerEnOficina($paquete) ? 'oficina' : 'no_se_puede');
         }
 
         $lat = filter_var($request->input('lat'), FILTER_VALIDATE_FLOAT);
@@ -56,9 +77,6 @@ class UbicacionClienteController extends Controller
                 : null,
         ]);
 
-        // Vuelve a la misma dirección, con la firma: así el formulario sigue sirviendo
-        $volver = redirect()->to($request->getRequestUri());
-
         if ($errores !== []) {
             return $volver->withErrors($errores)->withInput();
         }
@@ -67,8 +85,10 @@ class UbicacionClienteController extends Controller
         // cliente no tiene la pantalla del panel donde la demo lo enseña (App\Support\Demo)
         $ultimoAntes = Demo::activo() ? (int) WhatsappMensaje::max('id') : 0;
 
-        $resultado = MarcarUbicacion::guardar($paquete, (float) $lat, (float) $lng, $referencia);
-        $whatsapp = MarcarUbicacion::confirmar($paquete->refresh(), $resultado);
+        // Cobra con el precio del sistema y le manda el QR (CotizarDomicilio). Solo si no hubo cobro (lo coordina el
+        // personal), se le confirma el lugar por WhatsApp como antes
+        $resultado = CotizarDomicilio::confirmar($paquete, (float) $lat, (float) $lng, $referencia);
+        $whatsapp = $resultado === 'coordinar' ? MarcarUbicacion::confirmar($paquete->refresh(), 'pedido') : in_array($resultado, ['cobro_enviado'], true);
 
         $volver = $volver->with('ubicacion_resultado', $resultado)->with('ubicacion_whatsapp', $whatsapp);
 
@@ -83,6 +103,20 @@ class UbicacionClienteController extends Controller
         }
 
         return $volver;
+    }
+
+    /** El precio del lugar que marcó, con la ruta para dibujarla (JSON). Solo mientras se puede marcar. */
+    private function precio(Request $request, Package $paquete): JsonResponse
+    {
+        $lat = filter_var($request->input('lat'), FILTER_VALIDATE_FLOAT);
+        $lng = filter_var($request->input('lng'), FILTER_VALIDATE_FLOAT);
+
+        if ($lat === false || $lng === false || ! MarcarUbicacion::sePuede($paquete)) {
+            return response()->json(['zona' => 'cerrado'], 422);
+        }
+
+        return response()->json(CotizarDomicilio::cotizar($paquete, (float) $lat, (float) $lng))
+            ->header('Cache-Control', 'no-store, private');
     }
 
     /** El paquete, solo con la firma buena y sin vencer. */
@@ -106,14 +140,24 @@ class UbicacionClienteController extends Controller
             UsoMapas::sumar(UsoMapas::MAPBOX);
         }
 
+        $punto = $paquete && $paquete->domicilio_lat !== null && $paquete->domicilio_lng !== null
+            ? ['lat' => (float) $paquete->domicilio_lat, 'lng' => (float) $paquete->domicilio_lng]
+            : null;
+        $referencia = $paquete ? MarcarUbicacion::referencia($paquete) : '';
+
+        // Quien ya recibió un domicilio: el mapa abre en ese lugar, con su referencia (antes se le preguntaba «¿Es ahí
+        // mismo?» por WhatsApp). Si es ahí, solo confirma
+        if ($modo === 'marcar' && $punto === null && ($anterior = DireccionAnterior::de($paquete)) !== null) {
+            $punto = ['lat' => (float) $anterior['lat'], 'lng' => (float) $anterior['lng']];
+            $referencia = $referencia !== '' ? $referencia : (string) $anterior['referencia'];
+        }
+
         return response()->view('publico.ubicacion', [
             'mapbox' => $mapbox,
             'modo' => $modo,
             'paquete' => $paquete,
-            'referencia' => $paquete ? MarcarUbicacion::referencia($paquete) : '',
-            'punto' => $paquete && $paquete->domicilio_lat !== null && $paquete->domicilio_lng !== null
-                ? ['lat' => (float) $paquete->domicilio_lat, 'lng' => (float) $paquete->domicilio_lng]
-                : null,
+            'referencia' => $referencia,
+            'punto' => $punto,
         ], $estado)->withHeaders([
             'Cache-Control' => 'no-store, private',
             'X-Robots-Tag' => 'noindex, nofollow',

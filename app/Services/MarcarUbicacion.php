@@ -75,7 +75,7 @@ class MarcarUbicacion
      * Guarda el lugar y la referencia. Devuelve 'pedido' (quedó pedido el domicilio), 'corregido' o 'no_se_puede'
      * (mientras tanto le enviaron el cobro, o ya no espera en la oficina). Revisa y cambia en una sola transacción.
      */
-    public static function guardar(Package $paquete, float $lat, float $lng, string $referencia): string
+    public static function guardar(Package $paquete, float $lat, float $lng, string $referencia, bool $avisar = true): string
     {
         $referencia = mb_substr(trim(preg_replace('/\s+/u', ' ', $referencia) ?? ''), 0, self::LARGO_REFERENCIA);
 
@@ -124,7 +124,9 @@ class MarcarUbicacion
 
         // A quienes cobran, como al recibir la referencia por WhatsApp. Una corrección no: sigue «Por cobrar» y el
         // mapa ya muestra el lugar nuevo
-        if ($resultado === 'pedido') {
+        // Con $avisar en false lo decide quien llama: el cotizador (CotizarDomicilio) avisa solo si el cobro automático
+        // no salió, porque si salió no hay nada que hacer a mano
+        if ($resultado === 'pedido' && $avisar) {
             AvisosCelular::avisar('pedido', $paquete);
         }
 

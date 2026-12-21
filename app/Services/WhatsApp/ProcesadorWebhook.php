@@ -334,6 +334,17 @@ class ProcesadorWebhook
 
         $paquete?->update(['domicilio_estado' => 'esperando_ubicacion']);
 
+        // Como Yango (21 de diciembre, a pedido de Franz: App\Services\CotizarDomicilio): el mapa donde marca su casa y
+        // ve al momento cuánto cuesta. Quien ya recibió un domicilio lo ve abierto en ese lugar. Si manda su ubicación
+        // por WhatsApp igual, sigue como antes (la cobra el personal)
+        if ($paquete) {
+            try {
+                return $this->api->enviarBotonEnlace($telefono, Respuestas::cotizarEnMapa($codigo), 'Ver el costo y pedir', MarcarUbicacion::enlace($paquete), $paquete->id);
+            } catch (\RuntimeException $e) {
+                Log::warning('WhatsApp: no salió el botón del mapa con el precio (' . $paquete->codigo . '), va el pedido de ubicación de antes: ' . $e->getMessage());
+            }
+        }
+
         // Ya se le llevó otro paquete: se le pregunta si es ahí mismo (3 de diciembre). Mientras tanto espera su
         // ubicación igual: si la manda en vez de tocar un botón, sigue como siempre
         if ($paquete && ($anterior = DireccionAnterior::de($paquete)) !== null) {

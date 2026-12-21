@@ -477,19 +477,17 @@ class WebhookWhatsappTest extends TestCase
         $anterior = $this->domicilioAnterior();
         $paquete = $this->paquete();
 
+        // Desde el 21 de diciembre (como Yango, CotizarDomicilio): «Domicilio» manda el mapa con el precio, que abre en
+        // la dirección de la vez pasada con su referencia. Si es ahí, solo confirma
         $this->boton('DOMICILIO', $paquete)->assertOk();
-        $pregunta = WhatsappMensaje::where('direccion', 'saliente')->latest('id')->first();
-        $this->assertSame('interactive', $pregunta->tipo);
-        $this->assertStringContainsString('misma dirección de la vez pasada', (string) $pregunta->contenido);
-        $this->assertStringContainsString('Casa verde frente al parque', (string) $pregunta->contenido);
-        $this->assertSame(
-            [['type' => 'reply', 'reply' => ['id' => 'MISMA:' . $paquete->id, 'title' => 'Sí, ahí mismo']],
-             ['type' => 'reply', 'reply' => ['id' => 'OTRA:' . $paquete->id, 'title' => 'Otra dirección']]],
-            $pregunta->payload['interactive']['action']['buttons'],
-        );
-        // Mientras tanto espera su ubicación, por si la manda en vez de tocar un botón
+        $enlace = $this->botonEnlace();
+        $this->assertStringContainsString('/ubicacion/' . $paquete->codigo, (string) $enlace);
+        $this->assertStringContainsString('Ver el costo y pedir', (string) $this->respuesta());
+        // Mientras tanto espera su ubicación, por si la manda por WhatsApp igual
         $this->assertSame('esperando_ubicacion', $paquete->fresh()->domicilio_estado);
+        $this->get($enlace)->assertOk()->assertSee(['"punto":{"lat":-17.39', 'Casa verde frente al parque'], false);
 
+        // Un «Sí, ahí mismo» de un mensaje de antes sigue sirviendo
         $this->toca('MISMA:' . $paquete->id, 'Sí, ahí mismo')->assertOk();
         $paquete->refresh();
         $this->assertTrue($paquete->domicilio);
@@ -548,9 +546,10 @@ class WebhookWhatsappTest extends TestCase
         ]);
         $paquete = $this->paquete();
 
+        // El mapa del precio (21 de diciembre) abre sin un lugar puesto: no hay uno de la vez pasada que sirva
         $this->boton('DOMICILIO', $paquete)->assertOk();
-        $this->assertStringNotContainsString('vez pasada', (string) $this->pedidoDeUbicacion());
-        $this->assertStringContainsString('comparta la ubicación', (string) $this->pedidoDeUbicacion());
+        $this->assertStringContainsString('Ver el costo y pedir', (string) $this->respuesta());
+        $this->get($this->botonEnlace())->assertOk()->assertSee('"punto":null', false)->assertDontSee('Otra casa');
     }
 
     public function test_un_boton_de_otro_cliente_no_cambia_nada(): void
