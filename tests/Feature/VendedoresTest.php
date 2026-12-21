@@ -363,7 +363,15 @@ class VendedoresTest extends TestCase
             ->assertNotFound()
             ->assertSee('Este enlace no funciona')
             ->assertSee('Pedir mi enlace')
+            // Al WhatsApp del sistema (69769192), que le contesta solo con su enlace (21 de diciembre)
+            ->assertSee('https://wa.me/59169769192?text=' . rawurlencode(EnlaceVendedor::MENSAJE_PEDIR), false)
             ->assertDontSee('Tienda Sol');
+
+        // Y en la página de vendedores del sitio, entre las preguntas
+        $this->get('/vendedores')
+            ->assertOk()
+            ->assertSee(['Perdí el enlace de mi página. ¿Cómo lo recupero?', 'pedir mi enlace por WhatsApp'])
+            ->assertSee('https://wa.me/59169769192?text=', false);
 
         $this->assertSame(['vendedor_fallido', false], [Acceso::sole()->tipo, Acceso::sole()->sospechoso]);
 

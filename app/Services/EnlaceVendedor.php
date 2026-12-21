@@ -10,6 +10,7 @@ use App\Support\Telefono;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 /**
  * El enlace privado de cada vendedor (parte 5 del plan; lo aprobó Franz el 18 de noviembre): encarbox.org/v/…,
@@ -41,6 +42,46 @@ final class EnlaceVendedor
             ->orderByDesc('id')
             ->limit(self::MAXIMO)
             ->get();
+    }
+
+    /** El mensaje ya escrito de «Pedir mi enlace»: con «enlace», para que el sistema lo reconozca (pidioSuEnlace). */
+    public const MENSAJE_PEDIR = 'Hola, quiero el enlace de mi página de vendedor.';
+
+    /** Cada cuántos minutos, como mucho, el sistema le vuelve a mandar su enlace al mismo número. */
+    public const MINUTOS_ENTRE_ENVIOS = 10;
+
+    /**
+     * «Pedir mi enlace» (21 de diciembre, a pedido de Franz: cuando una vendedora lo perdía, había que mandárselo a mano).
+     * Lo pide escribiendo al WhatsApp del sistema desde su celular: si el que escribe es una vendedora registrada y su
+     * mensaje habla del enlace («enlace» o «link»), el sistema le contesta solo con él (ProcesadorWebhook). WhatsApp ya
+     * prueba que escribe desde ese celular, así que nadie pide el enlace de otra; y como escribió ella, es gratis. Quien
+     * no es vendedora recibe lo de siempre: la respuesta automática y su mensaje en la campana.
+     */
+    public static function pidioSuEnlace(string $telefono, ?string $texto): ?Vendedor
+    {
+        $texto = Str::lower(Str::ascii((string) $texto));
+
+        if (! preg_match('/\b(enlace|link)/', $texto)) {
+            return null;
+        }
+
+        $numero = Telefono::normalizar('+' . ltrim($telefono, '+'));
+
+        return $numero !== null ? Vendedor::query()->where('telefono', $numero)->first() : null;
+    }
+
+    /** Lo que le contesta el sistema, con su enlace en el botón «Abrir mi página» (o escrito, si el botón no sale). */
+    public static function mensajeAlPedirlo(Vendedor $vendedor, bool $conBoton = true): string
+    {
+        return 'Hola, ' . $vendedor->nombre . '. Esta es su página de Encarbox, donde ve cómo van los paquetes que nos deja'
+            . ($conBoton ? '. Ábrala con el botón de abajo.' : ': ' . $vendedor->url())
+            . "\n\nEs solo para usted: por favor, no la comparta.";
+    }
+
+    /** «Pedir mi enlace»: el WhatsApp del sistema con el mensaje ya escrito. */
+    public static function urlPedirEnlace(): string
+    {
+        return 'https://wa.me/' . config('encarbox.sitio.whatsapp_sistema') . '?text=' . rawurlencode(self::MENSAJE_PEDIR);
     }
 
     /** Como mucho, cuántos paquetes de un mes anterior: uno con más ve los más nuevos de ese mes. */

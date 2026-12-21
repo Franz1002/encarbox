@@ -142,6 +142,9 @@ return [
             ['dias' => 'Domingos', 'horas' => 'de 9:00 a 14:00', 'semana' => ['Sunday'], 'abre' => '09:00', 'cierra' => '14:00'],
         ],
         'whatsapp' => '59162208746',
+        // El número que atiende el sistema (la API de Meta), no una persona. «Pedir mi enlace» de los vendedores va ahí
+        // (21 de diciembre): el sistema le contesta solo con su enlace (App\Services\EnlaceVendedor::pidioSuEnlace)
+        'whatsapp_sistema' => '59169769192',
         'telefonos' => ['62208746', '67547583'],
         'mapa_url' => 'https://www.google.com/maps/search/?api=1&query=-17.391183,-66.157566',
         // Las direcciones de las redes se cargan en el .env. Una red sin dirección no aparece

@@ -12,6 +12,7 @@ use App\Services\Avisos\AvisosPanel;
 use App\Services\CobroDomicilio;
 use App\Services\ComprobantePago;
 use App\Services\DevolucionDomicilio;
+use App\Services\EnlaceVendedor;
 use App\Services\MarcarUbicacion;
 use App\Services\PedidosTienda;
 use App\Services\RutaPorCalle;
@@ -20,6 +21,7 @@ use App\Support\DireccionAnterior;
 use App\Support\Domicilio;
 use App\Support\EstadoDomicilio;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -142,6 +144,11 @@ class ProcesadorWebhook
             }
 
             if ($tipo === 'text' && $this->recibirReferencia($registro)) {
+                return;
+            }
+
+            // Una vendedora que pide su enlace (21 de diciembre): se lo manda el sistema, al momento
+            if ($tipo === 'text' && $this->enviarEnlaceVendedor($registro)) {
                 return;
             }
 
@@ -613,6 +620,42 @@ class ProcesadorWebhook
             . 'Consultas: WhatsApp 62208746 o 67547583.',
             $paquete?->id,
         );
+    }
+
+    /**
+     * «Pedir mi enlace» (EnlaceVendedor::pidioSuEnlace): si escribe una vendedora registrada pidiendo su enlace, se lo
+     * manda con el botón «Abrir mi página» (si Meta no acepta el botón, escrito). Como mucho una vez cada 10 minutos por
+     * número: si toca dos veces, no le llegan dos. Atendido así, no va a la campana: no hay nada que hacer a mano.
+     */
+    private function enviarEnlaceVendedor(WhatsappMensaje $registro): bool
+    {
+        $vendedor = EnlaceVendedor::pidioSuEnlace($registro->telefono, $registro->contenido);
+
+        if ($vendedor === null) {
+            return false;
+        }
+
+        if (! Cache::add('vendedor-pidio-enlace:' . $vendedor->getKey(), true, now()->addMinutes(EnlaceVendedor::MINUTOS_ENTRE_ENVIOS))) {
+            return true;
+        }
+
+        try {
+            $this->api->enviarBotonEnlace($registro->telefono, EnlaceVendedor::mensajeAlPedirlo($vendedor), 'Abrir mi página', $vendedor->url());
+        } catch (Throwable $e) {
+            Log::warning('WhatsApp: el enlace del vendedor con botón no salió, va escrito: ' . $e->getMessage());
+
+            try {
+                $this->api->enviarTexto($registro->telefono, EnlaceVendedor::mensajeAlPedirlo($vendedor, false));
+            } catch (Throwable $e) {
+                // Tampoco salió escrito: que lo vea el personal en la campana y se lo mande a mano
+                Log::warning('WhatsApp: el enlace del vendedor no salió: ' . $e->getMessage());
+                Cache::forget('vendedor-pidio-enlace:' . $vendedor->getKey());
+
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /** Indica el número de consultas, como máximo una vez cada 24 horas por cliente. */
