@@ -60,6 +60,97 @@ final class Sucursales
         return self::$principal;
     }
 
+    /** ¿El pedido es del panel? Lo marca App\Http\Middleware\PanelPorSucursal (también en los de Livewire). */
+    private static bool $enPanel = false;
+
+    /** La sucursal que se filtra en este pedido, ya calculada (por cuenta). */
+    private static array $filtros = [];
+
+    /** Las sucursales activas, leídas una vez por pedido. */
+    private static ?array $activas = null;
+
+    /** Marca si el pedido es del panel; devuelve cómo estaba, para volver a dejarlo así. */
+    public static function enPanel(bool $si): bool
+    {
+        $antes = self::$enPanel;
+        self::$enPanel = $si;
+        self::$filtros = [];
+        self::$activas = null;
+
+        return $antes;
+    }
+
+    /**
+     * La sucursal cuyos paquetes ve quien está en el panel (V4, parte 4b, 21 de diciembre; Franz eligió 1A): caja y un
+     * administrador de sucursal, la suya; el administrador general, la que eligió en el selector (null, «Todas»). El
+     * repartidor no se filtra: lleva paquetes de cualquier sucursal (lo eligió Franz) y ya ve solo lo que le asignan.
+     * Fuera del panel (el seguimiento web, la página del vendedor, WhatsApp, la cola) no se filtra nada.
+     */
+    public static function filtro(): ?int
+    {
+        $usuario = auth()->user();
+
+        if (! self::$enPanel || ! $usuario instanceof User) {
+            return null;
+        }
+
+        $clave = $usuario->getKey();
+
+        if (! array_key_exists($clave, self::$filtros)) {
+            self::$filtros[$clave] = match (true) {
+                $usuario->hasRole(Permisos::REPARTIDOR) => null,
+                $usuario->sucursal_id !== null => (int) $usuario->sucursal_id,
+                // El general: la que eligió, si sigue activa
+                $usuario->sucursal_vista_id !== null && array_key_exists((int) $usuario->sucursal_vista_id, self::activas()) => (int) $usuario->sucursal_vista_id,
+                default => null,
+            };
+        }
+
+        return self::$filtros[$clave];
+    }
+
+    /** Se olvida lo calculado (al cambiar el selector). */
+    public static function olvidarFiltro(): void
+    {
+        self::$filtros = [];
+        self::$activas = null;
+    }
+
+    /**
+     * Las sucursales activas, la principal primero.
+     *
+     * @return array<int, string> id => nombre
+     */
+    public static function activas(): array
+    {
+        return self::$activas ??= Sucursal::query()->where('activa', true)->orderByDesc('principal')->orderBy('id')->pluck('nombre', 'id')->all();
+    }
+
+    /** ¿Hay más de una sucursal atendiendo? Recién ahí aparecen el selector y el nombre de la sucursal arriba. */
+    public static function hayVarias(): bool
+    {
+        return count(self::activas()) > 1;
+    }
+
+    /** ¿El registro tiene que preguntar la sucursal? Solo al general mirando «Todas», con más de una activa (3A). */
+    public static function pideElegir(): bool
+    {
+        return self::$enPanel && Permisos::esAdminGeneral() && self::filtro() === null && self::hayVarias();
+    }
+
+    /**
+     * La sucursal de un paquete nuevo que no la dice: la que filtra quien registra; si no, la de su cuenta; si no (el
+     * general en «Todas», WhatsApp, la tienda), la principal.
+     */
+    public static function paraRegistrar(): ?int
+    {
+        $usuario = auth()->user();
+
+        return self::filtro()
+            ?? ($usuario instanceof User && $usuario->sucursal_id !== null ? (int) $usuario->sucursal_id : null)
+            ?? Sucursal::query()->where('principal', true)->value('id');
+    }
+
     /**
      * Las cuentas sin sucursal que no son de un administrador pasan a la principal (V4, parte 4a). Lo corrió la migración
      * `add_sucursal_to_users_table` con las cuentas de ese día: los administradores quedaron en «Todas» (el general) y

@@ -17,7 +17,12 @@ class IncidenciaFotoController extends Controller
     {
         abort_unless(Permisos::puede(Permisos::VER_INCIDENCIAS), 403);
 
-        $ruta = Incidencias::rutaFoto(Incidencia::findOrFail($incidencia), $foto);
+        // Solo de una incidencia de su sucursal (V4, parte 4b): como en la lista de Incidencias, por su paquete
+        $registro = Incidencia::query()
+            ->when(\App\Services\Sucursales::filtro() !== null, fn ($q) => $q->whereHas('paquete'))
+            ->findOrFail($incidencia);
+
+        $ruta = Incidencias::rutaFoto($registro, $foto);
 
         abort_if($ruta === null, 404, 'Esa foto ya no está.');
 

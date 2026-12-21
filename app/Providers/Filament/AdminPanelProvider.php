@@ -110,6 +110,22 @@ class AdminPanelProvider extends PanelProvider
             // La sesión se cierra a las 2 horas y 2 minutos sin uso si la página no lo hizo a las 2 horas (App\Services\SesionInactiva).
             // Persistente: también en los pedidos de Livewire, que de otro modo la mantendrían viva
             ->authMiddleware([CerrarSesionInactiva::class], isPersistent: true)
+            // Cada oficina ve solo sus paquetes (V4, parte 4b: App\Services\Sucursales::filtro). Persistente: también en
+            // los pedidos de Livewire, que son los que buscan, entregan y cobran
+            ->middleware([\App\Http\Middleware\PanelPorSucursal::class], isPersistent: true)
+            // Arriba, al lado del buscador: el selector de sucursal del administrador general, o el nombre de la sucursal
+            // de los demás. Solo con más de una sucursal activa
+            ->renderHook(
+                PanelsRenderHook::GLOBAL_SEARCH_BEFORE,
+                fn (): string => \App\Services\Sucursales::hayVarias()
+                    ? view('filament.sucursal-selector', [
+                        'general' => Permisos::esAdminGeneral(),
+                        'activas' => \App\Services\Sucursales::activas(),
+                        'elegida' => \App\Services\Sucursales::filtro(),
+                        'suya' => auth()->user()?->sucursal?->nombre,
+                    ])->render()
+                    : '',
+            )
             // Si el respaldo de cada noche falla o deja de correr, el superusuario lo ve arriba de todas las pantallas
             ->renderHook(
                 PanelsRenderHook::CONTENT_START,
@@ -186,6 +202,10 @@ class AdminPanelProvider extends PanelProvider
                     ->whereNumber('vendedor')
                     ->middleware('throttle:30,1,compra-segura')
                     ->name('vendedores.compra-segura');
+                // El selector de sucursal del administrador general (V4, parte 4b)
+                Route::post('sucursal/vista', \App\Http\Controllers\SucursalVistaController::class)
+                    ->middleware('throttle:30,1,sucursal-vista')
+                    ->name('sucursal.vista');
                 // La ubicación del celular de quien está en ruta, desde cualquier pantalla de la app
                 Route::post('ubicacion', UbicacionController::class)->name('ubicacion');
                 // Cada vez que el mapa de Mapbox se abre en una pantalla, para contar las cargas del mes

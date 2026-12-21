@@ -17,7 +17,8 @@ class PackagesChartWidget extends ChartWidget
     protected function getData(): array
     {
         // Una sola consulta agrupada por día (antes eran 30 consultas)
-        $porDia = Cache::remember('dashboard.chart30', 60, fn () => Package::query()
+        // Uno por sucursal (V4): si no, una oficina vería por un minuto los números de la otra
+        $porDia = Cache::remember('dashboard.chart30.' . (\App\Services\Sucursales::filtro() ?? 'todas'), 60, fn () => Package::query()
             ->where('created_at', '>=', today()->subDays(29))
             ->selectRaw('DATE(created_at) as dia, COUNT(*) as total')
             ->groupBy('dia')

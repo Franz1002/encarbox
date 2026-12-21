@@ -629,6 +629,19 @@ class PackageResource extends Resource
                         ? 'Tanda del recojo grande: ' . \App\Services\RecojosGrandes::cuenta($livewire->recojo()) . ' registrados. Solo salen los talones; el comprobante, al terminar el recojo.'
                         : null)
                     ->schema([
+                        // La sucursal del paquete (V4, parte 4b; Franz eligió 3A): solo la elige el administrador general
+                        // mirando «Todas», con más de una sucursal activa. Los demás registran en la suya, y el general
+                        // con una elegida arriba, en esa (Sucursales::paraRegistrar)
+                        Forms\Components\Select::make('sucursal_id')
+                            ->label('Sucursal')
+                            ->helperText('Estás mirando todas las sucursales: elige dónde se queda este paquete.')
+                            ->options(fn (): array => \App\Services\Sucursales::activas())
+                            ->in(fn (): array => array_keys(\App\Services\Sucursales::activas()))
+                            ->required()
+                            ->native(true)
+                            ->validationMessages(['required' => 'Elige la sucursal del paquete.', 'in' => 'Elige una sucursal de la lista.'])
+                            ->visible(fn (string $operation): bool => $operation === 'create' && \App\Services\Sucursales::pideElegir())
+                            ->columnSpanFull(),
                         // Devolución a la vendedora (App\Services\DevolucionesVendedora): un cliente deja un producto
                         // para devolvérselo a su vendedora. Sin costo, sin plantilla de WhatsApp y al lugar DEVOLUCIONES
                         Forms\Components\Toggle::make('es_devolucion')
