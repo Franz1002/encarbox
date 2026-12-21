@@ -302,6 +302,11 @@ final class Inventarios
             return [self::REVISAR, null, "figura devuelto al remitente{$cuando}. ¿Se marcó mal, o el talón está en otro paquete?"];
         }
 
+        // Viene de otra sucursal y nadie lo recibió todavía (App\Services\Traslados)
+        if ($paquete->enCamino()) {
+            return [self::REVISAR, null, 'figura en camino. Si ya llegó, recíbelo en Traslados: recién ahí se le avisa al cliente.'];
+        }
+
         if ($paquete->estado !== 'pendiente') {
             return [self::REVISAR, null, 'no figura en la oficina. Apártalo y revísalo.'];
         }

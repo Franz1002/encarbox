@@ -30,12 +30,12 @@
                     <li class="cs-detalle__paquete">
                         <span>
                             <span class="cs-talon">{{ $p['talon'] }}</span>
-                            {{ $p['nombre'] }} · {{ match ($p['dias']) { 0 => 'llegó hoy', 1 => '1 día', default => $p['dias'] . ' días' } }} · ocupa {{ $p['ocupa'] }}
+                            {{ $p['nombre'] }} · {{ $p['porLlegar'] ? 'por llegar de otra sucursal' : match ($p['dias']) { 0 => 'llegó hoy', 1 => '1 día', default => $p['dias'] . ' días' } }} · ocupa {{ $p['ocupa'] }}
                             @if ($p['enRuta'])
                                 · <em>en ruta con {{ $p['enRuta'] }}</em>
                             @endif
                         </span>
-                        @if ($puede)
+                        @if ($puede && ! $p['porLlegar'])
                             <x-filament::link tag="button" size="sm" wire:click="replaceMountedAction('cambiarCasillero', { paquete: {{ (int) $p['id'] }} })">
                                 Cambiar casillero
                             </x-filament::link>

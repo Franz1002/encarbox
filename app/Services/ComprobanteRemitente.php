@@ -39,7 +39,7 @@ class ComprobanteRemitente
             return collect([$paquete]);
         }
 
-        return Package::where('lote', $paquete->lote)->orderBy('id')->get();
+        return Package::delRecibo($paquete->lote)->orderBy('id')->get();
     }
 
     /** "R-00123", igual que en el ticket impreso. */

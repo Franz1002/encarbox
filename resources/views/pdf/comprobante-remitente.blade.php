@@ -324,6 +324,10 @@
                             <div class="detalle">
                                 {{ \Illuminate\Support\Str::limit((string) $paquete->descripcion, (int) $paquete->bultos > 1 ? 38 : 50) }}@if ((int) $paquete->bultos > 1) · {{ (int) $paquete->bultos }} bultos @endif
                             </div>
+                            @if ($paquete->sucursal_origen_id !== null && filled($paquete->sucursal?->nombre))
+                                {{-- Viaja a otra sucursal (App\Services\Traslados): dónde lo recoge su cliente --}}
+                                <div class="detalle"><strong>Se recoge en {{ $paquete->sucursal->nombre }}</strong>{{ filled($paquete->sucursal->direccion) ? ': ' . $paquete->sucursal->direccion : '' }}</div>
+                            @endif
                             @if (\App\Services\PagoRemitente::pagado($paquete))
                                 <div class="pagado">Almacenaje pagado: {{ CobroDomicilio::bs((float) $paquete->remitente_pago) }}</div>
                             @endif

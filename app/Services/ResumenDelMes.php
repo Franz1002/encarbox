@@ -53,7 +53,7 @@ final class ResumenDelMes
             'entregados' => $entregados->count(),
             'en_oficina' => $entregados->filter(fn (Package $p): bool => ! $p->domicilio)->count(),
             'a_domicilio' => $entregados->filter(fn (Package $p): bool => (bool) $p->domicilio)->count(),
-            'por_entregar' => $paquetes->where('estado', 'pendiente')->count(),
+            'por_entregar' => $paquetes->whereIn('estado', ['pendiente', Package::EN_CAMINO])->count(),
             'vencidos' => $paquetes->where('estado', 'abandonado')->count(),
             // Los que se le devolvieron porque su cliente canceló (App\Services\DevolucionRemitente)
             'devueltos' => $paquetes->where('estado', 'devuelto')->count(),

@@ -113,8 +113,8 @@
                             Pendiente
                         </span>
                     @else
-                        <x-filament::badge :color="match ($paquete->estado) { 'entregado' => 'success', 'devuelto' => 'gray', default => 'danger' }" size="lg">
-                            {{ $paquete->estado === 'devuelto' ? 'Devuelto al remitente' : ucfirst($paquete->estado) }}
+                        <x-filament::badge :color="match ($paquete->estado) { 'entregado' => 'success', 'devuelto' => 'gray', 'en_camino' => 'info', default => 'danger' }" size="lg">
+                            {{ match (true) { $paquete->estado === 'devuelto' => 'Devuelto al remitente', $paquete->enCamino() => \App\Services\Traslados::enCaminoA($paquete), default => ucfirst($paquete->estado) } }}
                         </x-filament::badge>
                     @endif
                 </div>
@@ -494,6 +494,18 @@
                         @endif
                     </div>
                     @endif
+
+                @elseif ($paquete->enCamino())
+
+                    {{-- Viaja entre sucursales (App\Services\Traslados): primero se recibe --}}
+                    <div class="border-t eb-borde pt-3 space-y-3">
+                        <p class="text-sm">{{ $sinPermiso }}</p>
+                        @if (\App\Services\Traslados::puedeRecibir($paquete))
+                            <x-filament::button tag="a" :href="\App\Filament\Pages\Traslados::getUrl()" icon="heroicon-o-arrows-right-left">
+                                Ir a Traslados
+                            </x-filament::button>
+                        @endif
+                    </div>
 
                 @elseif ($paquete->estado === 'devuelto')
 

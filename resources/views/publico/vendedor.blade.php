@@ -42,6 +42,10 @@
             ['numero' => $resumen['entregados'], 'texto' => $resumen['entregados'] === 1 ? 'entregado' : 'entregados'],
         ];
 
+        if ($resumen['camino'] > 0) {
+            array_unshift($cuentas, ['numero' => $resumen['camino'], 'texto' => 'en camino']);
+        }
+
         // Los filtros de «Mis paquetes», con las mismas cuentas de arriba (EnlaceVendedor::resumen). Lo que pasó el plazo
         // de custodia va solo en «Todos».
         $filtroDe = fn ($p) => match (true) {
@@ -49,12 +53,15 @@
             $p->estado === 'pendiente' => 'domicilio',
             $p->estado === 'entregado' => 'entregado',
             $p->estado === 'devuelto' => 'devuelto',
+            $p->enCamino() => 'camino',
             default => 'otro',
         };
         $filtros = [
             'todos' => ['texto' => 'Todos', 'numero' => $lista->count()],
             'oficina' => ['texto' => 'En la oficina', 'numero' => $resumenLista['oficina']],
             'domicilio' => ['texto' => 'A domicilio', 'numero' => $resumenLista['domicilio']],
+            // Los que viajan a otra sucursal (App\Services\Traslados)
+            'camino' => ['texto' => 'En camino a otra oficina', 'numero' => $resumenLista['camino']],
             'entregado' => ['texto' => 'Entregados', 'numero' => $resumenLista['entregados']],
             'devuelto' => ['texto' => 'Devueltos', 'numero' => $devueltos->count()],
         ];
@@ -64,7 +71,7 @@
         // Las pestañas. El número de «Mis paquetes» es lo que todavía no se entregó; el de «Pedidos», los anotados (el
         // guion lo pone al día al anotar o quitar uno); «Recojo» lleva un punto mientras haya uno por hacer.
         $hayRecojo = $recojo['pendiente'] !== null;
-        $porEntregar = $paquetes->where('estado', 'pendiente')->count();
+        $porEntregar = $paquetes->whereIn('estado', ['pendiente', \App\Models\Package::EN_CAMINO])->count();
         $pestanas = [
             'paquetes' => ['texto' => 'Mis paquetes', 'icono' => 'caja', 'numero' => $porEntregar, 'punto' => false,
                 'ayuda' => $porEntregar > 0 ? ($porEntregar === 1 ? '1 por entregar' : $porEntregar . ' por entregar') : null],

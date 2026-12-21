@@ -44,6 +44,9 @@
                 @if ($resumen['enRuta'] > 0)
                     <span>{{ $resumen['enRuta'] }} en ruta</span>
                 @endif
+                @if ($resumen['porLlegar'] > 0)
+                    <span>{{ $resumen['porLlegar'] }} por llegar</span>
+                @endif
                 @if ($resumen['sinUsar'] > 0)
                     <span>{{ $resumen['sinUsar'] }} sin usar</span>
                 @endif
@@ -116,7 +119,7 @@
                                 <button type="button"
                                     class="cs-c cs-c--{{ $c['clase'] }} {{ in_array($c['codigo'], $resaltados, true) ? 'cs-c--encontrado' : '' }}"
                                     wire:click="mountAction('verCasillero', { codigo: @js($c['codigo']) })"
-                                    aria-label="{{ $c['codigo'] }}: {{ $c['usados'] }} de {{ $c['capacidad'] }} lugares, {{ $c['palabra'] }}{{ count($c['en_ruta']) > 0 ? ', ' . count($c['en_ruta']) . ' en ruta' : '' }}">
+                                    aria-label="{{ $c['codigo'] }}: {{ $c['usados'] }} de {{ $c['capacidad'] }} lugares, {{ $c['palabra'] }}{{ count($c['en_ruta']) > 0 ? ', ' . count($c['en_ruta']) . ' en ruta' : '' }}{{ count($c['por_llegar']) > 0 ? ', ' . count($c['por_llegar']) . ' por llegar' : '' }}">
                                     <span class="cs-c__codigo">{{ $c['codigo'] }}</span>
                                     <span class="cs-c__cuenta">{{ $c['usados'] }}/{{ $c['capacidad'] }}</span>
                                     <span class="cs-c__estado">
@@ -127,6 +130,9 @@
                                     </span>
                                     @if (count($c['en_ruta']) > 0)
                                         <span class="cs-c__ruta">{{ count($c['en_ruta']) }} en ruta</span>
+                                    @endif
+                                    @if (count($c['por_llegar']) > 0)
+                                        <span class="cs-c__ruta">{{ count($c['por_llegar']) }} por llegar</span>
                                     @endif
                                 </button>
                             @endforeach

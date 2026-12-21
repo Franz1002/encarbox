@@ -84,8 +84,9 @@ class TicketTermico
             return collect([$paquete->loadMissing('registradoPor')]);
         }
 
-        return Package::with('registradoPor')
-            ->where('lote', $paquete->lote)
+        // Con los que viajan a otra sucursal o ya llegaron allá: el recibo del remitente es uno solo
+        return Package::delRecibo($paquete->lote)
+            ->with(['registradoPor', 'sucursal'])
             ->orderBy('id')
             ->get();
     }
@@ -415,6 +416,8 @@ class TicketTermico
     private function queEsEnLista(Package $paquete, int $lugar): string
     {
         $extras = implode(' - ', array_filter([
+            // En qué sucursal se recoge, si viaja (App\Services\Traslados)
+            $paquete->sucursal_origen_id !== null ? mb_strtoupper((string) $paquete->sucursal?->nombre) : '',
             $paquete->fragil ? 'FRAGIL' : '',
             $paquete->domicilio ? 'DOMICILIO' : '',
             $paquete->estado_recepcion && $paquete->estado_recepcion !== 'buen_estado'
@@ -553,7 +556,7 @@ class TicketTermico
         $dias = (int) $paquete->dias_almacenaje;
         // Lo que se cobró: hasta el día del tope del paro, una sola tarifa (Package::periodosEntre)
         $periodos = $paquete->fecha_entrega
-            ? Package::periodosEntre($paquete->created_at, $paquete->fecha_entrega)
+            ? Package::periodosEntre($paquete->enOficinaDesde(), $paquete->fecha_entrega)
             : max(1, (int) ceil($dias / $periodo));
 
         $this->encabezado(conHorario: false);
@@ -1033,6 +1036,11 @@ class TicketTermico
     private function extras(Package $paquete): string
     {
         $extras = [];
+
+        // Viaja a otra sucursal (App\Services\Traslados): el remitente se lo tiene que decir a su cliente
+        if ($paquete->sucursal_origen_id !== null && filled($paquete->sucursal?->nombre)) {
+            $extras[] = 'SE RECOGE EN ' . mb_strtoupper($paquete->sucursal->nombre);
+        }
 
         if ($paquete->fragil) {
             $extras[] = 'FRAGIL';

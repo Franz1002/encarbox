@@ -102,6 +102,7 @@ final class SeguimientoPaquete
             $p->estado === 'entregado' => self::entregado($p),
             $p->estado === 'abandonado' => self::abandonado($p),
             $p->estado === 'devuelto' => self::devuelto($p),
+            $p->enCamino() => self::enCamino($p),
             // Tocó "Quiero domicilio" y falta su ubicación o su referencia: todavía no está marcado como domicilio
             in_array($p->domicilio_estado, ['esperando_ubicacion', 'esperando_referencia'], true) => self::aDomicilio($p, (string) $p->domicilio_estado),
             ! $p->domicilio => self::enOficina($p),
@@ -224,6 +225,25 @@ final class SeguimientoPaquete
         ];
     }
 
+    /** Viaja a la oficina donde se recoge (App\Services\Traslados): que no vaya todavía. */
+    private static function enCamino(Package $p): array
+    {
+        $oficina = trim((string) $p->sucursal?->nombre);
+
+        return [
+            'clave' => 'en_camino',
+            'titulo' => Traslados::enCaminoA($p),
+            'texto' => 'Todavía no puede recogerlo: lo estamos llevando a nuestra oficina' . ($oficina !== '' ? " de {$oficina}" : '') . '. Le avisaremos por WhatsApp apenas llegue.',
+            'pasos' => [
+                self::recibido($p),
+                self::paso(Traslados::enCaminoA($p), null, 'ahora'),
+                self::paso('Listo para recoger', null, 'falta'),
+                self::paso('Entregado', null, 'falta'),
+            ],
+            'actualizar' => self::SEGUNDOS_PREPARANDO,
+        ];
+    }
+
     private static function enOficina(Package $p): array
     {
         return [
@@ -232,7 +252,7 @@ final class SeguimientoPaquete
             'texto' => 'Puede recogerlo con este número de paquete y su celular.',
             'pasos' => [
                 self::recibido($p),
-                self::paso('Listo para recoger', 'Desde el ' . self::cuando($p->created_at, conHora: false), 'ahora'),
+                self::paso('Listo para recoger', 'Desde el ' . self::cuando($p->enOficinaDesde(), conHora: false), 'ahora'),
                 self::paso('Entregado', null, 'falta'),
             ],
             'oficina' => true,
@@ -330,7 +350,10 @@ final class SeguimientoPaquete
 
     private static function recibido(Package $p): array
     {
-        return self::paso('Recibido en la oficina', self::cuando($p->created_at), 'hecho');
+        // Uno que viajó se dejó en otra oficina: se dice en cuál
+        $donde = $p->sucursal_origen_id !== null ? trim((string) $p->sucursalOrigen?->nombre) : '';
+
+        return self::paso('Recibido en la oficina' . ($donde !== '' ? " de {$donde}" : ''), self::cuando($p->created_at), 'hecho');
     }
 
     private static function paso(string $titulo, ?string $detalle, string $estado): array

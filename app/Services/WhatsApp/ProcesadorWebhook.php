@@ -204,6 +204,13 @@ class ProcesadorWebhook
             return;
         }
 
+        // Todavía viaja a la oficina donde se recoge (App\Services\Traslados): no se le ofrece nada hasta que llegue
+        if ($paquete?->enCamino() && $accion !== 'BAJA') {
+            $this->api->enviarConEnlaces($telefono, "Su paquete{$codigo} está en camino a nuestra oficina de {$paquete->sucursal?->nombre}. Le avisaremos por aquí apenas llegue.", $paquete->id);
+
+            return;
+        }
+
         match ($accion) {
             'OFICINA' => $this->retiroEnOficina($telefono, $paquete, $codigo),
             'DOMICILIO' => $this->pedirUbicacion($telefono, $paquete, $codigo),

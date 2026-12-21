@@ -56,11 +56,11 @@ final class Contingencia
                 'casillero' => (string) ($p->ubicacion ?? ''),
                 'bultos' => max(1, (int) $p->bultos),
                 'descripcion' => trim((string) $p->descripcion),
-                'recibido' => Domicilio::fechaLegible($p->created_at),
+                'recibido' => Domicilio::fechaLegible($p->enOficinaDesde()),
                 // Lo mismo que «A cobrar hoy», para cada uno de los próximos días (fecha → Bs)
                 'cobrar' => $dias->mapWithKeys(fn (CarbonInterface $dia) => [
                     $dia->toDateString() => max(0.0, round(
-                        Package::periodosEntre($p->created_at, $dia) * (float) $p->costo_almacenaje - (float) $p->almacenaje_pagado,
+                        Package::periodosEntre($p->enOficinaDesde(), $dia) * (float) $p->costo_almacenaje - (float) $p->almacenaje_pagado,
                         2,
                     )),
                 ])->all(),

@@ -7,6 +7,7 @@ use App\Models\Movimiento;
 use App\Models\Package;
 use App\Services\Avisos\AvisosVendedor;
 use App\Services\Casilleros;
+use App\Services\Traslados;
 use App\Services\CobroDomicilio;
 use App\Services\DevolucionDomicilio;
 use App\Services\ListaEntregas;
@@ -233,6 +234,13 @@ class EntregaPaquete extends Page
      */
     private function sinPermisoParaEntregar(Package $paquete): ?string
     {
+        // Viaja entre oficinas (App\Services\Traslados): primero se recibe, y recién ahí corre el almacenaje
+        if ($paquete->enCamino()) {
+            return Traslados::enCaminoA($paquete) . '. ' . (Traslados::puedeRecibir($paquete)
+                ? 'Si ya llegó, recíbelo primero en Traslados.'
+                : 'Se entrega allá, cuando lo reciban.');
+        }
+
         if (! $paquete->domicilio) {
             return Permisos::puede(Permisos::REGISTRAR) ? null : 'Las entregas en la oficina las hacen caja y los administradores.';
         }
@@ -542,6 +550,10 @@ class EntregaPaquete extends Page
 
             if ($fresco->estado === 'entregado') {
                 return 'ya_entregado';
+            }
+
+            if ($fresco->enCamino()) {
+                return 'cambio';
             }
 
             // Con el paquete bloqueado: la devolución que se marcó tiene que ser la que sigue pendiente (mientras

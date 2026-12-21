@@ -205,7 +205,7 @@ class VendedoresTest extends TestCase
         $html = (string) $respuesta->getContent();
 
         // Las cuentas de arriba: 3 en la oficina (con el que espera hace 40 días), 3 a domicilio, 1 entregado
-        $this->assertSame(['oficina' => 3, 'domicilio' => 3, 'entregados' => 1], EnlaceVendedor::resumen(EnlaceVendedor::paquetes($vendedor)));
+        $this->assertSame(['oficina' => 3, 'domicilio' => 3, 'entregados' => 1, 'camino' => 0], EnlaceVendedor::resumen(EnlaceVendedor::paquetes($vendedor)));
         $this->assertMatchesRegularExpression('#<dt>en la oficina</dt>\s*<dd>3</dd>#', $html);
         $this->assertMatchesRegularExpression('#<dt>a domicilio</dt>\s*<dd>3</dd>#', $html);
         $this->assertMatchesRegularExpression('#<dt>entregado</dt>\s*<dd>1</dd>#', $html);

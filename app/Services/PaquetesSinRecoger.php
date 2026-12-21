@@ -46,7 +46,8 @@ final class PaquetesSinRecoger
             ->where('domicilio', false)
             // Una devolución a la vendedora tiene su propio aviso (App\Services\DevolucionesVendedora)
             ->where('devolucion_vendedora', false)
-            ->where('created_at', '<', self::limite());
+            // Desde que llegó, si viajó desde otra sucursal (Package::enOficinaDesde)
+            ->enOficinaDesdeAntesDe(self::limite());
     }
 
     /** A cuántos falta escribirles: el número rojo del menú. */
@@ -84,7 +85,7 @@ final class PaquetesSinRecoger
     {
         return 'Hola, ' . trim((string) $paquete->destinatario_nombre) . '. '
             . 'Le escribimos de Encarbox: su paquete ' . $paquete->codigo . ' sigue en nuestra oficina desde el '
-            . Domicilio::fechaLegible($paquete->created_at) . '. '
+            . Domicilio::fechaLegible($paquete->enOficinaDesde()) . '. '
             . 'Puede recogerlo ' . self::horario() . ', con este número de paquete y su celular. '
             . 'Si prefiere que se lo llevemos, responda a este mensaje. '
             . 'Puede ver su paquete aquí: ' . SeguimientoPaquete::enlace($paquete) . ' ¡Gracias!';

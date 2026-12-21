@@ -64,18 +64,18 @@ class RecojosGrandes
     public static function paquetes(RecojoGrande $recojo): Collection
     {
         return filled($recojo->lote)
-            ? Package::where('lote', $recojo->lote)->orderBy('id')->get()
+            ? Package::delRecibo($recojo->lote)->orderBy('id')->get()
             : collect();
     }
 
     public static function registrados(RecojoGrande $recojo): int
     {
-        return filled($recojo->lote) ? Package::where('lote', $recojo->lote)->count() : 0;
+        return filled($recojo->lote) ? Package::delRecibo($recojo->lote)->count() : 0;
     }
 
     public static function bultos(RecojoGrande $recojo): int
     {
-        return filled($recojo->lote) ? (int) Package::where('lote', $recojo->lote)->sum('bultos') : 0;
+        return filled($recojo->lote) ? (int) Package::delRecibo($recojo->lote)->sum('bultos') : 0;
     }
 
     /** «35 de 100», o «102 de 100» si trajo más de lo que dijo. */
@@ -130,7 +130,7 @@ class RecojosGrandes
             return false;
         }
 
-        $primero = Package::where('lote', $recojo->lote)->orderBy('id')->first();
+        $primero = Package::delRecibo($recojo->lote)->orderBy('id')->first();
 
         // Nada de esto frena el cierre: el recojo ya quedó terminado y sus paquetes guardados
         if ($imprimir && config('encarbox.imprimir_al_registrar')) {
@@ -167,7 +167,7 @@ class RecojosGrandes
                 return;
             }
 
-            if (filled($fila->lote) && Package::where('lote', $fila->lote)->exists()) {
+            if (filled($fila->lote) && Package::delRecibo($fila->lote)->exists()) {
                 throw new InvalidArgumentException('Ya tiene paquetes registrados: termínalo para darle su comprobante.');
             }
 

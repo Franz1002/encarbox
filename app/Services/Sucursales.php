@@ -96,6 +96,12 @@ final class Sucursales
             return null;
         }
 
+        // Dentro de conOficina, esa: si no, desde Cochabamba no se vería lo que ya ocupa el mueble de Quillacollo al
+        // elegirle un casillero a lo que viaja para allá (App\Services\Traslados)
+        if (self::$forzada !== null) {
+            return self::$forzada;
+        }
+
         $clave = $usuario->getKey();
 
         if (! array_key_exists($clave, self::$filtros)) {
@@ -293,7 +299,7 @@ final class Sucursales
     /** «Todas» o el nombre de la sucursal de una cuenta. */
     public static function nombreDe(?int $sucursalId): string
     {
-        return $sucursalId === null ? 'Todas' : (string) (Sucursal::query()->whereKey($sucursalId)->value('nombre') ?? 'Sucursal borrada');
+        return $sucursalId === null ? 'Todas' : (string) (self::activas()[$sucursalId] ?? Sucursal::query()->whereKey($sucursalId)->value('nombre') ?? 'Sucursal borrada');
     }
 
     /** Después de guardar una sucursal: se vuelve a leer y, si es la principal, se aplica al momento. */
