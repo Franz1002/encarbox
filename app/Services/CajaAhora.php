@@ -58,7 +58,7 @@ final class CajaAhora
         // La cuenta del cierre, sin contar ni retirar nada: así este número y el «esperado» del cierre son el mismo
         $cuenta = CierreCaja::calcular(
             (int) ($ultimo?->hasta_id ?? 0),
-            (int) Movimiento::max('id'),
+            CierreCaja::ultimoMovimiento(),
             (float) ($cambio['monto'] ?? 0),
             0,
             0,
@@ -66,6 +66,9 @@ final class CajaAhora
 
         $efectivo = (float) $cuenta['efectivo_cobrado'];
         $qr = (float) $cuenta['qr_esperado'];
+        // Lo cobrado por QR, sin los gastos pagados desde la cuenta (el «QR» de arriba sí los resta: es lo que tendría
+        // que haber en la cuenta)
+        $qrCobrado = round((float) collect($cuenta['por_tipo'])->except(Movimiento::SALIDAS)->sum('qr'), 2);
 
         return [
             'hay_cierre' => $ultimo !== null,
@@ -73,7 +76,9 @@ final class CajaAhora
             'movimientos' => (int) $cuenta['movimientos'],
             'efectivo' => $efectivo,
             'qr' => $qr,
-            'total' => round($efectivo + $qr, 2),
+            'total' => round($efectivo + $qrCobrado, 2),
+            // Los gastos y retiros en efectivo desde el último cierre (V4, parte 4c)
+            'salidas' => (float) $cuenta['salidas'],
             'cambio' => $cambio['monto'],
             'cambio_de' => $cambio['de'],
             // Sin el cambio anotado, es solo lo cobrado en efectivo: la pantalla dice que falta sumarlo
@@ -85,7 +90,7 @@ final class CajaAhora
     /** El cambio que anotó un administrador para antes del primer cierre. Sin anotar, null. */
     public static function cambioAnotado(): ?float
     {
-        $anotado = Ajuste::obtener(self::CLAVE_CAMBIO);
+        $anotado = Ajuste::obtener(self::claveCambio());
 
         return is_array($anotado) && is_numeric($anotado['monto'] ?? null)
             ? round((float) $anotado['monto'], 2)
@@ -95,7 +100,18 @@ final class CajaAhora
     /** ¿El cambio se anota a mano? Solo antes del primer cierre: después lo dice cada cierre (lo que quedó en la caja). */
     public static function seAnotaElCambio(): bool
     {
-        return ! CierreCaja::query()->exists();
+        return CierreCaja::ultimo() === null;
+    }
+
+    /**
+     * Dónde se guarda el cambio de esta caja (V4, parte 4c: una caja por sucursal). El de la principal sigue en
+     * `caja.cambio`, como antes; el de otra sucursal, en `caja.cambio.<número>`.
+     */
+    public static function claveCambio(): string
+    {
+        $sucursal = Sucursales::deLaCaja();
+
+        return $sucursal === null || $sucursal === Sucursales::idPrincipal() ? self::CLAVE_CAMBIO : self::CLAVE_CAMBIO . '.' . $sucursal;
     }
 
     /**
@@ -115,17 +131,19 @@ final class CajaAhora
             return true;
         }
 
-        Ajuste::guardar(self::CLAVE_CAMBIO, [
+        Ajuste::guardar(self::claveCambio(), [
             'monto' => $nuevo,
             'por' => auth()->user()?->name,
             'cuando' => now()->toDateTimeString(),
         ]);
 
-        Bitacora::anotar('ajustes', $antes === null ? 'Anotó el cambio de la caja' : 'Corrigió el cambio de la caja', null, [
+        Bitacora::anotar('ajustes', $antes === null ? 'Anotó el cambio de la caja' : 'Corrigió el cambio de la caja', null, array_values(array_filter([
             $antes === null
                 ? Bitacora::dato('Cambio', self::bs($nuevo))
                 : Bitacora::cambio('Cambio', self::bs($antes), self::bs($nuevo)),
-        ]);
+            // De qué caja, solo si hay más de una sucursal atendiendo
+            Sucursales::hayVarias() ? Bitacora::dato('Sucursal', Sucursales::nombreDe(Sucursales::deLaCaja())) : null,
+        ])));
 
         return true;
     }
@@ -153,7 +171,7 @@ final class CajaAhora
             return ['monto' => null, 'de' => 'Todavía no está anotado.'];
         }
 
-        $anotado = (array) Ajuste::obtener(self::CLAVE_CAMBIO);
+        $anotado = (array) Ajuste::obtener(self::claveCambio());
         $por = trim((string) ($anotado['por'] ?? '')) ?: 'un administrador';
         $cuando = filled($anotado['cuando'] ?? null) ? ' ' . self::dia(Carbon::parse($anotado['cuando'])) : '';
 
@@ -189,7 +207,10 @@ final class CajaAhora
     {
         $dia = today()->toDateString();
 
+        // Lo cobrado: de esta caja y sin las salidas, que no son cobros
         $filas = Movimiento::query()
+            ->deLaCaja(Sucursales::deLaCaja())
+            ->whereNotIn('tipo', Movimiento::SALIDAS)
             ->entreFechas($dia, $dia)
             ->selectRaw('metodo, COUNT(*) as n, SUM(monto) as total')
             ->groupBy('metodo')

@@ -6,6 +6,7 @@ use App\Filament\Resources\CierreCajaResource;
 use App\Models\CierreCaja;
 use App\Models\Movimiento;
 use App\Services\CajaAhora;
+use App\Services\Sucursales;
 use App\Services\TicketTermico;
 use Filament\Actions;
 use Filament\Forms;
@@ -21,81 +22,80 @@ class ListCierres extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
+            // El cierre en un solo paso (V4, parte 4c, 21 de diciembre; Franz eligió 3A: «más sencillo, sin muchas trabas»):
+            // el sistema dice cuánto efectivo tendría que haber, quien cierra escribe cuánto contó y listo. Lo del QR se
+            // muestra para mirar. El fondo de mañana es lo que queda (lo contado menos lo que se saca al cerrar). Cada
+            // sucursal cierra su caja (Sucursales::deLaCaja); mirando «Todas» con varias, se elige una arriba
             Actions\Action::make('cerrar_caja')
                 ->label('Cerrar caja')
                 ->icon('heroicon-o-lock-closed')
-                ->disabled(fn() => !CierreCaja::hayPendientes())
-                ->tooltip(fn() => CierreCaja::hayPendientes() ? null : 'No hay movimientos nuevos desde el último cierre')
-                ->modalWidth('3xl')
-                ->modalHeading('Cierre de caja')
-                ->modalSubmitActionLabel('Confirmar y cerrar caja')
+                ->disabled(fn() => Sucursales::deLaCaja() === null || !CierreCaja::hayPendientes())
+                ->tooltip(fn() => match (true) {
+                    Sucursales::deLaCaja() === null => 'Elige arriba la sucursal de la caja que vas a cerrar',
+                    !CierreCaja::hayPendientes() => 'No hay movimientos nuevos desde el último cierre',
+                    default => null,
+                })
+                ->modalWidth('2xl')
+                ->modalHeading(fn () => 'Cierre de caja' . (Sucursales::hayVarias() ? ' de ' . Sucursales::nombreDe(Sucursales::deLaCaja()) : ''))
+                ->modalSubmitActionLabel('Cerrar caja')
                 // En el primer cierre, el fondo viene con el cambio que anotó un administrador en «Caja ahora»
                 // (App\Services\CajaAhora): con fillForm no valen los ->default() de los campos
                 ->fillForm(fn() => [
-                    'hasta_id' => (int) Movimiento::max('id'),
+                    'hasta_id' => CierreCaja::ultimoMovimiento(),
                     'retiro' => 0,
                     'fondo_inicial' => CajaAhora::seAnotaElCambio() ? CajaAhora::cambioAnotado() : null,
                 ])
-                ->steps([
-                    Forms\Components\Wizard\Step::make('Conteo')
-                        ->description('Cuenta el dinero y anota lo que hay')
-                        ->schema([
-                            Forms\Components\Hidden::make('hasta_id'),
+                ->form([
+                    Forms\Components\Hidden::make('hasta_id'),
 
-                            Forms\Components\Placeholder::make('pendientes')
-                                ->label('Por cerrar')
-                                ->content(fn(Get $get) => CierreCaja::contarPendientes((int) $get('hasta_id')) . ' movimiento(s) desde el último cierre'),
+                    Forms\Components\Placeholder::make('pendientes')
+                        ->label('Por cerrar')
+                        ->content(fn(Get $get) => CierreCaja::contarPendientes((int) $get('hasta_id')) . ' movimiento(s) desde el último cierre'),
 
-                            Forms\Components\TextInput::make('fondo_inicial')
-                                ->label('Fondo inicial de caja (Bs)')
-                                ->helperText(fn() => CajaAhora::cambioAnotado() !== null
-                                    ? 'Es el dinero con el que empezó la caja (el cambio). Viene con lo que anotó un administrador: corrígelo si no es. Solo se pide la primera vez.'
-                                    : 'Es el dinero con el que empezó la caja (el cambio). Solo se pide la primera vez.')
-                                ->numeric()
-                                ->minValue(0)
-                                ->default(0)
-                                ->visible(fn() => CierreCaja::ultimo() === null),
+                    Forms\Components\TextInput::make('fondo_inicial')
+                        ->label('Fondo inicial de caja (Bs)')
+                        ->helperText(fn() => CajaAhora::cambioAnotado() !== null
+                            ? 'Es el dinero con el que empezó la caja (el cambio). Viene con lo que anotó un administrador: corrígelo si no es. Solo se pide la primera vez.'
+                            : 'Es el dinero con el que empezó la caja (el cambio). Solo se pide la primera vez.')
+                        ->numeric()
+                        ->minValue(0)
+                        ->default(0)
+                        ->live(onBlur: true)
+                        ->visible(fn() => CierreCaja::ultimo() === null),
 
-                            Forms\Components\TextInput::make('contado')
-                                ->label('Efectivo contado en caja (Bs)')
-                                ->helperText('Cuenta TODO el efectivo que hay ahora, incluido el cambio. Aquí aún no verás cuánto debería haber.')
-                                ->numeric()
-                                ->minValue(0)
-                                ->required()
-                                ->live(onBlur: true),
+                    // Cuánto tendría que haber, antes de contar: el fondo, lo cobrado en efectivo y las salidas
+                    Forms\Components\Placeholder::make('deberia')
+                        ->label('En la caja tendría que haber')
+                        ->content(fn(Get $get) => CierreCaja::deberiaHtml(CierreCaja::calcularDesdeEstado($this->estado($get)))),
 
-                            Forms\Components\TextInput::make('retiro')
-                                ->label('Efectivo que retiras de la caja (Bs)')
-                                ->helperText('Lo que entregas a un socio o depositas. El resto queda como cambio para el siguiente turno.')
-                                ->numeric()
-                                ->minValue(0)
-                                ->maxValue(fn(Get $get) => (float) ($get('contado') ?: 0))
-                                ->required()
-                                ->live(onBlur: true),
+                    Forms\Components\TextInput::make('contado')
+                        ->label('¿Cuánto contaste? (Bs)')
+                        ->helperText('Todo el efectivo que hay ahora en la caja, incluido el cambio.')
+                        ->numeric()
+                        ->minValue(0)
+                        ->required()
+                        ->live(onBlur: true),
 
-                            Forms\Components\TextInput::make('qr_verificado')
-                                ->label('Total cobrado por QR según tu app o banco (Bs), opcional')
-                                ->numeric()
-                                ->minValue(0)
-                                ->live(onBlur: true),
-                        ]),
+                    Forms\Components\TextInput::make('retiro')
+                        ->label('¿Sacas plata al cerrar? (Bs, opcional)')
+                        ->helperText('Lo que entregas a un socio o depositas ahora. Lo demás queda como cambio para mañana.')
+                        ->numeric()
+                        ->minValue(0)
+                        ->maxValue(fn(Get $get) => (float) ($get('contado') ?: 0))
+                        ->default(0)
+                        ->live(onBlur: true),
 
-                    Forms\Components\Wizard\Step::make('Revisión')
-                        ->description('Compara con lo que dice el libro de caja')
-                        ->schema([
-                            Forms\Components\Placeholder::make('resumen')
-                                ->hiddenLabel()
-                                ->content(fn(Get $get) => CierreCaja::resumenHtml(
-                                    CierreCaja::calcularDesdeEstado($this->estado($get))
-                                )),
+                    Forms\Components\Placeholder::make('cuadra')
+                        ->label('¿Cuadra?')
+                        ->visible(fn(Get $get) => filled($get('contado')))
+                        ->content(fn(Get $get) => CierreCaja::cuadraHtml(CierreCaja::calcularDesdeEstado($this->estado($get)))),
 
-                            Forms\Components\Textarea::make('nota')
-                                ->label('Nota')
-                                ->rows(2)
-                                ->maxLength(255)
-                                ->helperText('Obligatoria si hay sobrante o faltante. Explica qué pasó, o a quién entregas el retiro.')
-                                ->required(fn(Get $get) => abs(CierreCaja::calcularDesdeEstado($this->estado($get))['diferencia']) > 0.004),
-                        ]),
+                    Forms\Components\Textarea::make('nota')
+                        ->label('Nota')
+                        ->rows(2)
+                        ->maxLength(255)
+                        ->helperText('Obligatoria si sobra o falta plata: explica qué pasó. Si sacas plata, para quién es.')
+                        ->required(fn(Get $get) => filled($get('contado')) && abs(CierreCaja::calcularDesdeEstado($this->estado($get))['diferencia']) > 0.004),
                 ])
                 ->action(fn(array $data) => $this->cerrar($data)),
         ];
@@ -109,12 +109,20 @@ class ListCierres extends ListRecords
             'fondo_inicial' => $get('fondo_inicial'),
             'contado' => $get('contado'),
             'retiro' => $get('retiro'),
-            'qr_verificado' => $get('qr_verificado'),
         ];
     }
 
     private function cerrar(array $data): void
     {
+        // La caja se elige arriba: si cambió con la ventana abierta, o mira «Todas» con varias, no se cierra nada
+        $sucursal = Sucursales::deLaCaja();
+
+        if ($sucursal === null) {
+            Notification::make()->title('Elige arriba la sucursal de la caja que vas a cerrar')->warning()->send();
+
+            return;
+        }
+
         $ultimo = CierreCaja::ultimo();
         $desdeId = (int) ($ultimo?->hasta_id ?? 0);
         $hastaId = (int) $data['hasta_id'];
@@ -142,6 +150,7 @@ class ListCierres extends ListRecords
 
         try {
             $cierre = CierreCaja::create([
+                'sucursal_id' => $sucursal,
                 'desde_id' => $desdeId,
                 'hasta_id' => $hastaId,
                 'primer_fecha' => $calculo['primer_fecha'],
@@ -158,7 +167,7 @@ class ListCierres extends ListRecords
                 'qr_verificado' => $calculo['qr_verificado'],
                 'qr_diferencia' => $calculo['qr_diferencia'],
                 'nota' => $nota !== '' ? $nota : null,
-                'resumen' => ['por_tipo' => $calculo['por_tipo']],
+                'resumen' => ['por_tipo' => $calculo['por_tipo'], 'salidas' => $calculo['salidas']],
             ]);
         } catch (UniqueConstraintViolationException $e) {
             Notification::make()

@@ -33,7 +33,8 @@
     <h2>Resumen</h2>
     <table class="kpi">
         <tr>
-            <td><div class="etiqueta">Total cobrado</div><div class="valor">Bs {{ number_format($totales['total'], 2) }}</div></td>
+            {{-- Con salidas (V4, parte 4c), el total ya las tiene restadas --}}
+            <td><div class="etiqueta">{{ $totales['salidas_cantidad'] > 0 ? 'Cobros menos salidas' : 'Total cobrado' }}</div><div class="valor">Bs {{ number_format($totales['total'], 2) }}</div></td>
             <td><div class="etiqueta">Efectivo</div><div class="valor">Bs {{ number_format($totales['efectivo'], 2) }}</div></td>
             <td><div class="etiqueta">QR</div><div class="valor">Bs {{ number_format($totales['qr'], 2) }}</div></td>
             <td><div class="etiqueta">Movimientos</div><div class="valor">{{ $totales['cantidad'] }}</div></td>
@@ -62,6 +63,16 @@
                     <td class="num">{{ number_format($fila['total'], 2) }}</td>
                 </tr>
             @endforeach
+            {{-- Los gastos y retiros (V4, parte 4c), en negativo: el total queda como lo que entró menos lo que salió --}}
+            @if ($totales['salidas_cantidad'] > 0)
+                <tr>
+                    <td>Salidas (gastos y retiros)</td>
+                    <td class="num">{{ $totales['salidas_cantidad'] }}</td>
+                    <td class="num">{{ number_format($totales['salidas_efectivo'], 2) }}</td>
+                    <td class="num">{{ number_format($totales['salidas_qr'], 2) }}</td>
+                    <td class="num">{{ number_format($totales['salidas'], 2) }}</td>
+                </tr>
+            @endif
             <tr class="total">
                 <td>TOTAL</td>
                 <td class="num">{{ $totales['cantidad'] }}</td>

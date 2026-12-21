@@ -126,6 +126,36 @@ final class Sucursales
         return self::$activas ??= Sucursal::query()->where('activa', true)->orderByDesc('principal')->orderBy('id')->pluck('nombre', 'id')->all();
     }
 
+    /**
+     * La caja que se mira y se cierra (V4, parte 4c: una caja por sucursal, lo pidió Franz): la de quien la abre, o la
+     * que eligió el general arriba. El general en «Todas», con una sola sucursal activa, la principal; con varias, null:
+     * la pantalla le pide que elija una (no se suma ni se cierra la plata de dos oficinas a la vez).
+     */
+    public static function deLaCaja(): ?int
+    {
+        $filtro = self::filtro();
+
+        if ($filtro !== null) {
+            return $filtro;
+        }
+
+        $usuario = auth()->user();
+
+        if ($usuario instanceof User && $usuario->sucursal_id !== null) {
+            return (int) $usuario->sucursal_id;
+        }
+
+        return self::hayVarias() ? null : self::idPrincipal();
+    }
+
+    /** El número de la principal, leído de la base (no de lo que se leyó al arrancar). */
+    public static function idPrincipal(): ?int
+    {
+        $id = Sucursal::query()->where('principal', true)->value('id');
+
+        return $id !== null ? (int) $id : null;
+    }
+
     /** ¿Hay más de una sucursal atendiendo? Recién ahí aparecen el selector y el nombre de la sucursal arriba. */
     public static function hayVarias(): bool
     {
@@ -148,7 +178,7 @@ final class Sucursales
 
         return self::filtro()
             ?? ($usuario instanceof User && $usuario->sucursal_id !== null ? (int) $usuario->sucursal_id : null)
-            ?? Sucursal::query()->where('principal', true)->value('id');
+            ?? self::idPrincipal();
     }
 
     /**

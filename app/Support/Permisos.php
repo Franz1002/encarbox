@@ -129,6 +129,9 @@ final class Permisos
      */
     public const VER_RESUMEN = 'ver_resumen';
 
+    /** Anotar una salida de la caja, un gasto o un retiro (V4, parte 4c, 21 de diciembre; Franz eligió 2A). */
+    public const SALIDAS = 'salidas';
+
     /** Administración → Sucursales (V4, 21 de diciembre): la dirección, la ubicación, los celulares y el horario. */
     public const SUCURSALES = 'sucursales';
 
@@ -161,6 +164,7 @@ final class Permisos
         self::CAJA_AHORA => [self::ADMIN, self::CAJA],
         self::VER_RESUMEN => [self::ADMIN, self::CAJA],
         self::SUCURSALES => [self::ADMIN],
+        self::SALIDAS => [self::ADMIN, self::CAJA],
     ];
 
     /** ¿Esta persona (sin decir quién, la de la sesión) puede hacer esto? Una cuenta desactivada, nada. */

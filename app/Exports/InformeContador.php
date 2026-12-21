@@ -5,6 +5,7 @@ namespace App\Exports;
 use App\Filament\Resources\PackageResource;
 use App\Models\Movimiento;
 use App\Services\InformeCaja;
+use App\Services\SalidasCaja;
 use Maatwebsite\Excel\Concerns\WithMultipleSheets;
 use PhpOffice\PhpSpreadsheet\Shared\Date;
 
@@ -30,6 +31,11 @@ class InformeContador implements WithMultipleSheets
             $this->hojaPorDia($d),
             $this->hojaPorUsuario($d),
             $this->hojaRevisar($d),
+            // Lo que pidió el contador el 21 de diciembre (V4, parte 4c)
+            $this->hojaSalidas($d),
+            $this->hojaCierres($d),
+            $this->hojaPaquetesPorTarifa($d),
+            $this->hojaDomiciliosPorPrecio($d),
         ];
     }
 
@@ -42,6 +48,12 @@ class InformeContador implements WithMultipleSheets
         }
 
         $totales = $d['totales'];
+
+        // Los gastos y retiros, en negativo: el TOTAL queda como lo que entró menos lo que salió
+        if ($totales['salidas_cantidad'] > 0) {
+            $filas[] = ['Salidas (gastos y retiros)', $totales['salidas_cantidad'], $totales['salidas_efectivo'], $totales['salidas_qr'], $totales['salidas']];
+        }
+
         $filas[] = ['TOTAL', $totales['cantidad'], $totales['efectivo'], $totales['qr'], $totales['total']];
         $filaTotal = count($filas) + 1; // + el encabezado
 
@@ -68,7 +80,7 @@ class InformeContador implements WithMultipleSheets
         foreach ($d['movimientos'] as $m) {
             $filas[] = [
                 Date::dateTimeToExcel($m->fecha),
-                Movimiento::TIPOS[$m->tipo] ?? $m->tipo,
+                SalidasCaja::etiqueta($m),
                 $m->codigo,
                 $m->lote,
                 $m->concepto,
@@ -106,7 +118,7 @@ class InformeContador implements WithMultipleSheets
             default => $r[$clave] ?? 0,
         };
 
-        $columnas = ['almacenaje', 'recargo', 'domicilio', 'ajuste', 'efectivo', 'qr', 'total'];
+        $columnas = ['almacenaje', 'recargo', 'domicilio', 'ajuste', 'salidas', 'efectivo', 'qr', 'total'];
 
         $filas = [];
 
@@ -136,11 +148,11 @@ class InformeContador implements WithMultipleSheets
             $filas[] = $total;
         }
 
-        $dinero = array_fill_keys(['B', 'C', 'D', 'E', 'F', 'G', 'H'], self::DINERO);
+        $dinero = array_fill_keys(['B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'], self::DINERO);
 
         return new HojaTabla(
             'Por día',
-            ['Fecha', 'Registro', 'Recargo', 'Domicilio', 'Ajuste', 'Efectivo', 'QR', 'Total (Bs)', 'Movimientos'],
+            ['Fecha', 'Registro', 'Recargo', 'Domicilio', 'Ajuste', 'Salidas', 'Efectivo', 'QR', 'Total (Bs)', 'Movimientos'],
             $filas,
             ['A' => self::FECHA] + $dinero,
             $negrita,
@@ -199,6 +211,132 @@ class InformeContador implements WithMultipleSheets
             ['Fecha', 'Tipo', 'Código', 'Recibo', 'Cobró', 'Monto (Bs)', 'Calculado (Bs)', 'Motivo / nota'],
             $filas,
             ['A' => self::FECHA_HORA, 'F' => self::DINERO, 'G' => self::DINERO],
+        );
+    }
+
+    /** Las salidas por categoría (los retiros en su fila) y, debajo, cada una. En positivo: lo que salió. */
+    private function hojaSalidas(array $d): HojaTabla
+    {
+        $filas = [];
+
+        foreach ($d['salidas_por_categoria'] as $r) {
+            $filas[] = [$r['categoria'], $r['cantidad'], $r['efectivo'], $r['cuenta'], $r['total'], '', ''];
+        }
+
+        $negrita = [];
+
+        if ($filas) {
+            $negrita[] = count($filas) + 2;
+            $filas[] = ['TOTAL', $d['salidas_por_categoria']->sum('cantidad'), $d['salidas_por_categoria']->sum('efectivo'),
+                $d['salidas_por_categoria']->sum('cuenta'), $d['salidas_por_categoria']->sum('total'), '', ''];
+            $filas[] = ['', '', '', '', '', '', ''];
+            $negrita[] = count($filas) + 2;
+            $filas[] = ['Fecha', 'Qué', 'Detalle', 'De dónde', 'Monto (Bs)', 'Anotó', 'Recibo'];
+
+            foreach ($d['salidas'] as $m) {
+                // Como texto: la columna A de esta hoja también lleva las categorías, y no puede tener formato de fecha
+                $filas[] = [
+                    $m->fecha->format('d/m/Y H:i'),
+                    SalidasCaja::etiqueta($m),
+                    $m->concepto,
+                    SalidasCaja::DE_DONDE[$m->metodo] ?? $m->metodo,
+                    -(float) $m->monto,
+                    $m->user_nombre,
+                    filled($m->comprobante) ? 'Con foto' : '',
+                ];
+            }
+        } else {
+            $filas[] = ['No hubo salidas en el período.', '', '', '', '', '', ''];
+        }
+
+        return new HojaTabla(
+            'Salidas',
+            ['Categoría', 'Cantidad', 'Efectivo (Bs)', 'De la cuenta (Bs)', 'Total (Bs)', '', ''],
+            $filas,
+            ['C' => self::DINERO, 'D' => self::DINERO, 'E' => self::DINERO],
+            $negrita,
+        );
+    }
+
+    /** Los cierres de caja del período. */
+    private function hojaCierres(array $d): HojaTabla
+    {
+        $filas = [];
+
+        foreach ($d['cierres'] as $c) {
+            $filas[] = [
+                Date::dateTimeToExcel($c->created_at),
+                $c->sucursal?->nombre,
+                $c->user_nombre,
+                (int) $c->movimientos,
+                (float) $c->fondo_inicial,
+                (float) $c->efectivo_cobrado,
+                (float) ($c->resumen['salidas'] ?? 0),
+                (float) $c->efectivo_esperado,
+                (float) $c->efectivo_contado,
+                (float) $c->diferencia,
+                (float) $c->retiro,
+                (float) $c->fondo_final,
+                (float) $c->qr_esperado,
+                $c->nota,
+            ];
+        }
+
+        return new HojaTabla(
+            'Cierres',
+            ['Fecha', 'Sucursal', 'Cerró', 'Movimientos', 'Fondo inicial', 'Cobrado en efectivo', 'Salidas', 'Esperado', 'Contado', 'Diferencia', 'Retiro al cerrar', 'Quedó de cambio', 'QR esperado', 'Nota'],
+            $filas,
+            ['A' => self::FECHA_HORA] + array_fill_keys(['E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M'], self::DINERO),
+        );
+    }
+
+    /** Los paquetes entregados por su tarifa (lo pidió el contador: «cuántos de Bs 2, Bs 3, Bs 4, Bs 5…»). */
+    private function hojaPaquetesPorTarifa(array $d): HojaTabla
+    {
+        $filas = [];
+
+        foreach ($d['paquetes_por_tarifa'] as $r) {
+            $filas[] = [$r['tarifa'], $r['paquetes'], $r['cobrado']];
+        }
+
+        $negrita = [];
+
+        if ($filas) {
+            $negrita[] = count($filas) + 2;
+            $filas[] = ['TOTAL', $d['paquetes_por_tarifa']->sum('paquetes'), $d['paquetes_por_tarifa']->sum('cobrado')];
+        }
+
+        return new HojaTabla(
+            'Paquetes por tarifa',
+            ['Tarifa (Bs)', 'Paquetes entregados', 'Almacenaje cobrado (Bs)'],
+            $filas,
+            ['A' => self::DINERO, 'C' => self::DINERO],
+            $negrita,
+        );
+    }
+
+    /** Los domicilios entregados por su precio (el mismo pedido: «cuánto de domicilio»). */
+    private function hojaDomiciliosPorPrecio(array $d): HojaTabla
+    {
+        $filas = [];
+
+        foreach ($d['domicilios_por_precio'] as $r) {
+            $filas[] = [$r['precio'], $r['domicilios'], $r['total']];
+        }
+
+        $negrita = [];
+
+        if ($filas) {
+            $negrita[] = count($filas) + 2;
+            $filas[] = ['TOTAL', $d['domicilios_por_precio']->sum('domicilios'), $d['domicilios_por_precio']->sum('total')];
+        }
+
+        return new HojaTabla(
+            'Domicilios por precio',
+            ['Precio (Bs)', 'Domicilios entregados', 'Total (Bs)'],
+            $filas,
+            ['A' => self::DINERO, 'C' => self::DINERO],
+            $negrita,
         );
     }
 }
