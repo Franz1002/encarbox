@@ -82,7 +82,9 @@ return [
         ? 'C:/Windows/Fonts/arialbd.ttf'
         : resource_path('fuentes/LiberationSans-Bold.ttf')),
 
-    // Datos que salen en el encabezado de los tickets
+    // Datos que salen en el encabezado de los tickets. Desde el 21 de diciembre, la dirección, el horario y el celular
+    // salen de la sucursal principal (Administración → Sucursales, App\Services\Sucursales::aplicarAConfig): los de
+    // aquí, y los de 'oficina' y 'sitio' que dicen lo mismo, son solo lo que queda si la tabla todavía no existe
     'negocio' => [
         'nombre' => 'ENCARBOX',
         'lema' => 'Custodia y entrega de encomiendas',
@@ -90,8 +92,9 @@ return [
         // En el ticket térmico va en una línea con el celular: «Calle Colombia #235 · Cel 62208746»
         'direccion_corta' => 'Calle Colombia #235',
         // Va en el ticket térmico (línea de 48 letras: si no entra, la impresora la parte en cualquier letra) y en
-        // el comprobante en PDF: corto. Desde el 28 de noviembre, con el domingo
-        'horario' => 'Lun-Vie 9:00-19:00 · Sab 9-17 · Dom 9-14',
+        // el comprobante en PDF: corto. Desde el 28 de noviembre, con el domingo. Desde el 21 de diciembre se arma solo
+        // con el horario de la sucursal (App\Services\Sucursales::corto), más parejo: este queda solo si no hay tabla
+        'horario' => 'Lun-Vie 9-19 · Sab 9-17 · Dom 9-14',
         'celular' => '62208746',
     ],
     // Ubicación de la oficina (para medir la distancia de los domicilios)
