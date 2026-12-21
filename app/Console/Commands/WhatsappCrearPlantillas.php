@@ -14,7 +14,8 @@ use Throwable;
  * Crea en Meta las plantillas nuevas del aviso (App\Services\WhatsApp\PlantillasNuevas) y las manda a revisión: la del PDF
  * y la de solo texto (28 de noviembre) y, desde el 4 de diciembre, la del ticket como imagen. Se corre
  * en el hosting, una vez: usa la clave de WhatsApp de ahí sin mostrarla. Desde el 9 de diciembre, también la del pedido de
- * la tienda a domicilio (PlantillasNuevas::AVISO_DOMICILIO). Lo pidió Franz el 28 de noviembre, para que Meta
+ * la tienda a domicilio (PlantillasNuevas::AVISO_DOMICILIO) y, desde el 21 de diciembre, las de cada sucursal
+ * (PlantillasNuevas::DE_SUCURSAL: la dirección, el horario y el celular de consultas como variables). Lo pidió Franz el 28 de noviembre, para que Meta
  * las revise durante el fin de semana. No cambia nada de lo que se envía: hasta que Meta las apruebe y el sistema pase a
  * usarlas, siguen saliendo las de antes.
  *
@@ -30,15 +31,21 @@ class WhatsappCrearPlantillas extends Command
 
     public function handle(CloudApi $api): int
     {
-        // El de la del domicilio de la tienda, la última que se sumó (las demás ya están aprobadas)
-        $this->line('El texto de ' . PlantillasNuevas::AVISO_DOMICILIO . ', como le llegaría a un cliente:');
-        $this->newLine();
-        $this->line(PlantillasNuevas::ENCABEZADO_DOMICILIO);
-        $this->line(PlantillasNuevas::textoDeEjemplo(PlantillasNuevas::AVISO_DOMICILIO));
-        $this->newLine();
-        $this->line(PlantillasNuevas::PIE);
-        $this->line('Botones: ' . implode(' · ', PlantillasNuevas::BOTONES_DOMICILIO));
-        $this->newLine();
+        // Las de cada sucursal, las últimas que se sumaron (las demás ya están aprobadas): la del aviso con la imagen y la
+        // del domicilio de la tienda (la de solo texto es como la de la imagen, sin el QR)
+        foreach ([
+            PlantillasNuevas::AVISO_IMAGEN_SUCURSAL => ['[imagen del ticket]', PlantillasNuevas::BOTONES],
+            PlantillasNuevas::AVISO_DOMICILIO_SUCURSAL => [PlantillasNuevas::ENCABEZADO_DOMICILIO, PlantillasNuevas::BOTONES_DOMICILIO_SUCURSAL],
+        ] as $nombre => [$encabezado, $botones]) {
+            $this->line('El texto de ' . $nombre . ', como le llegaría a un cliente de Cochabamba:');
+            $this->newLine();
+            $this->line($encabezado);
+            $this->line(PlantillasNuevas::textoDeEjemplo($nombre));
+            $this->newLine();
+            $this->line(PlantillasNuevas::PIE_SUCURSAL);
+            $this->line('Botones: ' . implode(' · ', $botones));
+            $this->newLine();
+        }
 
         if (blank(config('services.whatsapp.token')) || blank(config('services.whatsapp.waba_id'))) {
             $this->error('Faltan las claves de WhatsApp en este sistema (el token o el id de la cuenta): se corre en el hosting.');
@@ -55,7 +62,7 @@ class WhatsappCrearPlantillas extends Command
             return self::FAILURE;
         }
 
-        $faltan = collect([PlantillasNuevas::AVISO_PDF, PlantillasNuevas::AVISO_TEXTO, PlantillasNuevas::AVISO_IMAGEN, PlantillasNuevas::AVISO_DOMICILIO])
+        $faltan = collect(PlantillasNuevas::TODAS)
             ->reject(function (string $nombre) use ($existentes): bool {
                 if ($existentes->has($nombre)) {
                     $this->line("{$nombre}: ya existe en Meta (estado {$existentes[$nombre]}): no se vuelve a crear.");
@@ -93,15 +100,16 @@ class WhatsappCrearPlantillas extends Command
             }
         }
 
-        // La imagen del ticket de ejemplo, para la que la lleva arriba (4 de diciembre)
+        // La imagen del ticket de ejemplo, para las que la llevan arriba (4 y 21 de diciembre): una sola subida para las dos
+        $conImagen = [PlantillasNuevas::AVISO_IMAGEN, PlantillasNuevas::AVISO_IMAGEN_SUCURSAL];
         $ejemploImagen = null;
 
-        if ($faltan->contains(PlantillasNuevas::AVISO_IMAGEN)) {
+        if ($faltan->intersect($conImagen)->isNotEmpty()) {
             try {
                 $ejemploImagen = $api->subirEjemploDePlantilla(TicketImagen::png($this->paqueteDeEjemplo()), 'Encarbox-ENB-K3A7UV.png', 'image/png', $this->option('app'));
             } catch (Throwable $e) {
                 $this->error('No se pudo subir la imagen de ejemplo: ' . $e->getMessage());
-                $faltan = $faltan->reject(fn (string $n): bool => $n === PlantillasNuevas::AVISO_IMAGEN)->values();
+                $faltan = $faltan->reject(fn (string $n): bool => in_array($n, $conImagen, true))->values();
             }
         }
 
@@ -120,7 +128,7 @@ class WhatsappCrearPlantillas extends Command
 
         // Si un ejemplo no subió, su plantilla no se creó: el comando termina mal, para volver a correrlo
         $sinEjemplo = $ejemplo === null && $pidio->contains(PlantillasNuevas::AVISO_PDF)
-            || $ejemploImagen === null && $pidio->contains(PlantillasNuevas::AVISO_IMAGEN);
+            || $ejemploImagen === null && $pidio->intersect($conImagen)->isNotEmpty();
 
         return $bien && ! $sinEjemplo ? self::SUCCESS : self::FAILURE;
     }

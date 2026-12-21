@@ -322,6 +322,48 @@ final class Sucursales
     }
 
     /**
+     * Hace $hacer con la dirección, el horario y los celulares de la sucursal $sucursalId puestos donde el sistema los
+     * busca (config), y después deja los de antes. Para lo que se le dice a un cliente de un paquete (5a, 21 de
+     * diciembre): el aviso de un paquete de Quillacollo dice la dirección de Quillacollo. Sin sucursal, de la principal
+     * o una que no existe, deja los de siempre. Un dato vacío en la sucursal deja el de config, como aplicarAConfig.
+     */
+    public static function conDatosDe(?int $sucursalId, callable $hacer): mixed
+    {
+        $sucursal = $sucursalId !== null && $sucursalId !== self::idPrincipal() ? Sucursal::query()->find($sucursalId) : null;
+
+        if ($sucursal === null) {
+            return $hacer();
+        }
+
+        $valores = array_filter(self::paraConfig($sucursal), fn ($valor): bool => $valor !== null && $valor !== '' && $valor !== []);
+        $antes = collect(array_keys($valores))->mapWithKeys(fn (string $clave): array => [$clave => config($clave)])->all();
+
+        config($valores);
+
+        try {
+            return $hacer();
+        } finally {
+            config($antes);
+        }
+    }
+
+    /**
+     * El celular de consultas que se le da al cliente, como se escribe aquí: «62208746». El WhatsApp de atención de la
+     * oficina (sitio.whatsapp, con el 591 adelante) o, si no hay, el primer celular. Dentro de conDatosDe, el de esa
+     * sucursal.
+     */
+    public static function celularConsultas(): string
+    {
+        $whatsapp = preg_replace('/\D/', '', (string) config('encarbox.sitio.whatsapp'));
+
+        if ($whatsapp !== '') {
+            return str_starts_with($whatsapp, '591') && strlen($whatsapp) === 11 ? substr($whatsapp, 3) : $whatsapp;
+        }
+
+        return (string) (((array) config('encarbox.sitio.telefonos', []))[0] ?? '');
+    }
+
+    /**
      * Lo que la sucursal pone en config, con las mismas formas de antes.
      *
      * @return array<string, mixed>

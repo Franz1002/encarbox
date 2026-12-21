@@ -42,6 +42,10 @@ class AvisoDestinatario
         $plantillas = config('encarbox.whatsapp_plantillas');
 
         return array_values(array_unique(array_filter([
+            // Las de cada sucursal (21 de diciembre): sin ellas, lo que salga con ellas saldría como «no salió»
+            $plantillas['aviso_domicilio_sucursal'] ?? null,
+            $plantillas['aviso_imagen_sucursal'] ?? null,
+            $plantillas['aviso_texto_sucursal'] ?? null,
             // La del domicilio de la tienda (9 de diciembre) también es el aviso: sin ella, saldría como «no salió»
             $plantillas['aviso_domicilio'] ?? null,
             $plantillas['aviso_con_imagen'] ?? null,

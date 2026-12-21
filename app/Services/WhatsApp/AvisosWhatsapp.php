@@ -8,6 +8,7 @@ use App\Services\AvisoDestinatario;
 use App\Services\ComprobanteRemitente;
 use App\Services\PaquetesSinRecoger;
 use App\Services\PedidosTienda;
+use App\Services\Sucursales;
 use App\Services\TicketImagen;
 use Dompdf\Exception as ErrorDePdf;
 use Illuminate\Http\Client\ConnectionException;
@@ -46,9 +47,12 @@ class AvisosWhatsapp
 
         // Un pedido de la tienda a domicilio (9 de diciembre): el cliente ya lo pidió al comprar, así que su aviso le pide
         // la ubicación de una vez, cuando Meta aprobó su plantilla. Si algo falla, sale el aviso de siempre
-        $domicilio = (string) ($plantillas['aviso_domicilio'] ?? '');
+        // Desde el 21 de diciembre, primero la de cada sucursal (con la dirección de la del paquete), si Meta la aprobó
+        $domicilio = PedidosTienda::aDomicilio($paquete) !== null
+            ? $this->primeraAprobada([$plantillas['aviso_domicilio_sucursal'] ?? null, $plantillas['aviso_domicilio'] ?? null])
+            : null;
 
-        if (PedidosTienda::aDomicilio($paquete) !== null && PlantillasNuevas::aprobada($domicilio)) {
+        if ($domicilio !== null) {
             try {
                 return $this->api->enviarPlantilla(
                     $telefono,
@@ -64,9 +68,9 @@ class AvisosWhatsapp
 
         // El ticket como imagen, que se ve en el chat sin abrir nada (4 de diciembre), cuando Meta aprobó su plantilla.
         // Si algo falla, sigue con la del PDF
-        $conImagen = (string) ($plantillas['aviso_con_imagen'] ?? '');
+        $conImagen = $this->primeraAprobada([$plantillas['aviso_imagen_sucursal'] ?? null, $plantillas['aviso_con_imagen'] ?? null]);
 
-        if (PlantillasNuevas::aprobada($conImagen)) {
+        if ($conImagen !== null) {
             try {
                 $mediaId = $this->api->subirImagen(TicketImagen::png($paquete), TicketImagen::nombreArchivo($paquete), 'image/png');
 
@@ -80,6 +84,20 @@ class AvisosWhatsapp
             } catch (Throwable $e) {
                 Log::warning("WhatsApp: el aviso con la imagen falló para {$paquete->codigo}: {$e->getMessage()}");
             }
+        }
+
+        // La de solo texto de cada sucursal (21 de diciembre), cuando Meta la aprobó: si la imagen falla, sale esta y ya no
+        // la del PDF, que la gente casi no abría (Franz eligió imagen, texto y tienda)
+        $textoSucursal = $this->primeraAprobada([$plantillas['aviso_texto_sucursal'] ?? null]);
+
+        if ($textoSucursal !== null) {
+            return $this->api->enviarPlantilla(
+                $telefono,
+                $textoSucursal,
+                $plantillas['idioma'],
+                [$cuerpo($textoSucursal), ...$botones($textoSucursal)],
+                $paquete->id,
+            );
         }
 
         try {
@@ -274,12 +292,21 @@ class AvisosWhatsapp
 
         if (PlantillasNuevas::esNueva($plantilla)) {
             // La del domicilio de la tienda no lleva el almacenaje: el cobro dice cuánto es todo junto
-            if ($plantilla !== PlantillasNuevas::AVISO_DOMICILIO) {
+            if (PlantillasNuevas::llevaAlmacenaje($plantilla)) {
                 $variables[] = $this->texto('almacenaje', PlantillasNuevas::almacenaje($paquete), 120);
             }
-            $variables[] = $this->texto('horario', PaquetesSinRecoger::horario(), 200);
 
-            return $variables;
+            // El horario, la dirección y el celular de consultas son los de la sucursal del paquete (21 de diciembre)
+            return Sucursales::conDatosDe($paquete->sucursal_id, function () use ($variables, $plantilla): array {
+                $variables[] = $this->texto('horario', PaquetesSinRecoger::horario(), 200);
+
+                if (PlantillasNuevas::deSucursal($plantilla)) {
+                    $variables[] = $this->texto('direccion', config('encarbox.sitio.direccion'), 160);
+                    $variables[] = $this->texto('consultas', Sucursales::celularConsultas(), 30);
+                }
+
+                return $variables;
+            });
         }
 
         $variables[] = $this->texto('tarifa', $this->monto($paquete->costo_almacenaje ?? config('encarbox.costo_por_defecto')));
@@ -299,6 +326,23 @@ class AvisosWhatsapp
             'index' => (string) $i,
             'parameters' => [['type' => 'payload', 'payload' => "{$accion}:{$paquete->id}"]],
         ])->all();
+    }
+
+    /**
+     * La primera de $nombres que Meta ya aprobó (PlantillasNuevas::aprobada), o null. Así una plantilla nueva se usa
+     * sola cuando la aprueban, y hasta entonces sigue la de antes.
+     *
+     * @param  array<int, ?string>  $nombres
+     */
+    private function primeraAprobada(array $nombres): ?string
+    {
+        foreach ($nombres as $nombre) {
+            if (filled($nombre) && PlantillasNuevas::aprobada((string) $nombre)) {
+                return (string) $nombre;
+            }
+        }
+
+        return null;
     }
 
     /** Meta rechaza variables vacías o con saltos de línea. Los nombres van cortos; el horario, entero. */

@@ -294,7 +294,7 @@ class CloudApi
     {
         return $this->leer($this->cuenta() . '/message_templates', [
             'fields' => 'name,status,category,language',
-            'limit' => 50,
+            'limit' => 100,
         ], 'plantillas')['data'] ?? [];
     }
 
