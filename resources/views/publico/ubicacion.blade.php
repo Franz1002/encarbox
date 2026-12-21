@@ -3,6 +3,10 @@
     al cliente con «Marcar en el mapa» cuando se le pide la ubicación por WhatsApp. El mapa es el propio (no Mapbox:
     no gasta cargas); el pin se mueve con el dedo o tocando el mapa, y «Usar mi ubicación» lo pone donde está.
     Estilos en public/css/ubicacion.css, guion en public/js/ubicacion.js. Le habla de «usted».
+
+    Desde el 21 de diciembre, como Yango (App\Services\CotizarDomicilio; lo pidió Franz): al mover el punto ve cuánto
+    cuesta llevárselo, con la ruta; «Confirmar» cobra solo y le manda el QR por WhatsApp, y «Mejor lo recojo en la
+    oficina» cancela el domicilio.
 --}}
 @extends('publico.layout')
 
@@ -59,6 +63,21 @@
         @if ($modo === 'vencido')
             <h1>Este enlace ya no sirve</h1>
             <p>Venció o está incompleto. Escríbanos por WhatsApp y le enviamos uno nuevo.</p>
+        {{-- Lo del precio al momento (CotizarDomicilio): antes que «cerrado», porque después de cobrar (o de elegir la
+             oficina) el paquete ya no se marca --}}
+        @elseif ($resultado === 'cobro_enviado')
+            <h1>¡Listo! Le enviamos el QR para pagar</h1>
+            <p class="ubi-listo">✓ Lo tiene en su WhatsApp, con el total a pagar.</p>
+            <p>Pague con ese QR y envíenos el comprobante por el mismo chat. Al confirmar el pago le diremos qué día se lo llevamos.</p>
+        @elseif ($resultado === 'cobro_sin_enviar' || $resultado === 'coordinar')
+            <h1>¡Listo! Guardamos su lugar de entrega</h1>
+            <p>{{ $resultado === 'coordinar' ? 'Ese lugar queda fuera de nuestras zonas de entrega: le escribiremos por WhatsApp para coordinar.' : 'En un momento le enviaremos por WhatsApp el QR para pagar.' }}</p>
+        @elseif ($resultado === 'sin_costo')
+            <h1>¡Listo! Su entrega ya está confirmada</h1>
+            <p>No tiene nada que pagar. Le avisaremos por WhatsApp qué día se lo llevamos.</p>
+        @elseif ($resultado === 'oficina')
+            <h1>Lo esperamos en la oficina</h1>
+            <p>Puede recoger su paquete en {{ config('encarbox.sitio.direccion') }}, {{ config('encarbox.sitio.horario') }}. Solo diga su número de paquete y su celular.</p>
         @elseif ($modo === 'cerrado')
             <h1>Su lugar de entrega ya está guardado</h1>
             <p>Ya le enviamos el costo de la entrega, o su paquete ya no espera en la oficina. Si necesita cambiar el lugar, escríbanos por WhatsApp.</p>
@@ -77,18 +96,21 @@
                 <p class="ubi-listo">✓ También se lo confirmamos en su WhatsApp, con el lugar marcado.</p>
             @endif
             <p>Antes de la entrega le confirmaremos el costo por WhatsApp. Si se equivocó, puede mover el punto y guardarlo otra vez.</p>
-            @if ($demoWhatsapp !== [])
-                <div class="ubi-demo">
-                    <p class="ubi-demo__titulo">Demo · Esto le llegaría por WhatsApp</p>
-                    @foreach ($demoWhatsapp as $texto)
-                        <p class="ubi-demo__mensaje">{!! nl2br(e($texto)) !!}</p>
-                    @endforeach
-                </div>
-            @endif
         @else
             <h1>¿Dónde le llevamos su paquete?</h1>
-            <p>Mueva el punto hasta su casa o toque «Usar mi ubicación». Después escriba una referencia y confirme.</p>
+            <p>Mueva el punto hasta su casa o toque «Usar mi ubicación»: verá al momento cuánto cuesta llevárselo. Si le conviene, escriba una referencia y confirme.</p>
         @endif
+
+        {{-- En la demo, lo que le llegaría por WhatsApp (sea cual sea el resultado) --}}
+        @if ($demoWhatsapp !== [])
+            <div class="ubi-demo">
+                <p class="ubi-demo__titulo">Demo · Esto le llegaría por WhatsApp</p>
+                @foreach ($demoWhatsapp as $texto)
+                    <p class="ubi-demo__mensaje">{!! nl2br(e($texto)) !!}</p>
+                @endforeach
+            </div>
+        @endif
+
     </div>
 </section>
 
@@ -116,6 +138,13 @@
                 <p class="seg-campo__error ubi-error" role="alert">{{ $message }}</p>
             @enderror
 
+            {{-- El precio al momento (CotizarDomicilio): lo llena el guion al mover el punto --}}
+            <div class="ubi-precio" data-ubi-precio aria-live="polite" hidden>
+                <p class="ubi-precio__rotulo">Costo de la entrega</p>
+                <p class="ubi-precio__monto" data-ubi-precio-monto>…</p>
+                <p class="ubi-precio__detalle" data-ubi-precio-detalle></p>
+            </div>
+
             <div class="seg-campo">
                 <label for="ubi-referencia">Referencia del lugar</label>
                 <textarea id="ubi-referencia" name="referencia" rows="3" maxlength="{{ \App\Services\MarcarUbicacion::LARGO_REFERENCIA }}"
@@ -126,10 +155,12 @@
                 @enderror
             </div>
 
-            <button type="submit" class="boton ubi-confirmar" data-ubi-confirmar>
-                {{ $punto ? 'Guardar el lugar' : 'Confirmar el lugar' }}
+            <button type="submit" class="boton ubi-confirmar" data-ubi-confirmar>Confirmar la entrega</button>
+            {{-- Si no le conviene el precio: lo recoge en la oficina y el domicilio se cancela --}}
+            <button type="submit" name="accion" value="oficina" class="boton boton--borde ubi-oficina" formnovalidate data-ubi-oficina>
+                Mejor lo recojo en la oficina
             </button>
-            <p class="ubi-nota">Solo lo usamos para llevarle su paquete.</p>
+            <p class="ubi-nota">Al confirmar le enviamos por WhatsApp el QR para pagar. Su lugar solo lo usamos para llevarle su paquete.</p>
         </form>
     </div>
 </section>

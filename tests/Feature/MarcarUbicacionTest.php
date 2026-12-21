@@ -14,6 +14,10 @@ use Tests\TestCase;
 /**
  * Marcar en el mapa dónde recibir el paquete (4 de diciembre, a pedido de Franz: muchos clientes no lograban mandar
  * su ubicación por WhatsApp). App\Services\MarcarUbicacion y UbicacionClienteController.
+ *
+ * Desde el 21 de diciembre, como Yango (App\Services\CotizarDomicilio, a pedido de Franz): «Quiero domicilio» manda el
+ * mapa, el cliente ve el precio al momento y «Confirmar» cobra solo y le manda el QR. El precio, la cancelación y lo
+ * que no tiene precio se prueban en CotizarDomicilioTest.
  */
 class MarcarUbicacionTest extends TestCase
 {
@@ -36,8 +40,18 @@ class MarcarUbicacionTest extends TestCase
 
         $enviados = 0;
         Http::fake(['graph.facebook.com/*' => function () use (&$enviados) {
-            return Http::response(['messages' => [['id' => 'wamid.salida.' . (++$enviados)]]]);
+            return Http::response(['messages' => [['id' => 'wamid.salida.' . (++$enviados), 'media' => 'm1'], ['id' => 'x']], 'id' => 'media.' . $enviados]);
         }]);
+
+        // El QR de cobro cargado: el cobro automático lo manda (CotizarDomicilio)
+        \Illuminate\Support\Facades\Storage::fake('local');
+        \App\Services\QrCobro::guardar(\Illuminate\Http\UploadedFile::fake()->image('qr.png', 400, 400), Carbon::now()->addMonths(3), 'Socio');
+    }
+
+    /** El cliente escribió hace poco: WhatsApp deja responderle gratis (lo normal: acaba de tocar «Quiero domicilio»). */
+    private function escribioHacePoco(): void
+    {
+        WhatsappMensaje::create(['direccion' => 'entrante', 'telefono' => self::CLIENTE, 'tipo' => 'text', 'contenido' => 'Hola', 'wamid' => 'wamid.e' . uniqid()]);
     }
 
     protected function tearDown(): void
@@ -76,7 +90,7 @@ class MarcarUbicacionTest extends TestCase
         return (string) parse_url($url, PHP_URL_PATH) . '?' . parse_url($url, PHP_URL_QUERY);
     }
 
-    public function test_al_pedir_la_ubicacion_llega_tambien_marcar_en_el_mapa(): void
+    public function test_al_pedir_domicilio_llega_el_mapa_con_el_precio(): void
     {
         $paquete = $this->paqueteDelCliente();
 
@@ -85,11 +99,12 @@ class MarcarUbicacionTest extends TestCase
         $boton = WhatsappMensaje::where('direccion', 'saliente')->where('payload->interactive->type', 'cta_url')->latest('id')->first();
         $this->assertNotNull($boton);
         $parametros = $boton->payload['interactive']['action']['parameters'];
-        $this->assertSame('Marcar en el mapa', $parametros['display_text']);
+        $this->assertSame('Ver el costo y pedir', $parametros['display_text']);
         $this->assertStringContainsString('/ubicacion/' . $paquete->codigo . '?expires=', $parametros['url']);
+        $this->assertStringContainsString('verá al momento cuánto cuesta', (string) $boton->contenido);
 
-        // Y el pedido de la ubicación de WhatsApp sigue saliendo antes
-        $this->assertTrue(WhatsappMensaje::where('payload->interactive->type', 'location_request_message')->exists());
+        // Desde el 21 de diciembre ya no se le pide la ubicación de WhatsApp: el mapa es el camino
+        $this->assertFalse(WhatsappMensaje::where('payload->interactive->type', 'location_request_message')->exists());
 
         $this->get((string) parse_url($parametros['url'], PHP_URL_PATH) . '?' . parse_url($parametros['url'], PHP_URL_QUERY))
             ->assertOk()
@@ -116,18 +131,21 @@ class MarcarUbicacionTest extends TestCase
         $this->assertSame('esperando_ubicacion', $paquete->fresh()->domicilio_estado);
     }
 
-    public function test_marcar_el_lugar_pide_el_domicilio_como_por_whatsapp(): void
+    public function test_confirmar_guarda_el_lugar_cobra_solo_y_le_manda_el_qr(): void
     {
         $paquete = $this->paqueteDelCliente(['domicilio_estado' => 'esperando_ubicacion']);
-        // Escribió hace poco: la confirmación por WhatsApp sale gratis
-        WhatsappMensaje::create(['direccion' => 'entrante', 'telefono' => self::CLIENTE, 'tipo' => 'text', 'contenido' => 'Hola', 'wamid' => 'wamid.e1']);
+        $this->escribioHacePoco();
         $enlace = $this->enlace($paquete);
 
         $this->post($enlace, ['lat' => '-17.4012345', 'lng' => '-66.1598765', 'referencia' => '  Casa de dos pisos,   portón negro '])
             ->assertRedirect($enlace);
 
+        // Cobrado con el precio del sistema (el primer tramo, Bs 15, más Bs 3 de almacenaje) y el QR enviado
         $p = $paquete->fresh();
-        $this->assertSame('solicitado', $p->domicilio_estado);
+        $this->assertSame('esperando_pago', $p->domicilio_estado);
+        $this->assertSame(15.0, (float) $p->domicilio_monto);
+        $this->assertSame(18.0, \App\Services\CobroDomicilio::total($p));
+        $this->assertNotNull($p->domicilio_cobro_enviado_at);
         $this->assertTrue((bool) $p->domicilio);
         $this->assertEqualsWithDelta(-17.4012345, (float) $p->domicilio_lat, 0.0000001);
         $this->assertEqualsWithDelta(-66.1598765, (float) $p->domicilio_lng, 0.0000001);
@@ -135,46 +153,43 @@ class MarcarUbicacionTest extends TestCase
         $this->assertStringContainsString('Marcó el lugar en el mapa', $p->domicilio_direccion);
         $this->assertNotNull($p->domicilio_fecha);
 
-        // Se lo confirmamos por WhatsApp: el texto con su referencia y, abajo, el pin del lugar que marcó
-        $salientes = WhatsappMensaje::where('direccion', 'saliente')->orderBy('id')->get();
-        $texto = $salientes->firstWhere('tipo', 'text');
-        $this->assertStringContainsString('recibimos el lugar donde quiere recibir su paquete ' . $paquete->codigo, (string) $texto->contenido);
-        $this->assertStringContainsString('Referencia: Casa de dos pisos, portón negro', (string) $texto->contenido);
-        $pin = $salientes->firstWhere('tipo', 'location');
-        $this->assertNotNull($pin);
-        $this->assertSame('Lugar de entrega', $pin->payload['location']['name']);
-        $this->assertEqualsWithDelta(-17.4012345, $pin->payload['location']['latitude'], 0.0000001);
+        // Le llegó el QR con el total (solo el total, sin el detalle)
+        $qr = WhatsappMensaje::where('direccion', 'saliente')->where('tipo', 'image')->sole();
+        $this->assertStringContainsString('Bs 18', (string) $qr->contenido);
 
-        $this->get($enlace)->assertOk()->assertSee('Guardamos su lugar de entrega')
-            ->assertSee('También se lo confirmamos en su WhatsApp');
+        // La página ya no deja cambiarlo: le dice que pague con el QR
+        $this->get($enlace)->assertOk()->assertSee('Le enviamos el QR para pagar');
+        $this->get($enlace)->assertOk()->assertSee('Su lugar de entrega ya está guardado');
     }
 
-    public function test_sin_escribir_hace_24_horas_no_se_le_promete_el_whatsapp(): void
+    public function test_sin_escribir_hace_24_horas_queda_cobrado_para_mandarlo_a_mano(): void
     {
         $paquete = $this->paqueteDelCliente(['domicilio_estado' => 'esperando_ubicacion']);
         $enlace = $this->enlace($paquete);
 
         $this->post($enlace, ['lat' => -17.40, 'lng' => -66.16, 'referencia' => 'Portón negro'])->assertRedirect($enlace);
 
-        $this->assertSame('solicitado', $paquete->fresh()->domicilio_estado);
+        // Cobrado, pero el QR no sale (WhatsApp no deja escribirle): el mapa del personal dice «Falta enviarle el cobro»
+        $p = $paquete->fresh();
+        $this->assertSame('esperando_pago', $p->domicilio_estado);
+        $this->assertNull($p->domicilio_cobro_enviado_at);
         $this->assertSame(0, WhatsappMensaje::where('direccion', 'saliente')->count(), 'fuera de las 24 horas no sale nada');
-        $this->get($enlace)->assertOk()->assertSee('Guardamos su lugar de entrega')
-            ->assertDontSee('También se lo confirmamos en su WhatsApp');
+        $this->get($enlace)->assertOk()->assertSee('En un momento le enviaremos por WhatsApp el QR para pagar');
     }
 
     public function test_en_la_demo_la_pagina_muestra_lo_que_le_llegaria(): void
     {
         config(['encarbox.demo' => true]);
         $paquete = $this->paqueteDelCliente(['domicilio_estado' => 'esperando_ubicacion']);
-        WhatsappMensaje::create(['direccion' => 'entrante', 'telefono' => self::CLIENTE, 'tipo' => 'text', 'contenido' => 'Hola', 'wamid' => 'wamid.e1']);
+        $this->escribioHacePoco();
         $enlace = $this->enlace($paquete);
 
         $this->post($enlace, ['lat' => -17.40, 'lng' => -66.16, 'referencia' => 'Portón negro']);
 
+        // Lo que le llegaría: el QR con el total
         $this->get($enlace)->assertOk()
             ->assertSee('Demo · Esto le llegaría por WhatsApp')
-            ->assertSee('recibimos el lugar donde quiere recibir su paquete')
-            ->assertSee('[Ubicación en el mapa: Lugar de entrega, Portón negro]', false);
+            ->assertSee('Bs 18');
     }
 
     public function test_usa_el_mapa_de_mapbox_si_esta_en_uso_y_cuenta_la_carga(): void
@@ -200,23 +215,30 @@ class MarcarUbicacionTest extends TestCase
         $this->assertSame(1, UsoMapas::hoy(UsoMapas::MAPBOX));
     }
 
-    public function test_lo_puede_corregir_mientras_no_le_cobraron(): void
+    public function test_un_pedido_por_cobrar_se_corrige_y_se_confirma_en_el_mapa(): void
     {
-        $paquete = $this->paqueteDelCliente(['domicilio_estado' => 'esperando_ubicacion']);
+        // Lo pidió mandando su ubicación por WhatsApp (sigue sirviendo): espera que el personal le cobre
+        $paquete = $this->paqueteDelCliente([
+            'domicilio' => true, 'domicilio_estado' => 'solicitado', 'domicilio_lat' => -17.40, 'domicilio_lng' => -66.16,
+            'domicilio_direccion' => 'Referencia del cliente: Portón negro',
+        ]);
+        $this->escribioHacePoco();
         $enlace = $this->enlace($paquete);
 
-        $this->post($enlace, ['lat' => -17.40, 'lng' => -66.16, 'referencia' => 'Portón negro']);
-        $this->post($enlace, ['lat' => -17.41, 'lng' => -66.17, 'referencia' => 'Portón verde, al lado de la farmacia']);
+        // La página trae lo guardado
+        $this->get($enlace)->assertOk()->assertSee('Portón negro')->assertSee('"punto":{"lat":-17.4', false);
 
+        // Confirma en otro lugar: queda solo la referencia de ahora, y cobrado
+        $this->post($enlace, ['lat' => -17.41, 'lng' => -66.17, 'referencia' => 'Portón verde, al lado de la farmacia']);
         $p = $paquete->fresh();
-        $this->assertSame('solicitado', $p->domicilio_estado);
+        $this->assertSame('esperando_pago', $p->domicilio_estado);
         $this->assertEqualsWithDelta(-17.41, (float) $p->domicilio_lat, 0.0000001);
         $this->assertSame(1, substr_count($p->domicilio_direccion, 'Referencia del cliente:'), 'queda solo la de ahora');
-        $this->assertStringContainsString('Portón verde', $p->domicilio_direccion);
         $this->assertSame('Portón verde, al lado de la farmacia', MarcarUbicacion::referencia($p));
 
-        // La página trae lo guardado para corregirlo
-        $this->get($enlace)->assertOk()->assertSee('Portón verde, al lado de la farmacia')->assertSee('Guardar el lugar');
+        // Cobrado, ya no se cambia por la página
+        $this->post($enlace, ['lat' => -17.42, 'lng' => -66.18, 'referencia' => 'Otro lugar']);
+        $this->assertEqualsWithDelta(-17.41, (float) $paquete->fresh()->domicilio_lat, 0.0000001);
     }
 
     public function test_con_el_cobro_enviado_ya_no_se_cambia(): void

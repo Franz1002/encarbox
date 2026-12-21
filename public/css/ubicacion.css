@@ -161,3 +161,74 @@
     font-size: 0.95rem;
     line-height: 1.4;
 }
+
+/*
+ * El precio al momento, como Yango (21 de diciembre: App\Services\CotizarDomicilio). Grande y a la vista, entre el mapa
+ * y la referencia; «Calculando…» mientras pregunta, y en gris lo que no tiene precio.
+ */
+.ubi-precio {
+    margin: 4px 0 18px;
+    padding: 14px 16px;
+    border: 2px solid var(--tinta);
+    border-radius: 14px;
+    background: var(--papel);
+    color: var(--tinta);
+    text-align: center;
+}
+
+.ubi-precio[hidden] {
+    display: none;
+}
+
+.ubi-precio__rotulo {
+    margin: 0;
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: var(--tinta-2);
+}
+
+.ubi-precio__monto {
+    margin: 2px 0;
+    font-size: 2.2rem;
+    font-weight: 800;
+    line-height: 1.1;
+}
+
+.ubi-precio__detalle {
+    margin: 0;
+    font-size: 0.95rem;
+    color: var(--tinta-2);
+}
+
+.ubi-precio--sin {
+    border-color: var(--linea);
+}
+
+.ubi-precio--sin .ubi-precio__monto {
+    font-size: 1.15rem;
+    font-weight: 700;
+}
+
+/* «Mejor lo recojo en la oficina», debajo de «Confirmar», del mismo ancho. Con el color de la tinta: el borde de los
+   botones del sitio es blanco (va sobre el azul), y aquí, sobre blanco, no se veía */
+.ubi-oficina {
+    width: 100%;
+    margin-top: 10px;
+    justify-content: center;
+    min-height: 50px;
+    border: 2px solid var(--tinta);
+    background: transparent;
+    color: var(--tinta);
+}
+
+.ubi-oficina:hover,
+.ubi-oficina:focus-visible {
+    background: var(--papel);
+    color: var(--tinta);
+}
+
+/* La ruta desde la oficina, dibujada en el mapa */
+.ubi-ruta {
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}

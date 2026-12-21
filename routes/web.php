@@ -83,9 +83,11 @@ Route::get('/ubicacion/{codigo}', [\App\Http\Controllers\UbicacionClienteControl
     ->where('codigo', '[A-Za-z0-9-]{6,12}')
     ->middleware('throttle:30,1,ubicacion')
     ->name('ubicacion.marcar');
+// También el precio mientras mueve el punto (accion=precio, 21 de diciembre: CotizarDomicilio). La página lo pide recién
+// cuando deja de moverlo: 40 por minuto alcanza de sobra y frena a quien lo use para gastar rutas
 Route::post('/ubicacion/{codigo}', [\App\Http\Controllers\UbicacionClienteController::class, 'guardar'])
     ->where('codigo', '[A-Za-z0-9-]{6,12}')
-    ->middleware('throttle:10,1,ubicacion-guardar')
+    ->middleware('throttle:40,1,ubicacion-guardar')
     ->name('ubicacion.guardar');
 
 // La página privada de cada vendedor (VendedorController): sus paquetes de los últimos 30 días, con el enlace fijo

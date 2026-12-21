@@ -67,6 +67,16 @@ final class Respuestas
      * Va justo después del pedido de la ubicación, con el botón «Marcar en el mapa» (App\Services\MarcarUbicacion):
      * para quien no logra compartirla desde WhatsApp.
      */
+    /**
+     * Al tocar «Quiero domicilio» (21 de diciembre, como Yango: App\Services\CotizarDomicilio). Va con el botón
+     * «Ver el costo y pedir», que abre el mapa: ahí ve el costo al momento y decide.
+     */
+    public static function cotizarEnMapa(string $codigo): string
+    {
+        return "Con gusto se lo llevamos. Toque «Ver el costo y pedir» y marque en el mapa dónde quiere recibir su paquete{$codigo}: "
+            . 'verá al momento cuánto cuesta. Si le conviene, confirma y le enviamos el QR para pagar; si no, puede recogerlo en nuestra oficina.';
+    }
+
     public static function marcarEnMapa(): string
     {
         return 'Si no puede compartir su ubicación, toque «Marcar en el mapa»: ahí mueve el punto hasta su casa '
