@@ -32,6 +32,12 @@ return [
         // Desde el 9 de diciembre, la de un pedido de la tienda a domicilio (PlantillasNuevas::AVISO_DOMICILIO): pide la
         // ubicación de una vez. Se usa sola cuando Meta la aprueba; mientras tanto, el aviso de siempre. Vacía, nunca
         'aviso_domicilio' => env('WA_PLANTILLA_AVISO_DOMICILIO', 'aviso_paquete_domicilio_v1'),
+        // Desde el 21 de diciembre (5a), las de cada sucursal (PlantillasNuevas::DE_SUCURSAL): la dirección, el horario y
+        // el celular de consultas de la sucursal del paquete. Cada una se usa sola cuando Meta la aprueba; mientras tanto,
+        // las de arriba. Vacía, nunca
+        'aviso_imagen_sucursal' => env('WA_PLANTILLA_AVISO_IMAGEN_SUCURSAL', 'aviso_paquete_imagen_v4'),
+        'aviso_texto_sucursal' => env('WA_PLANTILLA_AVISO_TEXTO_SUCURSAL', 'aviso_paquete_texto_v3'),
+        'aviso_domicilio_sucursal' => env('WA_PLANTILLA_AVISO_DOMICILIO_SUCURSAL', 'aviso_paquete_domicilio_v2'),
         // Comprobante para el remitente: encabezado con PDF y las variables
         // nombre_remitente, cantidad_paquetes y numero_recibo
         'comprobante_remitente' => env('WA_PLANTILLA_COMPROBANTE', 'comprobante_remitente'),

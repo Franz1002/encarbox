@@ -68,7 +68,8 @@ class CrearPlantillasTest extends TestCase
             ->filter(fn (Request $r): bool => $r->method() === 'POST' && str_ends_with((string) parse_url($r->url(), PHP_URL_PATH), '/message_templates'))
             ->keyBy(fn (Request $r): string => $r['name']);
 
-        $this->assertSame([PlantillasNuevas::AVISO_PDF, PlantillasNuevas::AVISO_TEXTO, PlantillasNuevas::AVISO_IMAGEN, PlantillasNuevas::AVISO_DOMICILIO], $creadas->keys()->all());
+        // Desde el 21 de diciembre, también las de cada sucursal (PlantillasSucursalTest)
+        $this->assertSame(PlantillasNuevas::TODAS, $creadas->keys()->all());
 
         $pdf = $creadas[PlantillasNuevas::AVISO_PDF];
         $this->assertSame('UTILITY', $pdf['category']);
@@ -114,6 +115,7 @@ class CrearPlantillasTest extends TestCase
         $this->existentes = [
             ['name' => PlantillasNuevas::AVISO_PDF, 'status' => 'PENDING'],
             ['name' => PlantillasNuevas::AVISO_IMAGEN, 'status' => 'APPROVED'],
+            ['name' => PlantillasNuevas::AVISO_IMAGEN_SUCURSAL, 'status' => 'PENDING'],
         ];
 
         $this->artisan('whatsapp:crear-plantillas')
@@ -138,7 +140,7 @@ class CrearPlantillasTest extends TestCase
     public function test_solo_mostrar_no_crea_nada(): void
     {
         $this->artisan('whatsapp:crear-plantillas --solo-mostrar')
-            ->expectsOutputToContain('toque «Enviar mi ubicación». Le diremos cuánto cuesta la entrega antes de confirmar.')
+            ->expectsOutputToContain('Toque «Ver el costo y pedir» y vea en el mapa cuánto cuesta antes de confirmar.')
             ->expectsOutputToContain('No se creó nada (--solo-mostrar).')
             ->assertSuccessful();
 

@@ -142,7 +142,7 @@ class AvisoPlantillasNuevasTest extends TestCase
 
         // Las mismas variables que la de antes, así el envío no cambia; y sin «código», que Meta rechaza
         preg_match_all('/\{\{(\w+)\}\}/', PlantillasNuevas::CUERPO_IMAGEN, $variables);
-        $this->assertEqualsCanonicalizing(array_keys(PlantillasNuevas::EJEMPLOS), $variables[1]);
+        $this->assertEqualsCanonicalizing(['nombre_destinatario', 'nombre_remitente', 'numero_paquete', 'almacenaje', 'horario'], $variables[1]);
         $this->assertStringNotContainsStringIgnoringCase('código', PlantillasNuevas::CUERPO_IMAGEN);
     }
 
@@ -229,7 +229,8 @@ class AvisoPlantillasNuevasTest extends TestCase
     public function test_lo_que_salio_con_las_de_antes_sigue_siendo_un_aviso(): void
     {
         $this->assertSame(
-            ['aviso_paquete_domicilio_v1', 'aviso_paquete_imagen_v3', 'aviso_paquete_pdf_v2', 'aviso_paquete_texto_v2', 'aviso_paquete_con_pdf', 'aviso_paquete_destinatario'],
+            // Las de cada sucursal (21 de diciembre) primero
+            ['aviso_paquete_domicilio_v2', 'aviso_paquete_imagen_v4', 'aviso_paquete_texto_v3', 'aviso_paquete_domicilio_v1', 'aviso_paquete_imagen_v3', 'aviso_paquete_pdf_v2', 'aviso_paquete_texto_v2', 'aviso_paquete_con_pdf', 'aviso_paquete_destinatario'],
             AvisoDestinatario::plantillas(),
         );
 

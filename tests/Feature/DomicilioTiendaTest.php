@@ -38,6 +38,9 @@ class DomicilioTiendaTest extends TestCase
 
     private int $mensajes = 0;
 
+    /** Otras plantillas que Meta dice que aprobó. */
+    private array $tambien = [];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -57,7 +60,7 @@ class DomicilioTiendaTest extends TestCase
 
             if (str_ends_with($ruta, '/message_templates')) {
                 return Http::response(['data' => $this->estadoPlantilla === null ? []
-                    : [['name' => PlantillasNuevas::AVISO_DOMICILIO, 'status' => $this->estadoPlantilla]]]);
+                    : [['name' => PlantillasNuevas::AVISO_DOMICILIO, 'status' => $this->estadoPlantilla], ...array_map(fn (string $n): array => ['name' => $n, 'status' => 'APPROVED'], $this->tambien)]]);
             }
 
             if (str_ends_with($ruta, '/media')) {
@@ -170,6 +173,20 @@ class DomicilioTiendaTest extends TestCase
         // Cuenta como el aviso: no sale como «no salió» ni se manda dos veces
         $this->assertContains(PlantillasNuevas::AVISO_DOMICILIO, AvisoDestinatario::plantillas());
         $this->assertSame(PlantillasNuevas::AVISO_DOMICILIO, WhatsappMensaje::where('direccion', 'saliente')->value('plantilla'));
+    }
+
+    public function test_con_la_de_la_sucursal_aprobada_sale_esa_con_la_direccion(): void
+    {
+        $this->tambien = [PlantillasNuevas::AVISO_DOMICILIO_SUCURSAL];
+        $paquete = $this->registrado();
+
+        app(AvisosWhatsapp::class)->avisarDestinatario($paquete);
+
+        $plantilla = $this->plantillaEnviada();
+        $this->assertSame(PlantillasNuevas::AVISO_DOMICILIO_SUCURSAL, $plantilla['name']);
+        $cuerpo = collect($plantilla['components'])->firstWhere('type', 'body');
+        $this->assertSame(['nombre_destinatario', 'nombre_remitente', 'numero_paquete', 'horario', 'direccion', 'consultas'], array_column($cuerpo['parameters'], 'parameter_name'));
+        $this->assertSame("DOMICILIO:{$paquete->id}", collect($plantilla['components'])->where('type', 'button')->first()['parameters'][0]['payload']);
     }
 
     public function test_mientras_meta_no_la_aprueba_sale_el_aviso_de_siempre(): void

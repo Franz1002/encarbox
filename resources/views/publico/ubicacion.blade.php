@@ -77,7 +77,11 @@
             <p>No tiene nada que pagar. Le avisaremos por WhatsApp qué día se lo llevamos.</p>
         @elseif ($resultado === 'oficina')
             <h1>Lo esperamos en la oficina</h1>
-            <p>Puede recoger su paquete en {{ config('encarbox.sitio.direccion') }}, {{ config('encarbox.sitio.horario') }}. Solo diga su número de paquete y su celular.</p>
+            {{-- La dirección y el horario de la sucursal del paquete (21 de diciembre) --}}
+            @php
+                [$direccionOficina, $horarioOficina] = \App\Services\Sucursales::conDatosDe($paquete->sucursal_id ?? null, fn (): array => [config('encarbox.sitio.direccion'), config('encarbox.sitio.horario')]);
+            @endphp
+            <p>Puede recoger su paquete en {{ $direccionOficina }}, {{ $horarioOficina }}. Solo diga su número de paquete y su celular.</p>
         @elseif ($modo === 'cerrado')
             <h1>Su lugar de entrega ya está guardado</h1>
             <p>Ya le enviamos el costo de la entrega, o su paquete ya no espera en la oficina. Si necesita cambiar el lugar, escríbanos por WhatsApp.</p>

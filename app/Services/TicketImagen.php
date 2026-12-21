@@ -181,8 +181,9 @@ final class TicketImagen
         self::rectangulo($imagen, 56, 566, 1088, 206, 28, self::VERDE, 0.14);
         self::rectangulo($imagen, 56, 566, 1088, 8, 4, self::VERDE);
 
-        self::texto($imagen, '¿Prefiere no venir?', 'Fuerte', 44, self::BLANCO, 96, 650);
-        self::texto($imagen, 'Se lo llevamos a su casa.', 'Fuerte', 44, self::VERDE, 96, 708);
+        self::texto($imagen, '¿Prefiere no venir?', 'Fuerte', 38, self::BLANCO, 96, 650);
+        // A donde esté, no solo a su casa (21 de diciembre, lo pidió Franz): en 38 y no 44, para que no llegue al botón
+        self::texto($imagen, 'Se lo llevamos a donde esté.', 'Fuerte', 38, self::VERDE, 96, 708);
 
         self::rectangulo($imagen, 728, 604, 380, 76, 38, self::VERDE);
         self::textoCentrado($imagen, 'Quiero domicilio', 'Fuerte', 32, self::AZUL, 728 + 190, 654, 340);

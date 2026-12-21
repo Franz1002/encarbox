@@ -40,10 +40,27 @@ final class PlantillasNuevas
      */
     public const AVISO_DOMICILIO = 'aviso_paquete_domicilio_v1';
 
+    /**
+     * Las de cada sucursal (5a, 21 de diciembre, a pedido de Franz, para Quillacollo): la dirección, el horario y el
+     * celular de consultas como variables ({{direccion}}, {{horario}} y {{consultas}}), que el sistema llena con los de
+     * la sucursal del paquete (Sucursales::conDatosDe). Una sola plantilla para todas: las plantillas son de la cuenta de
+     * Meta, no del número, así que el número de Quillacollo usa las mismas. El texto del domicilio, como Yango: ve en el
+     * mapa cuánto cuesta llevárselo a donde esté (Franz: «no solo casa»). El pie ya no lleva el número (Meta no deja
+     * variables en el pie): va al final del texto. Imagen, texto y tienda (sin una del PDF): si la imagen falla, sale la
+     * de texto. Se usan solas cuando Meta las aprueba (aprobada); hasta entonces, las de arriba.
+     */
+    public const AVISO_IMAGEN_SUCURSAL = 'aviso_paquete_imagen_v4';
+
+    public const AVISO_TEXTO_SUCURSAL = 'aviso_paquete_texto_v3';
+
+    public const AVISO_DOMICILIO_SUCURSAL = 'aviso_paquete_domicilio_v2';
+
     /** Cada cuánto se le vuelve a preguntar a Meta si ya la aprobó (con la aprobada, menos seguido). */
     private const HORAS_SIN_APROBAR = 1;
 
     private const HORAS_APROBADA = 6;
+
+    private const CLAVE_ESTADOS = 'whatsapp.plantillas.estados';
 
     public const IDIOMA = 'es';
 
@@ -53,10 +70,16 @@ final class PlantillasNuevas
     /** Los de la del domicilio de la tienda: las mismas acciones (ACCIONES), en el mismo orden. */
     public const BOTONES_DOMICILIO = ['Enviar mi ubicación', 'Prefiero recogerlo', 'No deseo avisos'];
 
+    /** Los de la del domicilio de la tienda por sucursal: el primero abre el mapa con el precio, como «Quiero domicilio». */
+    public const BOTONES_DOMICILIO_SUCURSAL = ['Ver el costo y pedir', 'Prefiero recogerlo', 'No deseo avisos'];
+
     /** La acción de cada botón, en el mismo orden (ProcesadorWebhook::responderBoton). */
     public const ACCIONES = ['DOMICILIO', 'OFICINA', 'BAJA'];
 
     public const PIE = 'Encarbox · Consultas: WhatsApp 62208746';
+
+    /** El de las de cada sucursal: sin el número, que cambia por sucursal y va en el texto. */
+    public const PIE_SUCURSAL = 'Encarbox · Custodia de encomiendas';
 
     public const CUERPO = "Hola, {{nombre_destinatario}}. {{nombre_remitente}} le envió un paquete y ya lo tenemos en Encarbox.\n\n"
         . "Número de paquete: {{numero_paquete}}\n"
@@ -83,6 +106,30 @@ final class PlantillasNuevas
 
     public const ENCABEZADO_DOMICILIO = 'Su pedido está en Encarbox';
 
+    /**
+     * Los textos de las de cada sucursal. Ninguno termina con una variable (Meta rechaza una variable al principio o al
+     * final del texto) ni dice «código» (mira "WhatsApp").
+     */
+    public const CUERPO_IMAGEN_SUCURSAL = "Hola, {{nombre_destinatario}}. {{nombre_remitente}} le envió un paquete y ya lo tenemos en Encarbox.\n\n"
+        . "Número de paquete: {{numero_paquete}}\n"
+        . "Almacenaje: {{almacenaje}}.\n\n"
+        . "🚗 ¿Prefiere no venir? Se lo llevamos a donde esté: su casa, su trabajo u otro lugar. Toque «Quiero domicilio» y vea en el mapa cuánto cuesta antes de confirmar.\n\n"
+        . "Si prefiere recogerlo, lo esperamos en {{direccion}}, {{horario}}. Muestre el QR de la imagen o diga su número de paquete y su celular.\n\n"
+        . 'Para consultas, escríbanos al {{consultas}} por WhatsApp.';
+
+    public const CUERPO_TEXTO_SUCURSAL = "Hola, {{nombre_destinatario}}. {{nombre_remitente}} le envió un paquete y ya lo tenemos en Encarbox.\n\n"
+        . "Número de paquete: {{numero_paquete}}\n"
+        . "Almacenaje: {{almacenaje}}.\n\n"
+        . "🚗 ¿Prefiere no venir? Se lo llevamos a donde esté: su casa, su trabajo u otro lugar. Toque «Quiero domicilio» y vea en el mapa cuánto cuesta antes de confirmar.\n\n"
+        . "Si prefiere recogerlo, lo esperamos en {{direccion}}, {{horario}}. Solo diga su número de paquete y su celular.\n\n"
+        . 'Para consultas, escríbanos al {{consultas}} por WhatsApp.';
+
+    public const CUERPO_DOMICILIO_SUCURSAL = "Hola, {{nombre_destinatario}}. Su pedido de {{nombre_remitente}} ya está en Encarbox.\n\n"
+        . "Número de paquete: {{numero_paquete}}\n\n"
+        . "🚗 Se lo llevamos a donde esté: su casa, su trabajo u otro lugar. Toque «Ver el costo y pedir» y vea en el mapa cuánto cuesta antes de confirmar.\n\n"
+        . "Si prefiere recogerlo, lo esperamos en {{direccion}}, {{horario}}. Solo diga su número de paquete y su celular.\n\n"
+        . 'Para consultas, escríbanos al {{consultas}} por WhatsApp.';
+
     /** Los ejemplos de cada variable, que Meta pide para revisarla. */
     public const EJEMPLOS = [
         'nombre_destinatario' => 'María Fernández',
@@ -90,6 +137,8 @@ final class PlantillasNuevas
         'numero_paquete' => 'ENB-K3A7UV',
         'almacenaje' => 'Bs 3 por semana, se paga al recogerlo',
         'horario' => 'de lunes a viernes de 9:00 a 19:00, los sábados de 9:00 a 17:00 y los domingos de 9:00 a 14:00',
+        'direccion' => 'Calle Colombia #235, entre Baptista y España',
+        'consultas' => '62208746',
     ];
 
     public const ENCABEZADO_TEXTO = 'Tiene un paquete en Encarbox';
@@ -120,6 +169,7 @@ final class PlantillasNuevas
             ['type' => 'BUTTONS', 'buttons' => array_map(fn (string $texto): array => ['type' => 'QUICK_REPLY', 'text' => $texto], self::BOTONES)],
         ];
         $resto = [$cuerpo(self::CUERPO), ...$pieYBotones];
+        $pieYBotonesSucursal = [['type' => 'FOOTER', 'text' => self::PIE_SUCURSAL], $pieYBotones[1]];
 
         $base = ['language' => self::IDIOMA, 'category' => 'UTILITY', 'parameter_format' => 'NAMED'];
 
@@ -155,13 +205,56 @@ final class PlantillasNuevas
                     ['type' => 'BUTTONS', 'buttons' => array_map(fn (string $texto): array => ['type' => 'QUICK_REPLY', 'text' => $texto], self::BOTONES_DOMICILIO)],
                 ],
             ],
+            // Las de cada sucursal (5a)
+            self::AVISO_IMAGEN_SUCURSAL => $base + [
+                'name' => self::AVISO_IMAGEN_SUCURSAL,
+                'components' => [
+                    ['type' => 'HEADER', 'format' => 'IMAGE', 'example' => ['header_handle' => [(string) $ejemploImagen]]],
+                    $cuerpo(self::CUERPO_IMAGEN_SUCURSAL),
+                    ...$pieYBotonesSucursal,
+                ],
+            ],
+            self::AVISO_TEXTO_SUCURSAL => $base + [
+                'name' => self::AVISO_TEXTO_SUCURSAL,
+                'components' => [
+                    ['type' => 'HEADER', 'format' => 'TEXT', 'text' => self::ENCABEZADO_TEXTO],
+                    $cuerpo(self::CUERPO_TEXTO_SUCURSAL),
+                    ...$pieYBotonesSucursal,
+                ],
+            ],
+            self::AVISO_DOMICILIO_SUCURSAL => $base + [
+                'name' => self::AVISO_DOMICILIO_SUCURSAL,
+                'components' => [
+                    ['type' => 'HEADER', 'format' => 'TEXT', 'text' => self::ENCABEZADO_DOMICILIO],
+                    $cuerpo(self::CUERPO_DOMICILIO_SUCURSAL),
+                    ['type' => 'FOOTER', 'text' => self::PIE_SUCURSAL],
+                    ['type' => 'BUTTONS', 'buttons' => array_map(fn (string $texto): array => ['type' => 'QUICK_REPLY', 'text' => $texto], self::BOTONES_DOMICILIO_SUCURSAL)],
+                ],
+            ],
         ];
     }
 
     /** ¿Es una de estas? Llevan otras variables y otro orden de botones que las de antes. */
     public static function esNueva(?string $plantilla): bool
     {
-        return in_array($plantilla, [self::AVISO_PDF, self::AVISO_TEXTO, self::AVISO_IMAGEN, self::AVISO_DOMICILIO], true);
+        return in_array($plantilla, [self::AVISO_PDF, self::AVISO_TEXTO, self::AVISO_IMAGEN, self::AVISO_DOMICILIO, ...self::DE_SUCURSAL], true);
+    }
+
+    /** Las de cada sucursal (5a), que llevan además la dirección y el celular de consultas. */
+    public const DE_SUCURSAL = [self::AVISO_IMAGEN_SUCURSAL, self::AVISO_TEXTO_SUCURSAL, self::AVISO_DOMICILIO_SUCURSAL];
+
+    /** Las que crea whatsapp:crear-plantillas, en este orden. */
+    public const TODAS = [self::AVISO_PDF, self::AVISO_TEXTO, self::AVISO_IMAGEN, self::AVISO_DOMICILIO, ...self::DE_SUCURSAL];
+
+    public static function deSucursal(?string $plantilla): bool
+    {
+        return in_array($plantilla, self::DE_SUCURSAL, true);
+    }
+
+    /** ¿Lleva el almacenaje? Las del domicilio de la tienda no: el cobro dice cuánto es todo junto. */
+    public static function llevaAlmacenaje(?string $plantilla): bool
+    {
+        return ! in_array($plantilla, [self::AVISO_DOMICILIO, self::AVISO_DOMICILIO_SUCURSAL], true);
     }
 
     /**
@@ -183,8 +276,18 @@ final class PlantillasNuevas
         }
 
         try {
-            $aprobada = collect(app(CloudApi::class)->plantillasDeMeta())
-                ->contains(fn (array $p): bool => ($p['name'] ?? null) === $nombre && ($p['status'] ?? null) === 'APPROVED');
+            // Una sola pregunta a Meta para todas (desde el 21 de diciembre hay varias por aviso: la de la sucursal y la de
+            // antes): lo que dijo se guarda una hora
+            $estados = Cache::get(self::CLAVE_ESTADOS);
+
+            if (! is_array($estados)) {
+                $estados = collect(app(CloudApi::class)->plantillasDeMeta())
+                    ->mapWithKeys(fn (array $p): array => [(string) ($p['name'] ?? '') => (string) ($p['status'] ?? '')])
+                    ->all();
+                Cache::put(self::CLAVE_ESTADOS, $estados, now()->addHours(self::HORAS_SIN_APROBAR));
+            }
+
+            $aprobada = ($estados[$nombre] ?? null) === 'APPROVED';
         } catch (Throwable $e) {
             Log::warning("WhatsApp: no se pudo preguntar si la plantilla {$nombre} está aprobada: " . mb_substr($e->getMessage(), 0, 160));
             Cache::put($clave, false, now()->addMinutes(10));
@@ -224,6 +327,9 @@ final class PlantillasNuevas
         $cuerpo = match ($plantilla) {
             self::AVISO_IMAGEN => self::CUERPO_IMAGEN,
             self::AVISO_DOMICILIO => self::CUERPO_DOMICILIO,
+            self::AVISO_IMAGEN_SUCURSAL => self::CUERPO_IMAGEN_SUCURSAL,
+            self::AVISO_TEXTO_SUCURSAL => self::CUERPO_TEXTO_SUCURSAL,
+            self::AVISO_DOMICILIO_SUCURSAL => self::CUERPO_DOMICILIO_SUCURSAL,
             default => self::CUERPO,
         };
 

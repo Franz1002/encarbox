@@ -4,6 +4,7 @@ namespace App\Services\WhatsApp;
 
 use App\Models\Package;
 use App\Services\SeguimientoPaquete;
+use App\Services\Sucursales;
 
 /**
  * Lo que el sistema le responde al cliente por WhatsApp mientras pide su domicilio o elige recogerlo en la oficina. Lo
@@ -109,10 +110,13 @@ final class Respuestas
             . 'Vamos a verificar el pago y le confirmaremos la entrega por este medio.';
     }
 
-    /** Dónde y cuándo retirarlo en la oficina, lo de siempre de «Recoger en oficina». */
+    /**
+     * Dónde y cuándo retirarlo en la oficina, lo de siempre de «Recoger en oficina». Desde el 21 de diciembre, con la
+     * dirección, el horario y el mapa de la sucursal del paquete (Sucursales::conDatosDe).
+     */
     public static function oficina(?Package $paquete, string $codigo): string
     {
-        $sitio = config('encarbox.sitio');
+        $sitio = Sucursales::conDatosDe($paquete?->sucursal_id, fn (): array => (array) config('encarbox.sitio'));
 
         return "Perfecto. Puede retirar su paquete{$codigo} en nuestra oficina.\n\n"
             . "Dirección: {$sitio['direccion']}.\n"
