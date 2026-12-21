@@ -76,6 +76,11 @@ class Inventario extends Page
 
     protected function getHeaderActions(): array
     {
+        // Mirando «Todas» con varias sucursales: cada una tiene su mueble (V4, 4d); se elige una arriba
+        if (\App\Services\Sucursales::deLaOficina() === null) {
+            return [];
+        }
+
         return [
             $this->empezarAction(),
             $this->terminarAction(),
@@ -463,7 +468,7 @@ class Inventario extends Page
 
     private function paqueteIncidencia(array $datos): ?Package
     {
-        $paquete = Package::query()->find((int) ($datos['paquete'] ?? 0));
+        $paquete = Package::query()->deLaOficina()->find((int) ($datos['paquete'] ?? 0));
 
         return $paquete !== null && Permisos::puede(Permisos::CASILLEROS) && Permisos::puedeAnotarIncidencia($paquete) ? $paquete : null;
     }
@@ -489,6 +494,10 @@ class Inventario extends Page
 
     protected function getViewData(): array
     {
+        if (\App\Services\Sucursales::deLaOficina() === null) {
+            return ['sinOficina' => true];
+        }
+
         $mirando = $this->mirando();
         $abierto = $mirando === null ? Inventarios::abierto() : null;
         $ver = fn (ModeloInventario $i): array => [

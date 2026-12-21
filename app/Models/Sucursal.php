@@ -35,5 +35,8 @@ class Sucursal extends Model
     {
         // Lo que se cambia en el panel se ve al momento en este pedido; los demás lo leen al arrancar
         static::saved(fn () => Sucursales::olvidar());
+
+        // Una sucursal nueva empieza con el mismo mueble de casilleros que la principal (V4, 4d)
+        static::created(fn (Sucursal $sucursal) => $sucursal->principal ? null : Sucursales::copiarMueble((int) $sucursal->getKey()));
     }
 }

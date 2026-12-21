@@ -97,6 +97,11 @@ class Casilleros extends Page
 
     protected function getHeaderActions(): array
     {
+        // Mirando «Todas» con varias sucursales: cada una tiene su mueble (V4, 4d); se elige una arriba
+        if (\App\Services\Sucursales::deLaOficina() === null) {
+            return [];
+        }
+
         return [
             Action::make('etiquetas')
                 ->label('Etiquetas')
@@ -450,6 +455,10 @@ class Casilleros extends Page
 
     protected function getViewData(): array
     {
+        if (\App\Services\Sucursales::deLaOficina() === null) {
+            return ['sinOficina' => true];
+        }
+
         $config = Mueble::config();
         $estado = Mueble::estado($config);
         $casilleros = collect($estado['casilleros']);
@@ -472,7 +481,7 @@ class Casilleros extends Page
             'config' => $config,
             'filas' => $filas,
             'otros' => $casilleros->where('tipo', Casillero::OTRO)->values()->all(),
-            'fuera' => Package::query()->whereIn('id', array_column($estado['fuera'], 'id'))->orderBy('id')->get(['id', 'codigo', 'ubicacion', 'destinatario_nombre', 'created_at']),
+            'fuera' => Package::query()->deLaOficina()->whereIn('id', array_column($estado['fuera'], 'id'))->orderBy('id')->get(['id', 'codigo', 'ubicacion', 'destinatario_nombre', 'created_at']),
             'resumen' => [
                 'conLugar' => $activos->where('lleno', false)->count(),
                 'libres' => $activos->where('lleno', false)->sum(fn (array $c): int => max(0, (int) $c['capacidad'] - (int) $c['usados'])),
@@ -514,7 +523,7 @@ class Casilleros extends Page
         $codigo = Mueble::normalizar($texto);
         $numero = preg_match('/^(?:#|REF-?)?0*(\d{1,7})$/i', $texto, $m) === 1 ? (int) $m[1] : null;
 
-        return Package::query()
+        return Package::query()->deLaOficina()
             ->where('estado', 'pendiente')
             ->where(function ($q) use ($texto, $codigo, $numero, $casilleros): void {
                 $q->where('codigo', 'like', '%' . $texto . '%')
@@ -557,7 +566,7 @@ class Casilleros extends Page
             return ['casillero' => null, 'esCasillero' => false, 'palabra' => null, 'marcado' => null, 'paquetes' => [], 'puede' => false];
         }
 
-        $paquetes = Package::query()
+        $paquetes = Package::query()->deLaOficina()
             ->whereIn('id', $estado['paquetes'])
             ->with('repartidor:id,name')
             ->orderBy('id')
@@ -689,7 +698,7 @@ class Casilleros extends Page
     /** El paquete de "Cambiar casillero" (por "paquete" => id), solo si se le puede cambiar. */
     private function paqueteDe(array $datos): ?Package
     {
-        $paquete = Package::query()->find((int) ($datos['paquete'] ?? 0));
+        $paquete = Package::query()->deLaOficina()->find((int) ($datos['paquete'] ?? 0));
 
         return $paquete !== null && CambiarCasillero::puede($paquete) ? $paquete : null;
     }

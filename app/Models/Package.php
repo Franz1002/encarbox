@@ -143,6 +143,15 @@ class Package extends Model
         return $codigo;
     }
 
+    /**
+     * Solo los paquetes de la oficina de la que se habla (V4, parte 4d: Sucursales::deLaOficina): lo que ocupa el mueble
+     * de casilleros y lo que se cuenta en el inventario son de una oficina, aunque el general mire «Todas».
+     */
+    public function scopeDeLaOficina(Builder $consulta): Builder
+    {
+        return $consulta->where($consulta->getModel()->qualifyColumn('sucursal_id'), \App\Services\Sucursales::deLaOficina());
+    }
+
     /** Su sucursal (V4): donde se registró y donde se entrega. */
     public function sucursal(): BelongsTo
     {

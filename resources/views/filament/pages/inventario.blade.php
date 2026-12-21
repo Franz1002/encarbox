@@ -3,6 +3,10 @@
      ahora con sus paquetes y la cámara en continuo) y el resumen de uno terminado. Estilos en public/css/inventario.css;
      cada estado dice su palabra o su marca, no solo su color --}}
 <x-filament-panels::page>
+    {{-- Mirando «Todas» con varias sucursales (V4, parte 4d): cada una tiene su mueble y su inventario --}}
+    @if ($sinOficina ?? false)
+        <p>Cada sucursal tiene su propio mueble y su propio inventario. Elige arriba, al lado del buscador, la sucursal que quieres ver.</p>
+    @else
     @php
         // ?v= cambia cada vez que se modifica el archivo, así el navegador no usa una copia vieja
         $v = fn (string $archivo) => asset($archivo) . '?v=' . filemtime(public_path($archivo));
@@ -388,4 +392,5 @@
             @endif
         @endif
     </div>
+    @endif
 </x-filament-panels::page>

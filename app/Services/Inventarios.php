@@ -186,7 +186,7 @@ final class Inventarios
     {
         $casilleros ??= self::casilleros($inventario);
 
-        return Package::query()
+        return Package::query()->deLaOficina()
             ->where('estado', 'pendiente')
             ->orderBy('id')
             ->get(['id', 'codigo', 'destinatario_nombre', 'ubicacion', 'domicilio', 'domicilio_estado', 'bultos', 'created_at'])
@@ -226,8 +226,8 @@ final class Inventarios
         }
 
         $paquete = isset($leido['codigo'])
-            ? Package::query()->where('codigo', $leido['codigo'])->first()
-            : Package::query()->find($leido['referencia']);
+            ? Package::query()->deLaOficina()->where('codigo', $leido['codigo'])->first()
+            : Package::query()->deLaOficina()->find($leido['referencia']);
 
         // Lo leído, como se escribe: «REF-0018» con sus ceros (el talón dice #0018)
         $escrito = isset($leido['referencia']) ? 'REF-' . str_pad((string) $leido['referencia'], 4, '0', STR_PAD_LEFT) : $leido['texto'];
@@ -637,7 +637,7 @@ final class Inventarios
         $resumen = (array) $inventario->resumen;
         $lecturas = $inventario->lecturas()->with(['paquete' => fn ($q) => $q->with('entregadoPor:id,name')])->orderBy('id')->get();
         $faltan = collect($resumen['falta'] ?? []);
-        $paquetes = Package::query()->with('entregadoPor:id,name')->whereIn('id', $faltan->pluck('id'))->get()->keyBy('id');
+        $paquetes = Package::query()->deLaOficina()->with('entregadoPor:id,name')->whereIn('id', $faltan->pluck('id'))->get()->keyBy('id');
 
         return [
             'cuentas' => (array) ($resumen['cuentas'] ?? []),

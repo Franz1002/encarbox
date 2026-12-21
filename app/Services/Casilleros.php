@@ -68,9 +68,26 @@ final class Casilleros
      */
     public static function config(): array
     {
-        $guardado = Ajuste::obtener(self::AJUSTE);
+        $guardado = Ajuste::obtener(self::claveAjuste());
+
+        // Una sucursal que todavía no tiene los suyos empieza con los de la principal (V4, 4d; Franz eligió 1A: «por
+        // defecto como está en Cochabamba, pero que se pueda cambiar»)
+        if (! is_array($guardado) && self::claveAjuste() !== self::AJUSTE) {
+            $guardado = Ajuste::obtener(self::AJUSTE);
+        }
 
         return self::sanear(is_array($guardado) ? $guardado : []);
+    }
+
+    /**
+     * Dónde se guardan los ajustes del mueble de esta oficina (V4, parte 4d): los de la principal siguen en
+     * `casilleros`, como antes; los de otra sucursal, en `casilleros.<número>`.
+     */
+    public static function claveAjuste(): string
+    {
+        $sucursal = Sucursales::deLaOficina();
+
+        return $sucursal === null || $sucursal === Sucursales::idPrincipal() ? self::AJUSTE : self::AJUSTE . '.' . $sucursal;
     }
 
     /**
@@ -124,7 +141,7 @@ final class Casilleros
     public static function guardarConfig(array $nuevos, string $descripcion = 'Cambió los casilleros'): void
     {
         $antes = self::config();
-        Ajuste::guardar(self::AJUSTE, self::sanear(array_replace($antes, array_intersect_key($nuevos, $antes))));
+        Ajuste::guardar(self::claveAjuste(), self::sanear(array_replace($antes, array_intersect_key($nuevos, $antes))));
         $despues = self::config();
 
         $cambios = [];
@@ -265,7 +282,7 @@ final class Casilleros
             })
             ->values();
 
-        $paquetes = Package::query()
+        $paquetes = Package::query()->deLaOficina()
             ->where('estado', 'pendiente')
             ->whereNotNull('ubicacion')
             ->where('ubicacion', '!=', '')
@@ -352,7 +369,7 @@ final class Casilleros
             return [];
         }
 
-        return Package::query()
+        return Package::query()->deLaOficina()
             ->where('estado', 'pendiente')
             ->whereIn('destinatario_telefono', $celulares)
             ->whereNotNull('ubicacion')
@@ -615,7 +632,9 @@ final class Casilleros
         }
 
         try {
-            return Cache::lock(self::CANDADO, 20)->block((int) config('encarbox.casilleros.espera', 8), $hacer);
+            // Uno por oficina: dos sucursales registrando a la vez no se esperan entre sí (el de la principal sigue con
+            // su nombre de siempre, como sus ajustes)
+            return Cache::lock(str_replace(self::AJUSTE, self::CANDADO, self::claveAjuste()), 20)->block((int) config('encarbox.casilleros.espera', 8), $hacer);
         } catch (LockTimeoutException) {
             return $hacer();
         }
@@ -790,7 +809,7 @@ final class Casilleros
         // En el orden del mueble (G1, G2… G10) y no en el de la base, que puede venir por orden alfabético (G1, G10, G2…)
         sort($quitar, SORT_NATURAL);
 
-        $pendientes = Package::query()
+        $pendientes = Package::query()->deLaOficina()
             ->where('estado', 'pendiente')
             ->whereNotNull('ubicacion')
             ->where('ubicacion', '!=', '')
@@ -948,7 +967,7 @@ final class Casilleros
                 }
 
                 // Lo que espera, escrito a mano, pasa a su forma ("b-12" → B12) sin tocar updated_at
-                foreach (Package::query()->where('estado', 'pendiente')->whereNotNull('ubicacion')->get(['id', 'ubicacion']) as $p) {
+                foreach (Package::query()->deLaOficina()->where('estado', 'pendiente')->whereNotNull('ubicacion')->get(['id', 'ubicacion']) as $p) {
                     $codigo = self::normalizar($p->ubicacion);
 
                     if ($codigo !== null && $codigo !== $p->ubicacion && in_array($codigo, $previa['codigos'], true)) {
@@ -957,7 +976,7 @@ final class Casilleros
                 }
             });
 
-            Ajuste::guardar(self::AJUSTE, array_replace($config, $primeraVez ? ['orden_filas' => $orden, 'encendido' => true] : ['orden_filas' => $orden]));
+            Ajuste::guardar(self::claveAjuste(), array_replace($config, $primeraVez ? ['orden_filas' => $orden, 'encendido' => true] : ['orden_filas' => $orden]));
 
             Bitacora::anotar('ajustes', $primeraVez ? 'Armó los casilleros' : 'Cambió el mueble de casilleros', null, array_values(array_filter([
                 Bitacora::dato('Filas', implode(', ', $filas)),
@@ -979,6 +998,15 @@ final class Casilleros
     {
         $casilleros = Casillero::query()->get(['codigo', 'tipo', 'fila', 'columna', 'orden']);
         $base = (array) config('encarbox.casilleros');
+
+        // Una sucursal sin mueble empieza con el de la principal, para cambiarlo a su medida (V4, 4d; Franz eligió 1A)
+        $principal = Sucursales::idPrincipal();
+
+        if ($casilleros->where('tipo', Casillero::CASILLERO)->isEmpty() && $principal !== null && Sucursales::deLaOficina() !== $principal) {
+            $casilleros = Casillero::withoutGlobalScope(Casillero::FILTRO_SUCURSAL)
+                ->where('sucursal_id', $principal)
+                ->get(['codigo', 'tipo', 'fila', 'columna', 'orden']);
+        }
 
         if ($casilleros->where('tipo', Casillero::CASILLERO)->isEmpty()) {
             return ['filas' => $base['filas'] ?? [], 'columnas' => (int) ($base['columnas'] ?? 13), 'otros' => $base['otros'] ?? ['PISO']];
