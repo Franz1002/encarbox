@@ -129,6 +129,9 @@ final class Permisos
      */
     public const VER_RESUMEN = 'ver_resumen';
 
+    /** Administración → Sucursales (V4, 21 de diciembre): la dirección, la ubicación, los celulares y el horario. */
+    public const SUCURSALES = 'sucursales';
+
     private const TABLA = [
         self::REGISTRAR => [self::ADMIN, self::CAJA],
         self::COBRAR => [self::ADMIN, self::CAJA],
@@ -149,6 +152,7 @@ final class Permisos
         self::IMPRESORA => [self::ADMIN, self::CAJA],
         self::CAJA_AHORA => [self::ADMIN, self::CAJA],
         self::VER_RESUMEN => [self::ADMIN, self::CAJA],
+        self::SUCURSALES => [self::ADMIN],
     ];
 
     /** ¿Esta persona (sin decir quién, la de la sesión) puede hacer esto? Una cuenta desactivada, nada. */
