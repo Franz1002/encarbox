@@ -46,10 +46,17 @@ class VendedorController extends Controller
         $paquetes = EnlaceVendedor::paquetes($vendedor);
         PedidosVendedor::olvidarViejosAVeces();
 
+        // «Ver meses anteriores» (21 de diciembre): con ?mes=2026-10, la lista de «Mis paquetes» es la de ese mes. Las
+        // cuentas de arriba y las pestañas siguen siendo las de ahora.
+        $mesElegido = EnlaceVendedor::mesElegido($vendedor, $request->query('mes'));
+
         return $this->privada(response()->view('publico.vendedor', [
             'vendedor' => $vendedor,
             'paquetes' => $paquetes,
             'resumen' => EnlaceVendedor::resumen($paquetes),
+            'mesesAnteriores' => EnlaceVendedor::meses($vendedor),
+            'mesElegido' => $mesElegido,
+            'paquetesDelMes' => $mesElegido ? EnlaceVendedor::paquetesDelMes($vendedor, $mesElegido) : null,
             // Arriba, lo que anota antes de traerlo (App\Services\PedidosVendedor)
             'pedidos' => PedidosVendedor::delVendedor($vendedor),
             // Pedir que pasen por sus pedidos, o cómo va el que pidió (App\Services\PedirRecojo)

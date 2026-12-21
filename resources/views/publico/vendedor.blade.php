@@ -2,8 +2,9 @@
     La página privada de un vendedor (VendedorController, App\Services\EnlaceVendedor). Desde el 27 de noviembre, a pedido
     de Franz, ordenada como una app: arriba su nombre y sus tres cuentas, y cuatro pestañas, una a la vista por vez
     (public/js/vendedor-pagina.js; en el celular, en una barra fija abajo):
-    - «Mis paquetes»: los de los últimos 30 días, con el número, el destinatario, el estado y la fecha, sin montos ni
-      celulares; con filtros y un buscador.
+    - «Mis paquetes»: los de los últimos 30 días y los que todavía esperan, con el número, el destinatario, el estado y
+      la fecha, sin montos ni celulares; con filtros y un buscador. Abajo, «Ver meses anteriores» (21 de diciembre): con
+      ?mes=2026-10, la lista es la de lo que nos dejó ese mes, con los mismos filtros.
     - «Pedidos»: los que anota antes de traerlos (App\Services\PedidosVendedor).
     - «Recojo»: el que pide desde aquí (parciales/recojo-vendedor.blade.php).
     - «Mi mes»: su resumen por mes (App\Services\ResumenDelMes), con el único monto de la página, lo que pagó él al dejarlos.
@@ -22,10 +23,14 @@
     $pedirEnlace = rawurlencode('Hola, necesito el enlace para ver mis paquetes.');
 
     if ($vendedor) {
-        $pendientes = $paquetes->whereNotIn('estado', ['entregado', 'devuelto'])->values();
-        $entregados = $paquetes->where('estado', 'entregado')->values();
+        // La lista de «Mis paquetes»: la de siempre o, si eligió un mes anterior, la de ese mes. Las cuentas de arriba y
+        // el número de la pestaña siguen siendo las de ahora ($paquetes).
+        $lista = $mesElegido ? $paquetesDelMes : $paquetes;
+        $resumenLista = $mesElegido ? EnlaceVendedor::resumen($lista) : $resumen;
+        $pendientes = $lista->whereNotIn('estado', ['entregado', 'devuelto'])->values();
+        $entregados = $lista->where('estado', 'entregado')->values();
         // Los que se le devolvieron porque su cliente canceló (App\Services\DevolucionRemitente), aparte
-        $devueltos = $paquetes->where('estado', 'devuelto')->values();
+        $devueltos = $lista->where('estado', 'devuelto')->values();
         $grupos = array_filter([
             'por-entregar' => ['titulo' => 'Por entregar', 'paquetes' => $pendientes],
             'entregados' => ['titulo' => 'Entregados', 'paquetes' => $entregados],
@@ -44,13 +49,15 @@
             $p->estado === 'pendiente' && ! $p->domicilio => 'oficina',
             $p->estado === 'pendiente' => 'domicilio',
             $p->estado === 'entregado' => 'entregado',
+            $p->estado === 'devuelto' => 'devuelto',
             default => 'otro',
         };
         $filtros = [
-            'todos' => ['texto' => 'Todos', 'numero' => $paquetes->count()],
-            'oficina' => ['texto' => 'En la oficina', 'numero' => $resumen['oficina']],
-            'domicilio' => ['texto' => 'A domicilio', 'numero' => $resumen['domicilio']],
-            'entregado' => ['texto' => 'Entregados', 'numero' => $resumen['entregados']],
+            'todos' => ['texto' => 'Todos', 'numero' => $lista->count()],
+            'oficina' => ['texto' => 'En la oficina', 'numero' => $resumenLista['oficina']],
+            'domicilio' => ['texto' => 'A domicilio', 'numero' => $resumenLista['domicilio']],
+            'entregado' => ['texto' => 'Entregados', 'numero' => $resumenLista['entregados']],
+            'devuelto' => ['texto' => 'Devueltos', 'numero' => $devueltos->count()],
         ];
         // Lo que encuentra el buscador: el nombre y el número, en minúsculas y sin acentos (el guion busca igual)
         $paraBuscar = fn ($p) => \Illuminate\Support\Str::lower(\Illuminate\Support\Str::ascii($p->destinatario_nombre . ' ' . $p->codigo));
@@ -58,7 +65,7 @@
         // Las pestañas. El número de «Mis paquetes» es lo que todavía no se entregó; el de «Pedidos», los anotados (el
         // guion lo pone al día al anotar o quitar uno); «Recojo» lleva un punto mientras haya uno por hacer.
         $hayRecojo = $recojo['pendiente'] !== null;
-        $porEntregar = $pendientes->where('estado', 'pendiente')->count();
+        $porEntregar = $paquetes->where('estado', 'pendiente')->count();
         $pestanas = [
             'paquetes' => ['texto' => 'Mis paquetes', 'icono' => 'caja', 'numero' => $porEntregar, 'punto' => false,
                 'ayuda' => $porEntregar > 0 ? ($porEntregar === 1 ? '1 por entregar' : $porEntregar . ' por entregar') : null],
@@ -211,9 +218,20 @@
             <div class="contenedor">
                 <h2 class="ven-subtitulo ven-panel__titulo">Mis paquetes</h2>
 
-                @if ($paquetes->isEmpty())
+                @if ($mesElegido)
+                    <div class="ven-mes-elegido">
+                        <p class="ven-mes-elegido__titulo">Lo que nos dejó en {{ $mesesAnteriores[$mesElegido->format('Y-m')] }}</p>
+                        <a class="ven-mes-elegido__volver" href="{{ route('vendedor', $vendedor->enlace) }}#paquetes">Volver a los recientes</a>
+                    </div>
+                @endif
+
+                @if ($lista->isEmpty())
                     <div class="ven-vacio">
-                        <p>No nos dejó paquetes en los últimos {{ EnlaceVendedor::DIAS }} días. Cuando nos deje uno, aparece aquí.</p>
+                        @if ($mesElegido)
+                            <p>No nos dejó paquetes ese mes.</p>
+                        @else
+                            <p>No nos dejó paquetes en los últimos {{ EnlaceVendedor::DIAS }} días. Cuando nos deje uno, aparece aquí.</p>
+                        @endif
                     </div>
                 @else
                     <div class="ven-filtros solo-js" data-filtros>
@@ -264,9 +282,29 @@
 
                     <p class="ven-sin-resultados" data-sin-resultados hidden>Ningún paquete coincide. Pruebe con otro nombre o número.</p>
 
-                    @if ($paquetes->count() >= EnlaceVendedor::MAXIMO)
+                    @if ($mesElegido && $lista->count() >= EnlaceVendedor::MAXIMO_MES)
+                        <p class="ven-nota">Se muestran sus {{ EnlaceVendedor::MAXIMO_MES }} paquetes más nuevos de ese mes.</p>
+                    @elseif (! $mesElegido && $lista->count() >= EnlaceVendedor::MAXIMO)
                         <p class="ven-nota">Se muestran sus {{ EnlaceVendedor::MAXIMO }} paquetes más nuevos.</p>
                     @endif
+                @endif
+
+                {{--
+                    Ver meses anteriores (21 de diciembre, a pedido de Franz): pasados los 30 días, lo entregado ya no está en
+                    la lista. Un formulario común (GET, ?mes=2026-10), que anda también sin JavaScript; vuelve a «Mis paquetes».
+                --}}
+                @if (count($mesesAnteriores) > 0)
+                    <form class="ven-anteriores" method="get" action="{{ route('vendedor', $vendedor->enlace) }}#paquetes">
+                        <label class="ven-anteriores__etiqueta" for="ven-mes">Ver meses anteriores</label>
+                        <div class="ven-anteriores__fila">
+                            <select id="ven-mes" name="mes" class="ven-anteriores__select">
+                                @foreach ($mesesAnteriores as $valor => $nombre)
+                                    <option value="{{ $valor }}" @selected($mesElegido && $mesElegido->format('Y-m') === $valor)>{{ \Illuminate\Support\Str::ucfirst($nombre) }}</option>
+                                @endforeach
+                            </select>
+                            <button type="submit" class="ven-anteriores__boton">Ver</button>
+                        </div>
+                    </form>
                 @endif
 
                 {{-- Su reseña en Google, cuando ya le entregamos algo (parciales/resena-google.blade.php) --}}

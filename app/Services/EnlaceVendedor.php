@@ -43,6 +43,64 @@ final class EnlaceVendedor
             ->get();
     }
 
+    /** Como mucho, cuántos paquetes de un mes anterior: uno con más ve los más nuevos de ese mes. */
+    public const MAXIMO_MES = 500;
+
+    /** Hasta cuántos meses hacia atrás ofrece «Ver meses anteriores». */
+    public const MESES_ATRAS = 36;
+
+    /**
+     * Los meses que puede elegir en «Ver meses anteriores» (21 de diciembre, a pedido de Franz: pasados los 30 días, sus
+     * entregados desaparecían y ya no podía seguirlos). Desde el mes de su primer paquete hasta este, los más nuevos
+     * primero, como mucho MESES_ATRAS. Sin paquetes, ninguno.
+     *
+     * @return array<string, string> '2026-10' => 'octubre' (con el año cuando no es el de ahora: 'diciembre de 2025')
+     */
+    public static function meses(Vendedor $vendedor): array
+    {
+        $primero = $vendedor->paquetes()->min('created_at');
+
+        if ($primero === null) {
+            return [];
+        }
+
+        $desde = Carbon::parse($primero)->startOfMonth();
+        $mes = now()->startOfMonth();
+        $meses = [];
+
+        while ($mes->greaterThanOrEqualTo($desde) && count($meses) < self::MESES_ATRAS) {
+            $meses[$mes->format('Y-m')] = ResumenDelMes::nombreMes($mes);
+            $mes = $mes->copy()->subMonth();
+        }
+
+        return $meses;
+    }
+
+    /**
+     * El mes que eligió, si es uno de los que se ofrecen ('2026-10'); cualquier otra cosa en la dirección no elige nada
+     * y la página muestra lo de siempre.
+     */
+    public static function mesElegido(Vendedor $vendedor, mixed $valor): ?Carbon
+    {
+        if (! is_string($valor) || ! preg_match('/^\d{4}-\d{2}$/', $valor) || ! array_key_exists($valor, self::meses($vendedor))) {
+            return null;
+        }
+
+        return Carbon::createFromFormat('Y-m-d', $valor . '-01')->startOfDay();
+    }
+
+    /** Lo que nos dejó en ese mes (por el día en que lo recibimos), en cualquier estado, los más nuevos primero. */
+    public static function paquetesDelMes(Vendedor $vendedor, CarbonInterface $mes): Collection
+    {
+        return $vendedor->paquetes()
+            ->where('created_at', '>=', $mes->copy()->startOfMonth())
+            ->where('created_at', '<', $mes->copy()->startOfMonth()->addMonth())
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit(self::MAXIMO_MES)
+            ->get();
+    }
+
     /**
      * Cómo va un paquete, en palabras para el vendedor (de "usted"): estado, detalle y tono (oficina, camino,
      * entregado o aviso: el color en la página). No dice montos.
