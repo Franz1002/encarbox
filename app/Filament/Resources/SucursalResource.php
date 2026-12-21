@@ -25,6 +25,7 @@ use Filament\Tables\Columns\Layout\Split;
 use Filament\Tables\Columns\Layout\Stack;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\HtmlString;
 
@@ -57,9 +58,18 @@ class SucursalResource extends Resource
 
     private const HASTA = 23;
 
+    /** La ve todo administrador; el de una sucursal, solo la suya y sin cambiarla (V4, parte 4a). */
     public static function canViewAny(): bool
     {
-        return Permisos::puede(Permisos::SUCURSALES);
+        return Permisos::esAdmin();
+    }
+
+    public static function getEloquentQuery(): Builder
+    {
+        $usuario = auth()->user();
+
+        return parent::getEloquentQuery()
+            ->when(! Permisos::esAdminGeneral() && $usuario !== null, fn (Builder $q) => $q->whereKey($usuario->sucursal_id));
     }
 
     public static function canCreate(): bool

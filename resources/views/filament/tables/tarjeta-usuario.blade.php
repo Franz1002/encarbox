@@ -24,6 +24,7 @@
     @endif
 
     <span class="eb-tj-datos">
+        <span class="eb-tj-dato">{{ $t['sucursal'] }}</span>
         @if ($t['activo'])
             <span class="eb-tj-dato">Cuenta activa</span>
         @else

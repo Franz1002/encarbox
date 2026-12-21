@@ -132,6 +132,14 @@ final class Permisos
     /** Administración → Sucursales (V4, 21 de diciembre): la dirección, la ubicación, los celulares y el horario. */
     public const SUCURSALES = 'sucursales';
 
+    /**
+     * Lo de toda la empresa, que solo cambia el administrador general (V4, parte 4a, 21 de diciembre; lo eligió Franz):
+     * un administrador de una sucursal (con sucursal en su cuenta) hace todo lo del día a día, pero no Usuarios, ni
+     * cambiar Sucursales, ni los ajustes de empresa (zonas, QR de cobro, promociones, costos, respuestas rápidas y el
+     * cambio de «Caja ahora»): esos los ve sin cambiarlos, como caja (VER_AJUSTES).
+     */
+    private const SOLO_GENERAL = [self::USUARIOS, self::CAMBIAR_AJUSTES, self::SUCURSALES];
+
     private const TABLA = [
         self::REGISTRAR => [self::ADMIN, self::CAJA],
         self::COBRAR => [self::ADMIN, self::CAJA],
@@ -164,7 +172,22 @@ final class Permisos
             return false;
         }
 
+        if (in_array($accion, self::SOLO_GENERAL, true) && $usuario->sucursal_id !== null) {
+            return false;
+        }
+
         return $usuario->hasAnyRole(self::TABLA[$accion] ?? []);
+    }
+
+    /**
+     * El administrador general: el de «Todas» (sin sucursal en su cuenta). Ve y cambia lo de todas las sucursales. Uno
+     * con sucursal es el administrador de esa sucursal (V4, parte 4a).
+     */
+    public static function esAdminGeneral(?User $usuario = null): bool
+    {
+        $usuario ??= auth()->user();
+
+        return self::esAdmin($usuario) && $usuario->sucursal_id === null;
     }
 
     /** El superusuario (la cuenta de Franz): el único que ve la bitácora y el registro de accesos y quita bloqueos. */
@@ -262,6 +285,8 @@ final class Permisos
     {
         return User::query()
             ->where('activo', true)
-            ->whereHas('roles', fn (Builder $q) => $q->whereIn('name', self::TABLA[$accion] ?? []));
+            ->whereHas('roles', fn (Builder $q) => $q->whereIn('name', self::TABLA[$accion] ?? []))
+            // Lo de toda la empresa, solo el general (como puede())
+            ->when(in_array($accion, self::SOLO_GENERAL, true), fn (Builder $q) => $q->whereNull('sucursal_id'));
     }
 }

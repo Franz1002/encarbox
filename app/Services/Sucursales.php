@@ -3,7 +3,10 @@
 namespace App\Services;
 
 use App\Models\Sucursal;
+use App\Models\User;
+use App\Support\Permisos;
 use App\Support\Telefono;
+use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
@@ -55,6 +58,43 @@ final class Sucursales
         }
 
         return self::$principal;
+    }
+
+    /**
+     * Las cuentas sin sucursal que no son de un administrador pasan a la principal (V4, parte 4a). Lo corrió la migración
+     * `add_sucursal_to_users_table` con las cuentas de ese día: los administradores quedaron en «Todas» (el general) y
+     * caja y los repartidores en Cochabamba. Devuelve cuántas cambió.
+     */
+    public static function asignarCuentas(): int
+    {
+        $principal = DB::table('sucursales')->where('principal', true)->value('id');
+
+        if ($principal === null) {
+            return 0;
+        }
+
+        $administradores = DB::table('model_has_roles')
+            ->join('roles', 'roles.id', '=', 'model_has_roles.role_id')
+            ->where('roles.name', Permisos::ADMIN)
+            ->where('model_has_roles.model_type', User::class)
+            ->pluck('model_has_roles.model_id');
+
+        return DB::table('users')
+            ->whereNull('sucursal_id')
+            ->whereNotIn('id', $administradores)
+            ->update(['sucursal_id' => $principal]);
+    }
+
+    /** Las sucursales para elegir en una lista (Usuarios), la principal primero. */
+    public static function opciones(): array
+    {
+        return Sucursal::query()->orderByDesc('principal')->orderBy('id')->pluck('nombre', 'id')->all();
+    }
+
+    /** «Todas» o el nombre de la sucursal de una cuenta. */
+    public static function nombreDe(?int $sucursalId): string
+    {
+        return $sucursalId === null ? 'Todas' : (string) (Sucursal::query()->whereKey($sucursalId)->value('nombre') ?? 'Sucursal borrada');
     }
 
     /** Después de guardar una sucursal: se vuelve a leer y, si es la principal, se aplica al momento. */

@@ -23,6 +23,8 @@ final class BitacoraCuentas
         'email' => 'Correo',
         'celular' => 'Celular',
         'activo' => 'Cuenta',
+        // Desde el 21 de diciembre (V4): «Sucursal: Todas → Quillacollo»
+        'sucursal_id' => 'Sucursal',
         'password' => 'Contraseña',
         'superusuario' => 'Superusuario',
     ];
@@ -52,6 +54,7 @@ final class BitacoraCuentas
             Bitacora::dato('Correo', $usuario->email),
             Bitacora::dato('Celular', Telefono::corto($usuario->celular)),
             Bitacora::dato('Rol', self::rolDe($usuario)),
+            Bitacora::dato('Sucursal', Sucursales::nombreDe($usuario->sucursal_id)),
             Bitacora::dato('Cuenta', self::estado($usuario->activo)),
         ]);
     }
@@ -85,6 +88,7 @@ final class BitacoraCuentas
                 'activo' => Bitacora::cambio('Cuenta', self::estado($viejo), self::estado($nuevo)),
                 'superusuario' => Bitacora::cambio('Superusuario', (bool) $viejo, (bool) $nuevo),
                 'celular' => Bitacora::cambio('Celular', Telefono::corto($viejo), Telefono::corto($nuevo)),
+                'sucursal_id' => Bitacora::cambio('Sucursal', Sucursales::nombreDe($viejo !== null ? (int) $viejo : null), Sucursales::nombreDe($nuevo !== null ? (int) $nuevo : null)),
                 default => Bitacora::cambio(self::CAMPOS[$campo], $viejo, $nuevo),
             };
         }
