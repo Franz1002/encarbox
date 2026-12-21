@@ -8,6 +8,7 @@ use App\Models\WhatsappMensaje;
 use App\Services\CobroDomicilio;
 use App\Services\QrCobro;
 use App\Support\EstadoDomicilio;
+use App\Support\TiempoLimite;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
@@ -55,7 +56,7 @@ class CobroWhatsapp
         }
 
         // Son dos llamadas a WhatsApp (subir la imagen y enviar el mensaje): se les da tiempo
-        @set_time_limit(90);
+        TiempoLimite::alMenos(90);
 
         try {
             $qr = QrCobro::datos();
