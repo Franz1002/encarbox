@@ -1316,6 +1316,87 @@ html:not(.js) .solo-js {
     outline-offset: 1px;
 }
 
+/*
+ * Ver meses anteriores (21 de diciembre): arriba, de qué mes es la lista y «Volver a los recientes»; abajo, el selector
+ * de mes con «Ver», del mismo alto que el buscador.
+ */
+.ven-mes-elegido {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    margin: 0 0 16px;
+    padding: 12px 16px;
+    border: 1px solid var(--linea);
+    border-radius: 12px;
+    background: var(--blanco);
+}
+
+.ven-mes-elegido__titulo {
+    margin: 0;
+    color: var(--tinta);
+    font-weight: 700;
+}
+
+.ven-mes-elegido__volver {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--tinta);
+    font-weight: 700;
+}
+
+.ven-anteriores {
+    margin-top: 28px;
+    padding-top: 20px;
+    border-top: 1px solid var(--linea);
+}
+
+.ven-anteriores__etiqueta {
+    display: block;
+    margin-bottom: 8px;
+    color: var(--tinta);
+    font-weight: 700;
+}
+
+.ven-anteriores__fila {
+    display: flex;
+    gap: 8px;
+    max-width: 420px;
+}
+
+.ven-anteriores__select {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 44px;
+    padding: 8px 12px;
+    border: 1px solid var(--linea);
+    border-radius: 12px;
+    background: var(--blanco);
+    color: var(--tinta);
+    font: inherit;
+}
+
+.ven-anteriores__boton {
+    min-height: 44px;
+    padding: 0 20px;
+    border: 1px solid var(--tinta);
+    border-radius: 12px;
+    background: var(--tinta);
+    color: #fff;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.ven-anteriores__select:focus,
+.ven-anteriores__boton:focus-visible,
+.ven-mes-elegido__volver:focus-visible {
+    outline: 2px solid var(--tinta);
+    outline-offset: 2px;
+}
+
 /* Por entregar y Entregados: un título chico con cuántos */
 .ven-grupo + .ven-grupo {
     margin-top: 28px;
@@ -1865,7 +1946,9 @@ html:not(.js) .solo-js {
     .ven-recojo,
     .ven-dudas,
     .ven-pestanas,
-    .ven-filtros {
+    .ven-filtros,
+    .ven-anteriores,
+    .ven-mes-elegido__volver {
         display: none !important;
     }
 

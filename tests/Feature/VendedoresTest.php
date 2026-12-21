@@ -218,6 +218,66 @@ class VendedoresTest extends TestCase
     }
 
     /**
+     * Desde el 21 de diciembre, a pedido de Franz: pasados los 30 días, lo entregado desaparecía y la vendedora ya no
+     * podía seguirlo. Abajo de «Mis paquetes», «Ver meses anteriores» carga solo lo que nos dejó ese mes, con los mismos
+     * filtros (y «Devueltos»); las cuentas de arriba siguen siendo las de ahora.
+     */
+    public function test_ver_meses_anteriores_muestra_lo_que_dejo_ese_mes(): void
+    {
+        $vendedor = Vendedor::anotar('70000099', 'Tienda Sol');
+
+        $nuevo = $this->deTiendaSol(['destinatario_nombre' => 'Ana Rojas'], ['created_at' => now()->subDays(2)]);
+        $entregadoSep = $this->deTiendaSol(['destinatario_nombre' => 'Rosa Quispe'], [
+            'created_at' => '2026-09-10 11:00:00', 'estado' => 'entregado', 'fecha_entrega' => '2026-09-12 16:00:00',
+        ]);
+        $devueltoSep = $this->deTiendaSol(['destinatario_nombre' => 'Luis Vargas'], [
+            'created_at' => '2026-09-20 09:00:00', 'estado' => 'devuelto', 'devuelto_at' => '2026-09-25 10:00:00',
+        ]);
+        $ajenoSep = $this->paquete(['destinatario_nombre' => 'De Otra Tienda', 'remitente_telefono' => '70000098'], ['created_at' => '2026-09-15 10:00:00']);
+
+        // Los meses que ofrece: desde el de su primer paquete hasta este, los más nuevos primero
+        $this->assertSame(['2026-11' => 'noviembre', '2026-10' => 'octubre', '2026-09' => 'septiembre'], EnlaceVendedor::meses($vendedor));
+
+        // Sin elegir: lo de siempre, con el selector abajo
+        $this->get('/v/' . $vendedor->enlace)
+            ->assertOk()
+            ->assertSee($nuevo->codigo)
+            ->assertDontSee([$entregadoSep->codigo, $devueltoSep->codigo, 'Lo que nos dejó en'])
+            ->assertSeeInOrder(['Ver meses anteriores', 'Noviembre', 'Octubre', 'Septiembre', 'Ver']);
+
+        // Septiembre: lo suyo de ese mes, entregado y devuelto, con su filtro; ni lo de ahora ni lo de otra tienda
+        $html = (string) $this->get('/v/' . $vendedor->enlace . '?mes=2026-09')
+            ->assertOk()
+            ->assertSee(['Lo que nos dejó en septiembre', 'Volver a los recientes'])
+            ->assertSee([$entregadoSep->codigo, 'Rosa Quispe', $devueltoSep->codigo, 'Se lo devolvimos'])
+            ->assertDontSee([$nuevo->codigo, $ajenoSep->codigo, 'De Otra Tienda'])
+            ->getContent();
+
+        $this->assertMatchesRegularExpression('#data-filtro="devuelto"[^>]*>\s*Devueltos <span class="ven-chip__numero">1</span>#', $html);
+        $this->assertMatchesRegularExpression('#<option value="2026-09" selected#', $html);
+        // Las cuentas de arriba son las de ahora: 1 en la oficina, ninguno entregado en los últimos 30 días
+        $this->assertMatchesRegularExpression('#<dt>en la oficina</dt>\s*<dd>1</dd>#', $html);
+        $this->assertMatchesRegularExpression('#<dt>entregados</dt>\s*<dd>0</dd>#', $html);
+
+        // Un mes sin paquetes lo dice
+        $this->get('/v/' . $vendedor->enlace . '?mes=2026-10')
+            ->assertOk()
+            ->assertSee(['Lo que nos dejó en octubre', 'No nos dejó paquetes ese mes.'])
+            ->assertDontSee([$nuevo->codigo, $entregadoSep->codigo]);
+
+        // Un mes que no se ofrece, o cualquier otra cosa, muestra lo de siempre
+        foreach (['2026-08', '2026-13', 'septiembre', '2026-09-01'] as $valor) {
+            $this->get('/v/' . $vendedor->enlace . '?mes=' . $valor)
+                ->assertOk()
+                ->assertSee($nuevo->codigo)
+                ->assertDontSee([$entregadoSep->codigo, 'Lo que nos dejó en']);
+        }
+        $this->get('/v/' . $vendedor->enlace . '?mes[]=2026-09')
+            ->assertOk()
+            ->assertDontSee($entregadoSep->codigo);
+    }
+
+    /**
      * Desde el 27 de noviembre, a pedido de Franz (la página era larga, como una de publicidad): ordenada como una app, con
      * cuatro pestañas, los filtros de «Mis paquetes» y una cabecera simple, sin el menú del sitio.
      */
