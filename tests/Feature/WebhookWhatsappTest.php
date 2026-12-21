@@ -562,4 +562,70 @@ class WebhookWhatsappTest extends TestCase
         $this->assertSame('esperando_ubicacion', $ajeno->fresh()->domicilio_estado);
         $this->assertNull($ajeno->fresh()->domicilio_lat);
     }
+
+    /**
+     * «Pedir mi enlace» (21 de diciembre, a pedido de Franz): una vendedora registrada le escribe al WhatsApp del sistema
+     * pidiendo su enlace y el sistema se lo contesta solo, con el botón «Abrir mi página». Como mucho una vez cada 10
+     * minutos, y sin pasar por la campana.
+     */
+    public function test_la_vendedora_que_pide_su_enlace_lo_recibe_al_momento(): void
+    {
+        Carbon::setTestNow('2026-12-21 10:00:00');
+        $caja = $this->usuario('cajero');
+        $campana = fn () => $caja->unreadNotifications()->where('type', AvisoPanel::class)->count();
+        $vendedor = \App\Models\Vendedor::anotar('70000001', 'Tienda Sol');
+
+        $this->llega(['type' => 'text', 'text' => ['body' => \App\Services\EnlaceVendedor::MENSAJE_PEDIR]])->assertOk();
+
+        $this->assertSame($vendedor->url(), $this->botonEnlace());
+        $respuesta = WhatsappMensaje::where('direccion', 'saliente')->latest('id')->first();
+        $this->assertSame(self::CLIENTE, $respuesta->telefono);
+        $this->assertSame('Abrir mi página', $respuesta->payload['interactive']['action']['parameters']['display_text']);
+        $this->assertStringContainsString('Hola, Tienda Sol. Esta es su página de Encarbox', $respuesta->contenido);
+        $this->assertStringContainsString('no la comparta', $respuesta->contenido);
+        // Lo atendió el sistema: nada en la campana ni la respuesta automática
+        $this->assertSame(0, $campana());
+        $this->assertSame(1, WhatsappMensaje::where('direccion', 'saliente')->count());
+
+        // Escrito a su modo, también; pero si lo pide otra vez antes de 10 minutos no le llega dos veces
+        Carbon::setTestNow(now()->addMinutes(5));
+        $this->llega(['type' => 'text', 'text' => ['body' => 'pasame mi LINK porfa']])->assertOk();
+        $this->assertSame(1, WhatsappMensaje::where('direccion', 'saliente')->count());
+        $this->assertSame(0, $campana());
+
+        Carbon::setTestNow(now()->addMinutes(6));
+        $this->llega(['type' => 'text', 'text' => ['body' => 'Perdí el enlace de mi página']])->assertOk();
+        $this->assertSame(2, WhatsappMensaje::where('direccion', 'saliente')->count());
+        $this->assertSame($vendedor->url(), $this->botonEnlace());
+        Carbon::setTestNow();
+    }
+
+    public function test_si_el_boton_no_sale_el_enlace_va_escrito(): void
+    {
+        $vendedor = \App\Models\Vendedor::anotar('70000001', 'Tienda Sol');
+        $this->metaRechazaBotones = true;
+
+        $this->llega(['type' => 'text', 'text' => ['body' => 'Hola, quiero mi enlace']])->assertOk();
+
+        $this->assertStringContainsString('Esta es su página de Encarbox, donde ve cómo van los paquetes que nos deja: ' . $vendedor->url(), (string) $this->respuesta());
+    }
+
+    public function test_quien_no_es_vendedora_o_no_pide_el_enlace_sigue_como_siempre(): void
+    {
+        $caja = $this->usuario('cajero');
+        $campana = fn () => $caja->unreadNotifications()->where('type', AvisoPanel::class)->count();
+
+        // No es vendedora: la respuesta automática y su mensaje en la campana, sin ningún enlace
+        $this->llega(['type' => 'text', 'text' => ['body' => 'Hola, quiero el enlace de mi página de vendedor.']])->assertOk();
+        $this->assertSame((string) config('encarbox.whatsapp_respuesta_automatica'), $this->respuesta());
+        $this->assertNull($this->botonEnlace());
+        $this->assertSame(1, $campana());
+
+        // Una vendedora que escribe otra cosa: tampoco
+        $otra = \App\Models\Vendedor::anotar('70000002', 'Tienda Luna');
+        $this->llega(['type' => 'text', 'text' => ['body' => '¿A qué hora pasan por mis pedidos?'], 'from' => '59170000002'])->assertOk();
+        $this->assertNull($this->botonEnlace());
+        $this->assertSame((string) config('encarbox.whatsapp_respuesta_automatica'), $this->respuesta());
+        $this->assertStringNotContainsString($otra->enlace, (string) WhatsappMensaje::where('direccion', 'saliente')->pluck('contenido')->implode(' '));
+    }
 }

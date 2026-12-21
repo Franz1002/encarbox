@@ -228,6 +228,11 @@
                 <summary>¿Qué pasa si mi cliente no retira su paquete?</summary>
                 <p>Lo guardamos hasta {{ (int) ($s['plazo_custodia_dias'] ?? 30) }} días. Si se cumple el plazo, te avisamos para que decidas qué hacer.</p>
             </details>
+            {{-- «Pedir mi enlace» (21 de diciembre): el WhatsApp del sistema le contesta solo (EnlaceVendedor::pidioSuEnlace) --}}
+            <details>
+                <summary>Perdí el enlace de mi página. ¿Cómo lo recupero?</summary>
+                <p>Escríbenos desde el celular con el que nos dejas tus paquetes: <a href="{{ \App\Services\EnlaceVendedor::urlPedirEnlace() }}" target="_blank" rel="noopener">pedir mi enlace por WhatsApp</a>. Te lo enviamos al momento.</p>
+            </details>
         </div>
     </div>
 </section>

@@ -20,7 +20,6 @@
 @php
     $s = config('encarbox.sitio');
     $v = fn (string $archivo) => asset($archivo) . '?v=' . filemtime(public_path($archivo));
-    $pedirEnlace = rawurlencode('Hola, necesito el enlace para ver mis paquetes.');
 
     if ($vendedor) {
         // La lista de «Mis paquetes»: la de siempre o, si eligió un mes anterior, la de ese mes. Las cuentas de arriba y
@@ -144,9 +143,10 @@
     <section class="cabeza ven-cabeza">
         <div class="contenedor">
             <h1>Este enlace no funciona</h1>
-            <p>Puede que lo hayamos cambiado, o que no se haya copiado completo. Escríbanos por WhatsApp y le enviamos el suyo.</p>
+            <p>Puede que lo hayamos cambiado, o que no se haya copiado completo. Escríbanos por WhatsApp desde el celular con el que nos deja sus paquetes y le enviamos el suyo al momento.</p>
             <div class="acciones">
-                <a class="boton" href="https://wa.me/{{ $s['whatsapp'] }}?text={{ $pedirEnlace }}" target="_blank" rel="noopener">
+                {{-- Al WhatsApp del sistema, que le contesta solo con su enlace (21 de diciembre: EnlaceVendedor::pidioSuEnlace) --}}
+                <a class="boton" href="{{ EnlaceVendedor::urlPedirEnlace() }}" target="_blank" rel="noopener">
                     @include('publico.parciales.icono', ['nombre' => 'whatsapp'])
                     Pedir mi enlace
                 </a>
