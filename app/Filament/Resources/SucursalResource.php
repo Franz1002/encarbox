@@ -41,17 +41,16 @@ class SucursalResource extends Resource
 
     protected static ?string $navigationIcon = 'heroicon-o-building-office-2';
 
-    protected static ?string $navigationGroup = 'Administración';
-
     protected static ?string $navigationLabel = 'Sucursales';
+    protected static ?string $navigationGroup = 'Configuración';
+
+    protected static ?int $navigationSort = 7;
 
     protected static ?string $modelLabel = 'sucursal';
 
     protected static ?string $pluralModelLabel = 'sucursales';
 
     protected static ?string $slug = 'sucursales';
-
-    protected static ?int $navigationSort = 80;
 
     /** Las horas que se eligen para abrir y cerrar: cada media hora, de 6:00 a 23:00. */
     private const DESDE = 6;

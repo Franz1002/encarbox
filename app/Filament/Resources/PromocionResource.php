@@ -37,17 +37,16 @@ class PromocionResource extends Resource
 
     protected static ?string $navigationIcon = 'heroicon-o-megaphone';
 
-    protected static ?string $navigationGroup = 'Domicilios';
-
     protected static ?string $navigationLabel = 'Promociones';
+    protected static ?string $navigationGroup = 'Configuración';
+
+    protected static ?int $navigationSort = 4;
 
     protected static ?string $modelLabel = 'promoción';
 
     protected static ?string $pluralModelLabel = 'promociones';
 
     protected static ?string $slug = 'domicilios/promociones';
-
-    protected static ?int $navigationSort = 2;
 
     public static function canViewAny(): bool
     {

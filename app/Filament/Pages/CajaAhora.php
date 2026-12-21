@@ -25,12 +25,12 @@ class CajaAhora extends Page
 {
     protected static ?string $navigationIcon = 'heroicon-o-banknotes';
 
+    protected static ?string $navigationLabel = 'Caja ahora';
     protected static ?string $navigationGroup = 'Caja';
 
-    protected static ?string $navigationLabel = 'Caja ahora';
+    protected static ?int $navigationSort = 0;
 
     // Arriba de «Cierre de caja», que va con 1
-    protected static ?int $navigationSort = 0;
 
     protected static ?string $title = 'Caja ahora';
 

@@ -34,15 +34,14 @@ class ZonasDomicilio extends Page implements HasForms
 
     protected static ?string $navigationIcon = 'heroicon-o-map';
 
-    protected static ?string $navigationGroup = 'Domicilios';
-
     protected static ?string $navigationLabel = 'Zonas y precios';
+    protected static ?string $navigationGroup = 'Configuración';
+
+    protected static ?int $navigationSort = 3;
 
     protected static ?string $title = 'Zonas y precios del domicilio';
 
     protected static ?string $slug = 'zonas-domicilio';
-
-    protected static ?int $navigationSort = 1;
 
     protected static string $view = 'filament.pages.zonas-domicilio';
 

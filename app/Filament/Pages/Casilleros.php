@@ -36,13 +36,15 @@ class Casilleros extends Page
     protected static ?string $navigationIcon = 'heroicon-o-squares-2x2';
 
     protected static ?string $navigationLabel = 'Casilleros';
+    protected static ?string $navigationGroup = 'Configuración';
+
+    protected static ?int $navigationSort = 1;
 
     protected static ?string $title = 'Casilleros';
 
     protected static ?string $slug = 'casilleros';
 
     // Después de Paquetes y Vendedores (que no tienen orden) y antes de Incidencias
-    protected static ?int $navigationSort = 0;
 
     protected static string $view = 'filament.pages.casilleros';
 

@@ -29,15 +29,14 @@ class QrDeCobro extends Page implements HasForms
 
     protected static ?string $navigationIcon = 'heroicon-o-qr-code';
 
-    protected static ?string $navigationGroup = 'Domicilios';
-
     protected static ?string $navigationLabel = 'QR de cobro';
+    protected static ?string $navigationGroup = 'Configuración';
+
+    protected static ?int $navigationSort = 5;
 
     protected static ?string $title = 'QR de cobro';
 
     protected static ?string $slug = 'qr-cobro';
-
-    protected static ?int $navigationSort = 3;
 
     protected static string $view = 'filament.pages.qr-de-cobro';
 

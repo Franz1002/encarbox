@@ -24,6 +24,7 @@ class Dashboard extends BaseDashboard
     use HasFiltersForm;
 
     protected static ?string $navigationLabel = 'Inicio';
+    protected static ?int $navigationSort = 0;
 
     /** El repartidor empieza en Mi ruta: este inicio (el turno, los cobros) no es para él. */
     public static function shouldRegisterNavigation(): bool

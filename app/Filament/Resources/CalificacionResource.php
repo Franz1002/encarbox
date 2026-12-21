@@ -19,11 +19,12 @@ class CalificacionResource extends Resource
 {
     protected static ?string $model = Calificacion::class;
 
-    protected static ?string $navigationGroup = 'Reportes';
-
     protected static ?string $navigationIcon = 'heroicon-o-star';
 
     protected static ?string $navigationLabel = 'Calificaciones';
+    protected static ?string $navigationGroup = 'Reportes';
+
+    protected static ?int $navigationSort = 2;
 
     protected static ?string $modelLabel = 'calificación';
 
@@ -32,8 +33,6 @@ class CalificacionResource extends Resource
     protected static bool $hasTitleCaseModelLabel = false;
 
     protected static ?string $slug = 'calificaciones';
-
-    protected static ?int $navigationSort = 3;
 
     public static function canViewAny(): bool
     {

@@ -23,9 +23,10 @@ class CierreCajaResource extends Resource
     protected static ?string $modelLabel = 'Cierre de caja';
     protected static ?string $pluralModelLabel = 'Cierres de caja';
     protected static ?string $navigationLabel = 'Cierre de caja';
-    protected static ?string $navigationIcon = 'heroicon-o-lock-closed';
     protected static ?string $navigationGroup = 'Caja';
+
     protected static ?int $navigationSort = 1;
+    protected static ?string $navigationIcon = 'heroicon-o-lock-closed';
 
     // Pueden entrar administradores y cajeros; los cierres se crean con el botón "Cerrar caja"
     public static function canViewAny(): bool
