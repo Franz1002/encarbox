@@ -30,8 +30,11 @@ class PagoRemitente
     /**
      * Al registrar, dentro de la misma transacción que crea el paquete: si algo falla, no queda ni el paquete ni el pago.
      * Con la tarifa en 0 no hay nada que cobrar.
+     *
+     * $caja: la sucursal a cuya caja entra la plata, cuando el paquete viaja a otra (lo elige quien registra:
+     * App\Services\Traslados). Sin decirla, la del paquete.
      */
-    public static function cobrar(Package $paquete, string $metodo): void
+    public static function cobrar(Package $paquete, string $metodo, ?int $caja = null): void
     {
         if (! array_key_exists($metodo, PackageResource::METODOS_PAGO)) {
             throw new InvalidArgumentException("Cómo pagó el remitente: «{$metodo}» no es una forma de pago.");
@@ -50,6 +53,7 @@ class PagoRemitente
         ])->save();
 
         Movimiento::create([
+            'sucursal_id' => $caja,
             'tipo' => 'registro',
             'package_id' => $paquete->id,
             'codigo' => $paquete->codigo,
@@ -98,7 +102,7 @@ class PagoRemitente
             // Sin tocar updated_at: Mi ruta lo mira para saber si un "No estaba" es de hoy
             $cambio = Package::query()
                 ->whereKey($fresco->id)
-                ->where('estado', 'pendiente')
+                ->conLugar()
                 ->where('remitente_pago', $monto)
                 ->whereNull('domicilio_cobrado_at')
                 ->toBase()
@@ -113,6 +117,9 @@ class PagoRemitente
             }
 
             Movimiento::create([
+                // La misma caja donde entró: si el paquete viajó, puede no ser la de su sucursal
+                'sucursal_id' => Movimiento::withoutGlobalScope(Movimiento::FILTRO_SUCURSAL)
+                    ->where('package_id', $fresco->id)->where('tipo', 'registro')->latest('id')->value('sucursal_id'),
                 'tipo' => 'ajuste',
                 'package_id' => $fresco->id,
                 'codigo' => $fresco->codigo,
@@ -134,7 +141,7 @@ class PagoRemitente
     public static function sePuedeQuitar(Package $paquete): bool
     {
         return self::pagado($paquete)
-            && $paquete->estado === 'pendiente'
+            && in_array($paquete->estado, ['pendiente', Package::EN_CAMINO], true)
             && $paquete->domicilio_cobrado_at === null;
     }
 }

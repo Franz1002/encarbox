@@ -10,6 +10,7 @@ use App\Services\PaquetesSinRecoger;
 use App\Services\PedidosTienda;
 use App\Services\Sucursales;
 use App\Services\TicketImagen;
+use App\Support\TiempoLimite;
 use Dompdf\Exception as ErrorDePdf;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Log;
@@ -157,7 +158,7 @@ class AvisosWhatsapp
         AvisoDestinatario::pedir($paquete);
 
         // Son dos llamadas a WhatsApp (subir el PDF y enviar el mensaje): se les da tiempo
-        @set_time_limit(90);
+        TiempoLimite::alMenos(90);
 
         try {
             $this->avisarDestinatario($paquete);
@@ -246,7 +247,7 @@ class AvisosWhatsapp
         ComprobanteRemitente::pedir($paquete);
 
         // Son dos llamadas a WhatsApp (subir el PDF y enviar el mensaje): se les da tiempo
-        @set_time_limit(90);
+        TiempoLimite::alMenos(90);
 
         try {
             $this->comprobanteAlRemitente($paquete);

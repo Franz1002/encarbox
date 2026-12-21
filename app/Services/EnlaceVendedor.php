@@ -37,7 +37,8 @@ final class EnlaceVendedor
     {
         return $vendedor->paquetes()
             ->where(fn ($q) => $q->where('created_at', '>=', now()->subDays(self::DIAS)->startOfDay())
-                ->orWhere('estado', 'pendiente'))
+                ->orWhereIn('estado', ['pendiente', Package::EN_CAMINO]))
+            ->with('sucursal:id,nombre')
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->limit(self::MAXIMO)
@@ -136,6 +137,7 @@ final class EnlaceVendedor
         return $vendedor->paquetes()
             ->where('created_at', '>=', $mes->copy()->startOfMonth())
             ->where('created_at', '<', $mes->copy()->startOfMonth()->addMonth())
+            ->with('sucursal:id,nombre')
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->limit(self::MAXIMO_MES)
@@ -167,6 +169,11 @@ final class EnlaceVendedor
             return ['Se lo devolvimos', $cuando, 'entregado'];
         }
 
+        // Viaja a la sucursal donde se recoge (App\Services\Traslados; Franz eligió 4A)
+        if ($p->enCamino()) {
+            return [Traslados::enCaminoA($p), 'Le avisaremos a su cliente cuando llegue.', 'camino'];
+        }
+
         if ($p->domicilio) {
             return match ($p->domicilio_estado) {
                 'en_ruta' => ['En camino', 'Lo está llevando nuestro repartidor.', 'camino'],
@@ -180,6 +187,8 @@ final class EnlaceVendedor
         }
 
         $dias = $p->diasAlmacenaje();
+        // En cuál, si viajó: el vendedor lo dejó en otra
+        $enLaOficina = 'En la oficina' . ($p->llego_at !== null && filled($p->sucursal?->nombre) ? ' de ' . $p->sucursal->nombre : '');
 
         // Cumplió el plazo de custodia y ya se le avisó (App\Services\PlazoCustodia): hasta cuándo se lo guardamos
         if ($p->aviso_vendedor_at !== null && ($hasta = PlazoCustodia::abandonableDesde($p)) !== null) {
@@ -188,14 +197,14 @@ final class EnlaceVendedor
         }
 
         return $dias >= self::DIAS_PARA_RECORDAR
-            ? ['En la oficina', "Lleva {$dias} días: puede recordarle a su cliente que lo recoja.", 'aviso']
-            : ['En la oficina', 'Esperando que lo recojan.', 'oficina'];
+            ? [$enLaOficina, "Lleva {$dias} días: puede recordarle a su cliente que lo recoja.", 'aviso']
+            : [$enLaOficina, 'Esperando que lo recojan.', 'oficina'];
     }
 
     /**
      * Lo de arriba de la página: cuántos esperan en la oficina, cuántos van a domicilio y cuántos se entregaron.
      *
-     * @return array{oficina: int, domicilio: int, entregados: int}
+     * @return array{oficina: int, domicilio: int, entregados: int, camino: int}
      */
     public static function resumen(Collection $paquetes): array
     {
@@ -205,6 +214,8 @@ final class EnlaceVendedor
             'oficina' => $pendientes->filter(fn (Package $p): bool => ! $p->domicilio)->count(),
             'domicilio' => $pendientes->filter(fn (Package $p): bool => (bool) $p->domicilio)->count(),
             'entregados' => $paquetes->where('estado', 'entregado')->count(),
+            // Los que viajan a otra sucursal
+            'camino' => $paquetes->where('estado', Package::EN_CAMINO)->count(),
         ];
     }
 

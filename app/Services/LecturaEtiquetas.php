@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Support\Demo;
 use App\Support\Telefono;
 use App\Support\TextoDeEtiqueta;
+use App\Support\TiempoLimite;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -91,11 +92,7 @@ class LecturaEtiquetas
 
         // El tope de PHP en un pedido de la página (30 segundos en el hosting), si deja cambiarlo: lo que se espera ya está
         // contado. Solo si hay un tope menor: en la consola no hay ninguno, y ponérselo cortaría la cola o las pruebas
-        $tope = (int) ini_get('max_execution_time');
-
-        if ($tope > 0 && $tope < 60) {
-            @set_time_limit(60);
-        }
+        TiempoLimite::alMenos(60);
 
         $hasta = microtime(true) + self::SEGUNDOS_EN_TOTAL;
         $mejor = null;

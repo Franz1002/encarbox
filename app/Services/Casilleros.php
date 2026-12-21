@@ -257,8 +257,8 @@ final class Casilleros
 
     /**
      * Cómo está cada casillero y cada otro lugar ahora, en el orden de llenado (los otros lugares al final).
-     * Se cuenta con los paquetes pendientes que dicen ese casillero, también los que van en ruta, en una sola
-     * consulta. Lo pendiente que dice algo que no es del mueble ("LOCAL 25") va en "fuera".
+     * Se cuenta con los paquetes pendientes que dicen ese casillero, también los que van en ruta y los que vienen en
+     * camino de otra sucursal (ya lo tienen reservado), en una sola consulta. Lo pendiente que dice algo que no es del mueble ("LOCAL 25") va en "fuera".
      *
      * @return array{casilleros: array<string, array{codigo: string, tipo: string, fila: ?string, columna: ?int, capacidad: ?int, usados: int, activo: bool, marcado: bool, marcado_at: mixed, marcado_por: ?string, lleno: bool, paquetes: array<int, int>, en_ruta: array<int, int>}>, fuera: array<int, array{id: int, codigo: string, ubicacion: string}>}
      */
@@ -283,10 +283,10 @@ final class Casilleros
             ->values();
 
         $paquetes = Package::query()->deLaOficina()
-            ->where('estado', 'pendiente')
+            ->conLugar()
             ->whereNotNull('ubicacion')
             ->where('ubicacion', '!=', '')
-            ->get(['id', 'codigo', 'ubicacion', 'costo_almacenaje', 'bultos', 'domicilio', 'domicilio_estado']);
+            ->get(['id', 'codigo', 'estado', 'ubicacion', 'costo_almacenaje', 'bultos', 'domicilio', 'domicilio_estado']);
 
         $porCodigo = $paquetes->groupBy(fn (Package $p): string => (string) self::normalizar($p->ubicacion));
         // Lo voluminoso pide un casillero vacío donde entre al menos lo más grande de las tarifas (un contenedor): no
@@ -326,6 +326,8 @@ final class Casilleros
                 'marcado_sin_paquetes' => $marcado && (array) $c->llena_con === [],
                 'paquetes' => $ids,
                 'en_ruta' => $adentro->filter(fn (Package $p): bool => self::vaEnRuta($p))->pluck('id')->map(fn ($id): int => (int) $id)->values()->all(),
+                // Lo que viene de otra sucursal (App\Services\Traslados): su lugar lo espera, pero todavía no está
+                'por_llegar' => $adentro->filter(fn (Package $p): bool => $p->enCamino())->pluck('id')->map(fn ($id): int => (int) $id)->values()->all(),
             ];
         }
 
@@ -370,7 +372,7 @@ final class Casilleros
         }
 
         return Package::query()->deLaOficina()
-            ->where('estado', 'pendiente')
+            ->conLugar()
             ->whereIn('destinatario_telefono', $celulares)
             ->whereNotNull('ubicacion')
             ->orderBy('id')
@@ -641,6 +643,37 @@ final class Casilleros
     }
 
     /**
+     * enFila con los muebles de varias oficinas a la vez: un recibo con paquetes que se quedan y otros que viajan a otra
+     * sucursal reparte casilleros en las dos (App\Services\Traslados). Siempre en el mismo orden, para que dos registros
+     * cruzados no se esperen el uno al otro.
+     *
+     * @param  array<int, int|null>  $oficinas
+     */
+    public static function enFilaDe(array $oficinas, callable $hacer): mixed
+    {
+        $oficinas = array_values(array_unique(array_filter($oficinas)));
+        sort($oficinas);
+        $primera = array_shift($oficinas);
+
+        return $primera === null
+            ? $hacer()
+            : Sucursales::conOficina($primera, fn (): mixed => self::enFila(fn (): mixed => self::enFilaDe($oficinas, $hacer)));
+    }
+
+    /** El casillero que le tocaría a este paquete en la oficina de ahora: junto a otro suyo, o el primero con lugar. */
+    public static function sugerirPara(Package $paquete): ?string
+    {
+        $config = self::config();
+        $estado = self::estado($config)['casilleros'];
+
+        return self::repartir(
+            [['telefono' => $paquete->destinatario_telefono, 'lugares' => self::lugaresDe($paquete, $config), 'elegido' => null]],
+            $estado,
+            self::delDestinatario([$paquete->destinatario_telefono], $estado),
+        )[0]['codigo'];
+    }
+
+    /**
      * "Está lleno": marca el casillero y anota qué paquetes había adentro (no los que van en ruta). False si no
      * es un casillero del mueble.
      */
@@ -664,7 +697,7 @@ final class Casilleros
         $estado = self::estado()['casilleros'][$codigo];
 
         $casillero->forceFill([
-            'llena_con' => array_values(array_diff($estado['paquetes'], $estado['en_ruta'])),
+            'llena_con' => array_values(array_diff($estado['paquetes'], $estado['en_ruta'], $estado['por_llegar'])),
             'llena_at' => now(),
             'llena_por' => ($quien ?? auth()->user())?->getKey(),
         ])->save();
@@ -810,7 +843,7 @@ final class Casilleros
         sort($quitar, SORT_NATURAL);
 
         $pendientes = Package::query()->deLaOficina()
-            ->where('estado', 'pendiente')
+            ->conLugar()
             ->whereNotNull('ubicacion')
             ->where('ubicacion', '!=', '')
             ->orderBy('id')
@@ -967,7 +1000,7 @@ final class Casilleros
                 }
 
                 // Lo que espera, escrito a mano, pasa a su forma ("b-12" → B12) sin tocar updated_at
-                foreach (Package::query()->deLaOficina()->where('estado', 'pendiente')->whereNotNull('ubicacion')->get(['id', 'ubicacion']) as $p) {
+                foreach (Package::query()->deLaOficina()->conLugar()->whereNotNull('ubicacion')->get(['id', 'ubicacion']) as $p) {
                     $codigo = self::normalizar($p->ubicacion);
 
                     if ($codigo !== null && $codigo !== $p->ubicacion && in_array($codigo, $previa['codigos'], true)) {

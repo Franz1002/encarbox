@@ -488,6 +488,7 @@ class Casilleros extends Page
                 'lugares' => $activos->sum('capacidad'),
                 'aMano' => $delMueble->where('marcado', true)->count(),
                 'enRuta' => $casilleros->sum(fn (array $c): int => count($c['en_ruta'])),
+                'porLlegar' => $casilleros->sum(fn (array $c): int => count($c['por_llegar'])),
                 'sinUsar' => $delMueble->where('activo', false)->count(),
             ],
             'encontrados' => $encontrados,
@@ -570,7 +571,7 @@ class Casilleros extends Page
             ->whereIn('id', $estado['paquetes'])
             ->with('repartidor:id,name')
             ->orderBy('id')
-            ->get(['id', 'codigo', 'destinatario_nombre', 'costo_almacenaje', 'bultos', 'created_at', 'domicilio', 'domicilio_estado', 'domicilio_repartidor_id', 'domicilio_repartidor']);
+            ->get(['id', 'codigo', 'estado', 'destinatario_nombre', 'costo_almacenaje', 'bultos', 'created_at', 'llego_at', 'domicilio', 'domicilio_estado', 'domicilio_repartidor_id', 'domicilio_repartidor']);
 
         $marcadoAt = $estado['marcado_at'];
 
@@ -595,6 +596,7 @@ class Casilleros extends Page
                     'dias' => $p->diasAlmacenaje(),
                     'ocupa' => $lugares === Mueble::TODO ? 'el casillero entero' : Mueble::enLugares($lugares),
                     'tarifa' => CobroDomicilio::bs((float) $p->costo_almacenaje),
+                    'porLlegar' => $p->enCamino(),
                     'enRuta' => Mueble::vaEnRuta($p) ? ($p->repartidor?->name ?? $p->domicilio_repartidor ?? 'el repartidor') : null,
                 ];
             })->all(),

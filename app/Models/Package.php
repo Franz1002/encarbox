@@ -21,6 +21,8 @@ class Package extends Model
     protected $fillable = [
         // Su sucursal (V4, parte 4b). La pone el registro (con la de quien registra, o la que eligió el general)
         'sucursal_id',
+        // De qué oficina salió, si viaja a otra (App\Services\Traslados)
+        'sucursal_origen_id',
         'codigo',
         'lote',
         'remitente_nombre',
@@ -99,7 +101,12 @@ class Package extends Model
         // «Devolver al remitente» (App\Services\DevolucionRemitente). Tampoco están en $fillable: los anota ese servicio
         'devuelto_at' => 'datetime',
         'devuelto_cobro' => 'decimal:2',
+        // Cuándo llegó a la oficina donde se recoge, si viajó (App\Services\Traslados, que la anota)
+        'llego_at' => 'datetime',
     ];
+
+    /** Viaja a la oficina donde se recoge: todavía no se entrega, no se cobra ni se avisa (App\Services\Traslados). */
+    public const EN_CAMINO = 'en_camino';
 
     /** El nombre del filtro por sucursal, para saltarlo donde hace falta ver todas (Package::withoutGlobalScope). */
     public const FILTRO_SUCURSAL = 'sucursal';
@@ -113,7 +120,13 @@ class Package extends Model
         // un paquete por su número, aunque el pedido llegue por fuera de la pantalla. Fuera del panel no filtra nada
         static::addGlobalScope(self::FILTRO_SUCURSAL, function (Builder $consulta): void {
             if (($sucursal = \App\Services\Sucursales::filtro()) !== null) {
-                $consulta->where($consulta->getModel()->qualifyColumn('sucursal_id'), $sucursal);
+                $columna = fn (string $c): string => $consulta->getModel()->qualifyColumn($c);
+
+                // Y lo que esta oficina mandó a otra y todavía no llegó (App\Services\Traslados): si el cliente pregunta,
+                // si hay que reimprimir su talón o si al final se queda. Al llegar pasa a ser solo de la otra
+                $consulta->where(fn (Builder $q) => $q
+                    ->where($columna('sucursal_id'), $sucursal)
+                    ->orWhere(fn (Builder $q) => $q->where($columna('estado'), self::EN_CAMINO)->where($columna('sucursal_origen_id'), $sucursal)));
             }
         });
 
@@ -152,10 +165,44 @@ class Package extends Model
         return $consulta->where($consulta->getModel()->qualifyColumn('sucursal_id'), \App\Services\Sucursales::deLaOficina());
     }
 
-    /** Su sucursal (V4): donde se registró y donde se entrega. */
+    /** Lo que tiene un lugar en el mueble: lo que espera ahí y lo que viene en camino, que ya lo tiene reservado. */
+    public function scopeConLugar(Builder $consulta): Builder
+    {
+        return $consulta->whereIn($consulta->getModel()->qualifyColumn('estado'), ['pendiente', self::EN_CAMINO]);
+    }
+
+    /** Los que están en su oficina desde antes de $limite: desde que llegaron, si viajaron (enOficinaDesde). */
+    public function scopeEnOficinaDesdeAntesDe(Builder $consulta, CarbonInterface $limite): Builder
+    {
+        return $consulta->where(fn (Builder $q) => $q
+            ->where(fn (Builder $q) => $q->whereNull('llego_at')->where('created_at', '<', $limite))
+            ->orWhere('llego_at', '<', $limite));
+    }
+
+    /**
+     * Todos los paquetes de un recibo, también los que viajaron a otra oficina: el recibo es uno solo, el del remitente,
+     * y el filtro por sucursal lo dejaría incompleto.
+     */
+    public static function delRecibo(string $lote): Builder
+    {
+        return self::withoutGlobalScope(self::FILTRO_SUCURSAL)->where('lote', $lote);
+    }
+
+    /** Su sucursal (V4): donde se entrega. Es la misma donde se registró, salvo que viaje (sucursalOrigen). */
     public function sucursal(): BelongsTo
     {
         return $this->belongsTo(Sucursal::class);
+    }
+
+    /** La oficina donde se dejó, si se recoge en otra (App\Services\Traslados). */
+    public function sucursalOrigen(): BelongsTo
+    {
+        return $this->belongsTo(Sucursal::class, 'sucursal_origen_id');
+    }
+
+    public function enCamino(): bool
+    {
+        return $this->estado === self::EN_CAMINO;
     }
 
     public function registradoPor(): BelongsTo
@@ -334,12 +381,21 @@ class Package extends Model
         }
     }
 
-    /** Días corridos desde el ingreso hasta hoy (o hasta la entrega, si ya se entregó). */
+    /**
+     * Desde cuándo está en la oficina donde se recoge, que es desde cuándo se cuenta el almacenaje: el registro o, si
+     * viajó desde otra, el día en que llegó (lo decidió Franz el 21 de diciembre). En camino todavía no empezó.
+     */
+    public function enOficinaDesde(): CarbonInterface
+    {
+        return $this->llego_at ?? ($this->enCamino() ? now() : $this->created_at);
+    }
+
+    /** Días corridos en la oficina hasta hoy (o hasta la entrega, si ya se entregó). */
     public function diasAlmacenaje(): int
     {
         $fin = $this->fecha_entrega ?? now();
 
-        return max(0, (int) $this->created_at->copy()->startOfDay()->diffInDays($fin->copy()->startOfDay()));
+        return max(0, (int) $this->enOficinaDesde()->copy()->startOfDay()->diffInDays($fin->copy()->startOfDay()));
     }
 
     /** Enlace a Google Maps con la ubicación que compartió el cliente. */
@@ -397,7 +453,7 @@ class Package extends Model
     /** Períodos de almacenaje que se cobran al retirar: el primero y los adicionales. */
     public function periodosAlmacenaje(): int
     {
-        return self::periodosEntre($this->created_at, $this->fecha_entrega ?? now());
+        return self::periodosEntre($this->enOficinaDesde(), $this->fecha_entrega ?? now());
     }
 
     /** Almacenaje total a cobrar hoy al destinatario: la tarifa por cada período. */

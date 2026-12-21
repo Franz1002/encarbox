@@ -22,6 +22,8 @@ use App\Support\CasillerosDelRegistro;
 use App\Support\OpcionesRegistro;
 use App\Services\DevolucionesVendedora;
 use App\Services\RecojosGrandes;
+use App\Services\Sucursales;
+use App\Services\Traslados;
 use App\Models\RecojoGrande;
 use App\Filament\Pages\RecojoGrande as PaginaRecojoGrande;
 use App\Support\Permisos;
@@ -97,12 +99,21 @@ class CreatePackage extends CreateRecord
 
     public function mount(): void
     {
-        $this->casilleroAutomatico = Casilleros::activos();
+        $this->casilleroAutomatico = $this->enSuOficina(fn (): bool => Casilleros::activos());
 
         parent::mount();
 
         $this->empezarTanda();
         $this->retomarCaptura();
+    }
+
+    /**
+     * Con el mueble de la oficina donde se registra. El general en «Todas» la elige en el formulario
+     * (CasillerosDelRegistro::origen): sin esto no habría ninguna, y el casillero se escribiría a mano.
+     */
+    private function enSuOficina(callable $hacer): mixed
+    {
+        return Sucursales::conOficina(CasillerosDelRegistro::origen($this), $hacer);
     }
 
     public function getTitle(): string
@@ -217,14 +228,17 @@ class CreatePackage extends CreateRecord
         // "Automático" nunca se guarda como "AUTO", aunque la página haya llegado armada a mano
         $hayAutomatico = collect($data['paquetes'])->contains(fn (array $p): bool => ($p['ubicacion'] ?? null) === Casilleros::AUTOMATICO);
 
-        if (Casilleros::armados() && ($this->casilleroAutomatico || $hayAutomatico)) {
+        $armados = $this->enSuOficina(fn (): bool => Casilleros::armados());
+
+        if ($armados && ($this->casilleroAutomatico || $hayAutomatico)) {
             $this->repartido = true;
             // Lo que mostraba la pantalla vale para el aviso solo si en este pedido no cambió ningún dato del reparto
             // (un campo que se envía junto con "Crear" cambia el casillero sin que la pantalla lo haya mostrado)
             $mismaPantalla = $this->claveVista !== null && $this->claveVista === CasillerosDelRegistro::clave($this);
             $paquetes = (array) ($this->data['paquetes'] ?? []);
 
-            return Casilleros::enFila(function () use ($data, $mismaPantalla, $paquetes): Model {
+            // En fila con el mueble de cada oficina del recibo: lo que viaja reserva su casillero allá (App\Services\Traslados)
+            return Casilleros::enFilaDe(CasillerosDelRegistro::oficinas($this), fn (): Model => $this->enSuOficina(function () use ($data, $mismaPantalla, $paquetes): Model {
                 $casilleros = CasillerosDelRegistro::asignar($this);
 
                 if ($mismaPantalla) {
@@ -252,12 +266,12 @@ class CreatePackage extends CreateRecord
                 }
 
                 return $recibo;
-            });
+            }));
         }
 
         // Con el mueble armado pero el automático apagado, lo escrito se guarda bien escrito ("b-12" → B12): si no,
         // no contaría en su casillero
-        $casilleros = Casilleros::armados()
+        $casilleros = $armados
             ? array_map(fn (array $p): ?string => Casilleros::normalizar($p['ubicacion'] ?? null), $data['paquetes'])
             : [];
 
@@ -293,8 +307,8 @@ class CreatePackage extends CreateRecord
                 'remitente_telefono' => $data['remitente_telefono'],
                 'remitente_confirmo_whatsapp' => $data['remitente_confirmo_whatsapp'] ?? false,
                 'registrado_por' => auth()->id(),
-                // La que eligió el general mirando «Todas»; si no, la pone el paquete (Sucursales::paraRegistrar)
-                'sucursal_id' => filled($data['sucursal_id'] ?? null) ? (int) $data['sucursal_id'] : null,
+                // La que eligió el general mirando «Todas»; si no, la de quien registra (Sucursales::paraRegistrar)
+                'sucursal_id' => $origen = filled($data['sucursal_id'] ?? null) ? (int) $data['sucursal_id'] : Sucursales::paraRegistrar(),
             ];
 
             $primero = null;
@@ -324,10 +338,15 @@ class CreatePackage extends CreateRecord
                     throw ValidationException::withMessages(['data.pago_remitente_metodo' => 'Elige cómo pagó el remitente.']);
                 }
 
+                // Tampoco: «¿Dónde lo recoge?». Si es en otra sucursal, ya es de allá y queda en camino (App\Services\Traslados)
+                $destino = $this->esDevolucion ? null : Traslados::destino($datosPaquete['destino_id'] ?? null, $origen);
+                unset($datosPaquete['destino_id']);
+
                 $paquete = Package::create(array_merge(
                     $comunes,
                     $datosPaquete,
-                    ['lote' => $primero?->lote ?? $reciboRecojo]
+                    ['lote' => $primero?->lote ?? $reciboRecojo],
+                    $destino !== null ? ['sucursal_id' => $destino, 'sucursal_origen_id' => $origen, 'estado' => Package::EN_CAMINO] : [],
                 ));
                 $this->idsRegistrados[] = $paquete->getKey();
 
@@ -352,7 +371,8 @@ class CreatePackage extends CreateRecord
                 // Con el número de recibo ya puesto, que también va en la caja. En la misma transacción: si el pago no se
                 // guarda, el registro tampoco
                 if ($pagaRemitente) {
-                    PagoRemitente::cobrar($paquete, $metodoPago);
+                    // El de uno que viaja, a la caja que se eligió: la de aquí, salvo que se diga la de allá
+                    PagoRemitente::cobrar($paquete, $metodoPago, $destino !== null && ($data['pago_remitente_caja'] ?? null) !== 'destino' ? $origen : null);
                 }
 
                 // El pedido queda unido a su paquete, en la misma transacción: si otra persona ya lo registró, no se guarda
@@ -929,7 +949,7 @@ class CreatePackage extends CreateRecord
                 . ($recojo ? ' · van ' . RecojosGrandes::cuenta($recojo) : '');
         }
 
-        $total = Package::where('lote', $this->record->lote)->count();
+        $total = Package::delRecibo($this->record->lote)->count();
 
         return $total > 1
             ? "Recibo {$this->record->lote} registrado: {$total} paquetes"
@@ -949,11 +969,13 @@ class CreatePackage extends CreateRecord
         }
 
         $paquetes = $this->paquetesRegistrados()
-            ->get(['destinatario_nombre', 'ubicacion', 'remitente_pago', 'remitente_pago_metodo']);
+            ->with('sucursal:id,nombre')
+            ->get(['destinatario_nombre', 'ubicacion', 'remitente_pago', 'remitente_pago_metodo', 'estado', 'sucursal_id']);
         $partes = [];
+        [$viajan, $seQuedan] = $paquetes->partition(fn (Package $p): bool => $p->enCamino());
 
-        if ($this->repartido) {
-            $texto = Casilleros::dondeGuardarlos($paquetes->map(fn (Package $p): array => [
+        if ($this->repartido && $seQuedan->isNotEmpty()) {
+            $texto = Casilleros::dondeGuardarlos($seQuedan->map(fn (Package $p): array => [
                 'codigo' => $p->ubicacion,
                 'nombre' => (string) $p->destinatario_nombre,
             ])->all());
@@ -966,6 +988,13 @@ class CreatePackage extends CreateRecord
             }
 
             $partes[] = $texto;
+        }
+
+        // Los que se recogen en otra sucursal no se guardan aquí (App\Services\Traslados)
+        foreach ($viajan->groupBy(fn (Package $p): string => (string) $p->sucursal?->nombre) as $sucursal => $suyos) {
+            $partes[] = ($suyos->count() === 1 ? 'Viaja' : 'Viajan') . " a {$sucursal}: "
+                . Casilleros::enLista($suyos->map(fn (Package $p): string => (string) strtok((string) $p->destinatario_nombre, ' '))->unique()->all())
+                . '. No ' . ($suyos->count() === 1 ? 'lo guardes' : 'los guardes') . ' aquí: el aviso sale cuando ' . ($suyos->count() === 1 ? 'llegue' : 'lleguen') . '.';
         }
 
         // Lo que pagó el remitente, que ya está en la caja
@@ -1017,7 +1046,7 @@ class CreatePackage extends CreateRecord
 
         // El check verde de «salió bien» (public/js/efectos.js). Sin «Registrar y empezar otro recibo», la pantalla
         // vuelve a la lista: lo muestra la página que se abre
-        $cuantos = $this->recojoId !== null ? count($this->idsRegistrados) : Package::where('lote', $this->record->lote)->count();
+        $cuantos = $this->recojoId !== null ? count($this->idsRegistrados) : Package::delRecibo($this->record->lote)->count();
         Exito::mostrar($this, $cuantos === 1 ? 'Registrado' : "{$cuantos} registrados", seVa: ! $this->otroRecibo);
     }
 
@@ -1121,8 +1150,10 @@ class CreatePackage extends CreateRecord
             return;
         }
 
-        // Queda anotado que se pidió avisarle: si el aviso no llega, el panel lo muestra arriba
+        // Queda anotado que se pidió avisarle: si el aviso no llega, el panel lo muestra arriba. A los que viajan a otra
+        // sucursal se les avisa cuando llegan (App\Services\Traslados::recibir)
         $this->paquetesRegistrados()
+            ->where('estado', 'pendiente')
             ->whereNotNull('destinatario_telefono')
             ->get()
             ->each(function (Package $paquete): void {

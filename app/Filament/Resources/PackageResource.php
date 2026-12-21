@@ -17,7 +17,9 @@ use App\Services\DevolucionesVendedora;
 use App\Services\PagoRemitente;
 use App\Services\PaquetesSinRecoger;
 use App\Services\Promociones;
+use App\Services\Sucursales;
 use App\Services\TicketTermico;
+use App\Services\Traslados;
 use App\Services\WhatsApp\AvisosWhatsapp;
 use App\Support\CambiarCasillero;
 use App\Support\CasillerosDelRegistro;
@@ -165,6 +167,28 @@ class PackageResource extends Resource
                 // Al registrar, también para el título del paquete ("2 bultos"), que se ve aunque "Más datos" esté cerrado
                 ->live(onBlur: true, condition: $automatico || $registro)
                 ->required(),
+
+            // Dónde lo recoge el destinatario (App\Services\Traslados; V4, paso 6, Franz eligió 1A): solo con más de una
+            // sucursal atendiendo. Vacío: aquí, como siempre
+            $registro ? Forms\Components\Select::make('destino_id')
+                ->label('¿Dónde lo recoge?')
+                ->options(fn ($livewire): array => Traslados::destinos(CasillerosDelRegistro::origen($livewire)))
+                ->placeholder(fn ($livewire): string => 'Aquí, en ' . Sucursales::nombreDe(CasillerosDelRegistro::origen($livewire)))
+                ->native(true)
+                ->in(fn ($livewire): array => array_keys(Traslados::destinos(CasillerosDelRegistro::origen($livewire))))
+                ->validationMessages(['in' => 'Elige una sucursal de la lista.'])
+                ->visible(fn (Get $get): bool => Sucursales::hayVarias() && ! $get('../../es_devolucion'))
+                ->live()
+                // El casillero que se había elegido a mano es del otro mueble: vuelve a automático
+                ->afterStateUpdated(function (Forms\Set $set) use ($automatico): void {
+                    if ($automatico) {
+                        $set('ubicacion', Casilleros::AUTOMATICO);
+                    }
+                })
+                ->helperText(fn (?string $state): ?string => filled($state)
+                    ? 'Viaja a ' . Sucursales::nombreDe((int) $state) . ': el casillero es de allá, y al destinatario se le avisa cuando lo reciban.'
+                    : null)
+                ->columnSpanFull() : null,
 
             $automatico ? null : $casillero,
 
@@ -472,6 +496,10 @@ class PackageResource extends Resource
 
         $nombre = $automatico ? CasillerosDelRegistro::titulo($uuid, $estado, $livewire) : ($estado['destinatario_nombre'] ?? null);
         $partes[] = filled($nombre) ? $nombre : null;
+        // Se ve aunque el paquete esté plegado: viaja a otra sucursal (App\Services\Traslados)
+        $partes[] = filled($estado['destino_id'] ?? null) && empty(data_get($livewire, 'data.es_devolucion'))
+            ? '→ ' . Sucursales::nombreDe((int) $estado['destino_id'])
+            : null;
 
         $bultos = (int) ($estado['bultos'] ?? 1);
         $partes[] = $bultos > 1 ? "{$bultos} bultos" : null;
@@ -540,8 +568,8 @@ class PackageResource extends Resource
                 ->required()
                 ->live()
                 ->helperText(fn (Forms\Components\Select $component, $livewire): ?string => CasillerosDelRegistro::ayuda($component, $livewire))
-                ->rule(fn (): \Closure => function (string $attribute, mixed $value, \Closure $fail): void {
-                    if (! CasillerosDelRegistro::valido($value)) {
+                ->rule(fn (Get $get, $livewire): \Closure => function (string $attribute, mixed $value, \Closure $fail) use ($get, $livewire): void {
+                    if (! CasillerosDelRegistro::valido($value, CasillerosDelRegistro::oficinaDe($livewire, ['destino_id' => $get('destino_id')]))) {
                         $fail('Elige un casillero de la lista.');
                     }
                 })
@@ -635,7 +663,9 @@ class PackageResource extends Resource
                         // con una elegida arriba, en esa (Sucursales::paraRegistrar)
                         Forms\Components\Select::make('sucursal_id')
                             ->label('Sucursal')
-                            ->helperText('Estás mirando todas las sucursales: elige dónde se queda este paquete.')
+                            ->helperText('Estás mirando todas las sucursales: elige en cuál estás registrando.')
+                            // Con ella se elige el casillero y se ofrece a dónde puede viajar
+                            ->live()
                             ->options(fn (): array => \App\Services\Sucursales::activas())
                             ->in(fn (): array => array_keys(\App\Services\Sucursales::activas()))
                             ->required()
@@ -721,6 +751,8 @@ class PackageResource extends Resource
 
                                     if (filled($anterior['costo_almacenaje'] ?? null)) {
                                         $items[$nuevo]['costo_almacenaje'] = $anterior['costo_almacenaje'];
+                                        // Y a dónde va: quien deja varios para la otra sucursal no lo elige uno por uno
+                                        $items[$nuevo]['destino_id'] = $anterior['destino_id'] ?? null;
                                         $component->state($items);
                                         CasillerosDelRegistro::olvidar($livewire);
                                     }
@@ -759,6 +791,22 @@ class PackageResource extends Resource
                                 'required' => 'Elige cómo pagó el remitente.',
                                 'in' => 'Elige efectivo o QR.',
                             ]),
+                        // Franz (21 de diciembre): «que dé la opción de elegir dónde va el dinero, a qué sucursal». Solo por
+                        // los que viajan: lo de uno que se queda entra siempre a la caja de aquí
+                        Forms\Components\ToggleButtons::make('pago_remitente_caja')
+                            ->label('Lo de los paquetes que viajan, ¿a qué caja entra?')
+                            ->options(fn ($livewire): array => [
+                                'origen' => 'A la de aquí, ' . Sucursales::nombreDe(CasillerosDelRegistro::origen($livewire)),
+                                'destino' => 'A la de la sucursal donde se recoge',
+                            ])
+                            ->default('origen')
+                            ->inline()
+                            ->required()
+                            ->in(['origen', 'destino'])
+                            ->helperText('Si pagó en efectivo, elige la caja donde de verdad va a quedar la plata: así cuadra el cierre.')
+                            ->visible(fn (Get $get, $livewire): bool => collect((array) $get('paquetes'))->contains(fn ($p): bool => is_array($p)
+                                && ! empty($p['pago_remitente'])
+                                && Traslados::destino($p['destino_id'] ?? null, CasillerosDelRegistro::origen($livewire)) !== null)),
                     ]),
 
                 // CREAR: qué recibe el remitente. Los talones no se preguntan: se pegan en los paquetes
@@ -792,12 +840,14 @@ class PackageResource extends Resource
                             ->disabled()
                             ->extraInputAttributes(['class' => 'eb-mono']),
                         Forms\Components\Select::make('estado')
-                            ->options([
+                            ->options(fn (?Package $record): array => [
                                 'pendiente' => 'Pendiente',
                                 'entregado' => 'Entregado',
                                 'abandonado' => 'Abandonado',
                                 'devuelto' => 'Devuelto al remitente',
-                            ])
+                            ] + ($record?->enCamino() ? [Package::EN_CAMINO => 'En camino'] : []))
+                            // En camino a otra sucursal: cambia al recibirlo en Traslados (o con «Se queda aquí»)
+                            ->disabled(fn (?Package $record): bool => (bool) $record?->enCamino())
                             ->required(),
                         ...self::camposPaquete(),
                     ])
@@ -828,6 +878,14 @@ class PackageResource extends Resource
                         ->badge()
                         ->color(fn (Package $record): string|array => VistaPaquetes::estado($record)[1])
                         ->icon(fn (Package $record): ?string => VistaPaquetes::estado($record)[2]),
+                    // Viajó desde otra sucursal (App\Services\Traslados): el almacenaje cuenta desde que llegó
+                    \Filament\Infolists\Components\TextEntry::make('traslado')
+                        ->label('Traslado')
+                        ->state(fn (Package $record): string => 'Salió de ' . ($record->sucursalOrigen?->nombre ?? 'otra sucursal')
+                            . ($record->llego_at !== null
+                                ? ' y llegó a ' . ($record->sucursal?->nombre ?? 'esta') . ' el ' . $record->llego_at->format('d/m/Y H:i')
+                                : ' a ' . ($record->sucursal?->nombre ?? 'otra') . ': todavía no llegó'))
+                        ->visible(fn (Package $record): bool => $record->enCamino() || $record->llego_at !== null),
                     \Filament\Infolists\Components\TextEntry::make('descripcion')->label('Descripción'),
                     \Filament\Infolists\Components\TextEntry::make('bultos')->label('Bultos'),
                     \Filament\Infolists\Components\TextEntry::make('ubicacion')->label('Casillero')->fontFamily(FontFamily::Mono)->placeholder('—'),
@@ -1005,7 +1063,7 @@ class PackageResource extends Resource
 
         $tabla = $table
             ->modifyQueryUsing(fn (Builder $query) => VistaPaquetes::filtrar($query, $vista)
-                ->with(['registradoPor:id,name', 'entregadoPor:id,name', 'repartidor:id,name', 'recordatorioPor:id,name']))
+                ->with(['sucursal:id,nombre', 'registradoPor:id,name', 'entregadoPor:id,name', 'repartidor:id,name', 'recordatorioPor:id,name']))
             ->columns([
                 Tables\Columns\TextColumn::make('codigo')
                     ->label('Código')
@@ -1157,6 +1215,7 @@ class PackageResource extends Resource
                         'entregado' => 'Entregado',
                         'abandonado' => 'Abandonado',
                         'devuelto' => 'Devuelto al remitente',
+                        Package::EN_CAMINO => 'En camino a otra sucursal',
                     ])
                     ->visible($en(VistaPaquetes::TODOS)),
 
@@ -1179,7 +1238,7 @@ class PackageResource extends Resource
                     ->toggle()
                     ->query(fn ($query) => $query
                         ->where('estado', 'pendiente')
-                        ->where('created_at', '<', PlazoCustodia::limite()))
+                        ->enOficinaDesdeAntesDe(PlazoCustodia::limite()))
                     ->visible($en(VistaPaquetes::TODOS, VistaPaquetes::OFICINA, VistaPaquetes::DOMICILIO)),
 
                 // Los que ya cumplieron los 7 días del recordatorio (App\Services\PaquetesSinRecoger), se les haya
@@ -1959,6 +2018,7 @@ class PackageResource extends Resource
             'nombre' => (string) $paquete->destinatario_nombre,
             'celular' => Telefono::corto($paquete->destinatario_telefono),
             // El casillero sirve mientras el paquete está guardado; en ruta, entregado o abandonado ya no está ahí
+            // Lo que viaja a otra sucursal tampoco está en el suyo todavía
             'casillero' => $paquete->estado === 'pendiente' && ! $enRuta && filled($paquete->ubicacion)
                 ? (string) $paquete->ubicacion
                 : null,
@@ -2150,7 +2210,7 @@ class PackageResource extends Resource
     {
         $vencidos = static::getModel()::query()
             ->where('estado', 'pendiente')
-            ->where('created_at', '<', PlazoCustodia::limite())
+            ->enOficinaDesdeAntesDe(PlazoCustodia::limite())
             ->count();
 
         return $vencidos > 0 ? (string) $vencidos : null;

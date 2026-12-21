@@ -42,6 +42,7 @@ final class BitacoraPaquetes
         'entregado' => 'Entregado',
         'abandonado' => 'Abandonado',
         'devuelto' => 'Devuelto al remitente',
+        'en_camino' => 'En camino a otra sucursal',
     ];
 
     /** Se acaba de guardar el formulario de "Editar": anota lo que cambió. */

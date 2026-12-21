@@ -150,6 +150,11 @@ class VistaPaquetes
             return ['Devuelto', 'gray', 'heroicon-m-arrow-uturn-left'];
         }
 
+        // Viaja entre oficinas (App\Services\Traslados): no es el «En ruta» del repartidor
+        if ($paquete->enCamino()) {
+            return [\App\Services\Traslados::enCaminoA($paquete), 'info', 'heroicon-m-arrows-right-left'];
+        }
+
         if (! $paquete->domicilio) {
             return ['Pendiente', 'warning', null];
         }

@@ -4,6 +4,8 @@ namespace App\Support;
 
 use App\Models\Casillero;
 use App\Services\Casilleros;
+use App\Services\Sucursales;
+use App\Services\Traslados;
 use Filament\Forms\Components\Field;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -23,10 +25,15 @@ final class CasillerosDelRegistro
 {
     private static ?WeakMap $guardado = null;
 
+    /** La oficina donde se registra, por página: el formulario la pide en cada paquete. */
+    private static ?WeakMap $origenes = null;
+
     /**
      * El reparto de lo que hay ahora en el formulario.
      *
-     * @return array{clave: string, estado: array<string, array<string, mixed>>, items: array<string, array{telefono: ?string, lugares: int|string, elegido: ?string}>, reparto: array<string, array{codigo: ?string, motivo: string, usados: ?int, capacidad: ?int, lleno: bool}>, usados: array<string, int>}
+     * estados y usados van por oficina (el número de la sucursal): un recibo puede tener paquetes que viajan a otra.
+     *
+     * @return array{clave: string, estados: array<int, array<string, array<string, mixed>>>, items: array<string, array{telefono: ?string, lugares: int|string, elegido: ?string, oficina: ?int}>, reparto: array<string, array{codigo: ?string, motivo: string, usados: ?int, capacidad: ?int, lleno: bool}>, usados: array<int, array<string, int>>}
      */
     public static function reparto(Component $pagina): array
     {
@@ -40,35 +47,62 @@ final class CasillerosDelRegistro
             return self::$guardado[$pagina];
         }
 
-        $config = Casilleros::config();
-        $estado = Casilleros::estado($config)['casilleros'];
+        $origen = self::origen($pagina);
         $items = [];
         // "Está lleno" vale desde el paquete donde se tocó: cada uno evita los que se marcaron en él o antes. Si ese
         // paquete se borró del formulario, vale para todos
         $puesto = array_flip(array_map('strval', array_keys($paquetes)));
+        $estados = $reparto = $usados = [];
 
-        foreach (array_keys($paquetes) as $i => $uuid) {
-            $paquete = $paquetes[$uuid];
-            $items[(string) $uuid] = [
-                'telefono' => is_string($paquete['destinatario_telefono'] ?? null) ? $paquete['destinatario_telefono'] : null,
-                'lugares' => Casilleros::lugares($paquete['costo_almacenaje'] ?? 0, $paquete['bultos'] ?? 1, $config),
-                'elegido' => is_string($paquete['ubicacion'] ?? null) ? $paquete['ubicacion'] : null,
-                'evitar' => array_keys(array_filter($llenos, fn (string $desde): bool => ($puesto[$desde] ?? -1) <= $i)),
-            ];
+        // Cada paquete, con el mueble de la oficina donde se recoge: lo que viaja a otra sucursal (App\Services\Traslados)
+        // ya sale con un casillero libre de allá
+        $porOficina = collect($paquetes)->map(fn ($p): ?int => self::oficinaDe($pagina, is_array($p) ? $p : []));
+
+        foreach ($porOficina->unique() as $oficina) {
+            Sucursales::conOficina($oficina, function () use ($oficina, $origen, $porOficina, $paquetes, $llenos, $puesto, &$items, &$estados, &$reparto, &$usados): void {
+                $config = Casilleros::config();
+                $estado = Casilleros::estado($config)['casilleros'];
+                $suyos = [];
+
+                foreach (array_keys($paquetes) as $i => $uuid) {
+                    if ($porOficina[$uuid] !== $oficina) {
+                        continue;
+                    }
+
+                    $paquete = $paquetes[$uuid];
+                    $suyos[(string) $uuid] = [
+                        'telefono' => is_string($paquete['destinatario_telefono'] ?? null) ? $paquete['destinatario_telefono'] : null,
+                        'lugares' => Casilleros::lugares($paquete['costo_almacenaje'] ?? 0, $paquete['bultos'] ?? 1, $config),
+                        'elegido' => is_string($paquete['ubicacion'] ?? null) ? $paquete['ubicacion'] : null,
+                        // «Está lleno» es del mueble que se tiene delante, no del de la otra oficina
+                        'evitar' => $oficina === $origen
+                            ? array_keys(array_filter($llenos, fn (string $desde): bool => ($puesto[$desde] ?? -1) <= $i))
+                            : [],
+                        'oficina' => $oficina,
+                    ];
+                }
+
+                $suReparto = Casilleros::repartir($suyos, $estado, Casilleros::delDestinatario(array_column($suyos, 'telefono'), $estado));
+
+                // Cómo queda cada casillero con todo el recibo adentro
+                $usados[(int) $oficina] = array_map(fn (array $c): int => (int) $c['usados'], $estado);
+
+                foreach ($suReparto as $uuid => $r) {
+                    if (self::ocupa($r, $estado)) {
+                        $usados[(int) $oficina][$r['codigo']] += self::cuanto($suyos[$uuid]['lugares'], $estado[$r['codigo']]);
+                    }
+                }
+
+                $items += $suyos;
+                $reparto += $suReparto;
+                $estados[(int) $oficina] = $estado;
+            });
         }
 
-        $reparto = Casilleros::repartir($items, $estado, Casilleros::delDestinatario(array_column($items, 'telefono'), $estado));
+        // En el orden del formulario: se repartió por oficina
+        $reparto = array_replace(array_intersect_key(array_map(fn (): array => [], $porOficina->all()), $reparto), $reparto);
 
-        // Cómo queda cada casillero con todo el recibo adentro
-        $usados = array_map(fn (array $c): int => (int) $c['usados'], $estado);
-
-        foreach ($reparto as $uuid => $r) {
-            if (self::ocupa($r, $estado)) {
-                $usados[$r['codigo']] += self::cuanto($items[$uuid]['lugares'], $estado[$r['codigo']]);
-            }
-        }
-
-        return self::$guardado[$pagina] = compact('clave', 'estado', 'items', 'reparto', 'usados');
+        return self::$guardado[$pagina] = compact('clave', 'estados', 'items', 'reparto', 'usados');
     }
 
     /**
@@ -82,7 +116,8 @@ final class CasillerosDelRegistro
             $p['costo_almacenaje'] ?? null,
             $p['bultos'] ?? null,
             $p['ubicacion'] ?? null,
-        ], (array) data_get($pagina, 'data.paquetes', [])), self::llenos($pagina)]));
+            $p['destino_id'] ?? null,
+        ], (array) data_get($pagina, 'data.paquetes', [])), self::llenos($pagina), self::origen($pagina), (bool) data_get($pagina, 'data.es_devolucion')]));
     }
 
     /** Para que el próximo cálculo mire la base de nuevo (después de "Está lleno", al guardar). */
@@ -91,6 +126,44 @@ final class CasillerosDelRegistro
         if (self::$guardado !== null) {
             unset(self::$guardado[$pagina]);
         }
+    }
+
+    /**
+     * La oficina donde se está registrando: la que se mira o, el general en «Todas», la que eligió en el formulario (la
+     * principal mientras no elija).
+     */
+    public static function origen(Component $pagina): ?int
+    {
+        $elegida = data_get($pagina, 'data.sucursal_id');
+        self::$origenes ??= new WeakMap();
+
+        if (! isset(self::$origenes[$pagina]) || self::$origenes[$pagina][0] !== $elegida) {
+            self::$origenes[$pagina] = [$elegida, match (true) {
+                ! Sucursales::pideElegir() => Sucursales::deLaOficina(),
+                is_numeric($elegida) && array_key_exists((int) $elegida, Sucursales::activas()) => (int) $elegida,
+                default => Sucursales::idPrincipal(),
+            }];
+        }
+
+        return self::$origenes[$pagina][1];
+    }
+
+    /** La oficina donde se recoge ese paquete del formulario: la que dice «¿Dónde lo recoge?» o esta. */
+    public static function oficinaDe(Component $pagina, array $paquete): ?int
+    {
+        $origen = self::origen($pagina);
+
+        // Una devolución a la vendedora espera aquí
+        return data_get($pagina, 'data.es_devolucion') ? $origen : (Traslados::destino($paquete['destino_id'] ?? null, $origen) ?? $origen);
+    }
+
+    /** @return array<int, int|null> las oficinas de los paquetes del formulario, para hacer fila en sus muebles */
+    public static function oficinas(Component $pagina): array
+    {
+        return collect((array) data_get($pagina, 'data.paquetes', []))
+            ->map(fn ($p): ?int => self::oficinaDe($pagina, is_array($p) ? $p : []))
+            ->push(self::origen($pagina))
+            ->unique()->values()->all();
     }
 
     /** El paquete del Repeater al que pertenece un campo: de data.paquetes.{uuid}.ubicacion, el uuid. */
@@ -106,14 +179,14 @@ final class CasillerosDelRegistro
         $clave = self::claveDe($campo);
         $item = $r['items'][$clave] ?? null;
         $reparto = $r['reparto'][$clave] ?? null;
-        $usados = $r['usados'];
+        $estado = $r['estados'][(int) ($item['oficina'] ?? 0)] ?? [];
+        $usados = $r['usados'][(int) ($item['oficina'] ?? 0)] ?? [];
 
-        if ($item !== null && $reparto !== null && self::ocupa($reparto, $r['estado'])) {
-            $usados[$reparto['codigo']] -= self::cuanto($item['lugares'], $r['estado'][$reparto['codigo']]);
+        if ($item !== null && $reparto !== null && self::ocupa($reparto, $estado)) {
+            $usados[$reparto['codigo']] -= self::cuanto($item['lugares'], $estado[$reparto['codigo']]);
         }
 
         $automatico = ($item['elegido'] ?? Casilleros::AUTOMATICO) === Casilleros::AUTOMATICO ? ($reparto['codigo'] ?? null) : null;
-        $estado = $r['estado'];
 
         foreach ($item['evitar'] ?? [] as $codigo) {
             if (isset($estado[$codigo])) {
@@ -174,9 +247,13 @@ final class CasillerosDelRegistro
     public static function mostrado(Field $campo, Component $pagina): ?string
     {
         $r = self::reparto($pagina);
-        $codigo = $r['reparto'][self::claveDe($campo)]['codigo'] ?? null;
+        $clave = self::claveDe($campo);
+        $codigo = $r['reparto'][$clave]['codigo'] ?? null;
+        $oficina = $r['items'][$clave]['oficina'] ?? null;
 
-        return $codigo !== null && ($r['estado'][$codigo]['tipo'] ?? null) === Casillero::CASILLERO ? $codigo : null;
+        // El de otra sucursal no se ve desde aquí: no se marca lleno
+        return $codigo !== null && $oficina === self::origen($pagina)
+            && ($r['estados'][(int) $oficina][$codigo]['tipo'] ?? null) === Casillero::CASILLERO ? $codigo : null;
     }
 
     /** El título de cada paquete del Repeater: "María Fernández · B4". */
@@ -189,10 +266,15 @@ final class CasillerosDelRegistro
 
     /**
      * ¿Se puede guardar este valor? "Automático" o un casillero del mueble que se use. La lista de Filament no lo
-     * revisa sola (sin relación, acepta cualquier valor que llegue armado desde el navegador).
+     * revisa sola (sin relación, acepta cualquier valor que llegue armado desde el navegador). $oficina: la del paquete,
+     * si no es la de ahora (uno que viaja a otra sucursal).
      */
-    public static function valido(mixed $valor): bool
+    public static function valido(mixed $valor, ?int $oficina = null): bool
     {
+        if ($oficina !== null) {
+            return Sucursales::conOficina($oficina, fn (): bool => self::valido($valor));
+        }
+
         if ($valor === Casilleros::AUTOMATICO) {
             return true;
         }

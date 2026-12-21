@@ -90,7 +90,7 @@ class BusquedaGeneral implements GlobalSearchProvider
             })
             ->latest('id')
             ->limit(self::POR_GRUPO)
-            ->get(['id', 'codigo', 'destinatario_nombre', 'destinatario_telefono', 'estado', 'domicilio', 'domicilio_estado', 'ubicacion', 'created_at'])
+            ->get(['id', 'codigo', 'destinatario_nombre', 'destinatario_telefono', 'estado', 'domicilio', 'domicilio_estado', 'ubicacion', 'created_at', 'sucursal_id'])
             ->map(fn (Package $p): GlobalSearchResult => new GlobalSearchResult(
                 title: $p->codigo . ' · ' . $p->destinatario_nombre,
                 url: PackageResource::getUrl('index', ['tableSearch' => $p->codigo]),
@@ -184,6 +184,7 @@ class BusquedaGeneral implements GlobalSearchProvider
             $p->estado === 'entregado' => $p->domicilio ? 'Entregado a domicilio' : 'Entregado',
             $p->estado === 'devuelto' => 'Devuelto al remitente',
             $p->estado === 'abandonado' => 'Pasó el plazo de custodia',
+            $p->enCamino() => \App\Services\Traslados::enCaminoA($p),
             (bool) $p->domicilio || filled($p->domicilio_estado) => 'A domicilio: ' . (\App\Support\EstadoDomicilio::ESTADOS[\App\Support\EstadoDomicilio::enMapa($p)][0] ?? 'Por cobrar'),
             default => 'En la oficina',
         };
