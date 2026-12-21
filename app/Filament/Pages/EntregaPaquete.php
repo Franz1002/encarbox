@@ -320,14 +320,36 @@ class EntregaPaquete extends Page
         }
 
         if (! $this->paquete) {
+            // De otra sucursal (V4, parte 4b; Franz eligió 2A): se dice de cuál, sin mostrar sus datos. Cada oficina
+            // entrega solo lo suyo
+            $deOtra = $this->deOtraSucursal($leido);
+
             Notification::make()
-                ->title('No se encontró ningún paquete con ese código')
+                ->title($deOtra !== null ? 'Este paquete es de la sucursal ' . $deOtra . ': se entrega allá.' : 'No se encontró ningún paquete con ese código')
                 ->danger()
                 ->send();
         }
 
         $this->limpiarFormulario();
         $this->ocultarSugerencias = true;
+    }
+
+    /**
+     * El nombre de la sucursal de un paquete que esta persona no ve porque es de otra oficina; null si no existe o si no
+     * es de otra. Solo para quien entrega en la oficina: al repartidor no se le dice nada de los que no son suyos.
+     */
+    private function deOtraSucursal(?array $leido): ?string
+    {
+        if (\App\Services\Sucursales::filtro() === null || ! Permisos::puede(Permisos::REGISTRAR)) {
+            return null;
+        }
+
+        $todas = Package::withoutGlobalScope(Package::FILTRO_SUCURSAL)->with('sucursal:id,nombre');
+        $otro = isset($leido['referencia'])
+            ? $todas->find($leido['referencia'])
+            : $todas->where('codigo', $leido['codigo'] ?? strtoupper(trim($this->busqueda)))->first();
+
+        return $otro?->sucursal?->nombre;
     }
 
     /**

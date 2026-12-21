@@ -50,6 +50,16 @@ class IncidenciaResource extends Resource
     // Después de Paquetes y Vendedores, que no tienen orden y van primero
     protected static ?int $navigationSort = 0;
 
+    /**
+     * Cada oficina ve las incidencias de sus paquetes (V4, parte 4b; Franz eligió 1A). El filtro del paquete hace el
+     * trabajo dentro de whereHas; una incidencia sin paquete (se borró) la ve solo quien mira todas.
+     */
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()
+            ->when(\App\Services\Sucursales::filtro() !== null, fn (Builder $q) => $q->whereHas('paquete'));
+    }
+
     public static function canViewAny(): bool
     {
         return Permisos::puede(Permisos::VER_INCIDENCIAS);

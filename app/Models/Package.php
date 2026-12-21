@@ -19,6 +19,8 @@ use Illuminate\Support\Str;
 class Package extends Model
 {
     protected $fillable = [
+        // Su sucursal (V4, parte 4b). La pone el registro (con la de quien registra, o la que eligió el general)
+        'sucursal_id',
         'codigo',
         'lote',
         'remitente_nombre',
@@ -99,13 +101,30 @@ class Package extends Model
         'devuelto_cobro' => 'decimal:2',
     ];
 
+    /** El nombre del filtro por sucursal, para saltarlo donde hace falta ver todas (Package::withoutGlobalScope). */
+    public const FILTRO_SUCURSAL = 'sucursal';
+
     protected static function boot()
     {
         parent::boot();
 
+        // Cada oficina ve solo sus paquetes en el panel (V4, parte 4b: App\Services\Sucursales::filtro). Va en el modelo,
+        // no en cada pantalla: así lo cumplen las listas, Entregar, el mapa, el buscador, Inicio y cada método que busca
+        // un paquete por su número, aunque el pedido llegue por fuera de la pantalla. Fuera del panel no filtra nada
+        static::addGlobalScope(self::FILTRO_SUCURSAL, function (Builder $consulta): void {
+            if (($sucursal = \App\Services\Sucursales::filtro()) !== null) {
+                $consulta->where($consulta->getModel()->qualifyColumn('sucursal_id'), $sucursal);
+            }
+        });
+
         static::creating(function ($package) {
             if (empty($package->codigo)) {
                 $package->codigo = self::generarCodigo();
+            }
+
+            // La de quien registra, o la principal (Sucursales::paraRegistrar)
+            if (empty($package->sucursal_id)) {
+                $package->sucursal_id = \App\Services\Sucursales::paraRegistrar();
             }
         });
     }
@@ -118,9 +137,16 @@ class Package extends Model
             $codigo = 'ENB-' . collect(range(1, 6))
                 ->map(fn() => $caracteres[random_int(0, strlen($caracteres) - 1)])
                 ->implode('');
-        } while (self::where('codigo', $codigo)->exists());
+        // Único entre todas las sucursales: el filtro no cuenta aquí
+        } while (self::withoutGlobalScope(self::FILTRO_SUCURSAL)->where('codigo', $codigo)->exists());
 
         return $codigo;
+    }
+
+    /** Su sucursal (V4): donde se registró y donde se entrega. */
+    public function sucursal(): BelongsTo
+    {
+        return $this->belongsTo(Sucursal::class);
     }
 
     public function registradoPor(): BelongsTo

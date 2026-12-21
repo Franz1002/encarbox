@@ -15,7 +15,8 @@ class PackageStatsWidget extends BaseWidget
 
     protected function getStats(): array
     {
-        $d = Cache::remember('dashboard.stats', 60, function () {
+        // Uno por sucursal (V4): si no, una oficina vería por un minuto los números de la otra
+        $d = Cache::remember('dashboard.stats.' . (\App\Services\Sucursales::filtro() ?? 'todas'), 60, function () {
             $inicioMes = now()->startOfMonth();
             $inicioMesAnterior = now()->subMonthNoOverflow()->startOfMonth();
 

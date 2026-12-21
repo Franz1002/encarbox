@@ -293,6 +293,8 @@ class CreatePackage extends CreateRecord
                 'remitente_telefono' => $data['remitente_telefono'],
                 'remitente_confirmo_whatsapp' => $data['remitente_confirmo_whatsapp'] ?? false,
                 'registrado_por' => auth()->id(),
+                // La que eligió el general mirando «Todas»; si no, la pone el paquete (Sucursales::paraRegistrar)
+                'sucursal_id' => filled($data['sucursal_id'] ?? null) ? (int) $data['sucursal_id'] : null,
             ];
 
             $primero = null;
