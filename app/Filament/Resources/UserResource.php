@@ -23,9 +23,10 @@ class UserResource extends Resource
     protected static ?string $modelLabel = 'Usuario';
     protected static ?string $pluralModelLabel = 'Usuarios';
     protected static ?string $navigationLabel = 'Usuarios';
+    protected static ?string $navigationGroup = 'Configuración';
+
+    protected static ?int $navigationSort = 8;
     protected static ?string $navigationIcon = 'heroicon-o-users';
-    protected static ?string $navigationGroup = 'Administración';
-    protected static ?int $navigationSort = 90;
 
     /** Los roles con su nombre para el personal. Qué puede cada uno: App\Support\Permisos. */
     public const ROLES = Permisos::ROLES;

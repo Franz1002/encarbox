@@ -18,15 +18,14 @@ class UsoMapas extends Page
 {
     protected static ?string $navigationIcon = 'heroicon-o-chart-bar';
 
-    protected static ?string $navigationGroup = 'Domicilios';
-
     protected static ?string $navigationLabel = 'Uso de mapas';
+    protected static ?string $navigationGroup = 'Configuración';
+
+    protected static ?int $navigationSort = 6;
 
     protected static ?string $title = 'Uso de mapas y rutas';
 
     protected static ?string $slug = 'uso-mapas';
-
-    protected static ?int $navigationSort = 4;
 
     protected static string $view = 'filament.pages.uso-mapas';
 

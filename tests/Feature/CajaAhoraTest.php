@@ -321,10 +321,10 @@ class CajaAhoraTest extends TestCase
             'Libro de caja',
         ]);
 
-        // En el menú, en Caja y arriba de «Cierre de caja»
+        // En el menú, en Caja y arriba de «Cierre de caja»; desde el 21 de diciembre (el menú nuevo), con el Libro de caja
         $caja = collect(filament()->getNavigation())->first(fn ($grupo): bool => $grupo->getLabel() === 'Caja');
 
-        $this->assertSame(['Caja ahora', 'Cierre de caja'], collect($caja->getItems())->map->getLabel()->values()->all());
+        $this->assertSame(['Caja ahora', 'Cierre de caja', 'Libro de caja'], collect($caja->getItems())->map->getLabel()->values()->all());
     }
 
     public function test_caja_la_ve_igual_pero_el_cambio_lo_anota_un_administrador(): void
@@ -360,7 +360,8 @@ class CajaAhoraTest extends TestCase
 
         $caja = collect(filament()->getNavigation())->first(fn ($grupo): bool => $grupo->getLabel() === 'Caja');
 
-        $this->assertSame(['Caja ahora', 'Cierre de caja'], collect($caja->getItems())->map->getLabel()->values()->all());
+        // Desde el 21 de diciembre (el menú nuevo), con el Libro de caja
+        $this->assertSame(['Caja ahora', 'Cierre de caja', 'Libro de caja'], collect($caja->getItems())->map->getLabel()->values()->all());
     }
 
     public function test_el_repartidor_no_la_ve(): void

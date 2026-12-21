@@ -33,6 +33,7 @@ use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Pages;
+use Filament\Navigation\NavigationGroup;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
@@ -87,6 +88,17 @@ class AdminPanelProvider extends PanelProvider
                 // Gris neutro, el mismo de los fondos propios del panel. Con el azulado de antes,
                 // las tablas y los campos quedaban de otro color que el resto.
                 'gray' => Color::Zinc,
+            ])
+            // El menú (21 de diciembre, lo aprobó Franz): arriba, sin grupo, lo de todos los días (Inicio, Entregar
+            // paquete, Paquetes, Mapa de domicilios, Vendedores); después WhatsApp, Caja y Reportes; y abajo, cerrados al
+            // abrir, Configuración (lo que se arma una vez: casilleros, impresora, zonas, QR, sucursales, usuarios…) y
+            // Seguridad. Filament recuerda en cada navegador si un grupo se dejó abierto
+            ->navigationGroups([
+                NavigationGroup::make('WhatsApp'),
+                NavigationGroup::make('Caja'),
+                NavigationGroup::make('Reportes'),
+                NavigationGroup::make('Configuración')->collapsed(),
+                NavigationGroup::make('Seguridad')->collapsed(),
             ])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\\Filament\\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\\Filament\\Pages')

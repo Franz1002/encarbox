@@ -40,6 +40,9 @@ class IncidenciaResource extends Resource
     protected static ?string $navigationIcon = 'heroicon-o-exclamation-triangle';
 
     protected static ?string $navigationLabel = 'Incidencias';
+    protected static ?string $navigationGroup = 'Reportes';
+
+    protected static ?int $navigationSort = 4;
 
     protected static ?string $modelLabel = 'incidencia';
 
@@ -48,7 +51,6 @@ class IncidenciaResource extends Resource
     protected static ?string $slug = 'incidencias';
 
     // Después de Paquetes y Vendedores, que no tienen orden y van primero
-    protected static ?int $navigationSort = 0;
 
     /**
      * Cada oficina ve las incidencias de sus paquetes (V4, parte 4b; Franz eligió 1A). El filtro del paquete hace el

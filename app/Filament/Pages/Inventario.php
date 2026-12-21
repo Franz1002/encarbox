@@ -36,6 +36,7 @@ class Inventario extends Page
     protected static ?string $navigationIcon = 'heroicon-o-clipboard-document-check';
 
     protected static ?string $navigationLabel = 'Inventario';
+    protected static ?string $navigationGroup = 'Configuración';
 
     protected static ?string $navigationParentItem = 'Casilleros';
 

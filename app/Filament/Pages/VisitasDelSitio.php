@@ -28,12 +28,11 @@ class VisitasDelSitio extends Dashboard
     protected static ?string $title = 'Visitas del sitio';
 
     protected static ?string $navigationLabel = 'Visitas del sitio';
-
-    protected static ?string $navigationIcon = 'heroicon-o-globe-americas';
-
     protected static ?string $navigationGroup = 'Reportes';
 
-    protected static ?int $navigationSort = 2;
+    protected static ?int $navigationSort = 3;
+
+    protected static ?string $navigationIcon = 'heroicon-o-globe-americas';
 
     public static function canAccess(): bool
     {

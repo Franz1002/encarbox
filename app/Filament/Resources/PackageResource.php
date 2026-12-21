@@ -60,6 +60,7 @@ class PackageResource extends Resource
     protected static ?string $modelLabel = 'Paquete';
     protected static ?string $pluralModelLabel = 'Paquetes';
     protected static ?string $navigationLabel = 'Paquetes';
+    protected static ?int $navigationSort = 2;
     protected static ?string $navigationIcon = 'heroicon-o-rectangle-stack';
 
     public const ESTADOS_RECEPCION = [

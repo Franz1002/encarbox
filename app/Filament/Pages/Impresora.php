@@ -25,13 +25,15 @@ class Impresora extends Page
     protected static ?string $navigationIcon = 'heroicon-o-printer';
 
     protected static ?string $navigationLabel = 'Impresora';
+    protected static ?string $navigationGroup = 'Configuración';
+
+    protected static ?int $navigationSort = 2;
 
     protected static ?string $title = 'Impresora';
 
     protected static ?string $slug = 'impresora';
 
     // Después de Casilleros
-    protected static ?int $navigationSort = 1;
 
     protected static string $view = 'filament.pages.impresora';
 

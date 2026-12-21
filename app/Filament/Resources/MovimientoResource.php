@@ -21,9 +21,10 @@ class MovimientoResource extends Resource
     protected static ?string $modelLabel = 'Movimiento';
     protected static ?string $pluralModelLabel = 'Libro de caja';
     protected static ?string $navigationLabel = 'Libro de caja';
+    protected static ?string $navigationGroup = 'Caja';
+
+    protected static ?int $navigationSort = 2;
     protected static ?string $navigationIcon = 'heroicon-o-book-open';
-    protected static ?string $navigationGroup = 'Reportes';
-    protected static ?int $navigationSort = 1;
 
     // Solo lectura: lo ven los administradores y caja (App\Support\Permisos). Nadie lo edita ni lo borra
     public static function canViewAny(): bool

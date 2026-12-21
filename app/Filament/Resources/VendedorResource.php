@@ -44,6 +44,7 @@ class VendedorResource extends Resource
     protected static ?string $navigationIcon = 'heroicon-o-building-storefront';
 
     protected static ?string $navigationLabel = 'Vendedores';
+    protected static ?int $navigationSort = 4;
 
     protected static ?string $modelLabel = 'vendedor';
 

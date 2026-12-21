@@ -26,17 +26,16 @@ class RespuestaRapidaResource extends Resource
 
     protected static ?string $navigationIcon = 'heroicon-o-bolt';
 
+    protected static ?string $navigationLabel = 'Respuestas rápidas';
     protected static ?string $navigationGroup = 'WhatsApp';
 
-    protected static ?string $navigationLabel = 'Respuestas rápidas';
+    protected static ?int $navigationSort = 1;
 
     protected static ?string $modelLabel = 'respuesta rápida';
 
     protected static ?string $pluralModelLabel = 'respuestas rápidas';
 
     protected static ?string $slug = 'whatsapp/respuestas-rapidas';
-
-    protected static ?int $navigationSort = 3;
 
     public static function canViewAny(): bool
     {

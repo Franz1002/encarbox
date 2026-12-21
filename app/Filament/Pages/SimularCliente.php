@@ -25,15 +25,14 @@ class SimularCliente extends Page
 {
     protected static ?string $navigationIcon = 'heroicon-o-device-phone-mobile';
 
+    protected static ?string $navigationLabel = 'Simular cliente';
     protected static ?string $navigationGroup = 'WhatsApp';
 
-    protected static ?string $navigationLabel = 'Simular cliente';
+    protected static ?int $navigationSort = 3;
 
     protected static ?string $title = 'Hacer de cliente (demo)';
 
     protected static ?string $slug = 'demo/simular-cliente';
-
-    protected static ?int $navigationSort = 0;
 
     protected static string $view = 'filament.pages.simular-cliente';
 

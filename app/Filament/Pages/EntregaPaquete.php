@@ -28,6 +28,7 @@ class EntregaPaquete extends Page
 {
     protected static ?string $navigationIcon = 'heroicon-o-truck';
     protected static ?string $navigationLabel = 'Entregar paquete';
+    protected static ?int $navigationSort = 1;
     protected static ?string $title = 'Entregar paquete';
 
     protected static string $view = 'filament.pages.entrega-paquete';

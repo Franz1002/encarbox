@@ -47,15 +47,12 @@ class MapaDomicilios extends Page
 {
     protected static ?string $navigationIcon = 'heroicon-o-map-pin';
 
-    protected static ?string $navigationGroup = 'Domicilios';
-
     protected static ?string $navigationLabel = 'Mapa de domicilios';
+    protected static ?int $navigationSort = 3;
 
     protected static ?string $title = 'Mapa de domicilios';
 
     protected static ?string $slug = 'mapa-domicilios';
-
-    protected static ?int $navigationSort = 0;
 
     protected static string $view = 'filament.pages.mapa-domicilios';
 

@@ -29,7 +29,9 @@ class MiRuta extends MapaDomicilios
 
     protected static ?string $slug = 'mi-ruta';
 
-    protected static ?int $navigationSort = -1;
+    // Después de Vendedores (21 de diciembre, el menú nuevo): el repartidor solo ve esta, y al administrador Inicio le
+    // queda primero, que es lo que abre al entrar
+    protected static ?int $navigationSort = 5;
 
     protected static string $view = 'filament.pages.mi-ruta';
 

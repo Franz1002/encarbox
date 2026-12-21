@@ -29,12 +29,11 @@ class ReporteDomicilios extends Dashboard
     protected static ?string $title = 'Reporte de domicilios';
 
     protected static ?string $navigationLabel = 'Reporte de domicilios';
+    protected static ?string $navigationGroup = 'Reportes';
+
+    protected static ?int $navigationSort = 1;
 
     protected static ?string $navigationIcon = 'heroicon-o-presentation-chart-line';
-
-    protected static ?string $navigationGroup = 'Domicilios';
-
-    protected static ?int $navigationSort = 5;
 
     public static function canAccess(): bool
     {

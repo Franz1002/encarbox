@@ -19,15 +19,14 @@ class CostosWhatsapp extends Page
 {
     protected static ?string $navigationIcon = 'heroicon-o-banknotes';
 
+    protected static ?string $navigationLabel = 'Costos y límite';
     protected static ?string $navigationGroup = 'WhatsApp';
 
-    protected static ?string $navigationLabel = 'Costos y límite';
+    protected static ?int $navigationSort = 2;
 
     protected static ?string $title = 'Costos y límite de WhatsApp';
 
     protected static ?string $slug = 'whatsapp/costos';
-
-    protected static ?int $navigationSort = 2;
 
     protected static string $view = 'filament.pages.costos-whatsapp';
 

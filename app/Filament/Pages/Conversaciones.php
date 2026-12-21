@@ -35,15 +35,14 @@ class Conversaciones extends Page
 
     protected static ?string $navigationIcon = 'heroicon-o-chat-bubble-left-right';
 
+    protected static ?string $navigationLabel = 'Conversaciones';
     protected static ?string $navigationGroup = 'WhatsApp';
 
-    protected static ?string $navigationLabel = 'Conversaciones';
+    protected static ?int $navigationSort = 0;
 
     protected static ?string $title = 'Conversaciones';
 
     protected static ?string $slug = 'whatsapp/conversaciones';
-
-    protected static ?int $navigationSort = 1;
 
     protected static string $view = 'filament.pages.conversaciones';
 
