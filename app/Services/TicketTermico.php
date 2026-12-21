@@ -678,6 +678,12 @@ class TicketTermico
     }
 
     /** Dibuja el talón: el casillero grande, el QR y los datos. */
+    /** El nombre de la sucursal del paquete, para el talón («Quillacollo»); vacío en uno de ejemplo, sin guardar. */
+    private static function sucursalDelTalon(Package $paquete): string
+    {
+        return trim((string) ($paquete->sucursal_id !== null ? $paquete->sucursal?->nombre : ''));
+    }
+
     private function dibujoTalon(Package $paquete, int $bulto, int $bultos, string $regular, string $negrita): \GdImage
     {
         $ancho = self::PX_ANCHO;
@@ -746,6 +752,20 @@ class TicketTermico
         // Fila del casillero (izquierda) y el QR (derecha)
         $this->escribir($img, 'CASILLERO', $m, $y + 20, 20, $regular, $negro);
 
+        // La sucursal, en letra chica a la derecha de «CASILLERO», en la misma línea: así el talón no crece (V4, 4d;
+        // Franz: «el talón de Quillacollo dice Quillacollo, y el de Cochabamba, Cochabamba»). Si no entra, se acorta
+        $sucursal = mb_strtoupper(self::sucursalDelTalon($paquete));
+
+        if ($sucursal !== '') {
+            $libre = $areaCasillero - $this->anchoTexto('CASILLERO', 20, $regular) - 16;
+
+            while (mb_strlen($sucursal) > 3 && $this->anchoTexto($sucursal, 18, $negrita) > $libre) {
+                $sucursal = mb_substr($sucursal, 0, -1);
+            }
+
+            $this->escribir($img, $sucursal, $m + $areaCasillero - $this->anchoTexto($sucursal, 18, $negrita), $y + 20, 18, $negrita, $negro);
+        }
+
         $topeRegion = $y + 26;
         $altoRegion = $tamQr - 26;
         $base = $topeRegion + (int) (($altoRegion + $tamCasillero * 0.72) / 2);
@@ -795,7 +815,9 @@ class TicketTermico
         $this->p->setEmphasis(true);
         $this->p->text('PAQUETE #' . str_pad((string) $paquete->id, 4, '0', STR_PAD_LEFT) . "\n");
         $this->p->setEmphasis(false);
-        $this->p->text("CASILLERO\n");
+        // La sucursal en la misma línea, para no alargar el talón (V4, 4d)
+        $sucursal = mb_strtoupper(self::sucursalDelTalon($paquete));
+        $this->p->text('CASILLERO' . ($sucursal !== '' ? ' - ' . $sucursal : '') . "\n");
         $this->p->setEmphasis(true);
         $this->p->setTextSize(3, 3);
         $this->p->text(($paquete->ubicacion ?: '-') . "\n");

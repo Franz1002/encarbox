@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Casillero;
 use App\Models\Sucursal;
 use App\Models\User;
 use App\Support\Permisos;
@@ -73,6 +74,7 @@ final class Sucursales
     public static function enPanel(bool $si): bool
     {
         $antes = self::$enPanel;
+        self::$forzada = null;
         self::$enPanel = $si;
         self::$filtros = [];
         self::$activas = null;
@@ -133,6 +135,23 @@ final class Sucursales
      */
     public static function deLaCaja(): ?int
     {
+        return self::deLaOficina();
+    }
+
+    /** La oficina con la que se trabaja un momento a propósito (conOficina). */
+    private static ?int $forzada = null;
+
+    /**
+     * La oficina de la que se habla: su caja (V4, 4c), su mueble de casilleros y su inventario (4d). La de quien está
+     * en el panel, o la que eligió el general arriba; el general en «Todas», con una sola sucursal activa, la principal;
+     * con varias, null (la pantalla pide elegir una). Dentro de conOficina, la que se pidió.
+     */
+    public static function deLaOficina(): ?int
+    {
+        if (self::$forzada !== null) {
+            return self::$forzada;
+        }
+
         $filtro = self::filtro();
 
         if ($filtro !== null) {
@@ -146,6 +165,26 @@ final class Sucursales
         }
 
         return self::hayVarias() ? null : self::idPrincipal();
+    }
+
+    /**
+     * Hace algo con otra oficina (V4, 4d): el registro del general que eligió la sucursal en el formulario, y el
+     * traslado, que elige un casillero libre de la oficina de destino. Al terminar, vuelve a la de antes.
+     *
+     * @template T
+     * @param  callable(): T  $hacer
+     * @return T
+     */
+    public static function conOficina(?int $sucursal, callable $hacer): mixed
+    {
+        $antes = self::$forzada;
+        self::$forzada = $sucursal;
+
+        try {
+            return $hacer();
+        } finally {
+            self::$forzada = $antes;
+        }
     }
 
     /** El número de la principal, leído de la base (no de lo que se leyó al arrancar). */
@@ -204,6 +243,45 @@ final class Sucursales
             ->whereNull('sucursal_id')
             ->whereNotIn('id', $administradores)
             ->update(['sucursal_id' => $principal]);
+    }
+
+    /**
+     * Le da a una sucursal el mismo mueble de casilleros que la principal, con sus ajustes y el automático encendido
+     * (V4, parte 4d, 21 de diciembre; Franz: «ya están haciendo las etiquetas igual que en Cochabamba, tiene que
+     * funcionar automático como en Cochabamba»). Desde ahí es suyo: se cambia aparte, si agregan otro mueble. No hace
+     * nada si la sucursal ya tiene casilleros o si es la principal. Devuelve cuántos casilleros copió.
+     */
+    public static function copiarMueble(int $destino): int
+    {
+        $principal = self::idPrincipal();
+
+        if ($principal === null || $destino === $principal
+            || Casillero::withoutGlobalScope(Casillero::FILTRO_SUCURSAL)->where('sucursal_id', $destino)->exists()) {
+            return 0;
+        }
+
+        $copiados = 0;
+
+        DB::transaction(function () use ($principal, $destino, &$copiados): void {
+            // Los casilleros y los otros lugares, como están: sin las marcas de «Está lleno», que son de aquel mueble
+            $modelo = Casillero::withoutGlobalScope(Casillero::FILTRO_SUCURSAL)->where('sucursal_id', $principal)->get();
+
+            foreach ($modelo as $casillero) {
+                $copia = $casillero->replicate(['llena_con', 'llena_at', 'llena_por', 'sucursal_id']);
+                $copia->sucursal_id = $destino;
+                $copia->save();
+                $copiados++;
+            }
+
+            // Sus ajustes (lugares, orden de las filas, tarifas y el automático), como una copia propia
+            $ajustes = \App\Models\Ajuste::obtener(\App\Services\Casilleros::AJUSTE);
+
+            if (is_array($ajustes)) {
+                \App\Models\Ajuste::guardar(\App\Services\Casilleros::AJUSTE . '.' . $destino, $ajustes);
+            }
+        });
+
+        return $copiados;
     }
 
     /** Las sucursales para elegir en una lista (Usuarios), la principal primero. */

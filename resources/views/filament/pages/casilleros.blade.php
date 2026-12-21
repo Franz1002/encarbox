@@ -2,6 +2,10 @@
      En el celular, una fila a la vez (los botones A, B, C… de arriba). Los colores son del panel (--eb-…) y cada
      casillero dice su estado en una palabra: el color solo no alcanza. Estilos en public/css/casilleros.css --}}
 <x-filament-panels::page>
+    {{-- Mirando «Todas» con varias sucursales (V4, parte 4d): cada una tiene su mueble y su inventario --}}
+    @if ($sinOficina ?? false)
+        <p>Cada sucursal tiene su propio mueble y su propio inventario. Elige arriba, al lado del buscador, la sucursal que quieres ver.</p>
+    @else
     @php
         // ?v= cambia cada vez que se modifica el archivo, así el navegador no usa una copia vieja
         $v = fn (string $archivo) => asset($archivo) . '?v=' . filemtime(public_path($archivo));
@@ -183,4 +187,5 @@
             </section>
         @endif
     </div>
+    @endif
 </x-filament-panels::page>
