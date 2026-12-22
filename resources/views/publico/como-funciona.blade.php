@@ -8,7 +8,7 @@
     $s = config('encarbox.sitio');
     $dias = (int) config('encarbox.periodo_dias', 7);
     $desde = collect($s['tarifas'])->min('bs');
-    $domicilio = (int) $s['domicilio_desde_bs'];
+    $domicilio = \App\Services\CotizarDomicilio::desde();
     $plazo = (int) ($s['plazo_custodia_dias'] ?? 30);
     $abandono = (int) ($s['plazo_abandono_dias'] ?? 15);
     $tope = (int) ($s['tope_sin_valor_bs'] ?? 100);

@@ -1008,3 +1008,21 @@
         display: none !important;
     }
 }
+
+/* «¿Cuánto cuesta llevarlo a mi casa?», debajo de los dos botones de la portada: lleva al mapa de Tarifas */
+.portada__cotizar {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    margin-top: 14px;
+    color: var(--verde);
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+}
+
+.portada__cotizar .icono {
+    width: 20px;
+    height: 20px;
+}

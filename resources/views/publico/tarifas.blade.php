@@ -1,13 +1,13 @@
 @extends('publico.layout')
 
 @section('titulo', 'Tarifas de almacenaje y entrega a domicilio | Encarbox')
-@section('descripcion', 'Cuánto cuesta guardar una encomienda en Cochabamba: desde Bs ' . collect(config('encarbox.sitio.tarifas'))->min('bs') . ' cada ' . config('encarbox.periodo_dias') . ' días, según el tamaño. Entrega a domicilio desde Bs ' . config('encarbox.sitio.domicilio_desde_bs') . '. Quien deja el paquete no paga.')
+@section('descripcion', 'Cuánto cuesta guardar una encomienda en Cochabamba: desde Bs ' . collect(config('encarbox.sitio.tarifas'))->min('bs') . ' cada ' . config('encarbox.periodo_dias') . ' días, según el tamaño. Entrega a domicilio desde Bs ' . \App\Services\CotizarDomicilio::desde() . '. Quien deja el paquete no paga.')
 
 @section('contenido')
 @php
     $s = config('encarbox.sitio');
     $dias = (int) config('encarbox.periodo_dias', 7);
-    $domicilio = (int) $s['domicilio_desde_bs'];
+    $domicilio = \App\Services\CotizarDomicilio::desde();
     $recojo = (int) $s['recojo_gratis_desde'];
     $menor = collect($s['tarifas'])->min('bs');
 @endphp
@@ -42,6 +42,7 @@
             <h2>Entrega a domicilio</h2>
             <p class="precio__monto"><small>desde</small> Bs {{ $domicilio }}</p>
             <p>Con el almacenaje incluido. El precio final depende de la distancia desde nuestra oficina y te lo decimos antes de que pagues.</p>
+            <p><a class="boton boton--borde" href="#cotizar" data-cot-ir>Ver el precio hasta mi casa</a></p>
             <ul class="lista lista--clara">
                 {{-- Desde el 28 de noviembre también se cobra en la puerta (CobroDomicilio::seCobraEnLaPuerta) --}}
                 <li>Pagas con QR antes de la entrega.</li>
@@ -61,6 +62,8 @@
         </article>
     </div>
 </section>
+
+@include('publico.parciales.cotizador')
 
 <section class="seccion seccion--papel">
     <div class="contenedor tarifas">

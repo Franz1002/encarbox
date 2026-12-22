@@ -17,7 +17,7 @@
     $s = config('encarbox.sitio');
     $v = fn (string $archivo) => asset($archivo) . '?v=' . filemtime(public_path($archivo));
     $desde = collect($s['tarifas'])->min('bs');
-    $domicilio = (int) $s['domicilio_desde_bs'];
+    $domicilio = \App\Services\CotizarDomicilio::desde();
     $recojo = (int) $s['recojo_gratis_desde'];
 @endphp
 

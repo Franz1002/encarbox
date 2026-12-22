@@ -9,7 +9,7 @@
     $v = fn (string $archivo) => asset($archivo) . '?v=' . filemtime(public_path($archivo));
     $dias = (int) config('encarbox.periodo_dias', 7);
     $desde = collect($s['tarifas'])->min('bs');
-    $domicilio = (int) $s['domicilio_desde_bs'];
+    $domicilio = \App\Services\CotizarDomicilio::desde();
     $recojo = (int) $s['recojo_gratis_desde'];
     $plazo = (int) ($s['plazo_custodia_dias'] ?? 30);
 @endphp

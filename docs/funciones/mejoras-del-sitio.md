@@ -2,7 +2,7 @@
 
 Desde el 22 de diciembre, a pedido de Franz: poner al día el sitio público mientras llegan la ubicación y los números de Quillacollo. Eligió hacer primero la corrección y el botón de WhatsApp, y después, una por una y en este orden:
 
-1. «¿Cuánto cuesta llevarlo a mi casa?»: el precio del domicilio en el mapa, sin preguntar por WhatsApp.
+1. «¿Cuánto cuesta llevarlo a mi casa?»: el precio del domicilio en el mapa, sin preguntar por WhatsApp. **Hecho.**
 2. La página de vendedores al día, con capturas de su app (con datos de ejemplo).
 3. Seguir mi paquete desde el inicio.
 4. Que se vea que otros confían: paquetes entregados, reseñas y logos de tiendas, con su permiso.
@@ -12,5 +12,11 @@ Desde el 22 de diciembre, a pedido de Franz: poner al día el sitio público mie
 
 - **Cobrar en la puerta**: el sitio decía que en la puerta nunca se cobra (Servicios, Tarifas, Cómo funciona y Términos), y desde el 28 de noviembre sí se cobra cuando se coordina (mira "Cobrar en la puerta"). Ahora dice que se paga con QR antes de la entrega o al recibirlo, en efectivo o con QR, si se coordina con la oficina; que a quien ya pagó no se le cobra nada; y que compare con el monto que le llegó por WhatsApp. No promete que sea idéntico: si pasaron más días puede sumar almacenaje (`CobroDomicilio::totalEnLaPuerta`), y por eso dice «si es distinto, escríbenos». Lo prueba `SitioPublicoTest`.
 - **WhatsApp en el celular**: era una barra en el medio, abajo, que tapaba textos, botones y campos de «Quiero ser vendedor». Ahora es un botón redondo en la esquina, solo de WhatsApp; Instagram, Facebook y TikTok están en el pie. En la computadora sigue la columna de la derecha (`parciales/redes.blade.php` y `.redes` en `public/css/sitio.css`).
+- **«¿Cuánto cuesta llevarlo a mi casa?»** (1A y 2A; Franz precisó que los precios cambian y que se cotice con el mapa): en Tarifas (`parciales/cotizador.blade.php`, `public/js/cotizar-sitio.js`, `public/css/cotizar-sitio.css`), con un enlace en la portada del inicio (`/tarifas#cotizar`). Marca su casa tocando el mapa o con «Usar mi ubicación» y ve el total con la ruta.
+  - **El precio** (`CotizarDomicilio::paraElSitio`, ruta `tarifas.cotizar`) sale de Zonas y precios y de la promoción encendida en ese momento, por la distancia por calle, más el almacenaje de un paquete pequeño por un período. La página dice que puede variar por el tamaño o los días.
+  - **El «desde Bs 18» de todo el sitio** también sale de ahí (`CotizarDomicilio::desde`): antes era un número fijo de `config/encarbox.php`. El almacenaje sí sigue en `sitio.tarifas`, en la configuración.
+  - **No gasta lo de los clientes**: openrouteservice da 2.000 rutas por día para todo el sistema. El sitio deja de pedirlas cuando en el día ya se usaron 1.200, o pasadas 15 en un minuto; ahí muestra un precio aproximado y lo dice. Cada visitante, 20 consultas por minuto. El mapa es el propio, no Mapbox (que tiene un tope por mes), y se baja recién al abrirlo (pesa unos 700 KB).
+  - **No guarda el lugar**: se redondea a unos 10 metros y no queda en `distancias_calle` (`RutaPorCalle::conRecorrido(…, guardar: false)`). Lo dice la política de privacidad.
+  - Lo prueba `CotizarSitioTest`.
 
 Al cambiar una regla del cobro, revisar también lo que promete el sitio: `resources/views/publico/` (Servicios, Tarifas, Cómo funciona y Términos).

@@ -132,11 +132,12 @@ class RutaPorCalle
      * precios). El recorrido no se guarda, así que se pide siempre a openrouteservice, aunque la distancia
      * ya esté guardada; la distancia y el tiempo sí se guardan, como en calcular(). Si el recorrido no se
      * pudo leer, "recorrido" viene vacío: la distancia sirve igual. Null si no hay clave o el servicio no
-     * respondió bien.
+     * respondió bien. Con $guardar en false no queda anotado el lugar: es el de alguien que solo mira precios en el
+     * sitio (CotizarDomicilio::paraElSitio).
      *
      * @return array{km: float, minutos: ?int, recorrido: array<int, array{0: float, 1: float}>}|null
      */
-    public static function conRecorrido(float $lat, float $lng): ?array
+    public static function conRecorrido(float $lat, float $lng, bool $guardar = true): ?array
     {
         if (! self::activa()) {
             return null;
@@ -148,7 +149,9 @@ class RutaPorCalle
             return null;
         }
 
-        self::guardar($lat, $lng, $ruta);
+        if ($guardar) {
+            self::guardar($lat, $lng, $ruta);
+        }
 
         return self::resultado($ruta['metros'], $ruta['segundos']) + ['recorrido' => $ruta['recorrido']];
     }

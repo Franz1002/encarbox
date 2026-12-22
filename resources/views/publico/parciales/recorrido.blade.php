@@ -9,7 +9,7 @@
 --}}
 @php
     $pasos = $pasos ?? null;
-    $domicilio = (int) config('encarbox.sitio.domicilio_desde_bs', 18);
+    $domicilio = \App\Services\CotizarDomicilio::desde();
 @endphp
 <div class="recorrido {{ $pasos ? 'recorrido--con-pasos' : '' }}" data-recorrido>
     @if ($pasos)

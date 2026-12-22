@@ -22,6 +22,10 @@ Route::post('/vendedores/solicitud', [\App\Http\Controllers\SolicitudVendedorCon
     ->name('vendedores.solicitud');
 Route::view('/como-funciona', 'publico.como-funciona')->name('como-funciona');
 Route::view('/tarifas', 'publico.tarifas')->name('tarifas');
+// Cuánto cuesta llevarlo hasta el punto que marcan en el mapa de Tarifas (CotizarDomicilio::paraElSitio). No guarda nada
+Route::post('/tarifas/cotizar', \App\Http\Controllers\CotizarSitioController::class)
+    ->middleware('throttle:20,1,cotizar-sitio')
+    ->name('tarifas.cotizar');
 Route::view('/como-llegar', 'publico.como-llegar')->name('como-llegar');
 Route::view('/privacidad', 'publico.privacidad')->name('privacidad');
 Route::view('/terminos', 'publico.terminos')->name('terminos');
