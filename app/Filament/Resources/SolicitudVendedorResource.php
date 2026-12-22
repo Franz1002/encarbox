@@ -89,13 +89,13 @@ class SolicitudVendedorResource extends Resource
 
     public static function table(Table $table): Table
     {
-        $pendiente = fn (SolicitudVendedor $record): bool => $record->estado === 'pendiente';
+        $pendiente = fn (SolicitudVendedor $record): bool => in_array($record->estado, SolicitudesVendedor::SIN_REVISAR, true);
 
         return $table
-            // Las que faltan revisar primero, y dentro, las más nuevas
+            // Las que faltan revisar primero, después las que esperan una sucursal, y dentro, las más nuevas
             ->modifyQueryUsing(fn (Builder $query): Builder => $query
-                ->with(['revisadaPor:id,name', 'vendedor:id,nombre'])
-                ->orderByRaw("CASE WHEN estado = 'pendiente' THEN 0 ELSE 1 END")
+                ->with(['revisadaPor:id,name', 'vendedor:id,nombre', 'sucursal:id,nombre,activa'])
+                ->orderByRaw("CASE WHEN estado = 'pendiente' THEN 0 WHEN estado = 'en_espera' THEN 1 ELSE 2 END")
                 ->orderByDesc('created_at'))
             ->columns([
                 Tables\Columns\TextColumn::make('tienda')
@@ -107,6 +107,7 @@ class SolicitudVendedorResource extends Resource
 
                 Tables\Columns\TextColumn::make('que_vende')
                     ->label('Qué vende')
+                    ->placeholder('No se le preguntó')
                     ->description(fn (SolicitudVendedor $record): ?string => $record->zona)
                     ->wrap()
                     ->visibleFrom('md'),
@@ -123,20 +124,32 @@ class SolicitudVendedorResource extends Resource
                 Tables\Columns\TextColumn::make('estado')
                     ->label('Estado')
                     ->badge()
-                    ->formatStateUsing(fn (string $state): string => match ($state) {
+                    ->formatStateUsing(fn (string $state, SolicitudVendedor $record): string => match ($state) {
+                        'en_espera' => $record->sucursal?->activa ? 'Avísale: ya abrió ' . $record->sucursal->nombre : 'Espera ' . ($record->sucursal?->nombre ?? 'una sucursal'),
                         'aprobada' => 'Aprobada',
                         'rechazada' => 'Rechazada',
                         default => 'Por revisar',
                     })
-                    ->color(fn (string $state): string => match ($state) {
+                    ->color(fn (string $state, SolicitudVendedor $record): string => match ($state) {
+                        'en_espera' => $record->sucursal?->activa ? 'warning' : 'info',
                         'aprobada' => 'success',
                         'rechazada' => 'gray',
                         default => 'warning',
                     })
-                    ->description(fn (SolicitudVendedor $record): string => $record->estado === 'pendiente'
+                    ->description(fn (SolicitudVendedor $record): string => $pendiente($record)
                         ? 'Llegó el ' . EnlaceVendedor::fecha($record->created_at) . ' a las ' . $record->created_at->format('H:i')
                         : trim(($record->revisadaPor?->name ?? '') . ' · ' . ($record->revisada_at ? EnlaceVendedor::fecha($record->revisada_at) : ''), ' ·')
                             . ($record->motivo ? ' · ' . $record->motivo : '')),
+            ])
+            ->filters([
+                Tables\Filters\SelectFilter::make('estado')
+                    ->label('Estado')
+                    ->options([
+                        'pendiente' => 'Por revisar',
+                        'en_espera' => 'Esperan una sucursal',
+                        'aprobada' => 'Aprobadas',
+                        'rechazada' => 'Rechazadas',
+                    ]),
             ])
             ->actions([
                 // Verificarlo: el WhatsApp de la oficina con el mensaje ya escrito (gratis)
@@ -214,7 +227,7 @@ class SolicitudVendedorResource extends Resource
             ->paginated([25, 50])
             ->searchPlaceholder('Tienda, nombre o celular…')
             ->emptyStateHeading('No hay solicitudes')
-            ->emptyStateDescription('Llegan desde encarbox.org/vendedores, del formulario «Quiero ser vendedor».')
+            ->emptyStateDescription('Llegan del sitio: de «Quiero ser vendedor» y de «Quillacollo, muy pronto».')
             ->emptyStateIcon('heroicon-o-user-plus');
     }
 

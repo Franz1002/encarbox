@@ -188,6 +188,9 @@ return [
             ['nombre' => 'Pedidos voluminosos o de varios ítems', 'detalle' => 'Más que un contenedor', 'bs' => 7],
         ],
         // El «desde Bs 18» del domicilio ya no va aquí: sale de Zonas y precios (CotizarDomicilio::desde)
+        // La sucursal que está por abrir: el sitio dice «Muy pronto» y anota a las tiendas de allá (ProximaSucursal). Se
+        // apaga sola al activarla en Administración → Sucursales, o dejándolo vacío
+        'proxima_sucursal' => 'Quillacollo',
         // Recojo sin costo para el vendedor que junta al menos esta cantidad de pedidos
         'recojo_gratis_desde' => 10,
         'plazo_custodia_dias' => 30,

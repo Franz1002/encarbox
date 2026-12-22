@@ -5,8 +5,8 @@ Desde el 22 de diciembre, a pedido de Franz: poner al día el sitio público mie
 1. «¿Cuánto cuesta llevarlo a mi casa?»: el precio del domicilio en el mapa, sin preguntar por WhatsApp. **Hecho.**
 2. La página de vendedores al día, con capturas de su app (con datos de ejemplo). **Hecho.**
 3. Seguir mi paquete desde el inicio. **Hecho.**
-4. Que se vea que otros confían: paquetes entregados, reseñas y logos de tiendas, con su permiso.
-5. «Quillacollo, muy pronto», con un formulario para las tiendas de allá.
+4. Que se vea que otros confían: paquetes entregados, reseñas y logos de tiendas. **Franz dijo que no** (22 de diciembre): no se vuelve a proponer.
+5. «Quillacollo, muy pronto», con un formulario para las tiendas de allá. **Hecho.**
 
 ## Lo hecho
 
@@ -22,5 +22,10 @@ Desde el 22 de diciembre, a pedido de Franz: poner al día el sitio público mie
   - **Las capturas** (`public/img/sitio/app-*.webp`, 600 × 1200, unos 40 KB cada una) son de la página de verdad, con una tienda y clientes inventados, sin los adornos de fiestas y con los celulares tapados (uno inventado puede ser de alguien). Si la app cambia mucho, se sacan otra vez: nunca con datos del hosting.
   - De paso, en la página de cada vendedor, la campanita tapaba la última letra de «ENCARBOX» en celulares de menos de 400 px: ahí WhatsApp queda solo con su ícono (`.cabecera--privada` en `sitio.css`).
 - **«¿Dónde está mi paquete?» en el inicio** (1A): un recuadro en la portada con el número de paquete y los últimos 4 dígitos. Va al mismo lugar que «Seguir mi paquete» (`seguimiento.consultar`), con el mismo freno de intentos; si algo está mal, sigue allá con el número ya escrito. Si la página quedó abierta horas, el formulario lo dice en español en vez del «419 Page Expired» de Laravel (`bootstrap/app.php`). Lo prueba `SeguimientoPaqueteTest`.
+- **«Quillacollo, muy pronto»** (`App\Services\ProximaSucursal`): una franja en el inicio y en «Para vendedores», y la página `encarbox.org/quillacollo`, donde una tienda deja su nombre, el de su tienda y su celular para que le avisen. No dice dirección ni fecha.
+  - **Se apaga sola** al activar Quillacollo en Administración → Sucursales: la franja desaparece, la página lleva a «Para vendedores» y sale del mapa del sitio. También dejando vacío `sitio.proxima_sucursal` en `config/encarbox.php`.
+  - **Llegan a Vendedores → Solicitudes** con el estado «Espera Quillacollo» (`en_espera`) y a la campana de administradores y caja (tres días). No suman al número de las que faltan revisar. «Escribirle» abre WhatsApp con un mensaje que cambia el día que abre: antes agradece y dice que se le avisará; después, «ya abrimos en Quillacollo». Ese día la lista dice «Avísale: ya abrió Quillacollo».
+  - Los mismos cuidados que «Quiero ser vendedor»: 5 por hora por conexión, el campo para robots y un celular repetido se pone al día. Hasta 300, aparte de las otras. Las que nadie revisó se borran al año, y la política de privacidad lo dice.
+  - La migración `add_sucursal_to_solicitudes_vendedor_table` agrega una columna vacía. Lo prueba `ProximaSucursalTest`.
 
 Al cambiar una regla del cobro, revisar también lo que promete el sitio: `resources/views/publico/` (Servicios, Tarifas, Cómo funciona y Términos).

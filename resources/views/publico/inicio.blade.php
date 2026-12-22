@@ -93,6 +93,8 @@
     </div>
 </section>
 
+@include('publico.parciales.proxima-sucursal')
+
 {{-- Qué hacemos --}}
 <section class="seccion">
     <div class="contenedor">
