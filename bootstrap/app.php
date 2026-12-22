@@ -6,6 +6,8 @@ use App\Http\Middleware\SinWww;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -32,5 +34,19 @@ return Application::configure(basePath: dirname(__DIR__))
         // Sigue al registro de siempre (storage/logs)
         $exceptions->report(function (\Throwable $e): void {
             \App\Services\ErroresSistema::anotar($e);
+        });
+
+        // «Seguir mi paquete», desde una página que quedó abierta horas (el inicio en un celular, 22 de diciembre): en vez
+        // de «419 Page Expired», el formulario otra vez, con el número que ya escribió. No se saltea la comprobación
+        $exceptions->render(function (HttpException $e, Request $request) {
+            if ($e->getStatusCode() !== 419 || ! $request->routeIs('seguimiento.consultar')) {
+                return null;
+            }
+
+            $codigo = $request->input('codigo');
+
+            return redirect()->route('seguimiento')
+                ->withInput(['codigo' => is_string($codigo) ? mb_substr($codigo, 0, 20) : null])
+                ->withErrors(['digitos' => 'La página estuvo abierta mucho rato. Escriba otra vez los 4 dígitos.']);
         });
     })->create();

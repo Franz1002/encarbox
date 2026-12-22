@@ -126,6 +126,34 @@ class SeguimientoPaqueteTest extends TestCase
         $this->assertDatabaseHas('accesos', ['tipo' => 'seguimiento', 'detalle' => 'Paquete ENB-K3A7UV', 'sospechoso' => false]);
     }
 
+    /** «¿Dónde está mi paquete?» en el inicio (22 de diciembre, 1A): el mismo camino, y si hay un error sigue en el seguimiento. */
+    public function test_el_inicio_lleva_el_formulario_del_seguimiento(): void
+    {
+        $this->get('/')->assertOk()
+            ->assertSee('¿Dónde está mi paquete?')
+            ->assertSee('action="' . route('seguimiento.consultar') . '"', false)
+            ->assertSee('name="codigo"', false)
+            ->assertSee('name="digitos"', false);
+
+        $this->from('/')->post('/seguimiento', ['codigo' => 'ENB-ZZZZZZ', 'digitos' => '1234'])
+            ->assertRedirect(route('seguimiento'))
+            ->assertSessionHasErrors('codigo');
+    }
+
+    public function test_una_pagina_abierta_hace_horas_no_muestra_el_error_en_ingles(): void
+    {
+        // En las pruebas Laravel no comprueba el token de los formularios: aquí sí, como en el hosting
+        $this->app['env'] = 'local';
+
+        $this->from('/')->post('/seguimiento', ['codigo' => 'ENB-K3A7UV', 'digitos' => '4567'])
+            ->assertRedirect(route('seguimiento'))
+            ->assertSessionHasErrors('digitos');
+        $this->get('/seguimiento')->assertSee('value="ENB-K3A7UV"', false)->assertSee('La página estuvo abierta mucho rato');
+
+        // Lo demás sigue igual: sin el token, no pasa
+        $this->post('/vendedores/solicitud')->assertStatus(419);
+    }
+
     public function test_el_numero_se_puede_escribir_como_sea(): void
     {
         $this->suyo();

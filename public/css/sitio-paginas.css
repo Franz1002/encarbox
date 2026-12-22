@@ -1096,3 +1096,74 @@
         scroll-snap-align: start;
     }
 }
+
+/* «¿Dónde está mi paquete?», en la portada del inicio: los dos datos lado a lado, y el botón debajo */
+.mi-paquete {
+    --foco: var(--tinta);
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    gap: 12px;
+    max-width: 480px;
+    margin-top: 24px;
+    padding: 18px;
+    border-radius: 20px;
+    background: var(--blanco);
+    color: var(--tinta);
+    box-shadow: 0 34px 60px -34px rgba(0, 0, 0, 0.75);
+}
+
+.mi-paquete__titulo,
+.mi-paquete .boton,
+.mi-paquete__ayuda {
+    grid-column: 1 / -1;
+}
+
+.mi-paquete__titulo {
+    font-size: 1.2rem;
+}
+
+/* Abajo: si en un celular angosto un nombre ocupa dos renglones, los campos igual quedan a la par */
+.mi-paquete__campo {
+    display: grid;
+    align-content: end;
+    gap: 6px;
+}
+
+.mi-paquete label {
+    font-size: 0.92rem;
+    font-weight: 700;
+    line-height: 1.3;
+}
+
+/* 16 px o más: con menos, el iPhone agranda la página al tocar el campo */
+.mi-paquete input {
+    width: 100%;
+    min-height: 50px;
+    padding: 10px 12px;
+    border: 2px solid var(--linea);
+    border-radius: 12px;
+    background: var(--papel);
+    color: var(--tinta);
+    font-family: var(--mono);
+    font-size: 1.05rem;
+}
+
+.mi-paquete input::placeholder {
+    color: #6c789c;
+    opacity: 1;
+}
+
+.mi-paquete input:focus {
+    border-color: var(--tinta);
+    background: var(--blanco);
+}
+
+/* En mayúsculas mientras escribe, sin cambiar el ejemplo; el servidor lo acepta como sea */
+.mi-paquete__codigo {
+    text-transform: uppercase;
+}
+
+.mi-paquete__ayuda {
+    color: var(--tinta-2);
+    font-size: 0.88rem;
+}
