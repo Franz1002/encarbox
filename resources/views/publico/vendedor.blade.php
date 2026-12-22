@@ -7,16 +7,14 @@
       ?mes=2026-10, la lista es la de lo que nos dejó ese mes, con los mismos filtros.
     - «Pedidos»: los que anota antes de traerlos (App\Services\PedidosVendedor).
     - «Recojo»: el que pide desde aquí (parciales/recojo-vendedor.blade.php).
-    - «Mi mes»: su resumen por mes (App\Services\ResumenDelMes), con el único monto de la página, lo que pagó él al dejarlos.
+    - «Mi mes»: el reporte de un mes (App\Services\ReporteVendedora), con el único monto de la página, lo que pagó ella.
     Sin JavaScript se ven las cuatro, una debajo de la otra. Con un enlace que no existe ($vendedor null), se explica cómo
     pedir el suyo. Estilos en public/css/vendedor.css.
 --}}
 @extends('publico.layout')
 
-@use('App\Services\CobroDomicilio')
 @use('App\Services\EnlaceVendedor')
 @use('App\Services\PaqueteDelVendedor')
-@use('App\Services\ResumenDelMes')
 
 @php
     // La página de ejemplo para grabar videos (App\Services\SimuladorVendedora): sin instalarla ni los avisos al celular
@@ -473,86 +471,8 @@
         {{-- Pedir que pasen por sus pedidos (App\Services\PedirRecojo, 27 de noviembre) --}}
         @include('publico.parciales.recojo-vendedor', ['pedidosAnotados' => $listaPedidos->count()])
 
-        {{-- Mi mes: lo que nos dejó este mes y el anterior, y cómo va (App\Services\ResumenDelMes) --}}
-        <section class="seccion ven-meses ven-panel" id="mes" role="tabpanel" aria-labelledby="pestana-mes" data-seccion="mes">
-            <div class="contenedor">
-                @if ($meses !== [])
-                <h2 class="ven-subtitulo">Resumen por mes</h2>
-                <p class="ven-meses__nota">Los paquetes que nos dejó cada mes y cómo van ahora.</p>
-
-                <div class="ven-meses__fila">
-                    @foreach ($meses as $mes)
-                        <article class="ven-mes">
-                            <h3 class="ven-mes__titulo">{{ ResumenDelMes::etiqueta($mes['mes']) }}</h3>
-
-                            @if ($mes['dejados'] === 0)
-                                <p class="ven-mes__vacio">Todavía no nos dejó paquetes este mes.</p>
-                            @else
-                                <dl class="ven-mes__datos">
-                                    <div class="ven-mes__dato">
-                                        <dt>Paquetes que nos dejó</dt>
-                                        <dd>{{ $mes['dejados'] }}</dd>
-                                    </div>
-
-                                    @if ($mes['entregados'] > 0)
-                                        <div class="ven-mes__dato">
-                                            <dt>Entregados</dt>
-                                            <dd>
-                                                {{ $mes['entregados'] }}
-                                                <small>
-                                                    @if ($mes['en_oficina'] > 0 && $mes['a_domicilio'] > 0)
-                                                        {{ $mes['en_oficina'] }} en la oficina y {{ $mes['a_domicilio'] }} a domicilio
-                                                    @elseif ($mes['a_domicilio'] > 0)
-                                                        a domicilio
-                                                    @else
-                                                        en la oficina
-                                                    @endif
-                                                </small>
-                                            </dd>
-                                        </div>
-                                    @endif
-
-                                    @if ($mes['por_entregar'] > 0)
-                                        <div class="ven-mes__dato">
-                                            <dt>Por entregar</dt>
-                                            <dd>{{ $mes['por_entregar'] }}</dd>
-                                        </div>
-                                    @endif
-
-                                    @if ($mes['vencidos'] > 0)
-                                        <div class="ven-mes__dato">
-                                            <dt>Pasaron el plazo de custodia</dt>
-                                            <dd>{{ $mes['vencidos'] }}</dd>
-                                        </div>
-                                    @endif
-
-                                    @if (($mes['devueltos'] ?? 0) > 0)
-                                        <div class="ven-mes__dato">
-                                            <dt>Se los devolvimos</dt>
-                                            <dd>{{ $mes['devueltos'] }}</dd>
-                                        </div>
-                                    @endif
-
-                                    @if ($mes['pagado'] > 0)
-                                        <div class="ven-mes__dato">
-                                            <dt>Almacenaje que pagó al dejarlos</dt>
-                                            <dd>
-                                                {{ CobroDomicilio::bs($mes['pagado']) }}
-                                                <small>{{ $mes['pagados'] === 1 ? '1 paquete' : $mes['pagados'] . ' paquetes' }}</small>
-                                            </dd>
-                                        </div>
-                                    @endif
-                                </dl>
-                            @endif
-                        </article>
-                    @endforeach
-                </div>
-                @else
-                    <h2 class="ven-subtitulo ven-panel__titulo">Mi mes</h2>
-                    <p class="ven-meses__nota">Cuando nos deje paquetes, aquí verá cuántos nos dejó cada mes y cómo van.</p>
-                @endif
-            </div>
-        </section>
+        {{-- Mi mes: el reporte de un mes, con sus descargas (App\Services\ReporteVendedora) --}}
+        @include('publico.parciales.reporte-vendedora')
     </div>
 
     {{-- Abajo de todo, corto: a quién escribirle y que el enlace es solo suyo --}}

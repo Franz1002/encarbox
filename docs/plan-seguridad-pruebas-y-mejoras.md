@@ -347,6 +347,7 @@ Franz aprobó guardar los dos un año y qué anota la bitácora (mira "Lo que ya
 - **«Quillacollo, muy pronto» en el sitio, 22 de diciembre**. Las tiendas de allá dejan su celular antes de que abra, y llegan a Vendedores → Solicitudes. Se apaga solo al activar la sucursal. Con una migración (una columna vacía). Mira "Mejoras del sitio". `ProximaSucursalTest`.
 - **Simulador de la página de una vendedora, 22 de diciembre**. A pedido de Franz, para grabar videos: `/simulador/vendedora`, con una tienda inventada y sin guardar nada. Sin migraciones. Mira `docs/funciones/simulador-de-la-vendedora.md`. `SimuladorVendedoraTest`.
 - **Recojo sin costo desde 5 pedidos por Navidad, 22 de diciembre**. Hasta el 31 de diciembre, en el sitio, la página de las vendedoras y la tablet; después vuelve solo a 10. Sin migraciones. Mira "Pedir recojo desde el enlace". `RecojoGratisTest`.
+- **«Mi mes», un reporte de verdad, 22 de diciembre**. En la página de cada vendedora: números, comparación, semanas, días en recoger, mejores clientes, los que esperan y la lista, con PDF y Excel. Sin migraciones. Mira "Reporte del mes de la vendedora". `ReporteVendedoraTest`.
 
 ## Preguntas abiertas
 

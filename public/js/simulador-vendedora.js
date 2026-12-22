@@ -19,8 +19,8 @@
         if (!enlace) return;
 
         var va = new URL(enlace.href, window.location.href);
-        // Las pestañas y el detalle de un paquete sí
-        if (va.origin !== window.location.origin || va.pathname.indexOf(base) !== 0) parar(e);
+        // Las pestañas y el detalle de un paquete sí; el reporte, para descargar, no
+        if (va.origin !== window.location.origin || va.pathname.indexOf(base) !== 0 || va.pathname.indexOf('/reporte/') !== -1) parar(e);
     }, true);
 
     window.addEventListener('submit', parar, true);

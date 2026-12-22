@@ -4,7 +4,7 @@ namespace App\Services;
 
 use App\Models\Package;
 use App\Models\Vendedor;
-use Illuminate\Support\Carbon;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
@@ -96,7 +96,7 @@ final class SimuladorVendedora
             'hayClientes' => false,
             'recojo' => ['pendiente' => null, 'cambiar' => false, 'recogido' => null],
             'diasRecojo' => PedirRecojo::dias(),
-            'meses' => [self::mes($paquetes)],
+            'reporte' => ReporteVendedora::armar($paquetes, CarbonImmutable::now()->startOfMonth(), max(1, $paquetes->count() - 4)),
         ];
     }
 
@@ -125,23 +125,5 @@ final class SimuladorVendedora
         ))->values();
 
         return ['paquetes' => $encontrados, 'total' => $encontrados->count()];
-    }
-
-    private static function mes(Collection $paquetes): array
-    {
-        $resumen = EnlaceVendedor::resumen($paquetes);
-
-        return [
-            'mes' => Carbon::now()->startOfMonth(),
-            'dejados' => $paquetes->count(),
-            'entregados' => $resumen['entregados'],
-            'en_oficina' => $resumen['entregados'],
-            'a_domicilio' => 0,
-            'por_entregar' => $resumen['oficina'] + $resumen['domicilio'],
-            'vencidos' => 0,
-            'devueltos' => 0,
-            'pagado' => 0,
-            'pagados' => 0,
-        ];
     }
 }

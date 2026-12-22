@@ -250,8 +250,10 @@ class VendedoresTest extends TestCase
             ->assertOk()
             ->assertSee(['Lo que nos dejó en septiembre', 'Volver a los recientes'])
             ->assertSee([$entregadoSep->codigo, 'Rosa Quispe', $devueltoSep->codigo, 'Se lo devolvimos'])
-            ->assertDontSee([$nuevo->codigo, $ajenoSep->codigo, 'De Otra Tienda'])
+            ->assertDontSee([$ajenoSep->codigo, 'De Otra Tienda'])
             ->getContent();
+        // El de ahora no está en la lista. En «Mi mes», que es otra parte, sí (el reporte de noviembre)
+        $this->assertStringNotContainsString($nuevo->codigo, \Illuminate\Support\Str::before($html, 'data-seccion="mes"'));
 
         $this->assertMatchesRegularExpression('#data-filtro="devuelto"[^>]*>\s*Devueltos <span class="ven-chip__numero">1</span>#', $html);
         $this->assertMatchesRegularExpression('#<option value="2026-09" selected#', $html);
@@ -260,10 +262,11 @@ class VendedoresTest extends TestCase
         $this->assertMatchesRegularExpression('#<dt>entregados</dt>\s*<dd>0</dd>#', $html);
 
         // Un mes sin paquetes lo dice
-        $this->get('/v/' . $vendedor->enlace . '?mes=2026-10')
+        $respuesta = $this->get('/v/' . $vendedor->enlace . '?mes=2026-10')
             ->assertOk()
             ->assertSee(['Lo que nos dejó en octubre', 'No nos dejó paquetes ese mes.'])
-            ->assertDontSee([$nuevo->codigo, $entregadoSep->codigo]);
+            ->assertDontSee($entregadoSep->codigo);
+        $this->assertStringNotContainsString($nuevo->codigo, \Illuminate\Support\Str::before((string) $respuesta->getContent(), 'data-seccion="mes"'));
 
         // Un mes que no se ofrece, o cualquier otra cosa, muestra lo de siempre
         foreach (['2026-08', '2026-13', 'septiembre', '2026-09-01'] as $valor) {
