@@ -4,7 +4,7 @@ Desde el 22 de diciembre, a pedido de Franz: poner al día el sitio público mie
 
 1. «¿Cuánto cuesta llevarlo a mi casa?»: el precio del domicilio en el mapa, sin preguntar por WhatsApp. **Hecho.**
 2. La página de vendedores al día, con capturas de su app (con datos de ejemplo). **Hecho.**
-3. Seguir mi paquete desde el inicio.
+3. Seguir mi paquete desde el inicio. **Hecho.**
 4. Que se vea que otros confían: paquetes entregados, reseñas y logos de tiendas, con su permiso.
 5. «Quillacollo, muy pronto», con un formulario para las tiendas de allá.
 
@@ -21,5 +21,6 @@ Desde el 22 de diciembre, a pedido de Franz: poner al día el sitio público mie
 - **La página de vendedores** (1A y 2A; `publico/vendedores.blade.php`): la sección «Tus paquetes, en tu celular», con cuatro capturas de la app (la lista, recordarle a un cliente, «Mis clientes» y pedir un recojo), que en el celular se pasan con el dedo. El botón principal es ahora **«Quiero ser vendedor»**, que lleva al formulario; «Pedir un recojo» (WhatsApp) quedó segundo. La pregunta «¿Cómo sé que mi cliente recibió su paquete?» decía que se preguntara por WhatsApp: ahora dice que lo ve en su página.
   - **Las capturas** (`public/img/sitio/app-*.webp`, 600 × 1200, unos 40 KB cada una) son de la página de verdad, con una tienda y clientes inventados, sin los adornos de fiestas y con los celulares tapados (uno inventado puede ser de alguien). Si la app cambia mucho, se sacan otra vez: nunca con datos del hosting.
   - De paso, en la página de cada vendedor, la campanita tapaba la última letra de «ENCARBOX» en celulares de menos de 400 px: ahí WhatsApp queda solo con su ícono (`.cabecera--privada` en `sitio.css`).
+- **«¿Dónde está mi paquete?» en el inicio** (1A): un recuadro en la portada con el número de paquete y los últimos 4 dígitos. Va al mismo lugar que «Seguir mi paquete» (`seguimiento.consultar`), con el mismo freno de intentos; si algo está mal, sigue allá con el número ya escrito. Si la página quedó abierta horas, el formulario lo dice en español en vez del «419 Page Expired» de Laravel (`bootstrap/app.php`). Lo prueba `SeguimientoPaqueteTest`.
 
 Al cambiar una regla del cobro, revisar también lo que promete el sitio: `resources/views/publico/` (Servicios, Tarifas, Cómo funciona y Términos).

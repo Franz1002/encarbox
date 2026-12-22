@@ -38,6 +38,25 @@
                 <a class="boton" href="{{ route('vendedores') }}">Soy vendedor</a>
                 <a class="boton boton--borde" href="{{ route('como-funciona') }}">Espero un paquete</a>
             </div>
+            {{-- «¿Dónde está mi paquete?» (22 de diciembre, a pedido de Franz, 1A): los mismos datos y el mismo camino que
+                 «Seguir mi paquete», con su freno de intentos (SeguimientoController). Si algo está mal, sigue allá, con
+                 lo que ya escribió --}}
+            <form class="mi-paquete" method="post" action="{{ route('seguimiento.consultar') }}" aria-labelledby="mi-paquete-titulo">
+                @csrf
+                <h2 class="mi-paquete__titulo" id="mi-paquete-titulo">¿Dónde está mi paquete?</h2>
+                <div class="mi-paquete__campo">
+                    <label for="mi-paquete-codigo">Número de paquete</label>
+                    <input id="mi-paquete-codigo" class="mi-paquete__codigo" name="codigo" type="text" placeholder="ENB-K3A7UV" maxlength="12"
+                           autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="next" required>
+                </div>
+                <div class="mi-paquete__campo">
+                    <label for="mi-paquete-digitos">Últimos 4 de tu celular</label>
+                    <input id="mi-paquete-digitos" class="mi-paquete__digitos" name="digitos" type="text" inputmode="numeric" pattern="[0-9]{4}"
+                           title="Los últimos 4 dígitos de tu celular" maxlength="4" placeholder="4567" autocomplete="off" enterkeyhint="go" required>
+                </div>
+                <button class="boton" type="submit">Ver mi paquete</button>
+                <p class="mi-paquete__ayuda">El número está en el WhatsApp que te mandamos y en el ticket.</p>
+            </form>
             {{-- El precio en el mapa (22 de diciembre, 2A): en Tarifas, para que el inicio cargue rápido --}}
             <a class="portada__cotizar" href="{{ route('tarifas') }}#cotizar">
                 @include('publico.parciales.icono', ['nombre' => 'pin'])
