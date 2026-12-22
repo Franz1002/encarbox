@@ -8,7 +8,9 @@
     $s = config('encarbox.sitio');
     $dias = (int) config('encarbox.periodo_dias', 7);
     $domicilio = \App\Services\CotizarDomicilio::desde();
-    $recojo = (int) $s['recojo_gratis_desde'];
+    $recojo = \App\Services\RecojoGratis::desde();
+    // «Por Navidad, hasta el 31 de diciembre…», mientras dure
+    $recojoAclara = \App\Services\RecojoGratis::aclaracion();
     $menor = collect($s['tarifas'])->min('bs');
 @endphp
 
@@ -56,7 +58,7 @@
             <p class="precio__monto">Gratis</p>
             <p>Si tienes {{ $recojo }} pedidos o más, pasamos por tu casa o tu tienda a recogerlos sin costo.</p>
             <ul class="lista lista--clara">
-                <li>Desde {{ $recojo }} paquetes por recojo.</li>
+                <li>Desde {{ $recojo }} paquetes por recojo.@if ($recojoAclara) {{ $recojoAclara }}@endif</li>
                 <li>Con menos, los dejas en la oficina o lo coordinamos por WhatsApp.</li>
             </ul>
         </article>

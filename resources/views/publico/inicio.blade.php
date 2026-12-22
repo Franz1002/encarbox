@@ -8,7 +8,9 @@
     $dias = (int) config('encarbox.periodo_dias', 7);
     $desde = collect($s['tarifas'])->min('bs');
     $domicilio = \App\Services\CotizarDomicilio::desde();
-    $recojo = (int) $s['recojo_gratis_desde'];
+    $recojo = \App\Services\RecojoGratis::desde();
+    // «Por Navidad, hasta el 31 de diciembre…», mientras dure
+    $recojoAclara = \App\Services\RecojoGratis::aclaracion();
 
     // "Calle Colombia #235, entre calles…" se muestra en dos líneas
     [$calle, $entre] = array_pad(explode(', ', $s['direccion'], 2), 2, '');
@@ -134,7 +136,7 @@
                 <p>Deja de cruzar la ciudad con cada pedido. Tú empacas; del resto nos encargamos nosotros.</p>
             </header>
             <ul class="lista lista--clara">
-                <li>Recogemos tus pedidos sin costo desde {{ $recojo }} paquetes.</li>
+                <li>Recogemos tus pedidos sin costo desde {{ $recojo }} paquetes.@if ($recojoAclara) {{ $recojoAclara }}@endif</li>
                 <li>Cada cliente recibe su aviso por WhatsApp, con su ticket.</li>
                 <li>El almacenaje y el domicilio los paga quien recibe.</li>
                 <li>Te queda un comprobante con todos tus paquetes.</li>

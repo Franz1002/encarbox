@@ -12,7 +12,7 @@
     $avisoRecojo = session('recojo_aviso');
     $pendiente = $recojo['pendiente'];
     $recogido = $recojo['recogido'];
-    $gratisDesde = (int) config('encarbox.sitio.recojo_gratis_desde', 10);
+    $gratisDesde = \App\Services\RecojoGratis::desde();
     $whatsapp = config('encarbox.sitio.whatsapp');
     $franja = $pendiente ? PedirRecojo::franja($pendiente->franja) : null;
     // De quien va, solo su primer nombre (como en el seguimiento de un paquete)
@@ -82,6 +82,9 @@
             <p class="ven-rec-intro">
                 Pasamos por su casa o su tienda a recoger los pedidos que nos va a dejar. Es sin costo desde {{ $gratisDesde }} pedidos;
                 con menos, le escribimos para coordinarlo.
+                @if ($aclara = \App\Services\RecojoGratis::aclaracion())
+                    <strong>{{ $aclara }}</strong>
+                @endif
             </p>
 
             <details class="ven-rec-desplegable ven-rec-pedir" @if ($abierto) open @endif>

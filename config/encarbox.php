@@ -193,6 +193,8 @@ return [
         'proxima_sucursal' => 'Quillacollo',
         // Recojo sin costo para el vendedor que junta al menos esta cantidad de pedidos
         'recojo_gratis_desde' => 10,
+        // Mientras dure, desde menos (App\Services\RecojoGratis): por Navidad, desde 5, hasta ese día incluido. null: ninguna
+        'recojo_promocion' => ['desde' => 5, 'hasta' => '2026-12-31', 'motivo' => 'Por Navidad'],
         'plazo_custodia_dias' => 30,
         'plazo_abandono_dias' => 15,
         // El enlace de la ficha de Encarbox en Google que abre la ventana para dejar una reseña (Perfil de Empresa →
