@@ -119,6 +119,18 @@ class EfectosTest extends TestCase
         $this->assertStringContainsString('prefers-reduced-motion: reduce', $festejo);
     }
 
+    /**
+     * El menú de los tres puntos está adentro de la tarjeta con «position: fixed»: si la tarjeta se hunde (transform) al
+     * tocarlo, se corre bajo el dedo y el toque cae en el paquete de abajo (pasó del 3 al 22 de diciembre).
+     */
+    public function test_la_tarjeta_no_se_hunde_al_tocar_sus_acciones(): void
+    {
+        $css = (string) file_get_contents(public_path('css/efectos.css'));
+
+        preg_match_all('/^\s*(\.fi-ta-record\.eb-tarjeta:active[^{]*)\{\s*transform/m', $css, $reglas);
+        $this->assertSame(['.fi-ta-record.eb-tarjeta:active:not(:has(.fi-ta-actions:active))'], array_map('trim', $reglas[1]));
+    }
+
     /** El registro con un paquete, listo para «Registrar». */
     private function registrar()
     {
