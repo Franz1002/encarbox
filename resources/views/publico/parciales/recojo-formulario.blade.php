@@ -54,7 +54,7 @@
             @if ($pedidosAnotados > 0)
                 Tiene {{ $pedidosAnotados === 1 ? '1 pedido anotado' : $pedidosAnotados . ' pedidos anotados' }} en esta página.
             @endif
-            Sin costo desde {{ (int) config('encarbox.sitio.recojo_gratis_desde', 10) }}.
+            Sin costo desde {{ \App\Services\RecojoGratis::desde() }}.
         </p>
         <p class="ven-rec-error" role="alert">{{ $error('paquetes') }}</p>
     </div>

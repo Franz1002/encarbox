@@ -18,7 +18,9 @@
     $v = fn (string $archivo) => asset($archivo) . '?v=' . filemtime(public_path($archivo));
     $desde = collect($s['tarifas'])->min('bs');
     $domicilio = \App\Services\CotizarDomicilio::desde();
-    $recojo = (int) $s['recojo_gratis_desde'];
+    $recojo = \App\Services\RecojoGratis::desde();
+    // «Por Navidad, hasta el 31 de diciembre…», mientras dure
+    $recojoAclara = \App\Services\RecojoGratis::aclaracion();
 @endphp
 
 <section class="cabeza cabeza--video">
@@ -63,7 +65,7 @@
             </li>
             <li data-aparece>
                 <h3>Los recogemos o los traes</h3>
-                <p>Con {{ $recojo }} pedidos o más pasamos a recogerlos sin costo. Con menos, los traes a la oficina o lo coordinamos.</p>
+                <p>Con {{ $recojo }} pedidos o más pasamos a recogerlos sin costo. Con menos, los traes a la oficina o lo coordinamos.@if ($recojoAclara) <strong>{{ $recojoAclara }}</strong>@endif</p>
             </li>
             <li data-aparece>
                 <h3>Avisamos a cada cliente</h3>
@@ -250,7 +252,7 @@
         <div class="preguntas__lista">
             <details open>
                 <summary>¿Cuánto me cuesta a mí?</summary>
-                <p>Nada por dejar tus paquetes. El almacenaje y el domicilio los paga tu cliente al recibir. El recojo es gratis desde {{ $recojo }} pedidos.</p>
+                <p>Nada por dejar tus paquetes. El almacenaje y el domicilio los paga tu cliente al recibir. El recojo es gratis desde {{ $recojo }} pedidos.@if ($recojoAclara) {{ $recojoAclara }}@endif</p>
             </details>
             <details>
                 <summary>¿Y si tengo menos de {{ $recojo }} pedidos?</summary>

@@ -191,7 +191,7 @@ final class PantallaMostrador
             'segundos' => self::SEGUNDOS_QR,
             'qr' => self::qr($enlace),
             'direccion' => preg_replace('#^https?://(www\.)?#', '', route('vendedores')),
-            'recojo_desde' => (int) config('encarbox.sitio.recojo_gratis_desde', 10),
+            'recojo_desde' => RecojoGratis::desde(),
         ];
     }
 

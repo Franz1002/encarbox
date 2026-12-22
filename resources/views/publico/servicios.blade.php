@@ -10,7 +10,9 @@
     $dias = (int) config('encarbox.periodo_dias', 7);
     $desde = collect($s['tarifas'])->min('bs');
     $domicilio = \App\Services\CotizarDomicilio::desde();
-    $recojo = (int) $s['recojo_gratis_desde'];
+    $recojo = \App\Services\RecojoGratis::desde();
+    // «Por Navidad, hasta el 31 de diciembre…», mientras dure
+    $recojoAclara = \App\Services\RecojoGratis::aclaracion();
     $plazo = (int) ($s['plazo_custodia_dias'] ?? 30);
 @endphp
 
@@ -66,7 +68,7 @@
                     Los registramos ahí mismo, desde el celular.
                 </p>
                 <ul class="lista">
-                    <li>Sin costo desde {{ $recojo }} paquetes por recojo.</li>
+                    <li>Sin costo desde {{ $recojo }} paquetes por recojo.@if ($recojoAclara) {{ $recojoAclara }}@endif</li>
                     <li>Si tienes menos, escríbenos y lo coordinamos.</li>
                     <li>Recibes por WhatsApp un comprobante con todos tus paquetes.</li>
                     <li>Cada cliente recibe su aviso apenas se registra su paquete.</li>
