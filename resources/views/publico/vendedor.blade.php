@@ -85,8 +85,9 @@
 
 {{-- Una página privada: arriba solo el logo y WhatsApp, y abajo un pie corto (publico/layout.blade.php) --}}
 @section('privada', '1')
-{{-- Para grabar, sin los adornos de Navidad (el video sirve todo el año), salvo que se pidan: ?fiesta=navidad --}}
-@if ($simulado && ! request()->has('fiesta'))
+{{-- Para grabar, con los adornos de Navidad en su fecha, como la de verdad (22 de diciembre, a pedido de Franz). Sin ellos,
+     para un video que sirva todo el año: ?sin-fiesta --}}
+@if ($simulado && request()->has('sin-fiesta'))
     @section('sin_fiesta', '1')
 @endif
 @if ($vendedor)
