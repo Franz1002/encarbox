@@ -47,17 +47,8 @@
             array_unshift($cuentas, ['numero' => $resumen['camino'], 'texto' => 'en camino']);
         }
 
-        // Los filtros de «Mis paquetes», con las mismas cuentas de arriba (EnlaceVendedor::resumen). Lo que pasó el plazo
-        // de custodia va solo en «Todos».
-        $filtroDe = fn ($p) => match (true) {
-            $p->estado === 'pendiente' && ! $p->domicilio => 'oficina',
-            $p->estado === 'pendiente' => 'domicilio',
-            $p->estado === 'entregado' => 'entregado',
-            $p->estado === 'devuelto' => 'devuelto',
-            $p->enCamino() => 'camino',
-            default => 'otro',
-        };
         $porAtender = fn ($p): bool => PaqueteDelVendedor::porAtender($p, $avisos[$p->getKey()] ?? null);
+        // Los filtros de «Mis paquetes» (PaqueteDelVendedor::filtro), con las mismas cuentas de arriba (EnlaceVendedor::resumen)
         $filtros = [
             'todos' => ['texto' => 'Todos', 'numero' => $lista->count()],
             // Los que piden algo de ella (App\Services\PaqueteDelVendedor, 22 de diciembre)
@@ -69,8 +60,6 @@
             'entregado' => ['texto' => 'Entregados', 'numero' => $resumenLista['entregados']],
             'devuelto' => ['texto' => 'Devueltos', 'numero' => $devueltos->count()],
         ];
-        // Lo que encuentra el buscador: el nombre y el número, en minúsculas y sin acentos (el guion busca igual)
-        $paraBuscar = fn ($p) => \Illuminate\Support\Str::lower(\Illuminate\Support\Str::ascii($p->destinatario_nombre . ' ' . $p->codigo));
 
         // Las pestañas. El número de «Mis paquetes» es lo que todavía no se entregó; el de «Pedidos», los anotados (el
         // guion lo pone al día al anotar o quitar uno); «Recojo» lleva un punto mientras haya uno por hacer.
@@ -87,7 +76,6 @@
         ];
     }
 
-    $iconos = ['oficina' => 'caja', 'camino' => 'camion', 'entregado' => 'visto', 'aviso' => null];
 @endphp
 
 @section('titulo', $vendedor ? 'Paquetes de ' . $vendedor->nombre . ' | Encarbox' : 'Enlace no encontrado | Encarbox')
@@ -243,6 +231,32 @@
                     </div>
                 @endif
 
+                @if (count($mesesAnteriores) > 0)
+                    <div class="ven-filtros solo-js" data-filtros>
+                        @if ($lista->isNotEmpty())
+                            <div class="ven-chips" role="group" aria-label="Mostrar" data-chips>
+                                @foreach ($filtros as $clave => $filtro)
+                                    <button type="button" class="ven-chip" data-filtro="{{ $clave }}" aria-pressed="{{ $clave === 'todos' ? 'true' : 'false' }}"
+                                        @if ($clave !== 'todos' && $filtro['numero'] === 0) hidden @endif>
+                                        {{ $filtro['texto'] }} <span class="ven-chip__numero">{{ $filtro['numero'] }}</span>
+                                    </button>
+                                @endforeach
+                            </div>
+                        @endif
+                        {{-- Busca en todos sus paquetes, de cualquier mes (22 de diciembre). Lo hace el sistema
+                             (VendedorController::buscar): el celular de sus clientes no va en la página --}}
+                        <label class="ven-buscar">
+                            @include('publico.parciales.icono', ['nombre' => 'buscar'])
+                            <span class="solo-lectores">Buscar en todos sus paquetes</span>
+                            <input type="search" placeholder="Nombre, número, celular o qué es" autocomplete="off" enterkeyhint="search" maxlength="{{ PaqueteDelVendedor::LARGO_BUSQUEDA }}"
+                                data-buscar="{{ route('vendedor.buscar', $vendedor->enlace) }}">
+                        </label>
+                    </div>
+                @endif
+
+                <div data-resultados hidden></div>
+
+                <div data-recientes>
                 @if ($lista->isEmpty())
                     <div class="ven-vacio">
                         @if ($mesElegido)
@@ -252,51 +266,13 @@
                         @endif
                     </div>
                 @else
-                    <div class="ven-filtros solo-js" data-filtros>
-                        <div class="ven-chips" role="group" aria-label="Mostrar">
-                            @foreach ($filtros as $clave => $filtro)
-                                <button type="button" class="ven-chip" data-filtro="{{ $clave }}" aria-pressed="{{ $clave === 'todos' ? 'true' : 'false' }}"
-                                    @if ($clave !== 'todos' && $filtro['numero'] === 0) hidden @endif>
-                                    {{ $filtro['texto'] }} <span class="ven-chip__numero">{{ $filtro['numero'] }}</span>
-                                </button>
-                            @endforeach
-                        </div>
-                        <label class="ven-buscar">
-                            @include('publico.parciales.icono', ['nombre' => 'buscar'])
-                            <span class="solo-lectores">Buscar un paquete</span>
-                            <input type="search" placeholder="Buscar por nombre o número" autocomplete="off" enterkeyhint="search" data-buscar>
-                        </label>
-                    </div>
-
                     @foreach ($grupos as $clave => $grupo)
                         <div class="ven-grupo" data-grupo="{{ $clave }}">
                             <h3 class="ven-grupo__titulo">{{ $grupo['titulo'] }} <span>{{ $grupo['paquetes']->count() }}</span></h3>
 
                             <ol class="ven-lista">
                                 @foreach ($grupo['paquetes'] as $paquete)
-                                    @php [$estado, $detalle, $tono] = EnlaceVendedor::estado($paquete); @endphp
-                                    <li class="ven-paquete ven-paquete--{{ $tono }}" data-filtro="{{ $filtroDe($paquete) }}" data-texto="{{ $paraBuscar($paquete) }}" @if ($porAtender($paquete)) data-atender @endif>
-                                        <div class="ven-paquete__quien">
-                                            {{-- Toda la tarjeta se toca: abre su detalle (public/js/vendedor-paquete.js) --}}
-                                            <a class="ven-paquete__nombre ven-paquete__abrir" href="{{ route('vendedor.paquete', [$vendedor->enlace, $paquete->codigo]) }}" data-abrir-paquete>{{ $paquete->destinatario_nombre }}</a>
-                                            <span class="ven-paquete__codigo">{{ $paquete->codigo }}</span>
-                                        </div>
-                                        <div class="ven-paquete__estado">
-                                            <span class="ven-estado ven-estado--{{ $tono }}">
-                                                @if ($iconos[$tono])
-                                                    @include('publico.parciales.icono', ['nombre' => $iconos[$tono]])
-                                                @else
-                                                    <span class="ven-estado__signo" aria-hidden="true">!</span>
-                                                @endif
-                                                {{ $estado }}
-                                            </span>
-                                            <span class="ven-paquete__detalle">{{ $detalle }}</span>
-                                            @if (PaqueteDelVendedor::faltaAvisarle($paquete, $avisos[$paquete->getKey()] ?? null))
-                                                <strong class="ven-paquete__detalle ven-paquete__sin-aviso">No le llegó nuestro aviso: avísele usted.</strong>
-                                            @endif
-                                        </div>
-                                        <p class="ven-paquete__fecha">Recibido el {{ EnlaceVendedor::fecha($paquete->created_at) }}</p>
-                                    </li>
+                                    @include('publico.parciales.tarjeta-paquete-vendedor')
                                 @endforeach
                             </ol>
                         </div>
@@ -328,6 +304,8 @@
                         </div>
                     </form>
                 @endif
+
+                </div>
 
                 {{-- Su reseña en Google, cuando ya le entregamos algo (parciales/resena-google.blade.php) --}}
                 @if ($paquetes->contains('estado', 'entregado'))

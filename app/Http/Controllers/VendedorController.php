@@ -105,6 +105,32 @@ class VendedorController extends Controller
         ]))->header('Vary', 'X-Requested-With');
     }
 
+    /** Los resultados del buscador de «Mis paquetes», para ponerlos en la página (public/js/vendedor-pagina.js). */
+    public function buscar(Request $request, string $enlace): Response
+    {
+        $vendedor = Vendedor::query()->where('enlace', $enlace)->first();
+
+        if ($vendedor === null) {
+            if (! auth()->check()) {
+                Acceso::anotar('vendedor_fallido');
+            }
+
+            return $this->privada(response('Este enlace no funciona.', 404));
+        }
+
+        $texto = $request->query('q');
+        $texto = is_string($texto) ? trim($texto) : '';
+        $resultado = PaqueteDelVendedor::buscarEnTodo($vendedor, $texto);
+
+        return $this->privada($resultado === null
+            ? response()->noContent()
+            : response()->view('publico.parciales.buscar-vendedor', $resultado + [
+                'vendedor' => $vendedor,
+                'texto' => $texto,
+                'avisos' => PaqueteDelVendedor::avisos($resultado['paquetes']->where('estado', 'pendiente')),
+            ]));
+    }
+
     /**
      * Su página como una app en el celular (27 de noviembre, a pedido de Franz): el manifiesto que lee el navegador para
      * instalarla. Abre en su enlace y solo dentro de él (scope), con su nombre (EnlaceVendedor::nombreDeLaApp) y el ícono

@@ -102,6 +102,12 @@ Route::get('/v/{enlace}/paquete/{codigo}', [VendedorController::class, 'paquete'
     ->middleware('throttle:60,1,paquete-vendedor')
     ->name('vendedor.paquete');
 
+// Buscar en todos sus paquetes (PaqueteDelVendedor::buscarEnTodo), mientras escribe: la página espera a que pare
+Route::get('/v/{enlace}/buscar', [VendedorController::class, 'buscar'])
+    ->where('enlace', '[A-Za-z0-9]{20}')
+    ->middleware('throttle:60,1,buscar-vendedor')
+    ->name('vendedor.buscar');
+
 // Su página como una app en el celular (27 de noviembre): el manifiesto, con su enlace como inicio. Lo pide el navegador
 // cada vez que abre la página: con su propio límite, para no sumarse con las visitas
 Route::get('/v/{enlace}/manifiesto', [VendedorController::class, 'manifiesto'])
