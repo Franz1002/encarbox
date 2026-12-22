@@ -426,6 +426,56 @@ class PackageResource extends Resource
     }
 
     /**
+     * «Mandar a otra sucursal» (22 de diciembre, a pedido de Franz): el cliente prefiere recogerlo en otra y ya esperaba
+     * aquí (App\Services\Traslados::mandar). Revisa el permiso y el paquete otra vez al guardar.
+     */
+    public static function accionMandar(): Tables\Actions\Action
+    {
+        return Tables\Actions\Action::make('mandar_sucursal')
+            ->label('Mandar a otra sucursal')
+            ->icon('heroicon-o-arrows-right-left')
+            ->color('gray')
+            ->visible(fn (Package $record): bool => Traslados::puedeMandar($record))
+            ->authorize(fn (Package $record): bool => Traslados::puedeMandar($record))
+            ->modalIcon('heroicon-o-arrows-right-left')
+            ->modalHeading(fn (Package $record): string => 'Mandar ' . $record->codigo . ' a otra sucursal')
+            ->modalDescription(fn (Package $record): string => 'Para ' . trim((string) $record->destinatario_nombre) . '. '
+                . (($debe = max(0.0, round($record->almacenajeTotal() - (float) $record->almacenaje_pagado, 2))) > 0
+                    ? 'Hoy debe ' . CobroDomicilio::bs($debe) . ' de almacenaje: sigue contando y lo cobra la otra sucursal al entregarlo. '
+                    : '')
+                . 'Queda en camino, y al cliente se le avisa con la dirección de allá cuando lo reciban.')
+            ->modalWidth(MaxWidth::Medium)
+            ->modalSubmitActionLabel('Mandar')
+            ->form(fn (Package $record): array => [
+                Forms\Components\Select::make('destino')
+                    ->label('¿Dónde lo va a recoger?')
+                    ->options($destinos = Traslados::destinos((int) $record->sucursal_id))
+                    ->default(count($destinos) === 1 ? array_key_first($destinos) : null)
+                    ->in(array_keys($destinos))
+                    ->native(true)
+                    ->required()
+                    ->validationMessages(['required' => 'Elige la sucursal.', 'in' => 'Elige una sucursal de la lista.']),
+            ])
+            ->action(function (Package $record, array $data): void {
+                try {
+                    $casillero = Traslados::mandar($record, (int) $data['destino'], auth()->user());
+                } catch (\InvalidArgumentException $e) {
+                    Notification::make()->title('No se pudo mandar')->body($e->getMessage())->warning()->send();
+
+                    return;
+                }
+
+                Notification::make()
+                    ->title($record->codigo . ' va a ' . Sucursales::nombreDe((int) $data['destino']))
+                    ->body('Sácalo de su casillero y ponlo con lo que viaja' . ($casillero !== null ? ": allá va en {$casillero}. " : '. ')
+                        . \App\Filament\Pages\Traslados::imprimirTalon($record))
+                    ->success()
+                    ->duration(15000)
+                    ->send();
+            });
+    }
+
+    /**
      * «Enviar el aviso otra vez» (25 de noviembre, a pedido de Franz): el aviso de WhatsApp al destinatario, con sus
      * botones («Retiro en oficina», «Quiero domicilio»), de nuevo. Sobre todo después de corregir su celular en
      * Editar, que también lo ofrece al guardar (EditPackage). Con la confirmación antes, porque cada aviso tiene costo.
@@ -878,10 +928,11 @@ class PackageResource extends Resource
                         ->badge()
                         ->color(fn (Package $record): string|array => VistaPaquetes::estado($record)[1])
                         ->icon(fn (Package $record): ?string => VistaPaquetes::estado($record)[2]),
-                    // Viajó desde otra sucursal (App\Services\Traslados): el almacenaje cuenta desde que llegó
+                    // Viajó desde otra sucursal (App\Services\Traslados)
                     \Filament\Infolists\Components\TextEntry::make('traslado')
                         ->label('Traslado')
                         ->state(fn (Package $record): string => 'Salió de ' . ($record->sucursalOrigen?->nombre ?? 'otra sucursal')
+                            . ($record->salio_at !== null ? ' el ' . $record->salio_at->format('d/m/Y H:i') : '')
                             . ($record->llego_at !== null
                                 ? ' y llegó a ' . ($record->sucursal?->nombre ?? 'esta') . ' el ' . $record->llego_at->format('d/m/Y H:i')
                                 : ' a ' . ($record->sucursal?->nombre ?? 'otra') . ': todavía no llegó'))
@@ -1238,7 +1289,7 @@ class PackageResource extends Resource
                     ->toggle()
                     ->query(fn ($query) => $query
                         ->where('estado', 'pendiente')
-                        ->enOficinaDesdeAntesDe(PlazoCustodia::limite()))
+                        ->almacenajeDesdeAntesDe(PlazoCustodia::limite()))
                     ->visible($en(VistaPaquetes::TODOS, VistaPaquetes::OFICINA, VistaPaquetes::DOMICILIO)),
 
                 // Los que ya cumplieron los 7 días del recordatorio (App\Services\PaquetesSinRecoger), se les haya
@@ -1480,6 +1531,8 @@ class PackageResource extends Resource
                                 $action->halt();
                             }
                         }),
+
+                    static::accionMandar(),
 
                     Tables\Actions\Action::make('reenviar_comprobante')
                         ->label('Reenviar')
@@ -2210,7 +2263,7 @@ class PackageResource extends Resource
     {
         $vencidos = static::getModel()::query()
             ->where('estado', 'pendiente')
-            ->enOficinaDesdeAntesDe(PlazoCustodia::limite())
+            ->almacenajeDesdeAntesDe(PlazoCustodia::limite())
             ->count();
 
         return $vencidos > 0 ? (string) $vencidos : null;

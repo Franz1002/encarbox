@@ -9,9 +9,12 @@ use App\Models\Recojo;
 use App\Models\SuscripcionVendedor;
 use App\Models\Vendedor;
 use App\Services\PedirRecojo;
+use App\Services\Sucursales;
 use App\Support\Demo;
 use App\Support\Navegador;
 use App\Support\Telefono;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -39,6 +42,27 @@ final class AvisosVendedor
         'recojo' => ['titulo' => 'Su recojo', 'detalle' => 'Cuando confirmamos el día y quién pasa a recoger sus pedidos.'],
     ];
 
+    /**
+     * Los que no se eligen aparte. «Llegó a la otra sucursal» (22 de diciembre) va con «Recibimos sus paquetes»: quien ya
+     * tenía elegidos los suyos no lo tendría entre ellos, y no se enteraría de que existe.
+     */
+    private const VA_CON = ['llego' => 'recibido'];
+
+    /** Cuánto se espera para avisar que llegaron: se escanean uno por uno, y así va uno solo con todos. */
+    public const MINUTOS_LLEGO = 5;
+
+    /** Los que elige en su página. Lo de las sucursales se dice recién cuando hay más de una. */
+    public static function tipos(): array
+    {
+        $tipos = self::TIPOS;
+
+        if (Sucursales::hayVarias()) {
+            $tipos['recibido']['detalle'] = 'Cuando los registramos en nuestra oficina y, si van a otra sucursal, cuando llegan.';
+        }
+
+        return $tipos;
+    }
+
     /** Como mucho estos celulares por vendedor: se quitan los que hace más que no se ponen al día. */
     public const MAXIMO_EQUIPOS = 5;
 
@@ -48,6 +72,28 @@ final class AvisosVendedor
     public static function alRegistrar(Package $paquete): void
     {
         self::programar('recibido', self::vendedorDe($paquete), (int) $paquete->getKey());
+    }
+
+    /**
+     * Se recibieron en la otra sucursal (App\Services\Traslados::recibir; lo pidió Franz el 22 de diciembre). Un aviso por
+     * vendedor y sucursal, unos minutos después, con todos los que llegaron en ese rato.
+     *
+     * @param  Collection<int, Package>  $paquetes
+     */
+    public static function alLlegar(Collection $paquetes): void
+    {
+        foreach ($paquetes->groupBy(fn (Package $p): string => Telefono::normalizar($p->remitente_telefono) . '|' . $p->sucursal_id) as $suyos) {
+            try {
+                $vendedor = self::vendedorDe($suyos->first());
+
+                if ($vendedor !== null && self::equipos($vendedor, 'llego') !== []
+                    && Cache::add("vendedor.llego.{$vendedor->getKey()}.{$suyos->first()->sucursal_id}", true, now()->addMinutes(self::MINUTOS_LLEGO))) {
+                    self::programar('llego', $vendedor, (int) $suyos->first()->getKey(), self::MINUTOS_LLEGO);
+                }
+            } catch (Throwable $e) {
+                report($e);
+            }
+        }
     }
 
     /** Se entregó uno de sus paquetes, en la oficina o a domicilio. */
@@ -81,7 +127,7 @@ final class AvisosVendedor
      * queda anotado y sigue. Después de confirmar la transacción en la que se pidió (si la hay), así no avisa algo que
      * al final no se guardó.
      */
-    private static function programar(string $tipo, ?Vendedor $vendedor, int $sujeto): void
+    private static function programar(string $tipo, ?Vendedor $vendedor, int $sujeto, int $minutos = 0): void
     {
         try {
             // En la demo no: varias personas abren la página del mismo vendedor de ejemplo
@@ -89,7 +135,7 @@ final class AvisosVendedor
                 return;
             }
 
-            AvisarAlVendedor::dispatch($tipo, (int) $vendedor->getKey(), $sujeto)->afterCommit();
+            AvisarAlVendedor::dispatch($tipo, (int) $vendedor->getKey(), $sujeto)->afterCommit()->delay($minutos > 0 ? now()->addMinutes($minutos) : null);
         } catch (Throwable $e) {
             report($e);
         }
@@ -105,6 +151,7 @@ final class AvisosVendedor
     {
         $aviso = match ($tipo) {
             'recibido' => self::mensajeRecibido($vendedor, $sujeto),
+            'llego' => self::mensajeLlego($vendedor, $sujeto),
             'entregado' => self::mensajeEntregado($vendedor, $sujeto),
             'no_estaba' => self::mensajeNoEstaba($vendedor, $sujeto),
             'recojo' => self::mensajeRecojo($vendedor, $sujeto),
@@ -151,10 +198,7 @@ final class AvisosVendedor
             return ['Recibimos su paquete', 'Su paquete para ' . self::quien($uno) . ' ya está en nuestra oficina.', 'recibo-' . $primero->lote, null];
         }
 
-        $nombres = $paquetes->map(fn (Package $p): string => Casilleros::nombreCorto((string) $p->destinatario_nombre))->values();
-        $para = $nombres->count() <= 3
-            ? $nombres->slice(0, -1)->implode(', ') . ' y ' . $nombres->last()
-            : $nombres->take(2)->implode(', ') . ' y ' . ($nombres->count() - 2) . ' más';
+        $para = self::para($paquetes);
 
         return [
             'Recibimos sus ' . $paquetes->count() . ' paquetes',
@@ -162,6 +206,42 @@ final class AvisosVendedor
             'recibo-' . $primero->lote,
             null,
         ];
+    }
+
+    /** Para quiénes son: «María F., Juan P. y Ana R.», o los dos primeros y cuántos más. */
+    private static function para(Collection $paquetes): string
+    {
+        $nombres = $paquetes->map(fn (Package $p): string => Casilleros::nombreCorto((string) $p->destinatario_nombre))->values();
+
+        return $nombres->count() <= 3
+            ? $nombres->slice(0, -1)->implode(', ') . ' y ' . $nombres->last()
+            : $nombres->take(2)->implode(', ') . ' y ' . ($nombres->count() - 2) . ' más';
+    }
+
+    /** @return ?array{0: string, 1: string, 2: string, 3: ?string} */
+    private static function mensajeLlego(Vendedor $vendedor, int $sujeto): ?array
+    {
+        $primero = self::paqueteDe($vendedor, $sujeto);
+
+        if ($primero === null || $primero->llego_at === null) {
+            return null;
+        }
+
+        // El primero que se recibió y los que siguieron, que todavía esperan ahí
+        $paquetes = Package::query()
+            ->where('remitente_telefono', $vendedor->telefono)
+            ->where('sucursal_id', $primero->sucursal_id)
+            ->where('estado', 'pendiente')
+            ->where('llego_at', '>=', $primero->llego_at)
+            ->orderBy('id')
+            ->get(['id', 'codigo', 'destinatario_nombre']);
+        $donde = $primero->sucursal?->nombre ?? 'la otra sucursal';
+
+        return match ($paquetes->count()) {
+            0 => null,
+            1 => ["Su paquete llegó a {$donde}", 'Su paquete para ' . self::quien($paquetes->first()) . " ya está en nuestra oficina de {$donde}: su cliente ya puede recogerlo.", 'llego-' . $sujeto, null],
+            default => ["Llegaron sus {$paquetes->count()} paquetes a {$donde}", 'Sus paquetes para ' . self::para($paquetes) . " ya están en nuestra oficina de {$donde}: sus clientes ya pueden recogerlos.", 'llego-' . $sujeto, null],
+        };
     }
 
     /** @return ?array{0: string, 1: string, 2: string, 3: ?string} */
@@ -256,7 +336,7 @@ final class AvisosVendedor
         return SuscripcionVendedor::query()
             ->where('vendedor_id', $vendedor->getKey())
             ->get()
-            ->filter(fn (SuscripcionVendedor $equipo): bool => $equipo->quiere($tipo))
+            ->filter(fn (SuscripcionVendedor $equipo): bool => $equipo->quiere(self::VA_CON[$tipo] ?? $tipo))
             ->values()
             ->all();
     }
@@ -277,7 +357,7 @@ final class AvisosVendedor
             'alcance' => url('/v') . '/',
             'guardar' => route('vendedor.avisos', ['enlace' => $vendedor->enlace]),
             'quitar' => route('vendedor.avisos.quitar', ['enlace' => $vendedor->enlace]),
-            'tipos' => collect(self::TIPOS)->map(fn (array $tipo, string $clave): array => ['clave' => $clave] + $tipo)->values()->all(),
+            'tipos' => collect(self::tipos())->map(fn (array $tipo, string $clave): array => ['clave' => $clave] + $tipo)->values()->all(),
         ];
     }
 

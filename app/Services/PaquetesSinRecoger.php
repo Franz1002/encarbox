@@ -25,7 +25,7 @@ use Illuminate\Support\Str;
  */
 final class PaquetesSinRecoger
 {
-    /** A los cuántos días se le escribe. Son los días de la columna "Días" de la lista (Package::diasAlmacenaje). */
+    /** A los cuántos días se le escribe. Son los días que lleva en la oficina donde se recoge (Package::diasEnOficina). */
     public const DIAS = 7;
 
     /**
@@ -62,7 +62,7 @@ final class PaquetesSinRecoger
         return $paquete->estado === 'pendiente'
             && ! $paquete->domicilio
             && ! $paquete->devolucion_vendedora
-            && $paquete->diasAlmacenaje() >= self::DIAS;
+            && $paquete->diasEnOficina() >= self::DIAS;
     }
 
     /** ¿Hay que escribirle? Lleva 7 días o más y nadie anotó todavía que le escribió. */

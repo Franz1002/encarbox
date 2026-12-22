@@ -228,6 +228,49 @@ class AvisosVendedorTest extends TestCase
         Queue::assertPushed(AvisarAlVendedor::class, fn (AvisarAlVendedor $aviso) => $aviso->tipo === 'recibido' && $aviso->sujeto === $paquete->id);
     }
 
+    /** Los que viajan a otra sucursal (App\Services\Traslados): va con «Recibimos sus paquetes», y uno con todos. */
+    public function test_llegaron_a_la_otra_sucursal(): void
+    {
+        $quillacollo = \App\Models\Sucursal::query()->where('nombre', 'Quillacollo')->sole();
+        $this->assertStringNotContainsString('sucursal', AvisosVendedor::tipos()['recibido']['detalle']);
+        $quillacollo->forceFill(['activa' => true])->save();
+        \App\Services\Sucursales::olvidarFiltro();
+        $this->assertStringContainsString('si van a otra sucursal', AvisosVendedor::tipos()['recibido']['detalle']);
+
+        // Este eligió los suyos antes de que existiera: igual le llega
+        $celulares = $this->celularDelVendedor(['recibido']);
+        $viaja = fn (string $nombre) => $this->paquete(['destinatario_nombre' => $nombre], ['sucursal_id' => $quillacollo->id, 'sucursal_origen_id' => 1, 'estado' => 'en_camino']);
+        [$uno, $dos, $tarde] = [$viaja('María Fernández'), $viaja('Juan Pérez'), $viaja('Ana Rojas')];
+        $admin = $this->usuario('admin');
+        $this->actingAs($admin);
+
+        // Se escanean de a uno: un solo aviso, unos minutos después
+        Queue::fake([AvisarAlVendedor::class]);
+        \App\Services\Traslados::recibir([$uno->id], $admin);
+        Carbon::setTestNow(now()->addMinute());
+        \App\Services\Traslados::recibir([$dos->id], $admin);
+        Queue::assertPushed(AvisarAlVendedor::class, 1);
+        Queue::assertPushed(AvisarAlVendedor::class, fn (AvisarAlVendedor $a) => $a->tipo === 'llego' && $a->sujeto === $uno->id && $a->delay !== null);
+
+        $datos = AvisosVendedor::mensaje('llego', $this->vendedor, $uno->id)['datos'];
+        $this->assertSame(['Llegaron sus 2 paquetes a Quillacollo', 'Sus paquetes para María F. y Juan P. ya están en nuestra oficina de Quillacollo: sus clientes ya pueden recogerlos.'], [$datos['titulo'], $datos['cuerpo']]);
+
+        // Uno que llega más tarde, otro aviso, solo con ese; y si ya se entregó, ninguno
+        Carbon::setTestNow(now()->addMinutes(10));
+        \App\Services\Traslados::recibir([$tarde->id], $admin);
+        Queue::assertPushed(AvisarAlVendedor::class, 2);
+        $this->assertSame("Su paquete para Ana R. ({$tarde->codigo}) ya está en nuestra oficina de Quillacollo: su cliente ya puede recogerlo.", AvisosVendedor::mensaje('llego', $this->vendedor, $tarde->id)['datos']['cuerpo']);
+        $tarde->fresh()->forceFill(['estado' => 'entregado'])->save();
+        $this->assertNull(AvisosVendedor::mensaje('llego', $this->vendedor, $tarde->id));
+
+        // Le llega de verdad a su celular; a quien no quiere «Recibimos», no
+        Http::fake(['fcm.googleapis.com/*' => Http::response('', 201)]);
+        (new AvisarAlVendedor('llego', $this->vendedor->id, $uno->id))->handle();
+        $this->assertSame('Llegaron sus 2 paquetes a Quillacollo', $this->avisosRecibidos($celulares)['https://fcm.googleapis.com/fcm/send/vendedor']['titulo']);
+        SuscripcionVendedor::query()->update(['tipos' => json_encode(['entregado'])]);
+        $this->assertSame(0, AvisosVendedor::mandar('llego', $this->vendedor, AvisosVendedor::mensaje('llego', $this->vendedor, $uno->id)));
+    }
+
     public function test_entregado_en_la_oficina(): void
     {
         Http::fake(['fcm.googleapis.com/*' => Http::response('', 201)]);

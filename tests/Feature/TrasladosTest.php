@@ -16,15 +16,18 @@ use App\Models\Sucursal;
 use App\Models\User;
 use App\Models\Vendedor;
 use App\Models\WhatsappMensaje;
+use App\Services\AvisoDestinatario;
 use App\Services\Casilleros;
 use App\Services\CobroDomicilio;
 use App\Services\ComprobanteRemitente;
 use App\Services\EnlaceVendedor;
 use App\Services\PagoRemitente;
 use App\Services\PaquetesSinRecoger;
+use App\Services\PlazoCustodia;
 use App\Services\SeguimientoPaquete;
 use App\Services\Sucursales;
 use App\Services\Traslados;
+use App\Services\WhatsApp\AvisosWhatsapp;
 use App\Support\VistaPaquetes;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -418,6 +421,133 @@ class TrasladosTest extends TestCase
             ->fillForm(['destinatario_nombre' => 'Luis Vargas Paz', 'estado' => 'pendiente'])
             ->call('save')->assertHasNoFormErrors();
         $this->assertSame(['Luis Vargas Paz', Package::EN_CAMINO], [$p->fresh()->destinatario_nombre, $p->fresh()->estado]);
+    }
+
+    public function test_mandar_a_otra_sucursal_uno_que_ya_esperaba(): void
+    {
+        // Lleva 10 días en Cochabamba: debe dos semanas (Bs 6). Ya se le escribió a los 7 días
+        $p = $this->paquete(['destinatario_nombre' => 'Luis Vargas', 'ubicacion' => 'B2'], ['recordatorio_at' => now(), 'domicilio_estado' => 'esperando_ubicacion']);
+        Carbon::setTestNow('2026-12-31 10:00');
+        $this->assertSame(6.0, $p->fresh()->almacenajeTotal());
+
+        $this->caja($this->cochabamba);
+        Livewire::test(ListPackages::class)
+            ->mountTableAction('mandar_sucursal', $p)
+            ->assertSee('Hoy debe Bs 6 de almacenaje')
+            ->assertTableActionDataSet(['destino' => $this->quillacollo->getKey()])
+            ->callMountedTableAction()
+            ->assertHasNoTableActionErrors()
+            ->assertNotified($p->codigo . ' va a Quillacollo');
+
+        $p->refresh();
+        $this->assertSame([Package::EN_CAMINO, $this->quillacollo->getKey(), $this->cochabamba->getKey(), 'A1', null, null], [$p->estado, $p->sucursal_id, $p->sucursal_origen_id, $p->ubicacion, $p->recordatorio_at, $p->domicilio_estado]);
+        $this->assertSame(0, Sucursales::conOficina($this->cochabamba->getKey(), fn () => Casilleros::estado()['casilleros']['B2']['usados']));
+        $this->assertStringContainsString('Mandó el paquete', (string) Bitacora::query()->latest('id')->value('descripcion'));
+        Queue::assertNothingPushed();
+        Livewire::test(Pagina::class)->assertSee('salió hoy, 10:00');
+
+        // Llega al día siguiente: lo que debía no se pierde, y sigue contando desde el registro
+        Carbon::setTestNow('2027-01-01 10:00');
+        Traslados::recibir([$p->id], $this->caja($this->quillacollo));
+        $p->refresh();
+        $this->assertSame([11, 6.0, 6.0], [$p->diasAlmacenaje(), $p->almacenajeTotal(), CobroDomicilio::almacenajeAl($p, now())]);
+        Queue::assertPushed(EnviarAvisoWhatsapp::class, 1);
+
+        // «Escribirle», a los 7 días de estar en Quillacollo y no el día en que llegó
+        $this->assertSame([0, false], [PaquetesSinRecoger::cuantos(), PaquetesSinRecoger::lleva($p)]);
+        Carbon::setTestNow('2027-01-08 10:00');
+        $this->assertSame([1, true], [PaquetesSinRecoger::cuantos(), PaquetesSinRecoger::lleva($p)]);
+        // El plazo de custodia, como el almacenaje: 30 días desde el 21 de diciembre
+        Carbon::setTestNow('2027-01-19 10:00');
+        $this->assertSame([0, false], [PlazoCustodia::porAvisar(Package::query())->count(), PlazoCustodia::cumplio($p)]);
+        Carbon::setTestNow('2027-01-20 10:00');
+        $this->assertSame([1, true], [PlazoCustodia::porAvisar(Package::query())->count(), PlazoCustodia::cumplio($p)]);
+
+        // De vuelta a Cochabamba: tampoco empieza de cero
+        $this->general();
+        Traslados::mandar($p, $this->cochabamba->getKey(), auth()->user());
+        $this->assertSame('2026-12-21', $p->fresh()->almacenajeDesde()->toDateString());
+    }
+
+    public function test_al_cliente_le_llega_otra_vez_el_aviso_con_la_direccion_de_alla(): void
+    {
+        config(['services.whatsapp.token' => 'token', 'services.whatsapp.phone_number_id' => '1']);
+        $enviados = 0;
+        Http::fake(['graph.facebook.com/*/messages' => function () use (&$enviados) {
+            return Http::response(['messages' => [['id' => 'wamid.' . (++$enviados)]]]);
+        }, '*' => Http::response(['id' => 'archivo', 'data' => []])]);
+        $p = $this->paquete(['ubicacion' => 'A1']);
+        $aviso = fn () => (new EnviarAvisoWhatsapp($p->id))->handle(app(AvisosWhatsapp::class));
+        $mandados = fn (): int => WhatsappMensaje::where('package_id', $p->id)->whereIn('plantilla', AvisoDestinatario::plantillas())->count();
+        $aviso();
+        $aviso();
+        $this->assertSame(1, $mandados());
+
+        Carbon::setTestNow('2026-12-23 10:00');
+        Traslados::mandar($p, $this->quillacollo->getKey(), $this->caja($this->cochabamba));
+        $aviso();
+        $this->assertSame(1, $mandados(), 'En camino no se avisa');
+
+        Carbon::setTestNow('2026-12-24 10:00');
+        Traslados::recibir([$p->id], $this->caja($this->quillacollo));
+        $aviso();
+        $aviso();
+        $this->assertSame(2, $mandados());
+    }
+
+    public function test_lo_que_no_se_manda_a_otra_sucursal(): void
+    {
+        $quien = $this->caja($this->cochabamba);
+        $domicilio = $this->paquete([], ['domicilio' => true, 'domicilio_estado' => 'solicitado']);
+        $entregado = $this->paquete([], ['estado' => 'entregado', 'fecha_entrega' => now()]);
+        $devolucion = $this->paquete([], ['devolucion_vendedora' => true]);
+        // Pagó el domicilio y prefirió recogerlo aquí: hay que devolverle, y esa plata está en esta caja
+        $porDevolver = $this->paquete([], ['devolucion_monto' => 15, 'devolucion_pedida_at' => now()]);
+        $deAlla = $this->paquete([], ['sucursal_id' => $this->quillacollo->getKey()]);
+        $normal = $this->paquete();
+
+        foreach ([$domicilio, $entregado, $devolucion, $porDevolver, $deAlla] as $p) {
+            $antes = [$p->estado, $p->sucursal_id];
+            $this->assertFalse(Traslados::puedeMandar($p));
+
+            try {
+                Traslados::mandar($p, $this->quillacollo->getKey(), $quien);
+                $this->fail('No se tendría que mandar');
+            } catch (InvalidArgumentException) {
+                $fresco = $this->todos()->find($p->id);
+                $this->assertSame($antes, [$fresco->estado, $fresco->sucursal_id]);
+            }
+        }
+
+        foreach ([$this->cochabamba->getKey(), 9999] as $destino) {
+            try {
+                Traslados::mandar($normal, $destino, $quien);
+                $this->fail('Ese destino no vale');
+            } catch (InvalidArgumentException) {
+                $this->assertSame('pendiente', $normal->fresh()->estado);
+            }
+        }
+
+        // El repartidor, no; y con una sola sucursal, el botón no aparece
+        $this->actingAs($this->usuario('repartidor'));
+        Sucursales::olvidarFiltro();
+        $this->assertFalse(Traslados::puedeMandar($normal));
+        $this->quillacollo->forceFill(['activa' => false])->save();
+        $this->caja($this->cochabamba);
+        Livewire::test(ListPackages::class)->assertTableActionHidden('mandar_sucursal', $normal);
+    }
+
+    public function test_uno_que_ya_esperaba_y_al_final_no_viaja_no_se_avisa_otra_vez(): void
+    {
+        $p = $this->paquete(['ubicacion' => 'B2']);
+        $quien = $this->caja($this->cochabamba);
+        Traslados::mandar($p, $this->quillacollo->getKey(), $quien);
+        Livewire::test(Pagina::class)->mountAction('quedarse', ['paquete' => $p->id])->assertSee('ya tuvo su aviso de aquí')->callMountedAction();
+
+        $p->refresh();
+        $this->assertSame(['pendiente', $this->cochabamba->getKey(), null, null], [$p->estado, $p->sucursal_id, $p->sucursal_origen_id, $p->salio_at]);
+        Queue::assertNothingPushed();
+        $this->assertSame('2026-12-21', $p->almacenajeDesde()->toDateString());
     }
 
     public function test_el_repartidor_no_ve_traslados(): void
