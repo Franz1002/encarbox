@@ -344,6 +344,7 @@ Franz aprobó guardar los dos un año y qué anota la bitácora (mira "Lo que ya
 - **«¿Cuánto cuesta llevarlo a mi casa?» en el sitio, 22 de diciembre**. El cliente marca su casa en Tarifas y ve el total con los precios del panel. El «desde Bs 18» del sitio también sale del panel. No gasta las rutas de los clientes ni guarda el lugar. Sin migraciones. Mira "Mejoras del sitio". `CotizarSitioTest`.
 - **La página de vendedores del sitio, al día, 22 de diciembre**. Con capturas de su app y «Quiero ser vendedor» como botón principal. Y en la página de cada vendedor, la campanita ya no tapa «ENCARBOX» en celulares angostos. Sin migraciones. Mira "Mejoras del sitio". `SitioPublicoTest`.
 - **«¿Dónde está mi paquete?» en el inicio del sitio, 22 de diciembre**. El cliente escribe su número y sus 4 dígitos sin buscar otra página. Sin migraciones. Mira "Mejoras del sitio". `SeguimientoPaqueteTest`.
+- **«Quillacollo, muy pronto» en el sitio, 22 de diciembre**. Las tiendas de allá dejan su celular antes de que abra, y llegan a Vendedores → Solicitudes. Se apaga solo al activar la sucursal. Con una migración (una columna vacía). Mira "Mejoras del sitio". `ProximaSucursalTest`.
 
 ## Preguntas abiertas
 

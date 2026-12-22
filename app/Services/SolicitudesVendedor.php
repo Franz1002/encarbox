@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Filament\Resources\SolicitudVendedorResource;
 use App\Models\Bitacora;
 use App\Models\SolicitudVendedor;
+use App\Models\Sucursal;
 use App\Models\User;
 use App\Models\Vendedor;
 use App\Services\Avisos\AvisosPanel;
@@ -31,6 +32,15 @@ final class SolicitudesVendedor
 
     /** Como mucho, tantas sin revisar: más que eso no es gente de verdad, y el formulario lo dice. */
     public const MAXIMO_PENDIENTES = 100;
+
+    /** Las que se pueden aprobar o rechazar: la que falta revisar y la que espera que abra una sucursal. */
+    public const SIN_REVISAR = ['pendiente', 'en_espera'];
+
+    /** Como mucho, tantas esperando una sucursal. Aparte de las otras: no les quitan lugar. */
+    public const MAXIMO_EN_ESPERA = 300;
+
+    /** Quien esperaba y nadie revisó se borra al año (lo dice la política de privacidad). */
+    public const DIAS_EN_ESPERA = 365;
 
     /** Las páginas de redes que se aceptan como «su página»: así el personal no abre un enlace a cualquier sitio. */
     public const REDES = ['facebook.com', 'fb.com', 'fb.me', 'instagram.com', 'tiktok.com'];
@@ -104,6 +114,56 @@ final class SolicitudesVendedor
         return $solicitud;
     }
 
+    /**
+     * Las reglas de «Quiero que me avisen» (App\Services\ProximaSucursal): lo justo para escribirle cuando abra.
+     *
+     * @return array{0: array<string, mixed>, 1: array<string, string>}
+     */
+    public static function reglasDeEspera(): array
+    {
+        [$reglas, $mensajes] = self::reglas();
+
+        return [
+            array_intersect_key($reglas, array_flip(['nombre', 'tienda', 'telefono', 'acepto'])),
+            ['acepto.accepted' => 'Para avisarte, acepta que te escribamos.'] + $mensajes,
+        ];
+    }
+
+    /**
+     * Anota a una tienda que quiere que le avisen cuando abra esa sucursal. No suma a las que faltan revisar (no hay nada
+     * que hacer hasta que abra), pero llega a la campana. El mismo celular, otra vez, se pone al día. Null si ya hay
+     * demasiadas.
+     *
+     * @param  array<string, mixed>  $datos  ya validados con reglasDeEspera()
+     */
+    public static function anotarEnEspera(array $datos, Sucursal $sucursal, ?string $ip): ?SolicitudVendedor
+    {
+        $telefono = Telefono::normalizar((string) $datos['telefono']);
+        $campos = [
+            'nombre' => self::limpio($datos['nombre'], 120),
+            'tienda' => self::limpio($datos['tienda'], 120),
+            'ip' => $ip,
+        ];
+        $enEspera = SolicitudVendedor::query()->where('estado', 'en_espera')->where('sucursal_id', $sucursal->getKey());
+        $existente = (clone $enEspera)->where('telefono', $telefono)->first();
+
+        if ($existente !== null) {
+            $existente->update($campos);
+
+            return $existente;
+        }
+
+        if ($enEspera->count() >= self::MAXIMO_EN_ESPERA) {
+            return null;
+        }
+
+        $solicitud = new SolicitudVendedor($campos + ['telefono' => $telefono, 'que_vende' => '', 'sucursal_id' => $sucursal->getKey()]);
+        $solicitud->forceFill(['estado' => 'en_espera'])->save();
+        self::avisar($solicitud);
+
+        return $solicitud;
+    }
+
     /** Cuántas faltan revisar (el número del menú). */
     public static function pendientes(): int
     {
@@ -119,7 +179,7 @@ final class SolicitudesVendedor
     {
         $cambiadas = SolicitudVendedor::query()
             ->whereKey($solicitud->getKey())
-            ->where('estado', 'pendiente')
+            ->whereIn('estado', self::SIN_REVISAR)
             ->update(['estado' => 'aprobada', 'revisada_por' => $quien->getKey(), 'revisada_at' => now()]);
 
         if ($cambiadas === 0) {
@@ -150,7 +210,7 @@ final class SolicitudesVendedor
 
         $cambiadas = SolicitudVendedor::query()
             ->whereKey($solicitud->getKey())
-            ->where('estado', 'pendiente')
+            ->whereIn('estado', self::SIN_REVISAR)
             ->update(['estado' => 'rechazada', 'motivo' => $motivo, 'revisada_por' => $quien->getKey(), 'revisada_at' => now()]);
 
         if ($cambiadas === 0) {
@@ -168,12 +228,15 @@ final class SolicitudesVendedor
         return true;
     }
 
-    /** Borra las rechazadas de hace más de DIAS_RECHAZADAS días. Lo hace la lista de solicitudes al abrirse. */
+    /**
+     * Borra las rechazadas de hace más de DIAS_RECHAZADAS días y las que esperan una sucursal hace más de un año. Lo hace
+     * la lista de solicitudes al abrirse.
+     */
     public static function olvidarViejas(): int
     {
         return SolicitudVendedor::query()
-            ->where('estado', 'rechazada')
-            ->where('revisada_at', '<', now()->subDays(self::DIAS_RECHAZADAS))
+            ->where(fn ($q) => $q->where('estado', 'rechazada')->where('revisada_at', '<', now()->subDays(self::DIAS_RECHAZADAS)))
+            ->orWhere(fn ($q) => $q->where('estado', 'en_espera')->where('created_at', '<', now()->subDays(self::DIAS_EN_ESPERA)))
             ->delete();
     }
 
@@ -182,7 +245,18 @@ final class SolicitudesVendedor
     {
         $nombre = Str::of(trim($solicitud->nombre))->explode(' ')->first();
 
-        return 'Hola' . ($nombre ? ", {$nombre}" : '') . '. Le escribimos de Encarbox: recibimos su solicitud para enviar los pedidos de '
+        $hola = 'Hola' . ($nombre ? ", {$nombre}" : '') . '. Le escribimos de Encarbox: ';
+
+        // Quien esperaba una sucursal: lo que se le dice cambia el día que abre
+        if ($solicitud->estado === 'en_espera') {
+            $lugar = $solicitud->sucursal?->nombre ?? 'la nueva oficina';
+
+            return $hola . ($solicitud->sucursal?->activa
+                ? "ya abrimos en {$lugar}. ¿Quiere empezar a dejarnos los pedidos de " . trim($solicitud->tienda) . '? Le explicamos cómo. ¡Gracias!'
+                : 'gracias por anotar a ' . trim($solicitud->tienda) . " para nuestra oficina de {$lugar}. Le avisaremos apenas abramos. ¿Qué productos vende y cuántos pedidos tiene por semana?");
+        }
+
+        return $hola . 'recibimos su solicitud para enviar los pedidos de '
             . trim($solicitud->tienda) . ' con nosotros. ¿En qué horario le podemos llamar para confirmar sus datos? ¡Gracias!';
     }
 
@@ -194,12 +268,18 @@ final class SolicitudesVendedor
         return $numero !== null ? 'https://wa.me/' . $numero . '?text=' . rawurlencode(self::mensaje($solicitud)) : null;
     }
 
-    /** ¿Su aviso de la campana sigue haciendo falta? Mientras la solicitud siga sin revisar. */
+    /**
+     * ¿Su aviso de la campana sigue haciendo falta? Mientras la solicitud siga sin revisar. El de quien espera una
+     * sucursal, tres días: no hay nada que hacer hasta que abra, y se quedaría meses en la campana.
+     */
     public static function sigueValiendo(array $aviso): bool
     {
         $id = (int) ($aviso['solicitud'] ?? 0);
 
-        return $id > 0 && SolicitudVendedor::query()->whereKey($id)->where('estado', 'pendiente')->exists();
+        return $id > 0 && SolicitudVendedor::query()->whereKey($id)
+            ->where(fn ($q) => $q->where('estado', 'pendiente')
+                ->orWhere(fn ($q) => $q->where('estado', 'en_espera')->where('created_at', '>=', now()->subDays(3))))
+            ->exists();
     }
 
     /**
@@ -234,12 +314,17 @@ final class SolicitudesVendedor
     /** La campana de quienes registran (administradores y caja): «Nueva solicitud de vendedor». */
     private static function avisar(SolicitudVendedor $solicitud): void
     {
+        $quien = trim($solicitud->nombre) . ' (' . trim($solicitud->tienda) . ')';
+        $espera = $solicitud->estado === 'en_espera' ? $solicitud->sucursal?->nombre : null;
+
         try {
             AvisosPanel::publicar(
                 Permisos::quienesPueden(Permisos::REGISTRAR)->get(),
-                'Nueva solicitud de vendedor',
-                trim($solicitud->nombre) . ' (' . trim($solicitud->tienda) . ') quiere enviar sus pedidos con nosotros. '
-                    . 'Escríbele o llámalo para verificar sus datos y apruébala en Vendedores → Solicitudes.',
+                $espera ? "Una tienda espera que abramos en {$espera}" : 'Nueva solicitud de vendedor',
+                $espera
+                    ? "{$quien} dejó su celular para que le avisemos. Está en Vendedores → Solicitudes."
+                    : "{$quien} quiere enviar sus pedidos con nosotros. "
+                        . 'Escríbele o llámalo para verificar sus datos y apruébala en Vendedores → Solicitudes.',
                 'heroicon-o-building-storefront',
                 'info',
                 SolicitudVendedorResource::getUrl(),

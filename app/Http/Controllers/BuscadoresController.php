@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\ProximaSucursal;
 use App\Support\Demo;
 use Illuminate\Http\Response;
 
@@ -21,6 +22,8 @@ class BuscadoresController extends Controller
         'inicio' => 'inicio',
         'servicios' => 'servicios',
         'vendedores' => 'vendedores',
+        // Solo mientras esté por abrir (ProximaSucursal)
+        'quillacollo' => 'proxima-sucursal',
         'como-funciona' => 'como-funciona',
         'tarifas' => 'tarifas',
         'como-llegar' => 'como-llegar',
@@ -56,6 +59,11 @@ class BuscadoresController extends Controller
         $urls = '';
 
         foreach (self::PAGINAS as $ruta => $vista) {
+            // Ya abrió: esa dirección lleva a «Para vendedores», y Google no quiere direcciones que llevan a otra
+            if ($ruta === 'quillacollo' && ProximaSucursal::cual() === null) {
+                continue;
+            }
+
             // La página cambia también cuando cambia lo de todas (el título, el menú, el pie)
             $fecha = max($this->cambio($vista), $layout);
             $urls .= '  <url><loc>' . e(route($ruta)) . '</loc>'

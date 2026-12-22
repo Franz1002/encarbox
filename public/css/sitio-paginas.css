@@ -1167,3 +1167,36 @@
     color: var(--tinta-2);
     font-size: 0.88rem;
 }
+
+/* «Muy pronto, Encarbox en Quillacollo» (parciales/proxima-sucursal.blade.php): una franja corta */
+.proxima {
+    padding-block: 26px;
+    background: var(--verde);
+    color: var(--azul);
+}
+
+.proxima__fila {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px 32px;
+}
+
+.proxima__antes {
+    font-size: 0.85rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.proxima h2 {
+    margin-block: 2px 4px;
+    font-size: clamp(1.4rem, 3vw, 1.9rem);
+}
+
+@media (max-width: 600px) {
+    .proxima .boton {
+        width: 100%;
+    }
+}

@@ -43,6 +43,7 @@ final class VisitasSitio
         'inicio' => 'Inicio',
         'servicios' => 'Servicios',
         'vendedores' => 'Para vendedores',
+        'quillacollo' => 'Quillacollo, muy pronto',
         'como-funciona' => 'Cómo funciona',
         'tarifas' => 'Tarifas',
         'como-llegar' => 'Cómo llegar',

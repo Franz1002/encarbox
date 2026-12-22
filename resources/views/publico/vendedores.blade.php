@@ -136,6 +136,8 @@
 </section>
 
 
+@include('publico.parciales.proxima-sucursal')
+
 {{-- «Quiero ser vendedor» (App\Services\SolicitudesVendedor, 27 de noviembre): queda como solicitud; el personal le
      escribe para verificarlo y, al aprobarla, le envía su enlace privado --}}
 @php

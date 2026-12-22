@@ -20,6 +20,11 @@ Route::view('/vendedores', 'publico.vendedores')->name('vendedores');
 Route::post('/vendedores/solicitud', [\App\Http\Controllers\SolicitudVendedorController::class, 'guardar'])
     ->middleware('throttle:5,60')
     ->name('vendedores.solicitud');
+// «Quillacollo, muy pronto» (App\Services\ProximaSucursal, 22 de diciembre): el aviso y quien quiere que le avisen
+Route::get('/quillacollo', [\App\Http\Controllers\ProximaSucursalController::class, 'pagina'])->name('quillacollo');
+Route::post('/quillacollo', [\App\Http\Controllers\ProximaSucursalController::class, 'anotar'])
+    ->middleware('throttle:5,60,quillacollo')
+    ->name('quillacollo.anotar');
 Route::view('/como-funciona', 'publico.como-funciona')->name('como-funciona');
 Route::view('/tarifas', 'publico.tarifas')->name('tarifas');
 // Cuánto cuesta llevarlo hasta el punto que marcan en el mapa de Tarifas (CotizarDomicilio::paraElSitio). No guarda nada
