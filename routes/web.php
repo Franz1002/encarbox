@@ -95,6 +95,13 @@ Route::get('/v/{enlace}', [VendedorController::class, 'pagina'])
     ->middleware('throttle:30,1')
     ->name('vendedor');
 
+// El detalle de uno de sus paquetes (22 de diciembre; App\Services\PaqueteDelVendedor): se pide al tocarlo. Con su propio
+// límite, para que mirar varios seguidos no frene la página
+Route::get('/v/{enlace}/paquete/{codigo}', [VendedorController::class, 'paquete'])
+    ->where(['enlace' => '[A-Za-z0-9]{20}', 'codigo' => '[A-Za-z0-9-]{6,12}'])
+    ->middleware('throttle:60,1,paquete-vendedor')
+    ->name('vendedor.paquete');
+
 // Su página como una app en el celular (27 de noviembre): el manifiesto, con su enlace como inicio. Lo pide el navegador
 // cada vez que abre la página: con su propio límite, para no sumarse con las visitas
 Route::get('/v/{enlace}/manifiesto', [VendedorController::class, 'manifiesto'])
