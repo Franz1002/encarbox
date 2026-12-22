@@ -3,7 +3,7 @@
 Desde el 22 de diciembre, a pedido de Franz: poner al día el sitio público mientras llegan la ubicación y los números de Quillacollo. Eligió hacer primero la corrección y el botón de WhatsApp, y después, una por una y en este orden:
 
 1. «¿Cuánto cuesta llevarlo a mi casa?»: el precio del domicilio en el mapa, sin preguntar por WhatsApp. **Hecho.**
-2. La página de vendedores al día, con capturas de su app (con datos de ejemplo).
+2. La página de vendedores al día, con capturas de su app (con datos de ejemplo). **Hecho.**
 3. Seguir mi paquete desde el inicio.
 4. Que se vea que otros confían: paquetes entregados, reseñas y logos de tiendas, con su permiso.
 5. «Quillacollo, muy pronto», con un formulario para las tiendas de allá.
@@ -18,5 +18,8 @@ Desde el 22 de diciembre, a pedido de Franz: poner al día el sitio público mie
   - **No gasta lo de los clientes**: openrouteservice da 2.000 rutas por día para todo el sistema. El sitio deja de pedirlas cuando en el día ya se usaron 1.200, o pasadas 15 en un minuto; ahí muestra un precio aproximado y lo dice. Cada visitante, 20 consultas por minuto. El mapa es el propio, no Mapbox (que tiene un tope por mes), y se baja recién al abrirlo (pesa unos 700 KB).
   - **No guarda el lugar**: se redondea a unos 10 metros y no queda en `distancias_calle` (`RutaPorCalle::conRecorrido(…, guardar: false)`). Lo dice la política de privacidad.
   - Lo prueba `CotizarSitioTest`.
+- **La página de vendedores** (1A y 2A; `publico/vendedores.blade.php`): la sección «Tus paquetes, en tu celular», con cuatro capturas de la app (la lista, recordarle a un cliente, «Mis clientes» y pedir un recojo), que en el celular se pasan con el dedo. El botón principal es ahora **«Quiero ser vendedor»**, que lleva al formulario; «Pedir un recojo» (WhatsApp) quedó segundo. La pregunta «¿Cómo sé que mi cliente recibió su paquete?» decía que se preguntara por WhatsApp: ahora dice que lo ve en su página.
+  - **Las capturas** (`public/img/sitio/app-*.webp`, 600 × 1200, unos 40 KB cada una) son de la página de verdad, con una tienda y clientes inventados, sin los adornos de fiestas y con los celulares tapados (uno inventado puede ser de alguien). Si la app cambia mucho, se sacan otra vez: nunca con datos del hosting.
+  - De paso, en la página de cada vendedor, la campanita tapaba la última letra de «ENCARBOX» en celulares de menos de 400 px: ahí WhatsApp queda solo con su ícono (`.cabecera--privada` en `sitio.css`).
 
 Al cambiar una regla del cobro, revisar también lo que promete el sitio: `resources/views/publico/` (Servicios, Tarifas, Cómo funciona y Términos).

@@ -1026,3 +1026,73 @@
     width: 20px;
     height: 20px;
 }
+
+/* La app de los vendedores (/vendedores): las capturas, en fila en la computadora; en el celular se pasan con el dedo, y
+   la siguiente asoma para que se note que hay más */
+.app-vistas {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 28px;
+}
+
+.app-vista {
+    margin: 0;
+}
+
+.app-vista img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border: 6px solid var(--azul);
+    border-radius: 30px;
+    background: var(--azul);
+    box-shadow: 0 24px 48px -28px rgba(0, 17, 71, 0.6);
+}
+
+.app-vista h3 {
+    margin-top: 18px;
+    font-size: 1.15rem;
+}
+
+.app-vista p {
+    margin-top: 6px;
+    color: var(--tinta-2);
+}
+
+.app-vistas__sigue {
+    display: grid;
+    justify-items: center;
+    gap: 10px;
+    margin-top: 30px;
+    text-align: center;
+}
+
+.app-vistas__sigue p {
+    color: var(--tinta-2);
+    font-size: 0.88rem;
+}
+
+@media (max-width: 900px) {
+    .app-vistas {
+        grid-template-columns: none;
+        grid-auto-flow: column;
+        grid-auto-columns: min(68vw, 270px);
+        gap: 18px;
+        margin-inline: calc(-1 * var(--margen));
+        padding-inline: var(--margen);
+        /* Lugar para la sombra: el que se desliza la recorta */
+        padding-bottom: 14px;
+        overflow-x: auto;
+        scroll-padding-inline: var(--margen);
+        scroll-snap-type: x mandatory;
+        scrollbar-width: none;
+    }
+
+    .app-vistas::-webkit-scrollbar {
+        display: none;
+    }
+
+    .app-vista {
+        scroll-snap-align: start;
+    }
+}

@@ -29,12 +29,13 @@
                 Si vendes por Facebook, TikTok, Instagram o WhatsApp, cada pedido te quita horas:
                 coordinar, salir, esperar al cliente. Déjanos esa parte.
             </p>
+            {{-- Primero el formulario, que llega al panel; el recojo, después (22 de diciembre, 2A) --}}
             <div class="acciones">
-                <a class="boton" href="https://wa.me/{{ $s['whatsapp'] }}?text={{ rawurlencode('Hola, vendo por internet y quisiera que recojan mis pedidos.') }}" target="_blank" rel="noopener">
+                <a class="boton" href="#quiero-ser-vendedor">Quiero ser vendedor</a>
+                <a class="boton boton--borde" href="https://wa.me/{{ $s['whatsapp'] }}?text={{ rawurlencode('Hola, vendo por internet y quisiera que recojan mis pedidos.') }}" target="_blank" rel="noopener">
                     @include('publico.parciales.icono', ['nombre' => 'whatsapp'])
                     Pedir un recojo
                 </a>
-                <a class="boton boton--borde" href="#quiero-ser-vendedor">Quiero ser vendedor</a>
             </div>
         </div>
         {{-- Desde el 28 de noviembre, el video de cómo viaja un paquete en lugar de la foto: lo que más les interesa a
@@ -73,6 +74,39 @@
                 <p>En oficina desde Bs {{ $desde }}; a domicilio desde Bs {{ $domicilio }}. Lo paga tu cliente.</p>
             </li>
         </ol>
+    </div>
+</section>
+
+{{-- La app de los vendedores (22 de diciembre, a pedido de Franz, 1A): capturas de la página de verdad, con una tienda y
+     clientes inventados y los celulares tapados. Si la app cambia mucho, se sacan otra vez (mira "Mejoras del sitio") --}}
+<section class="seccion seccion--papel" id="tu-app">
+    <div class="contenedor">
+        <header class="seccion__titulo" data-aparece>
+            <h2>Tus paquetes, en tu celular</h2>
+            <p>Te damos una página privada, sin contraseña. La abres con tu enlace y la puedes instalar como una app.</p>
+        </header>
+
+        <div class="app-vistas" tabindex="0" role="group" aria-label="Capturas de la página de un vendedor">
+            @foreach ([
+                ['app-paquetes', 'Sabes dónde está cada uno', 'En la oficina, en camino o entregado. Y encuentras cualquiera por nombre, celular o qué es.', 'La lista de paquetes de una tienda: cuántos están en la oficina, cuántos van a domicilio y cuántos se entregaron.'],
+                ['app-recordar', 'Le recuerdas a tu cliente', 'Si tarda en recogerlo, tocas un botón y se abre WhatsApp con el mensaje ya escrito.', 'El detalle de un paquete: cuándo se recibió, cuándo se avisó al cliente y el botón «Recordarle a mi cliente».'],
+                ['app-clientes', 'Eliges a tus clientes', 'A quien ya le enviaste no lo escribes otra vez: su nombre y su celular se llenan solos.', 'La lista «Mis clientes» en orden alfabético, con un buscador.'],
+                ['app-recojo', 'Pides tu recojo', "Eliges el día y pasamos por tu casa o tu tienda. Sin costo desde {$recojo} pedidos.", 'El pedido de recojo, con los días para elegir.'],
+            ] as [$archivo, $titulo, $texto, $alt])
+                <figure class="app-vista">
+                    <img src="{{ $v("img/sitio/{$archivo}.webp") }}" width="600" height="1200" loading="lazy" alt="{{ $alt }}">
+                    <figcaption>
+                        <h3>{{ $titulo }}</h3>
+                        <p>{{ $texto }}</p>
+                    </figcaption>
+                </figure>
+            @endforeach
+        </div>
+
+        <div class="app-vistas__sigue">
+            <a class="boton" href="#quiero-ser-vendedor">Quiero ser vendedor</a>
+            <p>Tienda y clientes de ejemplo.</p>
+        </div>
     </div>
 </section>
 
@@ -222,7 +256,7 @@
             </details>
             <details>
                 <summary>¿Cómo sé que mi cliente recibió su paquete?</summary>
-                <p>Te queda el comprobante con el número de cada paquete. Con ese número te decimos por WhatsApp si ya se entregó.</p>
+                <p>Lo ves en tu página: cada paquete dice si está en la oficina, en camino o entregado, y qué día. También puedes activar los avisos en tu celular.</p>
             </details>
             <details>
                 <summary>¿Qué pasa si mi cliente no retira su paquete?</summary>
