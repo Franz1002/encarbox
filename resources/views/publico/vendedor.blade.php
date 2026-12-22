@@ -15,6 +15,7 @@
 
 @use('App\Services\CobroDomicilio')
 @use('App\Services\EnlaceVendedor')
+@use('App\Services\PaqueteDelVendedor')
 @use('App\Services\ResumenDelMes')
 
 @php
@@ -56,8 +57,11 @@
             $p->enCamino() => 'camino',
             default => 'otro',
         };
+        $porAtender = fn ($p): bool => PaqueteDelVendedor::porAtender($p, $avisos[$p->getKey()] ?? null);
         $filtros = [
             'todos' => ['texto' => 'Todos', 'numero' => $lista->count()],
+            // Los que piden algo de ella (App\Services\PaqueteDelVendedor, 22 de diciembre)
+            'atender' => ['texto' => 'Por atender', 'numero' => $lista->filter($porAtender)->count()],
             'oficina' => ['texto' => 'En la oficina', 'numero' => $resumenLista['oficina']],
             'domicilio' => ['texto' => 'A domicilio', 'numero' => $resumenLista['domicilio']],
             // Los que viajan a otra sucursal (App\Services\Traslados)
@@ -141,6 +145,7 @@
         <script src="{{ $v('js/pedidos-vendedor.js') }}" defer></script>
         <script src="{{ $v('js/recojo-vendedor.js') }}" defer></script>
         <script src="{{ $v('js/vendedor-pagina.js') }}" defer></script>
+        <script src="{{ $v('js/vendedor-paquete.js') }}" defer></script>
         <script src="{{ $v('js/vendedor-instalar.js') }}" defer></script>
     @endpush
 @endif
@@ -219,6 +224,12 @@
         </div>
     </nav>
 
+    {{-- El detalle de un paquete, al tocarlo --}}
+    <dialog class="ven-avisos ven-paquete-ventana" data-paquete-ventana aria-label="Detalle del paquete">
+        <button type="button" class="ven-avisos__cerrar" data-paquete-cerrar aria-label="Cerrar">&times;</button>
+        <div data-paquete-contenido></div>
+    </dialog>
+
     <div class="ven-paneles" data-paneles>
         {{-- Mis paquetes: con filtros y un buscador; sin JavaScript, las dos listas enteras --}}
         <section class="seccion ven-cuerpo ven-panel" id="paquetes" role="tabpanel" aria-labelledby="pestana-paquetes" data-seccion="paquetes">
@@ -264,9 +275,10 @@
                             <ol class="ven-lista">
                                 @foreach ($grupo['paquetes'] as $paquete)
                                     @php [$estado, $detalle, $tono] = EnlaceVendedor::estado($paquete); @endphp
-                                    <li class="ven-paquete ven-paquete--{{ $tono }}" data-filtro="{{ $filtroDe($paquete) }}" data-texto="{{ $paraBuscar($paquete) }}">
+                                    <li class="ven-paquete ven-paquete--{{ $tono }}" data-filtro="{{ $filtroDe($paquete) }}" data-texto="{{ $paraBuscar($paquete) }}" @if ($porAtender($paquete)) data-atender @endif>
                                         <div class="ven-paquete__quien">
-                                            <span class="ven-paquete__nombre">{{ $paquete->destinatario_nombre }}</span>
+                                            {{-- Toda la tarjeta se toca: abre su detalle (public/js/vendedor-paquete.js) --}}
+                                            <a class="ven-paquete__nombre ven-paquete__abrir" href="{{ route('vendedor.paquete', [$vendedor->enlace, $paquete->codigo]) }}" data-abrir-paquete>{{ $paquete->destinatario_nombre }}</a>
                                             <span class="ven-paquete__codigo">{{ $paquete->codigo }}</span>
                                         </div>
                                         <div class="ven-paquete__estado">
@@ -279,6 +291,9 @@
                                                 {{ $estado }}
                                             </span>
                                             <span class="ven-paquete__detalle">{{ $detalle }}</span>
+                                            @if (PaqueteDelVendedor::faltaAvisarle($paquete, $avisos[$paquete->getKey()] ?? null))
+                                                <strong class="ven-paquete__detalle ven-paquete__sin-aviso">No le llegó nuestro aviso: avísele usted.</strong>
+                                            @endif
                                         </div>
                                         <p class="ven-paquete__fecha">Recibido el {{ EnlaceVendedor::fecha($paquete->created_at) }}</p>
                                     </li>

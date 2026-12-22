@@ -215,7 +215,8 @@
             var enGrupo = 0;
 
             Array.prototype.forEach.call(grupo.querySelectorAll('[data-texto]'), function (paquete) {
-                var pasa = (filtro === 'todos' || paquete.getAttribute('data-filtro') === filtro)
+                var pasa = (filtro === 'todos' || paquete.getAttribute('data-filtro') === filtro
+                    || (filtro === 'atender' && paquete.hasAttribute('data-atender')))
                     && (buscado === '' || compacto(paquete.getAttribute('data-texto')).indexOf(buscado) !== -1);
 
                 paquete.hidden = !pasa;

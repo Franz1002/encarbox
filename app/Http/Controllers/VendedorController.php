@@ -6,6 +6,7 @@ use App\Models\Acceso;
 use App\Models\Vendedor;
 use App\Services\EnlaceVendedor;
 use App\Services\LogoVendedor;
+use App\Services\PaqueteDelVendedor;
 use App\Services\PedidosVendedor;
 use App\Services\PedirRecojo;
 use App\Services\ResumenDelMes;
@@ -50,13 +51,17 @@ class VendedorController extends Controller
         // cuentas de arriba y las pestañas siguen siendo las de ahora.
         $mesElegido = EnlaceVendedor::mesElegido($vendedor, $request->query('mes'));
 
+        $delMes = $mesElegido ? EnlaceVendedor::paquetesDelMes($vendedor, $mesElegido) : null;
+
         return $this->privada(response()->view('publico.vendedor', [
             'vendedor' => $vendedor,
+            // Si a cada cliente le llegó nuestro aviso (App\Services\PaqueteDelVendedor), de los que todavía esperan
+            'avisos' => PaqueteDelVendedor::avisos(($delMes ?? $paquetes)->where('estado', 'pendiente')),
             'paquetes' => $paquetes,
             'resumen' => EnlaceVendedor::resumen($paquetes),
             'mesesAnteriores' => EnlaceVendedor::meses($vendedor),
             'mesElegido' => $mesElegido,
-            'paquetesDelMes' => $mesElegido ? EnlaceVendedor::paquetesDelMes($vendedor, $mesElegido) : null,
+            'paquetesDelMes' => $delMes,
             // Arriba, lo que anota antes de traerlo (App\Services\PedidosVendedor)
             'pedidos' => PedidosVendedor::delVendedor($vendedor),
             // Pedir que pasen por sus pedidos, o cómo va el que pidió (App\Services\PedirRecojo)
@@ -65,6 +70,39 @@ class VendedorController extends Controller
             // Abajo, este mes y el anterior: lo que nos dejó cada mes y cómo va (App\Services\ResumenDelMes)
             'meses' => ResumenDelMes::paraSuPagina($vendedor),
         ]));
+    }
+
+    /**
+     * El detalle de uno de sus paquetes: solo la parte de adentro si la pide su página (public/js/vendedor-paquete.js), o
+     * una página entera. Uno que no es suyo es igual que uno que no existe.
+     */
+    public function paquete(Request $request, string $enlace, string $codigo): Response
+    {
+        $vendedor = Vendedor::query()->where('enlace', $enlace)->first();
+
+        if ($vendedor === null) {
+            if (! auth()->check()) {
+                Acceso::anotar('vendedor_fallido');
+            }
+
+            return $this->privada(response()->view('publico.vendedor', ['vendedor' => null], 404));
+        }
+
+        $paquete = PaqueteDelVendedor::buscar($vendedor, $codigo);
+
+        if ($paquete === null) {
+            return $this->privada(response('No encontramos ese paquete.', 404));
+        }
+
+        return $this->privada(response()->view($request->ajax() ? 'publico.parciales.paquete-vendedor' : 'publico.vendedor-paquete', [
+            'vendedor' => $vendedor,
+            'paquete' => $paquete,
+            'pasos' => PaqueteDelVendedor::pasos($paquete),
+            'faltaAvisarle' => PaqueteDelVendedor::faltaAvisarle($paquete, PaqueteDelVendedor::avisos(collect([$paquete]))[$paquete->getKey()] ?? null),
+            'recordarle' => PaqueteDelVendedor::recordarle($vendedor, $paquete),
+            'compartir' => PaqueteDelVendedor::paraCompartir($vendedor, $paquete),
+            'consultarnos' => PaqueteDelVendedor::consultarnos($vendedor, $paquete),
+        ]))->header('Vary', 'X-Requested-With');
     }
 
     /**
