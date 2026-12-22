@@ -58,6 +58,19 @@ class SitioPublicoTest extends TestCase
         $this->get('/tarifas')->assertSee('O al recibirlo, en efectivo o con QR, si lo coordinas con la oficina.');
     }
 
+    /** La página de vendedores (22 de diciembre, 1A y 2A): primero el formulario, y las capturas de la app. */
+    public function test_vendedores_lleva_primero_al_formulario_y_muestra_la_app(): void
+    {
+        $html = (string) $this->get('/vendedores')->assertOk()->assertSee('Tus paquetes, en tu celular')->getContent();
+
+        $this->assertMatchesRegularExpression('/<div class="acciones">\s*<a class="boton" href="#quiero-ser-vendedor">/', $html);
+        $this->assertSame(1, preg_match_all('/id="quiero-ser-vendedor"/', $html));
+
+        foreach (['app-paquetes', 'app-recordar', 'app-clientes', 'app-recojo'] as $captura) {
+            $this->assertStringContainsString("img/sitio/{$captura}.webp", $html);
+        }
+    }
+
     public function test_el_aviso_de_que_el_sistema_esta_vivo(): void
     {
         // Para un monitor externo que avise si el sitio se cae
