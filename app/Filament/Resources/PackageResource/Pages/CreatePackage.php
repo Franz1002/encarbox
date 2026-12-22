@@ -305,7 +305,6 @@ class CreatePackage extends CreateRecord
             $comunes = [
                 'remitente_nombre' => $data['remitente_nombre'],
                 'remitente_telefono' => $data['remitente_telefono'],
-                'remitente_confirmo_whatsapp' => $data['remitente_confirmo_whatsapp'] ?? false,
                 'registrado_por' => auth()->id(),
                 // La que eligió el general mirando «Todas»; si no, la de quien registra (Sucursales::paraRegistrar)
                 'sucursal_id' => $origen = filled($data['sucursal_id'] ?? null) ? (int) $data['sucursal_id'] : Sucursales::paraRegistrar(),
@@ -1038,7 +1037,6 @@ class CreatePackage extends CreateRecord
         } else {
             $this->anotarVendedor();
             $this->imprimirTickets();
-            $this->enviarWhatsapp();
             // El remitente está en el mostrador: su comprobante entra a la cola antes que los avisos
             $this->enviarComprobanteAlRemitente();
             $this->avisarDestinatarios();
@@ -1090,29 +1088,6 @@ class CreatePackage extends CreateRecord
                 ->title('El paquete se registró, pero no se pudo imprimir')
                 ->body('Revisa que la impresora esté encendida y con papel, y usa "Reimprimir" en la lista.')
                 ->danger()
-                ->persistent()
-                ->send();
-        }
-    }
-
-    private function enviarWhatsapp(): void
-    {
-        if (!config('encarbox.whatsapp_enabled')) {
-            return;
-        }
-
-        $enviado = $this->record->enviarConfirmacionARemitenteSiAplica();
-
-        if ($enviado) {
-            Notification::make()
-                ->title('Comprobante enviado al remitente por WhatsApp')
-                ->success()
-                ->send();
-        } elseif ($this->record->remitente_confirmo_whatsapp) {
-            Notification::make()
-                ->title('El paquete se registró, pero el WhatsApp no pudo enviarse')
-                ->body('Verifica el número o reenvía manualmente desde el listado.')
-                ->warning()
                 ->persistent()
                 ->send();
         }

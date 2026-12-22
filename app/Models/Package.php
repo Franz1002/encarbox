@@ -13,7 +13,6 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 
 class Package extends Model
@@ -60,7 +59,6 @@ class Package extends Model
         'recargo_cobrado',
         'recargo_motivo',
         'metodo_pago_entrega',
-        'remitente_confirmo_whatsapp',
     ];
 
     protected $casts = [
@@ -304,94 +302,6 @@ class Package extends Model
         ])->setPaper([0, 0, 320, 500]);
     }
 
-
-    public function enviarTicketPorWhatsapp(): bool
-    {
-        if (!config('encarbox.whatsapp_enabled')) {
-            return false;
-        }
-        $pdf = $this->generarTicketPdf()->output();
-        $pdfBase64 = base64_encode($pdf);
-
-        $mensaje = "Hola! Tienes un paquete en *Encarbox*.\n\n"
-            . "Código: {$this->codigo}\n"
-            . "Descripción: {$this->descripcion}\n"
-            . "Ubicación: {$this->ubicacion}\n\n"
-            . "Muestra este ticket o el código para recogerlo.";
-
-        try {
-            $response = Http::timeout(15)->post('http://127.0.0.1:3001/enviar-ticket', [
-                'telefono' => $this->destinatario_telefono,
-                'pdfBase64' => $pdfBase64,
-                'nombreArchivo' => "ticket-{$this->codigo}.pdf",
-                'mensaje' => $mensaje,
-            ]);
-
-            return $response->successful();
-        } catch (\Illuminate\Http\Client\ConnectionException $e) {
-            return false;
-        }
-    }
-
-    public function avisarEntregaAlRemitente(): bool
-    {
-        if (!config('encarbox.whatsapp_enabled')) {
-            return false;
-        }
-        $mensaje = "Hola! Te confirmamos que tu paquete fue entregado.\n\n"
-            . "Código: {$this->codigo}\n"
-            . "Destinatario: {$this->destinatario_nombre}\n"
-            . "Fecha de entrega: {$this->fecha_entrega->format('d/m/Y H:i')}\n\n"
-            . "Gracias por confiar en *Encarbox*.";
-
-        try {
-            $response = Http::timeout(15)->post('http://127.0.0.1:3001/enviar-mensaje', [
-                'telefono' => $this->remitente_telefono,
-                'mensaje' => $mensaje,
-            ]);
-
-            return $response->successful();
-        } catch (\Illuminate\Http\Client\ConnectionException $e) {
-            return false;
-        }
-    }
-
-    public function enviarConfirmacionARemitenteSiAplica(): bool
-    {
-        if (!config('encarbox.whatsapp_enabled')) {
-            return false;
-        }
-
-        if (!$this->remitente_confirmo_whatsapp) {
-            return false;
-        }
-
-        $pdf = $this->generarTicketPdf()->output();
-        $pdfBase64 = base64_encode($pdf);
-
-        $mensaje = "📦 *ENCARBOX* - CÓDIGO: {$this->codigo}\n"
-            . "Para: {$this->destinatario_nombre} - {$this->destinatario_telefono}\n\n"
-            . "Adjunto el comprobante del paquete.\n\n"
-            . "Dirección para recoger:\n"
-            . "Calle innominada #123, entre Lanza y Colombia\n"
-            . "Ver en mapa: https://maps.app.goo.gl/e32MBEXxrdYVGETV9\n\n"
-            . "¿Dudas? Escríbenos:\n"
-            . "https://wa.me/59162269288?text=Hola%20consulta%20sobre%20{$this->codigo}\n\n"
-            . "Horario: Lun-Sab 9:00 a 18:00";
-
-        try {
-            $response = Http::timeout(20)->post('http://127.0.0.1:3001/enviar-texto-y-documento', [
-                'telefono' => $this->remitente_telefono,
-                'mensaje' => $mensaje,
-                'pdfBase64' => $pdfBase64,
-                'nombreArchivo' => "comprobante-{$this->codigo}.pdf",
-            ]);
-
-            return $response->successful();
-        } catch (\Illuminate\Http\Client\ConnectionException $e) {
-            return false;
-        }
-    }
 
     /** Desde cuándo está en la oficina donde se recoge: el registro o, si viajó desde otra, el día en que llegó. */
     public function enOficinaDesde(): CarbonInterface

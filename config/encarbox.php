@@ -7,16 +7,13 @@ return [
     // hay una pantalla para hacer de cliente (App\Support\Demo). Mira "Demo" en CLAUDE.md.
     'demo' => (bool) env('DEMO', false),
 
-    // V1: apagado. En la V2 se enciende cuando la API oficial de WhatsApp esté lista.
-    'whatsapp_enabled' => env('WHATSAPP_ENABLED', false),
-
     // Respuesta automática del número de avisos (máximo una vez cada 24 h por cliente). Desde que el
     // personal lee y responde en el panel (Conversaciones), ya no manda al cliente a otro número:
     // le dice que lo leyeron, y deja los otros dos por si es urgente y nadie mira el panel ese día.
     'whatsapp_respuesta_automatica' => "Hola, gracias por escribir a Encarbox. Recibimos su mensaje y le responderemos por aquí en horario de oficina.\n\n"
         // Los números solos (4 de diciembre): WhatsApp los deja tocar, y las direcciones wa.me se veían largas
         . 'Si es urgente, escríbanos al WhatsApp 62208746 o al 67547583.',
-    // API oficial de WhatsApp (V2). Separado de whatsapp_enabled, que era el sistema antiguo.
+    // API oficial de WhatsApp (V2)
     'whatsapp_api_enabled' => env('WHATSAPP_API_ENABLED', false),
 
     // Plantillas aprobadas por Meta

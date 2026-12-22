@@ -34,7 +34,6 @@ class RecojoGrandeTest extends TestCase
             'encarbox.imprimir_al_registrar' => true,
             'encarbox.whatsapp_api_enabled' => true,
             'encarbox.whatsapp_comprobante_remitente' => true,
-            'encarbox.whatsapp_enabled' => false,
         ]);
     }
 

@@ -757,11 +757,6 @@ class PackageResource extends Resource
                                 ? Pages\CreatePackage::accionTraerDelRemitente($state, $livewire)
                                 : null)
                             ->helperText(Telefono::AYUDA),
-                        Forms\Components\Checkbox::make('remitente_confirmo_whatsapp')
-                            ->label('El remitente ya nos escribió por WhatsApp (últimas 24h)')
-                            ->helperText('Márcalo solo si el remitente te contactó primero por WhatsApp')
-                            ->default(false)
-                            ->visible(fn() => config('encarbox.whatsapp_enabled')),
                     ])
                     ->columns(2),
 
@@ -989,11 +984,6 @@ class PackageResource extends Resource
                 ->schema([
                     \Filament\Infolists\Components\TextEntry::make('remitente_nombre')->label('Nombre'),
                     \Filament\Infolists\Components\TextEntry::make('remitente_telefono')->label('Celular')->formatStateUsing($celular),
-                    \Filament\Infolists\Components\TextEntry::make('remitente_confirmo_whatsapp')
-                        ->label('Confirmó WhatsApp')
-                        ->badge()
-                        ->formatStateUsing(fn($state) => $state ? 'Sí' : 'No')
-                        ->visible(fn() => config('encarbox.whatsapp_enabled')),
                 ])->columns(3),
 
             \Filament\Infolists\Components\Section::make('Destinatario')
@@ -1533,31 +1523,6 @@ class PackageResource extends Resource
                         }),
 
                     static::accionMandar(),
-
-                    Tables\Actions\Action::make('reenviar_comprobante')
-                        ->label('Reenviar')
-                        ->icon('heroicon-o-paper-airplane')
-                        ->color('gray')
-                        ->visible(fn(Package $record) => config('encarbox.whatsapp_enabled') && $record->remitente_confirmo_whatsapp)
-                        ->requiresConfirmation()
-                        ->modalHeading('Reenviar comprobante por WhatsApp')
-                        ->modalDescription(fn(Package $record) => "Se enviará de nuevo al REMITENTE, número {$record->remitente_telefono}")
-                        ->action(function (Package $record) {
-                            $enviado = $record->enviarConfirmacionARemitenteSiAplica();
-
-                            if ($enviado) {
-                                Notification::make()
-                                    ->title('Comprobante reenviado correctamente')
-                                    ->success()
-                                    ->send();
-                            } else {
-                                Notification::make()
-                                    ->title('No se pudo reenviar el comprobante')
-                                    ->body('Verifica el número del remitente o que el servicio de WhatsApp esté activo.')
-                                    ->danger()
-                                    ->send();
-                            }
-                        }),
 
                     // Eligió recogerlo en la oficina con la entrega pagada (App\Services\DevolucionDomicilio) y cambió de
                     // idea, o tocó "Sí, lo recojo" sin querer: vuelve al mapa, ya pagado. Es parte de cobrar

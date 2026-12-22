@@ -1,9 +1,7 @@
 <?php
 
 use App\Models\Package;
-use App\Models\WhatsappConversation;
 use App\Support\Permisos;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\SeguimientoController;
 use App\Http\Controllers\VendedorController;
@@ -186,21 +184,3 @@ Route::post('/webhook/whatsapp', [WhatsappWebhookController::class, 'recibir'])
         \Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class,
         \Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class,
     ]);
-
-// Webhook de WhatsApp: solo existe cuando WHATSAPP_ENABLED=true (apagado en la V1)
-if (config('encarbox.whatsapp_enabled')) {
-    Route::post('/webhook/whatsapp-conversacion', function (Request $request) {
-        $telefono = preg_replace('/\D/', '', $request->input('telefono'));
-
-        if (!$telefono) {
-            return response()->json(['ok' => false], 422);
-        }
-
-        WhatsappConversation::updateOrCreate(
-            ['telefono' => $telefono],
-            ['fecha_ultimo_mensaje' => now()]
-        );
-
-        return response()->json(['ok' => true]);
-    })->withoutMiddleware(\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class);
-}
