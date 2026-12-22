@@ -204,6 +204,8 @@ class AdminPanelProvider extends PanelProvider
                 Route::get('casilleros/etiquetas', EtiquetasCasillerosController::class)->name('casilleros.etiquetas');
                 // Las etiquetas en blanco para regalarles a los vendedores (App\Filament\Pages\EtiquetasVendedores)
                 Route::get('vendedores/etiquetas/pdf', EtiquetasVendedoresController::class)->name('vendedores.etiquetas');
+                // La hoja de recojo en blanco, para hacer firmar cuántos paquetes se recogen
+                Route::get('vendedores/hoja-recojo/pdf', \App\Http\Controllers\HojaRecojoController::class)->name('vendedores.hoja-recojo');
                 // El logo de un vendedor en la lista de Vendedores (App\Services\LogoVendedor)
                 Route::get('vendedores/{vendedor}/logo', [LogoVendedorController::class, 'panel'])
                     ->whereNumber('vendedor')

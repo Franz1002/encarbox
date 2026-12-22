@@ -338,6 +338,7 @@ Franz aprobó guardar los dos un año y qué anota la bitácora (mira "Lo que ya
 - **«Mis clientes» en la app del vendedor, 22 de diciembre**. La tercera de las cuatro: al anotar un pedido, «Elegir de mis clientes» llena el nombre y el celular. Franz eligió el celular completo en la lista. Sin migraciones. Mira "Pedidos del vendedor". `ClientesDelVendedorTest`.
 - **Lo que pide la vendedora sobre un paquete, 22 de diciembre**. La última de las cuatro: «El celular está mal» y «Quiero que me lo devuelvan», desde su página. Nada cambia hasta que la oficina responde. Franz eligió que Entregar avise pero deje entregar (1A) y que respondan administradores y caja (2A). Una migración. Mira "Lo que pide la vendedora". `SolicitudesPaqueteTest`.
 - **Clientes que se autocompletan y «Varios» de un toque, 22 de diciembre**. Al escribir el nombre, en los pedidos de la vendedora y en Registrar, los clientes que ya existen, cada uno con su celular (puede haber dos José: se elige, nunca se llena solo). La lista de clientes de la vendedora, alfabética. Y la descripción con «Varios», «Artículos del hogar», «Electrónicos» y «Accesorios». Sin migraciones. Mira "Pedidos del vendedor" y "Registrar muchos paquetes". `DestinatarioBuscadorTest` y `ClientesDelVendedorTest`.
+- **Hoja de recojo, 22 de diciembre**. A pedido de Franz: en Vendedores, una constancia en blanco para firmar cuántos paquetes se recogen. Carta acostada que se parte en dos, original para la oficina y copia para la vendedora. Sin migraciones. Mira "Hoja de recojo". `HojaRecojoTest`.
 
 ## Preguntas abiertas
 
