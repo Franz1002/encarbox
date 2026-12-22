@@ -26,7 +26,7 @@ class CasillerosRegistroTest extends TestCase
     {
         parent::setUp();
         Carbon::setTestNow('2026-11-20 09:00:00');
-        config(['encarbox.imprimir_al_registrar' => false, 'encarbox.whatsapp_api_enabled' => false, 'encarbox.whatsapp_enabled' => false]);
+        config(['encarbox.imprimir_al_registrar' => false, 'encarbox.whatsapp_api_enabled' => false]);
     }
 
     protected function tearDown(): void

@@ -186,4 +186,22 @@ class EntregaPaqueteTest extends TestCase
 
         $this->assertSame(0, Movimiento::count());
     }
+
+    /** Con la pantalla abierta, otra persona lo devuelve o lo da por abandonado: se entregaba y se cobraba igual (22 de diciembre). */
+    public function test_uno_que_ya_se_devolvio_o_se_dio_por_abandonado_no_se_entrega_ni_se_cobra(): void
+    {
+        foreach (['devuelto' => 'se devolvió al remitente', 'abandonado' => 'se dio por abandonado'] as $estado => $texto) {
+            $this->actingAs($this->usuario('cajero'));
+            $p = $this->paquete(['destinatario_telefono' => '+59170000001']);
+            $pagina = \Livewire\Livewire::test(\App\Filament\Pages\EntregaPaquete::class)->set('busqueda', $p->codigo)->call('buscar');
+            $p->forceFill(['estado' => $estado])->save();
+
+            $pagina->set('telefonoVerificacion', '70000001')->set('metodoCobro', 'efectivo')->set('cobroConfirmado', true)->call('confirmarEntrega');
+            $aviso = collect(session('filament.notifications'))->last();
+            $this->assertStringContainsString($texto, ($aviso['title'] ?? '') . ' ' . ($aviso['body'] ?? ''));
+
+            $this->assertSame($estado, $p->fresh()->estado);
+            $this->assertSame(0, \App\Models\Movimiento::where('package_id', $p->id)->count());
+        }
+    }
 }

@@ -5,8 +5,10 @@ namespace App\Filament\Resources;
 use App\Filament\Resources\MovimientoResource\Pages;
 use App\Models\Movimiento;
 use App\Models\User;
+use App\Services\SalidasCaja;
 use App\Support\Permisos;
 use Filament\Forms;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Support\Enums\FontFamily;
 use Filament\Tables;
@@ -98,6 +100,7 @@ class MovimientoResource extends Resource
                 Tables\Columns\TextColumn::make('concepto')
                     ->label('Concepto')
                     ->limit(40)
+                    ->description(fn (Movimiento $record): ?string => $record->corrige_id !== null ? $record->nota : null)
                     ->tooltip(fn (Movimiento $record) => $record->nota ?: $record->concepto)
                     ->searchable(),
 
@@ -198,6 +201,8 @@ class MovimientoResource extends Resource
                     ->trueLabel('Solo modificados')
                     ->falseLabel('Sin modificar'),
             ])
+            // Al principio de la fila: la tabla es ancha, y al final no se veía sin deslizarla
+            ->actions([static::accionCorregir()], position: Tables\Enums\ActionsPosition::BeforeColumns)
             ->groups([
                 Group::make('fecha')->label('Día')->date()->collapsible(),
                 Group::make('user_nombre')->label('Quién cobró')->collapsible(),
@@ -206,6 +211,73 @@ class MovimientoResource extends Resource
             ])
             ->defaultSort('fecha', 'desc')
             ->paginated([25, 50, 100]);
+    }
+
+    /**
+     * «Corregir» un gasto o un retiro mal anotado (App\Services\SalidasCaja::corregir, 22 de diciembre): solo un
+     * administrador. El movimiento queda como está y la corrección va aparte.
+     */
+    private static function accionCorregir(): Tables\Actions\Action
+    {
+        return Tables\Actions\Action::make('corregir')
+            ->label('Corregir')
+            ->icon('heroicon-m-pencil-square')
+            ->visible(fn (Movimiento $record): bool => SalidasCaja::puedeCorregir($record))
+            ->authorize(fn (Movimiento $record): bool => SalidasCaja::puedeCorregir($record))
+            ->modalHeading(fn (Movimiento $record): string => $record->tipo === 'gasto' ? 'Corregir el gasto' : 'Corregir el retiro')
+            ->modalDescription(fn (Movimiento $record): string => '«' . $record->concepto . '», del ' . $record->fecha->format('d/m/Y') . '. Pon cómo tendría que haber quedado. '
+                . 'Lo de antes no se borra: la corrección queda aparte, con tu nombre.'
+                . (SalidasCaja::yaSeCerro($record) ? ' La caja de ese día ya se cerró: se corrigen los informes, pero no el efectivo de hoy, porque esa plata ya se contó.' : ''))
+            ->modalWidth('lg')
+            ->modalSubmitActionLabel('Guardar la corrección')
+            ->fillForm(fn (Movimiento $record): array => SalidasCaja::comoQuedo($record))
+            ->form(fn (Movimiento $record): array => [
+                Forms\Components\ToggleButtons::make('tipo')
+                    ->label('¿Qué era?')
+                    ->options(['gasto' => 'Un gasto', 'retiro' => 'Un retiro'])
+                    ->inline()
+                    ->required()
+                    ->in(Movimiento::SALIDAS)
+                    ->live(),
+                Forms\Components\Select::make('categoria')
+                    ->label('Categoría')
+                    ->options(Movimiento::CATEGORIAS)
+                    ->native(true)
+                    ->required(fn (Forms\Get $get): bool => $get('tipo') === 'gasto')
+                    ->in(array_keys(Movimiento::CATEGORIAS))
+                    ->visible(fn (Forms\Get $get): bool => $get('tipo') === 'gasto'),
+                Forms\Components\TextInput::make('monto')
+                    ->label('¿Cuánto fue? (Bs)')
+                    ->helperText('0 si no salió nada.')
+                    ->numeric()
+                    ->inputMode('decimal')
+                    ->minValue(0)
+                    ->maxValue(SalidasCaja::MAXIMO)
+                    ->required(),
+                Forms\Components\ToggleButtons::make('de_donde')
+                    ->label('¿De dónde salió?')
+                    ->options(SalidasCaja::DE_DONDE)
+                    ->inline()
+                    ->required()
+                    ->in(array_keys(SalidasCaja::DE_DONDE))
+                    ->visible(! SalidasCaja::yaSeCerro($record)),
+                Forms\Components\TextInput::make('motivo')
+                    ->label('¿Por qué se corrige?')
+                    ->placeholder('Por ejemplo, «Se escribió 80 y eran 8»')
+                    ->required()
+                    ->minLength(3)
+                    ->maxLength(SalidasCaja::LARGO),
+            ])
+            ->action(function (Movimiento $record, array $data, Tables\Actions\Action $action): void {
+                try {
+                    SalidasCaja::corregir($record, (string) $data['tipo'], (float) $data['monto'], $data['de_donde'] ?? null, (string) $data['motivo'], $data['categoria'] ?? null);
+                } catch (\InvalidArgumentException $e) {
+                    Notification::make()->title('No se pudo corregir')->body($e->getMessage())->warning()->send();
+                    $action->halt();
+                }
+
+                Notification::make()->title('Corrección guardada')->success()->send();
+            });
     }
 
     public static function getPages(): array

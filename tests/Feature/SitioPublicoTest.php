@@ -51,7 +51,7 @@ class SitioPublicoTest extends TestCase
 
     public function test_el_webhook_del_servicio_viejo_no_existe(): void
     {
-        // Solo con WHATSAPP_ENABLED (el servicio en Node de la V1, apagado)
+        // El servicio en Node de la V1, que se borró
         $this->post('/webhook/whatsapp-conversacion', ['telefono' => '70000001'])->assertNotFound();
     }
 }

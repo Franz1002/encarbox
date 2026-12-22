@@ -3,8 +3,11 @@
 namespace App\Services;
 
 use App\Models\Bitacora;
+use App\Models\CierreCaja;
 use App\Models\Movimiento;
 use App\Support\Permisos;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 /**
@@ -14,7 +17,7 @@ use InvalidArgumentException;
  *
  * Quedan en el libro de caja como un movimiento en negativo (como una devolución), en la caja de su sucursal: restan
  * del efectivo que tendría que haber y el cierre las muestra aparte de lo cobrado. Como todo el libro, no se editan ni
- * se borran: una salida mal anotada se corrige con un ajuste. Cada una va a la bitácora («cobros»). La foto del recibo,
+ * se borran: una salida mal anotada se corrige con un ajuste (corregir, desde el Libro de caja). Cada una va a la bitácora («cobros»). La foto del recibo,
  * si la hay, queda en storage/app/private/salidas y se ve por una ruta con sesión (SalidaComprobanteController).
  */
 final class SalidasCaja
@@ -29,6 +32,9 @@ final class SalidasCaja
     ];
 
     public const CARPETA = 'private/salidas';
+
+    /** Lo que entra en la descripción y en el motivo (movimientos.concepto y movimientos.nota). */
+    public const LARGO = 160;
 
     /**
      * Anota la salida y devuelve el movimiento. $categoria solo en un gasto; en un retiro, $descripcion dice para quién.
@@ -68,7 +74,7 @@ final class SalidasCaja
             'tipo' => $tipo,
             'monto' => -$monto,
             'metodo' => $deDonde,
-            'concepto' => mb_substr($descripcion, 0, 255),
+            'concepto' => mb_substr($descripcion, 0, self::LARGO),
             'categoria' => $tipo === 'gasto' ? $categoria : null,
             'comprobante' => $comprobante,
         ]);
@@ -85,11 +91,137 @@ final class SalidasCaja
         return $movimiento;
     }
 
-    /** «Gasto · Transporte» o «Retiro», para el libro y el Excel. */
+    /** ¿Esta persona puede corregirla? Un administrador, y la salida misma: no una de sus correcciones. */
+    public static function puedeCorregir(Movimiento $salida): bool
+    {
+        return in_array($salida->tipo, Movimiento::SALIDAS, true) && Permisos::puede(Permisos::SALIDAS) && Permisos::esAdmin();
+    }
+
+    /**
+     * Cómo queda una salida con sus correcciones: qué es, de qué categoría, de dónde salió y cuánto.
+     *
+     * @return array{tipo: string, categoria: ?string, de_donde: ?string, monto: float}
+     */
+    public static function comoQuedo(Movimiento $salida): array
+    {
+        $ultima = self::suyas($salida)
+            ->groupBy(fn (Movimiento $m): string => $m->tipoDeSalida() . '|' . $m->categoria)
+            ->map(fn ($grupo): array => [
+                'tipo' => $grupo->first()->tipoDeSalida(),
+                'categoria' => $grupo->first()->categoria,
+                'de_donde' => $grupo->groupBy('metodo')->map(fn ($g): float => (float) $g->sum('monto'))->sort()->keys()->first() ?: $salida->metodo,
+                'monto' => -round((float) $grupo->sum('monto'), 2),
+            ])
+            ->first(fn (array $g): bool => $g['monto'] > 0.004);
+
+        return $ultima ?? ['tipo' => $salida->tipo, 'categoria' => $salida->categoria, 'de_donde' => $salida->metodo, 'monto' => 0.0];
+    }
+
+    /** ¿La caja de ese día ya se cerró? Entonces esa plata ya se contó. */
+    public static function yaSeCerro(Movimiento $salida): bool
+    {
+        return (int) $salida->getKey() <= (int) (CierreCaja::ultimo((int) $salida->sucursal_id)?->hasta_id ?? 0);
+    }
+
+    /**
+     * Corrige una salida mal anotada (22 de diciembre): el libro no se toca, y lo que cambia va en movimientos de «ajuste»
+     * que cuentan con las salidas (Movimiento::esSalida). $monto en 0: esa salida no existió.
+     *
+     * Si la caja de ese día ya se cerró, su efectivo ya se contó y la diferencia quedó en ese cierre: la corrección
+     * arregla los informes, pero va sin forma de pago, para no mover lo que tendría que haber en la caja de hoy.
+     *
+     * @throws InvalidArgumentException si falta algo o no cambia nada
+     */
+    public static function corregir(Movimiento $salida, string $tipo, float $monto, ?string $deDonde, string $motivo, ?string $categoria = null): void
+    {
+        abort_unless(self::puedeCorregir($salida), 403);
+
+        $monto = round($monto, 2);
+        $motivo = trim($motivo);
+        $categoria = $tipo === 'gasto' ? $categoria : null;
+
+        if ($monto < 0 || $monto > self::MAXIMO) {
+            throw new InvalidArgumentException('Escribe un monto que sirva, o 0 si no salió nada.');
+        }
+
+        if (! in_array($tipo, Movimiento::SALIDAS, true) || ($tipo === 'gasto' && ! array_key_exists((string) $categoria, Movimiento::CATEGORIAS))) {
+            throw new InvalidArgumentException('Elige qué era y, en un gasto, su categoría.');
+        }
+
+        if (mb_strlen($motivo) < 3) {
+            throw new InvalidArgumentException('Escribe por qué se corrige.');
+        }
+
+        DB::transaction(function () use ($salida, $tipo, $monto, $deDonde, $motivo, $categoria): void {
+            // De a una: dos personas corrigiendo la misma a la vez la dejarían mal
+            Movimiento::query()->whereKey($salida->getKey())->lockForUpdate()->first();
+
+            $antes = self::comoQuedo($salida);
+            $cerrada = self::yaSeCerro($salida);
+            $deDonde = $cerrada ? $antes['de_donde'] : $deDonde;
+
+            if (! array_key_exists((string) $deDonde, self::DE_DONDE)) {
+                throw new InvalidArgumentException('Elige de dónde salió.');
+            }
+
+            // Lo que ya suma cada cosa y lo que tendría que sumar: la diferencia es lo que se anota
+            $clave = fn (string $t, ?string $c, ?string $m): string => implode('|', [$t, (string) $c, $cerrada ? '' : (string) $m]);
+            $faltan = self::suyas($salida)
+                ->groupBy(fn (Movimiento $m): string => $clave($m->tipoDeSalida(), $m->categoria, $m->metodo))
+                ->map(fn ($grupo): float => -(float) $grupo->sum('monto'))
+                ->all();
+            $como = $clave($tipo, $categoria, $deDonde);
+            $faltan[$como] = ($faltan[$como] ?? 0.0) - $monto;
+            $faltan = array_filter(array_map(fn (float $d): float => round($d, 2), $faltan), fn (float $d): bool => abs($d) > 0.004);
+
+            if ($faltan === []) {
+                throw new InvalidArgumentException('No cambiaste nada.');
+            }
+
+            foreach ($faltan as $cual => $diferencia) {
+                [$t, $c, $m] = explode('|', $cual);
+
+                Movimiento::create([
+                    'sucursal_id' => $salida->sucursal_id,
+                    'tipo' => 'ajuste',
+                    'salida' => $t,
+                    'corrige_id' => $salida->getKey(),
+                    'categoria' => $c !== '' ? $c : null,
+                    'metodo' => $m !== '' ? $m : null,
+                    'monto' => $diferencia,
+                    'concepto' => mb_substr('Corrige: ' . $salida->concepto, 0, self::LARGO),
+                    'nota' => mb_substr($motivo, 0, self::LARGO),
+                ]);
+            }
+
+            $palabras = fn (string $t, ?string $c): string => Movimiento::TIPOS[$t] . ($c !== null ? ' · ' . (Movimiento::CATEGORIAS[$c] ?? $c) : '');
+
+            Bitacora::anotar('cobros', $antes['tipo'] === 'gasto' ? 'Corrigió un gasto de caja' : 'Corrigió un retiro de caja', $salida, array_values(array_filter([
+                Bitacora::dato('Detalle', $salida->concepto),
+                abs($antes['monto'] - $monto) > 0.004 ? Bitacora::cambio('Monto', CobroDomicilio::bs($antes['monto']), CobroDomicilio::bs($monto)) : null,
+                [$antes['tipo'], $antes['categoria']] !== [$tipo, $categoria] ? Bitacora::cambio('Qué era', $palabras($antes['tipo'], $antes['categoria']), $palabras($tipo, $categoria)) : null,
+                $antes['de_donde'] !== $deDonde ? Bitacora::cambio('De', self::DE_DONDE[$antes['de_donde']] ?? null, self::DE_DONDE[$deDonde]) : null,
+                Bitacora::dato('Por qué', $motivo),
+                $cerrada ? Bitacora::dato('Caja', 'De un día ya cerrado: no cambia el efectivo de hoy') : null,
+            ])));
+        });
+    }
+
+    /** La salida y sus correcciones, de la más vieja a la más nueva. */
+    private static function suyas(Movimiento $salida): Collection
+    {
+        return Movimiento::withoutGlobalScope(Movimiento::FILTRO_SUCURSAL)
+            ->where(fn ($q) => $q->whereKey($salida->getKey())->orWhere('corrige_id', $salida->getKey()))
+            ->orderBy('id')
+            ->get();
+    }
+
+    /** «Gasto · Transporte», «Retiro» o «Corrección · Retiro», para el libro y el Excel. */
     public static function etiqueta(Movimiento $movimiento): string
     {
-        $tipo = Movimiento::TIPOS[$movimiento->tipo] ?? $movimiento->tipo;
+        $tipo = Movimiento::TIPOS[$movimiento->salida ?? $movimiento->tipo] ?? $movimiento->tipo;
 
-        return $movimiento->categoria !== null ? $tipo . ' · ' . (Movimiento::CATEGORIAS[$movimiento->categoria] ?? $movimiento->categoria) : $tipo;
+        return ($movimiento->corrige_id !== null ? 'Corrección · ' : '') . $tipo
+            . ($movimiento->categoria !== null ? ' · ' . (Movimiento::CATEGORIAS[$movimiento->categoria] ?? $movimiento->categoria) : '');
     }
 }

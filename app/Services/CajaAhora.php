@@ -210,7 +210,7 @@ final class CajaAhora
         // Lo cobrado: de esta caja y sin las salidas, que no son cobros
         $filas = Movimiento::query()
             ->deLaCaja(Sucursales::deLaCaja())
-            ->whereNotIn('tipo', Movimiento::SALIDAS)
+            ->cobros()
             ->entreFechas($dia, $dia)
             ->selectRaw('metodo, COUNT(*) as n, SUM(monto) as total')
             ->groupBy('metodo')

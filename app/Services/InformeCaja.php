@@ -32,7 +32,7 @@ class InformeCaja
         $porTipo = collect(Movimiento::TIPOS)
             ->except(Movimiento::SALIDAS)
             ->map(function ($etiqueta, $tipo) use ($movimientos, $suma) {
-                $grupo = $movimientos->where('tipo', $tipo);
+                $grupo = $movimientos->where('tipo', $tipo)->whereNull('salida');
 
                 return [
                     'tipo' => $etiqueta,
@@ -52,8 +52,8 @@ class InformeCaja
                     'registro' => $suma($grupo->where('tipo', 'registro')),
                     'recargo' => $suma($grupo->where('tipo', 'recargo')),
                     'domicilio' => $suma($grupo->where('tipo', 'domicilio')),
-                    'ajuste' => $suma($grupo->where('tipo', 'ajuste')),
-                    'salidas' => $suma($grupo->whereIn('tipo', Movimiento::SALIDAS)),
+                    'ajuste' => $suma($grupo->where('tipo', 'ajuste')->whereNull('salida')),
+                    'salidas' => $suma($grupo->filter->esSalida()),
                     'efectivo' => $suma($grupo, 'efectivo'),
                     'qr' => $suma($grupo, 'qr'),
                     'total' => $suma($grupo),
@@ -74,14 +74,15 @@ class InformeCaja
             ->sortBy('usuario')
             ->values();
 
-        $salidas = $movimientos->whereIn('tipo', Movimiento::SALIDAS);
+        // Con sus correcciones (App\Services\SalidasCaja::corregir): suman lo que de verdad salió
+        $salidas = $movimientos->filter->esSalida();
 
         // Las salidas por categoría (lo pidió el contador): los retiros en su propia fila. En positivo: lo que salió
         $salidasPorCategoria = $salidas
-            ->groupBy(fn ($m) => $m->tipo === 'retiro' ? 'Retiro' : 'Gasto · ' . (Movimiento::CATEGORIAS[$m->categoria] ?? 'Sin categoría'))
+            ->groupBy(fn ($m) => $m->tipoDeSalida() === 'retiro' ? 'Retiro' : 'Gasto · ' . (Movimiento::CATEGORIAS[$m->categoria] ?? 'Sin categoría'))
             ->map(fn ($grupo, $categoria) => [
                 'categoria' => $categoria,
-                'cantidad' => $grupo->count(),
+                'cantidad' => $grupo->where('tipo', '!=', 'ajuste')->count(),
                 'efectivo' => -$suma($grupo, 'efectivo'),
                 'cuenta' => -$suma($grupo, 'qr'),
                 'total' => -$suma($grupo),
@@ -118,8 +119,8 @@ class InformeCaja
                 'efectivo' => $suma($movimientos, 'efectivo'),
                 'qr' => $suma($movimientos, 'qr'),
                 'modificados' => $movimientos->where('modificado', true)->count(),
-                'ajustes' => $suma($movimientos->where('tipo', 'ajuste')),
-                'salidas_cantidad' => $salidas->count(),
+                'ajustes' => $suma($movimientos->where('tipo', 'ajuste')->whereNull('salida')),
+                'salidas_cantidad' => $salidas->where('tipo', '!=', 'ajuste')->count(),
                 'salidas_efectivo' => $suma($salidas, 'efectivo'),
                 'salidas_qr' => $suma($salidas, 'qr'),
                 'salidas' => $suma($salidas),

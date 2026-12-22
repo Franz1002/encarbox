@@ -23,12 +23,12 @@ class ResumenCaja extends BaseWidget
     {
         $consulta = $this->getPageTableQuery()->reorder();
         // Lo cobrado, sin las salidas (los gastos y retiros, V4 parte 4c), que van en su propia tarjeta
-        $cobros = (clone $consulta)->whereNotIn('tipo', Movimiento::SALIDAS);
+        $cobros = (clone $consulta)->cobros();
 
         $total = (float) (clone $cobros)->sum('monto');
         $efectivo = (float) (clone $cobros)->where('metodo', 'efectivo')->sum('monto');
         $qr = (float) (clone $cobros)->where('metodo', 'qr')->sum('monto');
-        $salidas = -(float) (clone $consulta)->whereIn('tipo', Movimiento::SALIDAS)->sum('monto');
+        $salidas = -(float) (clone $consulta)->salidas()->sum('monto');
         $cantidad = (clone $consulta)->count();
         $modificados = (clone $consulta)->where('modificado', true)->count();
 
@@ -42,7 +42,7 @@ class ResumenCaja extends BaseWidget
                 ->color('success'),
 
             Stat::make('Efectivo', 'Bs ' . number_format($efectivo, 2))
-                ->description('Lo que debe haber en caja')
+                ->description('Cobrado en efectivo')
                 ->color('gray'),
 
             Stat::make('QR', 'Bs ' . number_format($qr, 2))

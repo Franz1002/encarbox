@@ -407,6 +407,16 @@ class EntregaPaquete extends Page
         $this->cobroConfirmado = false;
     }
 
+    /** Por qué ya no se entrega: se devolvió al remitente o se dio por abandonado. Null si todavía espera (o viaja). */
+    private static function yaNoEspera(Package $paquete): ?string
+    {
+        return match ($paquete->estado) {
+            'devuelto' => 'Este paquete se devolvió al remitente: ya no se entrega.',
+            'abandonado' => 'Este paquete se dio por abandonado. Si vinieron por él, un administrador lo vuelve a «Pendiente» en Editar.',
+            default => null,
+        };
+    }
+
     public function confirmarEntrega(): void
     {
         if (! $this->paquete) {
@@ -421,6 +431,13 @@ class EntregaPaquete extends Page
                 ->title('Este paquete ya fue entregado anteriormente')
                 ->warning()
                 ->send();
+
+            return;
+        }
+
+        // Otra persona lo devolvió o lo dio por abandonado con esta pantalla abierta: no se entrega ni se cobra
+        if (($yaNo = self::yaNoEspera($paquete)) !== null) {
+            $this->error($yaNo);
 
             return;
         }
@@ -552,7 +569,8 @@ class EntregaPaquete extends Page
                 return 'ya_entregado';
             }
 
-            if ($fresco->enCamino()) {
+            // Cambió en este instante: viaja a otra sucursal, se devolvió o se dio por abandonado
+            if ($fresco->estado !== 'pendiente') {
                 return 'cambio';
             }
 
