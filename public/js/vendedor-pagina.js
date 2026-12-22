@@ -5,7 +5,9 @@
  *   (#pedidos, #recojo, #mes): así, al volver de un formulario (PedidosVendedorController y RecojoVendedorController
  *   vuelven a #pedidos y a #recojo), se abre la que tocó. Sin este guion se ven las cuatro, una debajo de la otra, y las
  *   pestañas son enlaces a cada una.
- * - Los filtros y el buscador de «Mis paquetes». Sin este guion no se muestran (solo-js) y se ven todos los paquetes.
+ * - Los filtros y el buscador de «Mis paquetes». Sin este guion no se muestran (solo-js) y se ven todos los paquetes. El
+ *   buscador busca en todos los suyos, de cualquier mes (22 de diciembre): lo hace el sistema, y mientras responde, o sin
+ *   internet, se filtran por el nombre y el número los que ya están en la página.
  * - El número de la pestaña «Pedidos», que sigue a public/js/pedidos-vendedor.js al anotar o quitar uno.
  */
 (function () {
@@ -254,18 +256,90 @@
         });
     });
 
-    if (buscar) {
-        buscar.addEventListener('input', aplicar);
+    // Buscar en todo: la respuesta del sistema va en lugar de la lista
+    var ESPERA = 350; // milisegundos sin escribir antes de preguntar
+    var resultados = panelPaquetes.querySelector('[data-resultados]');
+    var recientes = panelPaquetes.querySelector('[data-recientes]');
+    var chips = filtros.querySelector('[data-chips]');
+    var turno = 0;
+    var espera = null;
 
-        // Escape borra lo buscado
+    function mostrarResultados(html) {
+        var hay = html !== null;
+
+        resultados.innerHTML = hay ? html : '';
+        resultados.hidden = !hay;
+        recientes.hidden = hay;
+
+        // Los filtros son de la lista: con resultados, sus números no serían los de ellos
+        if (chips) {
+            chips.hidden = hay;
+        }
+    }
+
+    function buscarEnTodo() {
+        var texto = buscar.value.trim();
+        var este = ++turno;
+
+        window.clearTimeout(espera);
+        aplicar();
+
+        if (compacto(texto).length < 2 || !window.fetch || !resultados || !recientes) {
+            if (resultados && recientes) {
+                mostrarResultados(null);
+            }
+
+            return;
+        }
+
+        // Todavía no se sabe si no hay ninguno: se está buscando
+        if (sinResultados && !sinResultados.hidden) {
+            sinResultados.hidden = true;
+        }
+
+        espera = window.setTimeout(function () {
+            window.fetch(buscar.getAttribute('data-buscar') + '?q=' + encodeURIComponent(texto), {
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin', cache: 'no-store'
+            }).then(function (respuesta) {
+                if (respuesta.status !== 200) {
+                    throw new Error(String(respuesta.status));
+                }
+
+                return respuesta.text();
+            }).then(function (html) {
+                // Siguió escribiendo: vale la última
+                if (este === turno) {
+                    mostrarResultados(html);
+                }
+            }).catch(function () {
+                // Sin internet: queda lo que se encuentra en la página
+                if (este === turno) {
+                    mostrarResultados(null);
+                    aplicar();
+                }
+            });
+        }, ESPERA);
+    }
+
+    if (buscar) {
+        buscar.addEventListener('input', buscarEnTodo);
+
         buscar.addEventListener('keydown', function (e) {
             if (e.key === 'Escape' && buscar.value !== '') {
+                // Escape borra lo buscado
                 buscar.value = '';
-                aplicar();
+                buscarEnTodo();
+            } else if (e.key === 'Enter') {
+                // «Buscar» del teclado del celular: lo esconde, para ver los resultados
+                buscar.blur();
             }
         });
     }
 
     // Si el navegador dejó escrito lo de antes (al volver atrás), se aplica
-    aplicar();
+    if (buscar && buscar.value !== '') {
+        buscarEnTodo();
+    } else {
+        aplicar();
+    }
 })();

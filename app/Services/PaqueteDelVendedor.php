@@ -11,6 +11,7 @@ use App\Support\Telefono;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 /**
  * Un paquete visto por su vendedora (22 de diciembre, a pedido de Franz: que le sea más fácil hacer el seguimiento). Al
@@ -41,6 +42,87 @@ final class PaqueteDelVendedor
         return $codigo !== null
             ? $vendedor->paquetes()->with(['sucursal:id,nombre', 'sucursalOrigen:id,nombre'])->where('codigo', $codigo)->first()
             : null;
+    }
+
+    /** Lo más que se escribe en el buscador, y cuántos resultados se muestran. */
+    public const LARGO_BUSQUEDA = 60;
+
+    public const MAXIMO_BUSQUEDA = 50;
+
+    /**
+     * Busca en todos sus paquetes, de cualquier mes (22 de diciembre, a pedido de Franz: antes, solo en los recientes o en
+     * un mes elegido). Por el nombre, el número, el celular de su cliente o qué es, sin importar mayúsculas, acentos ni
+     * guiones; con varias palabras, los que tienen todas («ana zapatillas»). El celular se busca con 4 cifras o más, y no
+     * se muestra.
+     *
+     * Se compara aquí y no en la base: así es igual en las dos (la de las pruebas distingue los acentos), y son solo los
+     * suyos.
+     *
+     * @return array{paquetes: Collection<int, Package>, total: int}|null null si es muy corto para buscar
+     */
+    public static function buscarEnTodo(Vendedor $vendedor, string $texto): ?array
+    {
+        $texto = mb_substr(trim($texto), 0, self::LARGO_BUSQUEDA);
+        // Un celular escrito con espacios o con el código («700 00 001», «+591 70000001») es un solo número
+        $palabras = preg_match('/^[\d\s+()-]+$/', $texto) === 1 ? [$texto] : (preg_split('/\s+/u', $texto) ?: []);
+        $palabras = array_values(array_filter(array_map(self::compacto(...), $palabras), fn (string $p): bool => $p !== ''));
+
+        if (strlen(implode('', $palabras)) < 2) {
+            return null;
+        }
+
+        $ids = $vendedor->paquetes()
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->toBase()
+            ->get(['id', 'codigo', 'destinatario_nombre', 'destinatario_telefono', 'descripcion'])
+            ->filter(function (object $p) use ($palabras): bool {
+                $donde = self::compacto($p->destinatario_nombre) . '|' . self::compacto($p->codigo) . '|' . self::compacto($p->descripcion);
+                $celular = self::compacto($p->destinatario_telefono);
+
+                foreach ($palabras as $palabra) {
+                    if (! str_contains($donde, $palabra) && ! (preg_match('/^\d{4,}$/', $palabra) === 1 && str_contains($celular, $palabra))) {
+                        return false;
+                    }
+                }
+
+                return true;
+            })
+            ->pluck('id');
+
+        return [
+            'paquetes' => $vendedor->paquetes()
+                ->whereKey($ids->take(self::MAXIMO_BUSQUEDA)->all())
+                ->with('sucursal:id,nombre')
+                ->orderByDesc('created_at')
+                ->orderByDesc('id')
+                ->get(),
+            'total' => $ids->count(),
+        ];
+    }
+
+    /** En minúsculas, sin acentos y solo letras y números, como el buscador de la página (public/js/vendedor-pagina.js). */
+    private static function compacto(?string $texto): string
+    {
+        return (string) preg_replace('/[^a-z0-9]+/', '', Str::lower(Str::ascii((string) $texto)));
+    }
+
+    /** Lo que filtra la página mientras el sistema busca: el nombre y el número. Sin el celular, que no va en la lista. */
+    public static function textoDeLaLista(Package $p): string
+    {
+        return Str::lower(Str::ascii($p->destinatario_nombre . ' ' . $p->codigo));
+    }
+
+    /** En qué filtro de «Mis paquetes» va. Lo que pasó el plazo de custodia («otro»), solo en «Todos» y «Por atender». */
+    public static function filtro(Package $p): string
+    {
+        return match (true) {
+            $p->estado === 'pendiente' => $p->domicilio ? 'domicilio' : 'oficina',
+            $p->estado === 'entregado' => 'entregado',
+            $p->estado === 'devuelto' => 'devuelto',
+            $p->enCamino() => 'camino',
+            default => 'otro',
+        };
     }
 
     /**

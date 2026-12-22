@@ -334,6 +334,7 @@ Franz aprobó guardar los dos un año y qué anota la bitácora (mira "Lo que ya
 - **Gastos y retiros, más básico, 22 de diciembre**. Franz: solo la plata que sale de la caja o del QR, sin sueldos, y que se note al cerrar. Se quitó la categoría de los gastos; la ventana de cerrar, el detalle del cierre y su ticket traen cada gasto y retiro (también los del QR, que no salían); y el Resultado del mes dice «Queda» en vez de «Ganancia». `CorregirSalidaTest`.
 - **«No quieren avisos», 22 de diciembre**. WhatsApp → «No quieren avisos»: quienes tocaron «No deseo avisos», con «Volver a avisarle» (tiene otro paquete o lo marcó por error) y el envío del aviso en el mismo paso. Solo administradores, con la bitácora. Sin migraciones. Mira "WhatsApp". `BajasWhatsappTest`.
 - **Tocar un paquete en la app del vendedor, 22 de diciembre**. La primera de cuatro mejoras que eligió Franz: su camino con fechas, si a su cliente le llegó nuestro aviso, «Recordarle a mi cliente», «Compartir seguimiento», «Consultar por este paquete» y el filtro «Por atender». Sin migraciones. Mira "Vendedores y su enlace". `PaqueteDelVendedorTest`.
+- **Buscar en todo en la app del vendedor, 22 de diciembre**. La segunda de las cuatro: por nombre, número, celular o qué es, de cualquier mes. Lo busca el sistema, así el celular de sus clientes no va en la página. Sin migraciones. Mira "Vendedores y su enlace". `BuscadorVendedorTest`.
 
 ## Preguntas abiertas
 

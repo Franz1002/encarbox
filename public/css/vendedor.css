@@ -2324,3 +2324,16 @@ html:not(.js) .solo-js {
 .ven-detalle-pagina {
     max-width: 34rem;
 }
+
+/* ---------- Buscar en todos sus paquetes (22 de diciembre) ---------- */
+
+.ven-chips[hidden] {
+    display: none;
+}
+
+.ven-paquete__que {
+    margin: -4px 0 0;
+    color: var(--tinta-2);
+    font-size: 0.95rem;
+    overflow-wrap: anywhere;
+}
