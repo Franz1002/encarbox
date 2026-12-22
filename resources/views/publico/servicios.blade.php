@@ -11,7 +11,7 @@
     $desde = collect($s['tarifas'])->min('bs');
     $domicilio = \App\Services\CotizarDomicilio::desde();
     $recojo = \App\Services\RecojoGratis::desde();
-    // «Por Navidad, hasta el 31 de diciembre…», mientras dure
+    // Si hay una promoción, hasta cuándo dura (App\Services\RecojoGratis)
     $recojoAclara = \App\Services\RecojoGratis::aclaracion();
     $plazo = (int) ($s['plazo_custodia_dias'] ?? 30);
 @endphp

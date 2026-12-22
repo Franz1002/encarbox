@@ -9,7 +9,7 @@
     $dias = (int) config('encarbox.periodo_dias', 7);
     $domicilio = \App\Services\CotizarDomicilio::desde();
     $recojo = \App\Services\RecojoGratis::desde();
-    // «Por Navidad, hasta el 31 de diciembre…», mientras dure
+    // Si hay una promoción, hasta cuándo dura (App\Services\RecojoGratis)
     $recojoAclara = \App\Services\RecojoGratis::aclaracion();
     $menor = collect($s['tarifas'])->min('bs');
 @endphp
