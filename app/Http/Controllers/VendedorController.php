@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Acceso;
+use App\Models\Package;
 use App\Models\Vendedor;
 use App\Services\ClientesDelVendedor;
 use App\Services\EnlaceVendedor;
@@ -11,10 +12,13 @@ use App\Services\PaqueteDelVendedor;
 use App\Services\PedidosVendedor;
 use App\Services\PedirRecojo;
 use App\Services\ResumenDelMes;
+use App\Services\SolicitudesPaquete;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
+use InvalidArgumentException;
 
 /**
  * La página privada de un vendedor, sin cuenta: encarbox.org/v/… (App\Services\EnlaceVendedor). El enlace es la
@@ -96,6 +100,43 @@ class VendedorController extends Controller
             return $this->privada(response('No encontramos ese paquete.', 404));
         }
 
+        return $this->detalle($request, $vendedor, $paquete);
+    }
+
+    /**
+     * «El celular está mal», «Quiero que me lo devuelvan» o cancelarlo (App\Services\SolicitudesPaquete): vuelve el detalle
+     * con lo que pasó, en la ventana o en su propia página.
+     */
+    public function pedir(Request $request, string $enlace, string $codigo): Response|RedirectResponse
+    {
+        $vendedor = Vendedor::query()->where('enlace', $enlace)->first() ?? abort(404, 'Este enlace no funciona.');
+        $paquete = PaqueteDelVendedor::buscar($vendedor, $codigo) ?? abort(404, 'No encontramos ese paquete.');
+        $texto = fn (string $campo): string => is_string($valor = $request->input($campo)) ? $valor : '';
+        $paso = ['mensaje' => null, 'error' => null, 'abierta' => null, 'celular' => mb_substr($texto('celular'), 0, 20)];
+
+        if ($texto('cancelar') !== '') {
+            SolicitudesPaquete::cancelar($vendedor, $paquete, $texto('cancelar'))
+                ? $paso['mensaje'] = 'Listo, lo cancelamos.'
+                : $paso['error'] = 'Ya no se puede cancelar: la oficina ya lo atendió.';
+        } else {
+            try {
+                SolicitudesPaquete::pedir($vendedor, $paquete, $texto('tipo'), $texto('celular'), $texto('nota'));
+                $paso['mensaje'] = 'Listo, se lo pedimos a la oficina.';
+            } catch (InvalidArgumentException $e) {
+                $paso = ['error' => $e->getMessage(), 'abierta' => $texto('tipo')] + $paso;
+            }
+        }
+
+        return $request->ajax()
+            ? $this->detalle($request, $vendedor, $paquete, $paso)
+            : redirect()->route('vendedor.paquete', [$vendedor->enlace, $paquete->codigo])->with('solicitud', $paso);
+    }
+
+    /** @param  ?array{mensaje: ?string, error: ?string, abierta: ?string, celular: string}  $paso  lo que acaba de pedir */
+    private function detalle(Request $request, Vendedor $vendedor, Package $paquete, ?array $paso = null): Response
+    {
+        $paso ??= $request->ajax() ? null : session('solicitud');
+
         return $this->privada(response()->view($request->ajax() ? 'publico.parciales.paquete-vendedor' : 'publico.vendedor-paquete', [
             'vendedor' => $vendedor,
             'paquete' => $paquete,
@@ -104,6 +145,10 @@ class VendedorController extends Controller
             'recordarle' => PaqueteDelVendedor::recordarle($vendedor, $paquete),
             'compartir' => PaqueteDelVendedor::paraCompartir($vendedor, $paquete),
             'consultarnos' => PaqueteDelVendedor::consultarnos($vendedor, $paquete),
+            'solicitudMensaje' => $paso['mensaje'] ?? null,
+            'solicitudError' => $paso['error'] ?? null,
+            'solicitudAbierta' => $paso['abierta'] ?? null,
+            'solicitudCelular' => $paso['celular'] ?? '',
         ]))->header('Vary', 'X-Requested-With');
     }
 

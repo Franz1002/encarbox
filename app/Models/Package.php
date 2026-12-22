@@ -198,6 +198,12 @@ class Package extends Model
         return self::withoutGlobalScope(self::FILTRO_SUCURSAL)->where('lote', $lote);
     }
 
+    /** Lo que pidió su vendedora sobre este paquete (App\Services\SolicitudesPaquete), de lo más viejo a lo más nuevo. */
+    public function solicitudes(): HasMany
+    {
+        return $this->hasMany(SolicitudPaquete::class, 'package_id')->orderBy('id');
+    }
+
     /** Su sucursal (V4): donde se entrega. Es la misma donde se registró, salvo que viaje (sucursalOrigen). */
     public function sucursal(): BelongsTo
     {

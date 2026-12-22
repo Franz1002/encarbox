@@ -6,6 +6,7 @@ use App\Filament\Pages\Casilleros;
 use App\Jobs\AvisarAlVendedor;
 use App\Models\Package;
 use App\Models\Recojo;
+use App\Models\SolicitudPaquete;
 use App\Models\SuscripcionVendedor;
 use App\Models\Vendedor;
 use App\Services\PedirRecojo;
@@ -47,6 +48,9 @@ final class AvisosVendedor
      * tenía elegidos los suyos no lo tendría entre ellos, y no se enteraría de que existe.
      */
     private const VA_CON = ['llego' => 'recibido'];
+
+    /** Los que llegan siempre, si activó los avisos: la respuesta a algo que ella misma pidió (22 de diciembre). */
+    private const SIEMPRE = ['respuesta'];
 
     /** Cuánto se espera para avisar que llegaron: se escanean uno por uno, y así va uno solo con todos. */
     public const MINUTOS_LLEGO = 5;
@@ -114,6 +118,12 @@ final class AvisosVendedor
         self::programar('recojo', $recojo->vendedor, (int) $recojo->getKey());
     }
 
+    /** La oficina respondió lo que pidió sobre un paquete (App\Services\SolicitudesPaquete). */
+    public static function alResponder(SolicitudPaquete $solicitud): void
+    {
+        self::programar('respuesta', $solicitud->vendedor, (int) $solicitud->getKey());
+    }
+
     /** El vendedor que dejó este paquete, si está anotado (no lo anota: eso es del registro). */
     public static function vendedorDe(Package $paquete): ?Vendedor
     {
@@ -155,6 +165,7 @@ final class AvisosVendedor
             'entregado' => self::mensajeEntregado($vendedor, $sujeto),
             'no_estaba' => self::mensajeNoEstaba($vendedor, $sujeto),
             'recojo' => self::mensajeRecojo($vendedor, $sujeto),
+            'respuesta' => self::mensajeRespuesta($vendedor, $sujeto),
             default => null,
         };
 
@@ -276,6 +287,24 @@ final class AvisosVendedor
     }
 
     /** @return ?array{0: string, 1: string, 2: string, 3: ?string} */
+    private static function mensajeRespuesta(Vendedor $vendedor, int $sujeto): ?array
+    {
+        $solicitud = SolicitudPaquete::query()->with('paquete')->whereKey($sujeto)->where('vendedor_id', $vendedor->getKey())->first();
+
+        if ($solicitud?->paquete === null || ! in_array($solicitud->estado, ['aceptada', 'rechazada'], true)) {
+            return null;
+        }
+
+        $si = $solicitud->estado === 'aceptada';
+        $quien = Casilleros::nombreCorto((string) $solicitud->paquete->destinatario_nombre) . " ({$solicitud->paquete->codigo})";
+        [$titulo, $cuerpo] = $solicitud->tipo === SolicitudPaquete::CELULAR
+            ? [$si ? 'Corregimos el celular' : 'No cambiamos el celular', "El de {$quien}."]
+            : [$si ? 'Puede pasar por su paquete' : 'No podemos devolverle el paquete', $si ? "El de {$quien} lo espera en nuestra oficina." : "El de {$quien}."];
+
+        return [$titulo, $cuerpo . ($solicitud->respuesta !== null ? " «{$solicitud->respuesta}»" : ''), 'solicitud-' . $solicitud->getKey(), 'paquetes'];
+    }
+
+    /** @return ?array{0: string, 1: string, 2: string, 3: ?string} */
     private static function mensajeRecojo(Vendedor $vendedor, int $sujeto): ?array
     {
         $recojo = Recojo::query()->with('repartidor')->whereKey($sujeto)->where('vendedor_id', $vendedor->getKey())->first();
@@ -336,7 +365,7 @@ final class AvisosVendedor
         return SuscripcionVendedor::query()
             ->where('vendedor_id', $vendedor->getKey())
             ->get()
-            ->filter(fn (SuscripcionVendedor $equipo): bool => $equipo->quiere(self::VA_CON[$tipo] ?? $tipo))
+            ->filter(fn (SuscripcionVendedor $equipo): bool => in_array($tipo, self::SIEMPRE, true) || $equipo->quiere(self::VA_CON[$tipo] ?? $tipo))
             ->values()
             ->all();
     }

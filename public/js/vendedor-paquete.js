@@ -91,6 +91,57 @@
         abrir(enlace);
     });
 
+    // «El celular está mal» y «Quiero que me lo devuelvan»: se mandan sin salir de la ventana, y vuelve el detalle con lo
+    // que pasó
+    contenido.addEventListener('submit', function (e) {
+        var form = e.target.closest ? e.target.closest('form[data-solicitud]') : null;
+
+        if (!form) {
+            return;
+        }
+
+        e.preventDefault();
+
+        var este = pedido;
+        var boton = form.querySelector('button[type="submit"]');
+        boton.disabled = true;
+
+        fetch(form.action, { method: 'POST', body: new FormData(form), headers: { 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' })
+            .then(function (respuesta) {
+                if (!respuesta.ok) {
+                    throw new Error(String(respuesta.status));
+                }
+
+                return respuesta.text();
+            })
+            .then(function (html) {
+                if (este !== pedido || !ventana.open) {
+                    return;
+                }
+
+                contenido.innerHTML = html;
+
+                var dicho = contenido.querySelector('.ven-pide__mensaje, .ven-pide__error');
+
+                if (dicho) {
+                    dicho.scrollIntoView({ block: 'center' });
+                }
+            })
+            .catch(function (error) {
+                if (este !== pedido || !ventana.open) {
+                    return;
+                }
+
+                var aviso = form.querySelector('.ven-pide__error') || form.appendChild(document.createElement('p'));
+                aviso.className = 'ven-pide__error';
+                aviso.setAttribute('role', 'alert');
+                aviso.textContent = error.message === '419'
+                    ? 'La página estuvo abierta mucho tiempo: vuelva a cargarla e inténtelo de nuevo.'
+                    : (error.message === '429' ? 'Fueron muchos seguidos: espere un minuto.' : 'No se pudo enviar. Revise su internet e inténtelo de nuevo.');
+                boton.disabled = false;
+            });
+    });
+
     ventana.querySelector('[data-paquete-cerrar]').addEventListener('click', function () {
         ventana.close();
     });
