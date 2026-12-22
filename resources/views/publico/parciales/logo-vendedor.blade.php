@@ -4,14 +4,16 @@
     de su app. Sin logo, un círculo que invita a ponerlo.
 --}}
 @php
-    $tieneLogo = \App\Services\LogoVendedor::tiene($vendedor);
+    // El de ejemplo, en el simulador para grabar (App\Services\SimuladorVendedora)
+    $logoDeEjemplo ??= null;
+    $tieneLogo = $logoDeEjemplo !== null || \App\Services\LogoVendedor::tiene($vendedor);
     $errorLogo = $errors->logo->first('logo');
     $avisoLogo = session('logo_aviso');
 @endphp
 <details class="ven-logo" @if ($errorLogo) open @endif>
     <summary class="ven-logo__boton" aria-label="{{ $tieneLogo ? 'Cambiar su logo' : 'Poner su logo' }}">
         @if ($tieneLogo)
-            <img class="ven-logo__imagen" src="{{ \App\Services\LogoVendedor::url($vendedor, 'icono-192') }}" alt="Logo de {{ $vendedor->nombre }}" width="72" height="72">
+            <img class="ven-logo__imagen" src="{{ $logoDeEjemplo ?? \App\Services\LogoVendedor::url($vendedor, 'icono-192') }}" alt="Logo de {{ $vendedor->nombre }}" width="72" height="72">
         @else
             <span class="ven-logo__vacio" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m20.5 16-4.5-4.5L7 19"/></svg>
