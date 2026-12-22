@@ -190,69 +190,268 @@
     font-size: 0.95rem;
 }
 
-/* ---------- Resumen por mes (App\Services\ResumenDelMes): este mes y el anterior, uno al lado del otro ---------- */
+/* ---------- Mi mes: el reporte (App\Services\ReporteVendedora, parciales/reporte-vendedora.blade.php) ---------- */
 
-.ven-meses {
+.ven-rep {
     padding-block: 0 clamp(36px, 6vw, 72px);
 }
 
-.ven-meses__nota {
-    margin: -8px 0 18px;
+.ven-rep__vacio {
     color: var(--tinta-2);
 }
 
-.ven-meses__fila {
-    display: grid;
-    gap: 18px;
+/* Arriba, el mes y las descargas */
+.ven-rep__elegir {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 12px 18px;
+    margin-bottom: 18px;
 }
 
-.ven-mes {
-    padding: 18px 20px 4px;
+.ven-rep__elegir form {
+    flex: 1 1 240px;
+    max-width: 420px;
+}
+
+.ven-rep__bajar {
+    display: flex;
+    flex: 1 1 240px;
+    gap: 10px;
+    max-width: 420px;
+}
+
+.ven-rep__bajar a {
+    display: inline-flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    min-height: 48px;
+    padding: 8px 14px;
+    border: 2px solid var(--tinta);
+    border-radius: 999px;
+    color: var(--tinta);
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.ven-rep__bajar a:hover {
+    background: var(--blanco);
+}
+
+.ven-rep__fila {
+    display: grid;
+    gap: 14px;
+}
+
+.ven-rep__caja {
+    min-width: 0;
+    padding: 18px 20px;
     border: 1px solid var(--linea);
     border-radius: 16px;
+    background: var(--blanco);
 }
 
-.ven-mes__titulo {
-    margin: 0 0 10px;
+.ven-rep__caja h3 {
+    margin: 0 0 12px;
     font-size: 1.1rem;
     font-weight: 800;
     line-height: 1.2;
 }
 
-.ven-mes__datos {
+/* El número grande: cuántos dejó, y cuántos ya se entregaron */
+.ven-rep__grande {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 10px;
     margin: 0;
 }
 
-/* Un dato: qué es a la izquierda y el número a la derecha; debajo del número, el detalle más chico */
-.ven-mes__dato {
+.ven-rep__grande strong {
+    font-size: 2.6rem;
+    font-weight: 900;
+    line-height: 1;
+}
+
+.ven-rep__nota {
+    margin: 6px 0 0;
+    color: var(--tinta-2);
+    font-size: 0.95rem;
+}
+
+.ven-rep__barra {
+    display: block;
+    height: 12px;
+    margin-top: 14px;
+    overflow: hidden;
+    border-radius: 4px;
+    background: var(--linea);
+}
+
+.ven-rep__barra > i {
+    display: block;
+    height: 100%;
+    border-radius: 0 4px 4px 0;
+    background: var(--verde-tinta);
+}
+
+.ven-rep__datos {
+    margin: 12px 0 0;
+}
+
+.ven-rep__datos > div {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
     gap: 16px;
-    padding: 10px 0;
+    padding: 9px 0;
     border-top: 1px solid var(--linea);
 }
 
-.ven-mes__dato dt {
+.ven-rep__datos dt {
     color: var(--tinta-2);
 }
 
-.ven-mes__dato dd {
+.ven-rep__datos dd {
     margin: 0;
     font-weight: 800;
     text-align: right;
+    white-space: nowrap;
 }
 
-.ven-mes__dato small {
+/* Semana por semana: el largo es lo que dejó, y lo verde, lo que ya se entregó */
+.ven-rep__semanas {
+    display: grid;
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.ven-rep__semana {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 12px;
+}
+
+.ven-rep__semana .ven-rep__barra {
+    grid-column: 1 / -1;
+    margin-top: 0;
+}
+
+.ven-rep__semana strong {
+    font-variant-numeric: tabular-nums;
+}
+
+.ven-rep__leyenda {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 18px;
+    margin: 14px 0 0;
+    color: var(--tinta-2);
+    font-size: 0.9rem;
+}
+
+.ven-rep__leyenda span::before {
+    content: "";
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    margin-right: 7px;
+    border-radius: 3px;
+    background: var(--linea);
+    vertical-align: -1px;
+}
+
+.ven-rep__leyenda span:first-child::before {
+    background: var(--verde-tinta);
+}
+
+/* Sus clientes, los que esperan y la lista del mes */
+.ven-rep__lista {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.ven-rep__lista > li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 14px;
+    padding: 11px 0;
+    border-top: 1px solid var(--linea);
+}
+
+.ven-rep__lista > li:first-child {
+    border-top: 0;
+    padding-top: 0;
+}
+
+.ven-rep__quien {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.ven-rep__quien a {
+    color: var(--tinta);
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.ven-rep__quien a:hover {
+    text-decoration: underline;
+}
+
+.ven-rep__quien small {
     display: block;
     color: var(--tinta-2);
-    font-size: 0.85rem;
-    font-weight: 500;
+    font-size: 0.9rem;
 }
 
-.ven-mes__vacio {
-    margin: 0 0 14px;
+.ven-rep__recordar {
+    flex: none;
+    padding: 9px 14px;
+    border-radius: 999px;
+    background: #fdf0d5;
+    color: #8a4b08;
+    font-size: 0.92rem;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.ven-rep__cuando {
+    flex: none;
     color: var(--tinta-2);
+    font-size: 0.9rem;
+    text-align: right;
+}
+
+.ven-rep__todos {
+    margin-top: 14px;
+}
+
+.ven-rep__todos summary {
+    padding: 4px 0;
+    font-size: 1.1rem;
+    font-weight: 800;
+    cursor: pointer;
+}
+
+.ven-rep__todos[open] summary {
+    margin-bottom: 12px;
+}
+
+@media (min-width: 760px) {
+    .ven-rep__fila {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: start;
+    }
+
+    .ven-rep__bajar {
+        margin-left: auto;
+    }
 }
 
 /* ---------- Pedidos por traer (App\Services\PedidosVendedor, public/js/pedidos-vendedor.js) ---------- */
@@ -1056,10 +1255,6 @@ html:not(.js) .solo-js {
 
 /* En pantallas anchas, cada paquete en una fila: quién, cómo va y cuándo llegó */
 @media (min-width: 760px) {
-    .ven-meses__fila {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
 }
 
 @media (max-width: 520px) {
@@ -1487,15 +1682,6 @@ html:not(.js) .solo-js {
     padding: 24px;
     border-radius: 14px;
     background: var(--blanco);
-}
-
-/* Mi mes: las tarjetas en blanco */
-.ven-paneles .ven-mes {
-    background: var(--blanco);
-}
-
-.ven-paneles .ven-meses__nota:last-child {
-    margin-bottom: 0;
 }
 
 /* Abajo, corto: a quién escribirle */

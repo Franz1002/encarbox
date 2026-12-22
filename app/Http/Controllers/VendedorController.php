@@ -11,7 +11,7 @@ use App\Services\LogoVendedor;
 use App\Services\PaqueteDelVendedor;
 use App\Services\PedidosVendedor;
 use App\Services\PedirRecojo;
-use App\Services\ResumenDelMes;
+use App\Services\ReporteVendedora;
 use App\Services\SolicitudesPaquete;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -58,6 +58,8 @@ class VendedorController extends Controller
 
         $delMes = $mesElegido ? EnlaceVendedor::paquetesDelMes($vendedor, $mesElegido) : null;
 
+        $delReporte = EnlaceVendedor::mesElegido($vendedor, $request->query('reporte')) ?? ReporteVendedora::mesInicial($vendedor);
+
         return $this->privada(response()->view('publico.vendedor', [
             'vendedor' => $vendedor,
             // Si a cada cliente le llegó nuestro aviso (App\Services\PaqueteDelVendedor), de los que todavía esperan
@@ -73,8 +75,8 @@ class VendedorController extends Controller
             // Pedir que pasen por sus pedidos, o cómo va el que pidió (App\Services\PedirRecojo)
             'recojo' => PedirRecojo::paraSuPagina($vendedor),
             'diasRecojo' => PedirRecojo::dias(),
-            // Abajo, este mes y el anterior: lo que nos dejó cada mes y cómo va (App\Services\ResumenDelMes)
-            'meses' => ResumenDelMes::paraSuPagina($vendedor),
+            // «Mi mes»: el reporte del que elija (?reporte=2026-11) o del último en que nos dejó algo
+            'reporte' => $delReporte ? ReporteVendedora::de($vendedor, $delReporte) : null,
         ]));
     }
 

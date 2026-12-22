@@ -18,7 +18,7 @@ use Illuminate\Support\Str;
  * por entregar, cuántos pasaron el plazo de custodia y el almacenaje que pagó él al dejarlos (App\Services\
  * PagoRemitente). Sin nombres ni celulares de sus clientes: solo cantidades.
  *
- * Va en su página (encarbox.org/v/…: este mes y el anterior) y, cuando el personal quiere, por WhatsApp: en
+ * Va, cuando el personal quiere, por WhatsApp (en su página, desde el 22 de diciembre, va App\Services\ReporteVendedora): en
  * Vendedores, «Resumen del mes» elige el mes, muestra el mensaje tal cual, lo abre en el WhatsApp de la oficina
  * (wa.me, gratis: no es una plantilla de Meta) y «Ya se lo envié» anota quién y cuándo.
  */
@@ -60,24 +60,6 @@ final class ResumenDelMes
             'pagados' => $pagaron->count(),
             'pagado' => round((float) $pagaron->sum(fn (Package $p): float => (float) $p->remitente_pago), 2),
         ];
-    }
-
-    /**
-     * Lo de su página: este mes y el anterior. El anterior, solo si ese mes nos dejó algo (al que empezó este mes no
-     * le sirve un cero); y nada, si tampoco nos dejó nada este mes.
-     *
-     * @return list<array>
-     */
-    public static function paraSuPagina(Vendedor $vendedor): array
-    {
-        $actual = self::de($vendedor, now());
-        $anterior = self::de($vendedor, now()->startOfMonth()->subMonth());
-
-        if ($anterior['dejados'] === 0) {
-            return $actual['dejados'] > 0 ? [$actual] : [];
-        }
-
-        return [$actual, $anterior];
     }
 
     /**

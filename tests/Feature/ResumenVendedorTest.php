@@ -163,45 +163,6 @@ class ResumenVendedorTest extends TestCase
         $this->assertTrue(ResumenDelMes::desde('2026-10')->eq(Carbon::parse('2026-10-01 00:00:00')));
     }
 
-    public function test_su_pagina_muestra_este_mes_y_el_anterior_con_lo_que_pago(): void
-    {
-        $this->unMesDeTodo();
-
-        $html = (string) $this->get($this->vendedor->url())
-            ->assertOk()
-            ->assertSee(['Resumen por mes', 'Noviembre, hasta hoy', 'Octubre'])
-            ->assertSeeInOrder(['Octubre', 'Paquetes que nos dejó', '6', 'Entregados', '4', '3 en la oficina y 1 a domicilio',
-                'Por entregar', '1', 'Pasaron el plazo de custodia', '1', 'Almacenaje que pagó al dejarlos', 'Bs 6', '2 paquetes'])
-            // Ni el celular de sus clientes
-            ->assertDontSee('71234567')
-            ->getContent();
-
-        // «Mi mes» trae este mes y el anterior, no septiembre. Septiembre sí está en «Ver meses anteriores» de «Mis
-        // paquetes» (desde el 21 de diciembre), que es otra cosa: por eso se mira solo dentro de «Mi mes»
-        $miMes = \Illuminate\Support\Str::after($html, 'data-seccion="mes"');
-        $this->assertStringContainsString('Octubre', $miMes);
-        $this->assertStringNotContainsString('Septiembre', $miMes);
-    }
-
-    public function test_en_su_pagina_el_mes_anterior_va_solo_si_nos_dejo_algo(): void
-    {
-        // Empezó este mes: solo este mes
-        $this->deTiendaSol('2026-11-10 10:00');
-        $this->get($this->vendedor->url())->assertSee(['Resumen por mes', 'Noviembre, hasta hoy'])->assertDontSee('Octubre');
-
-        // El mes pasado sí y este no: los dos, y este dice que todavía no
-        Package::query()->delete();
-        $this->deTiendaSol('2026-10-10 10:00');
-        $this->get($this->vendedor->url())
-            ->assertSee(['Octubre', 'Noviembre, hasta hoy', 'Todavía no nos dejó paquetes este mes.']);
-
-        // Nada en los dos: no hay resumen
-        Package::query()->delete();
-        $this->deTiendaSol('2026-08-10 10:00');
-        $this->assertSame([], ResumenDelMes::paraSuPagina($this->vendedor));
-        $this->get($this->vendedor->url())->assertOk()->assertDontSee('Resumen por mes');
-    }
-
     public function test_desde_vendedores_se_elige_el_mes_y_se_anota_quien_se_lo_envio(): void
     {
         $this->unMesDeTodo();

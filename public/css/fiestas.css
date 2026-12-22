@@ -32,6 +32,14 @@
 [data-fiesta="ano-nuevo"] .fiesta-luces i:first-child { background-image: url("../img/fiestas/luces-ano-nuevo-a.svg"); }
 [data-fiesta="ano-nuevo"] .fiesta-luces i:last-child { background-image: url("../img/fiestas/luces-ano-nuevo-b.svg"); }
 
+/* La página de una vendedora en la computadora: sus pestañas quedan fijas debajo de la cabecera. Bajan un poco para que
+   las luces no las tapen */
+@media (min-width: 761px) {
+    [data-fiesta] .ven-pestanas {
+        padding-top: 24px;
+    }
+}
+
 /* 2. El gorrito, en la esquina del cubo. Solo arriba: el logo del pie queda como siempre */
 .cabecera .marca {
     position: relative;

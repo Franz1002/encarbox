@@ -129,6 +129,11 @@ Route::get('/v/{enlace}/buscar', [VendedorController::class, 'buscar'])
     ->where('enlace', '[A-Za-z0-9]{20}')
     ->middleware('throttle:60,1,buscar-vendedor')
     ->name('vendedor.buscar');
+// El reporte del mes, para descargar (App\Services\ReporteVendedora): armar un PDF pesa, así que con un límite corto
+Route::get('/v/{enlace}/reporte/{mes}.{tipo}', [\App\Http\Controllers\ReporteVendedoraController::class, 'descargar'])
+    ->where(['enlace' => '[A-Za-z0-9]{20}', 'mes' => '\d{4}-\d{2}', 'tipo' => 'pdf|xlsx'])
+    ->middleware('throttle:10,1,reporte-vendedora')
+    ->name('vendedor.reporte');
 
 // Su página como una app en el celular (27 de noviembre): el manifiesto, con su enlace como inicio. Lo pide el navegador
 // cada vez que abre la página: con su propio límite, para no sumarse con las visitas
