@@ -1173,7 +1173,7 @@ h3 {
 
 .pie {
     padding-top: clamp(48px, 7vw, 84px);
-    padding-bottom: 80px;                  /* lugar para la barra de redes del celular */
+    padding-bottom: 80px;                  /* lugar para el botón de WhatsApp del celular */
     background: var(--azul);
     color: var(--claro);
     font-size: 0.98rem;
@@ -1284,8 +1284,6 @@ h3 {
 
 /* ---------- Redes sociales, siempre a la vista ---------- */
 
-/* En celulares y tabletas van en una barra abajo, con el nombre de cada red:
-   al costado taparían el texto. */
 .redes {
     position: fixed;
     right: 50%;
@@ -1353,6 +1351,50 @@ h3 {
 
 .redes__boton--whatsapp:hover {
     background: var(--verde-claro);
+}
+
+/* En el celular, solo WhatsApp, redondo y en la esquina: una barra en el medio tapaba textos, botones y los campos de
+   «Quiero ser vendedor». Las otras redes están en el pie */
+@media (max-width: 1020px), (hover: none) {
+    .redes {
+        right: 14px;
+        bottom: 14px;
+        transform: none;
+    }
+
+    .redes li:not(.redes__item--whatsapp) {
+        display: none;
+    }
+
+    .redes ul {
+        border: 2px solid #fff;
+        border-radius: 50%;
+    }
+
+    .redes li + li .redes__boton {
+        border-left: 0;
+    }
+
+    .redes__boton {
+        min-width: 0;
+        width: 54px;
+        height: 54px;
+        padding: 0;
+    }
+
+    .redes .icono {
+        width: 27px;
+        height: 27px;
+    }
+
+    /* El nombre lo sigue leyendo un lector de pantalla */
+    .redes__nombre {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
 }
 
 /* En computadoras (pantalla ancha y mouse) pasan a una columna pegada al borde derecho */

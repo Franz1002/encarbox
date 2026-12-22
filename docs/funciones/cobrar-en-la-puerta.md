@@ -7,4 +7,5 @@ Desde el 28 de noviembre, a pedido de Franz (Franz1002/encarbox#56): una clienta
 - En Mi ruta y en el Mapa de domicilios, la parada dice «Entregar y cobrar Bs 18» (`entregar_texto`, en `datosPaquete()`; en un recojo, null).
 - En la caja queda «Entrega a domicilio, cobrada al entregar (lo llevó Juan)», con el método elegido. Entregado, se apagan los avisos del cobro.
 - Para que salga en la ruta sin el pago, lo asigna el administrador: caja asigna solo lo pagado.
+- El sitio público también lo dice, desde el 22 de diciembre (mira "Mejoras del sitio").
 - Lo prueba `CobrarEnLaPuertaTest`.

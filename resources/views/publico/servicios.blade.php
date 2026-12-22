@@ -50,7 +50,7 @@
                 </p>
                 <ul class="lista">
                     <li>Desde Bs {{ $domicilio }}, con el almacenaje incluido. El precio depende de la distancia.</li>
-                    <li>Se paga por adelantado con QR. En la puerta no se cobra.</li>
+                    <li>Se paga con QR antes de la entrega, o al recibirlo si lo coordinas con la oficina.</li>
                     <li>Entregamos en Cochabamba, de lunes a sábado.</li>
                     <li>Queda anotado quién recibió y dónde se entregó.</li>
                 </ul>
@@ -106,8 +106,10 @@
             </header>
             <ul class="lista">
                 <li>El repartidor te muestra el paquete con su talón y su número.</li>
-                <li>Nunca te pedirá dinero en la puerta: el domicilio se paga antes, con QR.</li>
-                <li>Si tienes una duda, escríbenos antes de entregar o recibir algo.</li>
+                {{-- El total en la puerta puede sumar almacenaje si pasaron más días: por eso no se promete que sea igual --}}
+                <li>Si ya pagaste con QR, no te cobra nada. Solo cobra en la puerta si lo coordinaste antes con la oficina.</li>
+                <li>Antes de pagarle, compara con el monto que te mandamos por WhatsApp. Si es distinto, escríbenos.</li>
+                <li>Si tienes otra duda, escríbenos antes de entregar o recibir algo.</li>
             </ul>
         </div>
     </div>

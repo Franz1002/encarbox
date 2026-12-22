@@ -95,8 +95,9 @@
             <details>
                 <summary>¿Cómo pago el domicilio?</summary>
                 <p>
-                    Por adelantado, con el QR que te mandamos por WhatsApp. Nos envías la foto de tu comprobante
-                    y te confirmamos el día de entrega. En la puerta no se cobra.
+                    Con el QR que te mandamos por WhatsApp, antes de la entrega: nos envías la foto de tu comprobante
+                    y te confirmamos el día. Si prefieres pagar al recibirlo, en efectivo o con QR, coordínalo antes
+                    con la oficina.
                 </p>
             </details>
             <details>
