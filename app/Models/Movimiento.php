@@ -50,7 +50,10 @@ class Movimiento extends Model
         return $consulta->whereNotIn('tipo', self::SALIDAS)->whereNull('salida');
     }
 
-    /** Las categorías de un gasto (las eligió Franz el 21 de diciembre). */
+    /**
+     * Las categorías de los gastos del 21 y 22 de diciembre. Desde ese día ya no se piden (Franz: «algo básico, como
+     * gastos o retiros»): quedan para mostrar las de los que la tienen.
+     */
     public const CATEGORIAS = [
         'transporte' => 'Transporte',
         'materiales' => 'Materiales',

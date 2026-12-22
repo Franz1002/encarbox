@@ -6,13 +6,15 @@ use App\Models\Bitacora;
 use App\Models\CierreCaja;
 use App\Models\Movimiento;
 use App\Support\Permisos;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 /**
  * Las salidas de la caja (V4, parte 4c, 21 de diciembre; las pidió el contador y Franz eligió 1A y 2A): un gasto
- * (con su categoría: Transporte, Materiales, Servicios, Sueldos u Otro) o un retiro (la plata que se saca para un socio
+ * o un retiro (la plata que se saca para un socio
  * o para depositar). Las anotan administradores y caja desde «Caja ahora», en el momento en que sale la plata.
  *
  * Quedan en el libro de caja como un movimiento en negativo (como una devolución), en la caja de su sucursal: restan
@@ -37,7 +39,8 @@ final class SalidasCaja
     public const LARGO = 160;
 
     /**
-     * Anota la salida y devuelve el movimiento. $categoria solo en un gasto; en un retiro, $descripcion dice para quién.
+     * Anota la salida y devuelve el movimiento. $descripcion dice en qué se gastó o para quién es el retiro. La
+     * $categoria de un gasto ya no se pide (Movimiento::CATEGORIAS).
      *
      * @throws InvalidArgumentException si falta algo o el monto no sirve
      */
@@ -61,8 +64,8 @@ final class SalidasCaja
             throw new InvalidArgumentException('Escribe un monto mayor a cero.');
         }
 
-        if ($tipo === 'gasto' && ! array_key_exists((string) $categoria, Movimiento::CATEGORIAS)) {
-            throw new InvalidArgumentException('Elige la categoría del gasto.');
+        if ($categoria !== null && ! array_key_exists($categoria, Movimiento::CATEGORIAS)) {
+            throw new InvalidArgumentException('Esa categoría no existe.');
         }
 
         if (mb_strlen($descripcion) < 3) {
@@ -81,7 +84,7 @@ final class SalidasCaja
 
         Bitacora::anotar('cobros', $tipo === 'gasto' ? 'Anotó un gasto de caja' : 'Anotó un retiro de caja', $movimiento, array_values(array_filter([
             Bitacora::dato('Monto', CobroDomicilio::bs($monto)),
-            $tipo === 'gasto' ? Bitacora::dato('Categoría', Movimiento::CATEGORIAS[$categoria]) : null,
+            $tipo === 'gasto' && $categoria !== null ? Bitacora::dato('Categoría', Movimiento::CATEGORIAS[$categoria]) : null,
             Bitacora::dato('De', self::DE_DONDE[$deDonde]),
             Bitacora::dato('Detalle', $descripcion),
             Sucursales::hayVarias() ? Bitacora::dato('Sucursal', Sucursales::nombreDe($sucursal)) : null,
@@ -132,32 +135,32 @@ final class SalidasCaja
      *
      * @throws InvalidArgumentException si falta algo o no cambia nada
      */
-    public static function corregir(Movimiento $salida, string $tipo, float $monto, ?string $deDonde, string $motivo, ?string $categoria = null): void
+    public static function corregir(Movimiento $salida, string $tipo, float $monto, ?string $deDonde, string $motivo): void
     {
         abort_unless(self::puedeCorregir($salida), 403);
 
         $monto = round($monto, 2);
         $motivo = trim($motivo);
-        $categoria = $tipo === 'gasto' ? $categoria : null;
-
         if ($monto < 0 || $monto > self::MAXIMO) {
             throw new InvalidArgumentException('Escribe un monto que sirva, o 0 si no salió nada.');
         }
 
-        if (! in_array($tipo, Movimiento::SALIDAS, true) || ($tipo === 'gasto' && ! array_key_exists((string) $categoria, Movimiento::CATEGORIAS))) {
-            throw new InvalidArgumentException('Elige qué era y, en un gasto, su categoría.');
+        if (! in_array($tipo, Movimiento::SALIDAS, true)) {
+            throw new InvalidArgumentException('Elige qué era.');
         }
 
         if (mb_strlen($motivo) < 3) {
             throw new InvalidArgumentException('Escribe por qué se corrige.');
         }
 
-        DB::transaction(function () use ($salida, $tipo, $monto, $deDonde, $motivo, $categoria): void {
+        DB::transaction(function () use ($salida, $tipo, $monto, $deDonde, $motivo): void {
             // De a una: dos personas corrigiendo la misma a la vez la dejarían mal
             Movimiento::query()->whereKey($salida->getKey())->lockForUpdate()->first();
 
             $antes = self::comoQuedo($salida);
             $cerrada = self::yaSeCerro($salida);
+            // La categoría de uno de antes se queda: no se pregunta
+            $categoria = $tipo === 'gasto' && $antes['tipo'] === 'gasto' ? $antes['categoria'] : null;
             $deDonde = $cerrada ? $antes['de_donde'] : $deDonde;
 
             if (! array_key_exists((string) $deDonde, self::DE_DONDE)) {
@@ -205,6 +208,33 @@ final class SalidasCaja
                 $cerrada ? Bitacora::dato('Caja', 'De un día ya cerrado: no cambia el efectivo de hoy') : null,
             ])));
         });
+    }
+
+    /**
+     * Los gastos y retiros de esos movimientos, uno por uno y ya corregidos, para que se vean al cerrar la caja, en su
+     * ticket y en el reporte del mes. Uno corregido a 0 no sale.
+     *
+     * @return array<int, array{tipo: string, fecha: Carbon, concepto: string, de: ?string, monto: float}>
+     */
+    public static function lista(Builder $movimientos): array
+    {
+        return (clone $movimientos)->salidas()->orderBy('id')->get()
+            ->groupBy(fn (Movimiento $m): string => ($m->corrige_id ?? $m->getKey()) . '|' . $m->tipoDeSalida())
+            ->map(function (Collection $grupo): array {
+                $primero = $grupo->first();
+
+                return [
+                    'tipo' => $primero->tipoDeSalida(),
+                    'fecha' => $primero->fecha,
+                    'concepto' => preg_replace('/^Corrige: /u', '', (string) $primero->concepto),
+                    // De donde salió más, si se corrigió de la caja al QR
+                    'de' => $grupo->groupBy('metodo')->map(fn (Collection $g): float => (float) $g->sum('monto'))->sort()->keys()->first() ?: null,
+                    'monto' => -round((float) $grupo->sum(fn (Movimiento $m): float => (float) $m->monto), 2),
+                ];
+            })
+            ->filter(fn (array $s): bool => abs($s['monto']) > 0.004)
+            ->values()
+            ->all();
     }
 
     /** La salida y sus correcciones, de la más vieja a la más nueva. */

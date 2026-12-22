@@ -102,7 +102,6 @@ class CajaSucursalTest extends TestCase
         Livewire::test(PaginaCajaAhora::class)
             ->callAction('anotarSalida', data: [
                 'tipo' => 'gasto',
-                'categoria' => 'materiales',
                 'monto' => '12.50',
                 'de_donde' => 'efectivo',
                 'descripcion' => 'Cinta de embalar',
@@ -113,7 +112,6 @@ class CajaSucursalTest extends TestCase
 
         $gasto = Movimiento::query()->where('tipo', 'gasto')->sole();
         $this->assertSame(-12.5, (float) $gasto->monto);
-        $this->assertSame('materiales', $gasto->categoria);
         $this->assertSame('Cinta de embalar', $gasto->concepto);
         $this->assertSame($this->cochabamba->getKey(), $gasto->sucursal_id);
         $this->assertStringStartsWith('private/salidas/', $gasto->comprobante);
@@ -127,7 +125,7 @@ class CajaSucursalTest extends TestCase
 
         $anotada = Bitacora::query()->latest('id')->first();
         $this->assertSame('Anotó un gasto de caja', $anotada->descripcion);
-        $this->assertSame(['Monto: Bs 12.50', 'Categoría: Materiales', 'De: Efectivo de la caja', 'Detalle: Cinta de embalar', 'Recibo: con foto'], $anotada->lineas());
+        $this->assertSame(['Monto: Bs 12.50', 'De: Efectivo de la caja', 'Detalle: Cinta de embalar', 'Recibo: con foto'], $anotada->lineas());
 
         // El recibo se ve con sesión, solo en su sucursal
         $url = route('filament.admin.caja.salida.recibo', ['movimiento' => $gasto->getKey()]);
@@ -147,12 +145,12 @@ class CajaSucursalTest extends TestCase
             ->assertHasNoActionErrors();
         $this->assertSame(-100.0, (float) Movimiento::query()->where('tipo', 'retiro')->sole()->monto);
 
-        // Un gasto sin categoría, o sin monto: no
+        // Sin decir en qué, o sin monto: no
         Livewire::test(PaginaCajaAhora::class)
-            ->callAction('anotarSalida', data: ['tipo' => 'gasto', 'categoria' => null, 'monto' => '20', 'de_donde' => 'efectivo', 'descripcion' => 'Pasajes'])
-            ->assertHasActionErrors(['categoria' => 'required']);
+            ->callAction('anotarSalida', data: ['tipo' => 'gasto', 'monto' => '20', 'de_donde' => 'efectivo', 'descripcion' => ''])
+            ->assertHasActionErrors(['descripcion' => 'required']);
         Livewire::test(PaginaCajaAhora::class)
-            ->callAction('anotarSalida', data: ['tipo' => 'gasto', 'categoria' => 'transporte', 'monto' => '0', 'de_donde' => 'efectivo', 'descripcion' => 'Pasajes'])
+            ->callAction('anotarSalida', data: ['tipo' => 'gasto', 'monto' => '0', 'de_donde' => 'efectivo', 'descripcion' => 'Pasajes'])
             ->assertHasActionErrors(['monto']);
         $this->assertSame(1, Movimiento::query()->count());
 

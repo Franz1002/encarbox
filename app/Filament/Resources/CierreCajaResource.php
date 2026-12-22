@@ -78,6 +78,12 @@ class CierreCajaResource extends Resource
                         ->state(fn (CierreCaja $record) => CierreCaja::resumenHtml($record->comoCalculo()))
                         ->html()
                         ->columnSpanFull(),
+                    TextEntry::make('salidas')
+                        ->label('Gastos y retiros')
+                        ->state(fn (CierreCaja $record) => CierreCaja::salidasHtml($record->comoCalculo()))
+                        ->html()
+                        ->visible(fn (CierreCaja $record): bool => $record->comoCalculo()['lista_salidas'] !== [])
+                        ->columnSpanFull(),
                 ])
                 ->columns(2),
         ]);

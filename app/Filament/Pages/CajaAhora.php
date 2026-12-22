@@ -7,11 +7,9 @@ use App\Filament\Resources\MovimientoResource;
 use App\Services\CajaAhora as Caja;
 use App\Support\Permisos;
 use Filament\Actions\Action;
-use App\Models\Movimiento;
 use App\Services\SalidasCaja;
 use App\Services\Sucursales;
 use Filament\Forms\Components\FileUpload;
-use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\ToggleButtons;
 use Filament\Forms\Get;
@@ -66,7 +64,7 @@ class CajaAhora extends Page
                 ->color('gray')
                 ->visible(fn (): bool => Permisos::puede(Permisos::SALIDAS) && Sucursales::deLaCaja() !== null)
                 ->modalHeading(fn (): string => 'Salida de la caja' . (Sucursales::hayVarias() ? ' de ' . Sucursales::nombreDe(Sucursales::deLaCaja()) : ''))
-                ->modalDescription('Un gasto o la plata que sacas de la caja. Queda en el libro de caja y se resta de lo que tendría que haber. No se borra: si te equivocas, un administrador la corrige en el Libro de caja.')
+                ->modalDescription('Solo la plata que sale de la caja o del QR: un gasto o un retiro. Sale en el cierre de caja y en el reporte del mes. No se borra: si te equivocas, un administrador la corrige en el Libro de caja.')
                 ->modalWidth('lg')
                 ->modalSubmitActionLabel('Anotar')
                 ->form([
@@ -80,13 +78,6 @@ class CajaAhora extends Page
                         ->in(['gasto', 'retiro'])
                         ->validationMessages(['in' => 'Elige una de las opciones.'])
                         ->live(),
-                    Select::make('categoria')
-                        ->label('Categoría')
-                        ->options(Movimiento::CATEGORIAS)
-                        ->native(true)
-                        ->required(fn (Get $get): bool => $get('tipo') === 'gasto')
-                        ->in(array_keys(Movimiento::CATEGORIAS))
-                        ->visible(fn (Get $get): bool => $get('tipo') === 'gasto'),
                     TextInput::make('monto')
                         ->label('Monto (Bs)')
                         ->numeric()
@@ -124,8 +115,7 @@ class CajaAhora extends Page
                             (float) str_replace(',', '.', (string) $data['monto']),
                             (string) $data['de_donde'],
                             (string) $data['descripcion'],
-                            $data['categoria'] ?? null,
-                            filled($data['comprobante'] ?? null) ? (string) $data['comprobante'] : null,
+                            comprobante: filled($data['comprobante'] ?? null) ? (string) $data['comprobante'] : null,
                         );
                     } catch (\InvalidArgumentException $e) {
                         Notification::make()->title($e->getMessage())->danger()->send();
