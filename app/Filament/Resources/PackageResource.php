@@ -14,6 +14,7 @@ use App\Services\CobroDomicilio;
 use App\Services\ComprobanteRemitente;
 use App\Services\DevolucionDomicilio;
 use App\Services\DevolucionRemitente;
+use App\Services\EnvioAOtroLugar;
 use App\Services\DevolucionesVendedora;
 use App\Services\PagoRemitente;
 use App\Services\PaquetesSinRecoger;
@@ -93,7 +94,8 @@ class PackageResource extends Resource
 
         // Una devolución a la vendedora espera en DEVOLUCIONES, fuera del mueble: no se elige casillero (CreatePackage)
         if ($registro) {
-            $casillero->visible(fn (Get $get): bool => ! $get('../../es_devolucion'));
+            // Lo que se envía a otro lugar no se guarda aquí (App\Services\EnvioAOtroLugar)
+            $casillero->visible(fn (Get $get): bool => ! $get('../../es_devolucion') && ! $get('se_envia'));
         }
 
         $campos = array_values(array_filter([
@@ -186,7 +188,7 @@ class PackageResource extends Resource
                 ->native(true)
                 ->in(fn ($livewire): array => array_keys(Traslados::destinos(CasillerosDelRegistro::origen($livewire))))
                 ->validationMessages(['in' => 'Elige una sucursal de la lista.'])
-                ->visible(fn (Get $get): bool => Sucursales::hayVarias() && ! $get('../../es_devolucion'))
+                ->visible(fn (Get $get): bool => Sucursales::hayVarias() && ! $get('../../es_devolucion') && ! $get('se_envia'))
                 ->live()
                 // El casillero que se había elegido a mano es del otro mueble: vuelve a automático
                 ->afterStateUpdated(function (Forms\Set $set) use ($automatico): void {
@@ -199,12 +201,14 @@ class PackageResource extends Resource
                     : null)
                 ->columnSpanFull() : null,
 
+            ...($registro ? self::camposEnvioAlRegistrar() : []),
+
             $automatico ? null : $casillero,
 
             Forms\Components\TextInput::make('costo_almacenaje')
                 ->label('Tarifa de almacenaje')
                 // Una devolución a la vendedora no cuesta nada: se guarda en Bs 0 (CreatePackage)
-                ->visible(fn (Get $get): bool => ! ($registro && $get('../../es_devolucion')))
+                ->visible(fn (Get $get): bool => ! ($registro && ($get('../../es_devolucion') || $get('se_envia'))))
                 ->numeric()
                 ->minValue(0)
                 ->prefix('Bs.')
@@ -223,7 +227,7 @@ class PackageResource extends Resource
             // Cómo pagó se elige una vez, abajo, en "Pago del remitente"
             $registro ? Forms\Components\Checkbox::make('pago_remitente')
                 ->label('El remitente paga el almacenaje ahora')
-                ->visible(fn (Get $get): bool => ! $get('../../es_devolucion'))
+                ->visible(fn (Get $get): bool => ! $get('../../es_devolucion') && ! $get('se_envia'))
                 ->helperText('Paga la tarifa: los primeros ' . config('encarbox.periodo_dias') . ' días. Si el destinatario lo retira después, paga solo lo que siga.')
                 ->live() : null,
 
@@ -294,7 +298,7 @@ class PackageResource extends Resource
             if ($campo instanceof Forms\Components\Section) {
                 // El carnet y las observaciones, que ya iban en su sección cerrada
                 $mas = [...$mas, ...$campo->getChildComponents()];
-            } elseif (in_array($campo->getName(), $aparte, true)) {
+            } elseif (method_exists($campo, 'getName') && in_array($campo->getName(), $aparte, true)) {
                 $mas[] = $campo;
             } else {
                 $esencial[] = $campo;
@@ -318,6 +322,136 @@ class PackageResource extends Resource
                 ->columns(2)
                 ->columnSpanFull(),
         ];
+    }
+
+    /**
+     * «Se envía a otro lugar», en cada paquete del registro (App\Services\EnvioAOtroLugar, 22 de diciembre, 2A). Ninguno es una
+     * columna: los guarda ese servicio. Los datos aparecen al marcar la casilla.
+     *
+     * @return array<int, Forms\Components\Component>
+     */
+    private static function camposEnvioAlRegistrar(): array
+    {
+        $seEnvia = fn (Get $get): bool => (bool) $get('se_envia') && ! $get('../../es_devolucion');
+
+        return [
+            Forms\Components\Checkbox::make('se_envia')
+                ->label('Se envía a otro lugar (por flota o encomienda)')
+                ->visible(fn (Get $get): bool => ! $get('../../es_devolucion'))
+                ->live()
+                ->columnSpanFull(),
+            Forms\Components\Grid::make(['default' => 1, 'sm' => 2])
+                ->visible($seEnvia)
+                ->schema(self::camposEnvio('enviado_'))
+                ->columnSpanFull(),
+        ];
+    }
+
+    /** A dónde, con quién, la guía y qué día salió: al registrar y en «Enviar a otro lugar». */
+    private static function camposEnvio(string $prefijo = ''): array
+    {
+        return [
+            Forms\Components\TextInput::make($prefijo . 'a')
+                ->label('¿A dónde se envía?')
+                ->placeholder('Quillacollo, Oruro, Santa Cruz…')
+                ->datalist(fn (): array => EnvioAOtroLugar::lugares())
+                ->autocomplete(false)
+                ->required()
+                ->maxLength(EnvioAOtroLugar::MAX_LUGAR)
+                ->validationMessages(['required' => 'Escribe a dónde se envía.']),
+            Forms\Components\TextInput::make($prefijo . 'con')
+                ->label('Con qué flota o encomienda (opcional)')
+                ->datalist(fn (): array => EnvioAOtroLugar::transportes())
+                ->autocomplete(false)
+                ->maxLength(EnvioAOtroLugar::MAX_LUGAR),
+            Forms\Components\TextInput::make($prefijo . 'guia')
+                ->label('Número de guía (opcional)')
+                ->autocomplete(false)
+                ->maxLength(EnvioAOtroLugar::MAX_GUIA),
+            Forms\Components\DatePicker::make($prefijo . 'el')
+                ->label('¿Qué día salió?')
+                ->default(fn (): string => now()->toDateString())
+                ->maxDate(fn () => now()->endOfDay())
+                ->required()
+                ->validationMessages(['required' => 'Elige qué día salió.', 'before_or_equal' => 'No puede ser después de hoy.'])
+                ->helperText($prefijo !== '' ? 'Al destinatario no se le avisa nada, y no lleva costo ni casillero.' : null),
+        ];
+    }
+
+    /**
+     * «Enviar a otro lugar» (App\Services\EnvioAOtroLugar, 1A): uno que ya esperaba aquí. Viene con el almacenaje que debe, si
+     * no llegó hoy, y se puede dejar sin cobro. Revisa el permiso otra vez al guardar.
+     */
+    public static function accionEnviar(): Tables\Actions\Action
+    {
+        return Tables\Actions\Action::make('enviar_otro_lugar')
+            ->label('Enviar a otro lugar')
+            ->icon('heroicon-o-paper-airplane')
+            ->color('gray')
+            ->visible(fn (Package $record): bool => EnvioAOtroLugar::puede($record))
+            ->authorize(fn (): bool => Permisos::puede(Permisos::REGISTRAR))
+            ->modalIcon('heroicon-o-paper-airplane')
+            ->modalHeading(fn (Package $record): string => 'Enviar ' . $record->codigo . ' a otro lugar')
+            ->modalDescription(fn (Package $record): string => 'Para ' . trim((string) $record->destinatario_nombre) . ', de ' . trim((string) $record->remitente_nombre)
+                . '. ' . (($dias = $record->diasEnOficina()) === 0 ? 'Llegó hoy.' : 'Lleva ' . ($dias === 1 ? '1 día' : "{$dias} días") . ' en la oficina.')
+                . ' Deja de esperar y libera su casillero. Al destinatario no se le avisa.')
+            ->modalSubmitActionLabel('Enviar')
+            ->modalWidth(MaxWidth::Large)
+            ->form(fn (Package $record): array => [
+                ...self::camposEnvio(),
+                Forms\Components\Toggle::make('sin_cobro')
+                    ->label('Sin cobro')
+                    ->helperText(($falta = EnvioAOtroLugar::porCobrar($record)) > 0
+                        ? 'Debe ' . CobroDomicilio::bs($falta) . ' de almacenaje. Enciéndelo si no se lo vas a cobrar.'
+                        : 'No debe almacenaje. Apágalo si igual le cobras algo.')
+                    ->default($falta <= 0)
+                    ->live(),
+                Forms\Components\TextInput::make('cobro')
+                    ->label('Cobrado por el almacenaje')
+                    ->numeric()
+                    ->prefix('Bs')
+                    ->minValue(0.01)
+                    ->default($falta ?: null)
+                    ->required(fn (Get $get): bool => ! $get('sin_cobro'))
+                    ->visible(fn (Get $get): bool => ! $get('sin_cobro')),
+                Forms\Components\ToggleButtons::make('metodo')
+                    ->label('Cómo pagó')
+                    ->options(self::METODOS_PAGO)
+                    ->default('efectivo')
+                    ->inline()
+                    ->in(array_keys(self::METODOS_PAGO))
+                    ->required(fn (Get $get): bool => ! $get('sin_cobro'))
+                    ->visible(fn (Get $get): bool => ! $get('sin_cobro')),
+            ])
+            ->action(function (Package $record, array $data, Tables\Actions\Action $action): void {
+                abort_unless(Permisos::puede(Permisos::REGISTRAR), 403);
+                $cobro = ($data['sin_cobro'] ?? true) ? 0.0 : (float) ($data['cobro'] ?? 0);
+
+                try {
+                    $hecho = EnvioAOtroLugar::enviar($record, auth()->user(), $data, $cobro, $data['metodo'] ?? null);
+                } catch (\InvalidArgumentException $e) {
+                    Notification::make()->title('No se pudo enviar')->body($e->getMessage())->warning()->send();
+                    $action->halt();
+
+                    return;
+                }
+
+                if (! $hecho) {
+                    Notification::make()
+                        ->title('Ya no se puede enviar')
+                        ->body('Ya no espera en la oficina: se entregó, pasó a domicilio o alguien ya lo cambió.')
+                        ->warning()
+                        ->send();
+
+                    return;
+                }
+
+                Notification::make()
+                    ->title($record->codigo . ': ' . EnvioAOtroLugar::etiqueta($record->fresh()))
+                    ->body(DevolucionRemitente::textoCobro($cobro, $data['metodo'] ?? null) . '. Está en Paquetes → Entregados.')
+                    ->success()
+                    ->send();
+            });
     }
 
     /**
@@ -654,6 +788,10 @@ class PackageResource extends Resource
         $partes[] = filled($estado['destino_id'] ?? null) && empty(data_get($livewire, 'data.es_devolucion'))
             ? '→ ' . Sucursales::nombreDe((int) $estado['destino_id'])
             : null;
+        // Se envía por flota (App\Services\EnvioAOtroLugar)
+        $partes[] = ! empty($estado['se_envia']) && empty(data_get($livewire, 'data.es_devolucion'))
+            ? '→ ' . (filled($estado['enviado_a'] ?? null) ? $estado['enviado_a'] : 'otro lugar')
+            : null;
 
         $bultos = (int) ($estado['bultos'] ?? 1);
         $partes[] = $bultos > 1 ? "{$bultos} bultos" : null;
@@ -690,7 +828,7 @@ class PackageResource extends Resource
     public static function pagoDelRemitente(mixed $paquetes): array
     {
         $paquetes = is_array($paquetes) ? $paquetes : [];
-        $pagan = array_filter($paquetes, fn ($p): bool => is_array($p) && (bool) ($p['pago_remitente'] ?? false));
+        $pagan = array_filter($paquetes, fn ($p): bool => is_array($p) && (bool) ($p['pago_remitente'] ?? false) && empty($p['se_envia']));
 
         return [
             'cuantos' => count($pagan),
@@ -954,7 +1092,7 @@ class PackageResource extends Resource
                             ->in(['origen', 'destino'])
                             ->helperText('Si pagó en efectivo, elige la caja donde de verdad va a quedar la plata: así cuadra el cierre.')
                             ->visible(fn (Get $get, $livewire): bool => collect((array) $get('paquetes'))->contains(fn ($p): bool => is_array($p)
-                                && ! empty($p['pago_remitente'])
+                                && ! empty($p['pago_remitente']) && empty($p['se_envia'])
                                 && Traslados::destino($p['destino_id'] ?? null, CasillerosDelRegistro::origen($livewire)) !== null)),
                     ]),
 
@@ -994,9 +1132,11 @@ class PackageResource extends Resource
                                 'entregado' => 'Entregado',
                                 'abandonado' => 'Abandonado',
                                 'devuelto' => 'Devuelto al remitente',
-                            ] + ($record?->enCamino() ? [Package::EN_CAMINO => 'En camino'] : []))
+                            ] + ($record?->enCamino() ? [Package::EN_CAMINO => 'En camino'] : [])
+                                + ($record !== null && EnvioAOtroLugar::enviado($record) ? [EnvioAOtroLugar::ESTADO => EnvioAOtroLugar::etiqueta($record)] : []))
                             // En camino a otra sucursal: cambia al recibirlo en Traslados (o con «Se queda aquí»)
-                            ->disabled(fn (?Package $record): bool => (bool) $record?->enCamino())
+                            // Lo enviado a otro lugar tampoco se cambia aquí: tiene su fecha y su cobro
+                            ->disabled(fn (?Package $record): bool => $record !== null && ($record->enCamino() || EnvioAOtroLugar::enviado($record)))
                             ->required(),
                         ...self::camposPaquete(),
                     ])
@@ -1168,6 +1308,22 @@ class PackageResource extends Resource
                 ->columns(2)
                 ->visible(fn (Package $record): bool => $record->estado === 'devuelto'),
 
+            // Enviado a otro lugar (App\Services\EnvioAOtroLugar): a dónde, con quién, la guía y lo que se cobró
+            \Filament\Infolists\Components\Section::make('Enviado a otro lugar')
+                ->icon('heroicon-o-paper-airplane')
+                ->schema([
+                    \Filament\Infolists\Components\TextEntry::make('envio_resumen')
+                        ->hiddenLabel()
+                        ->state(fn (Package $record): string => EnvioAOtroLugar::resumen($record))
+                        ->columnSpanFull(),
+                    \Filament\Infolists\Components\TextEntry::make('entregadoPor.name')->label('Lo envió')->placeholder('—'),
+                    \Filament\Infolists\Components\TextEntry::make('envio_cobro')
+                        ->label('Almacenaje')
+                        ->state(fn (Package $record): string => DevolucionRemitente::textoCobro((float) $record->enviado_cobro, $record->enviado_metodo)),
+                ])
+                ->columns(2)
+                ->visible(fn (Package $record): bool => EnvioAOtroLugar::enviado($record)),
+
             // Los problemas anotados con el paquete (App\Services\Incidencias), el más nuevo primero
             \Filament\Infolists\Components\Section::make('Incidencias')
                 ->schema([
@@ -1334,7 +1490,12 @@ class PackageResource extends Resource
 
                 Tables\Columns\TextColumn::make('fecha_entrega')
                     ->label('Entregado')
-                    ->description(fn (Package $record): string => ($record->estado === 'devuelto' ? 'Devuelto al remitente' : ($record->domicilio ? 'A domicilio' : 'En oficina'))
+                    ->description(fn (Package $record): string => match (true) {
+                        $record->estado === 'devuelto' => 'Devuelto al remitente',
+                        EnvioAOtroLugar::enviado($record) => EnvioAOtroLugar::etiqueta($record),
+                        (bool) $record->domicilio => 'A domicilio',
+                        default => 'En oficina',
+                    }
                         . ($record->entregadoPor ? ' · ' . $record->entregadoPor->name : ''))
                     ->dateTime('d/m/Y H:i')
                     ->sortable()
@@ -1361,6 +1522,7 @@ class PackageResource extends Resource
                         'abandonado' => 'Abandonado',
                         'devuelto' => 'Devuelto al remitente',
                         Package::EN_CAMINO => 'En camino a otra sucursal',
+                        EnvioAOtroLugar::ESTADO => 'Enviado a otro lugar',
                     ])
                     ->visible($en(VistaPaquetes::TODOS)),
 
@@ -1369,6 +1531,13 @@ class PackageResource extends Resource
                     ->label('Solo devueltos al remitente')
                     ->toggle()
                     ->query(fn (Builder $query): Builder => $query->where('estado', 'devuelto'))
+                    ->visible($en(VistaPaquetes::ENTREGADOS)),
+
+                // Y los que se enviaron por flota (App\Services\EnvioAOtroLugar)
+                Tables\Filters\Filter::make('enviados')
+                    ->label('Solo enviados a otro lugar')
+                    ->toggle()
+                    ->query(fn (Builder $query): Builder => $query->where('estado', EnvioAOtroLugar::ESTADO))
                     ->visible($en(VistaPaquetes::ENTREGADOS)),
 
                 // Los que cumplieron el plazo de custodia (App\Services\PlazoCustodia), contados como los 7 días: en Retiro
@@ -1703,6 +1872,9 @@ class PackageResource extends Resource
                     // «Devolver al remitente» (App\Services\DevolucionRemitente, 28 de noviembre): el comprador canceló y el
                     // paquete vuelve a quien lo envió. Administradores y caja, con el almacenaje sin cobro de entrada
                     static::accionDevolver(),
+
+                    // «Enviar a otro lugar» (App\Services\EnvioAOtroLugar, 22 de diciembre): por flota, sin avisarle a nadie
+                    static::accionEnviar(),
 
                     Tables\Actions\Action::make('ajustar_cobro')
                         ->label('Ajustar cobro')
@@ -2129,17 +2301,19 @@ class PackageResource extends Resource
 
             case VistaPaquetes::ENTREGADOS:
                 $devuelto = $paquete->estado === 'devuelto';
+                $enviado = EnvioAOtroLugar::enviado($paquete);
                 $insignia = match (true) {
-                    $devuelto => VistaPaquetes::estado($paquete),
+                    $devuelto || $enviado => VistaPaquetes::estado($paquete),
                     (bool) $paquete->domicilio => ['A domicilio', 'success', 'heroicon-m-home'],
                     default => ['En oficina', 'success', 'heroicon-m-building-storefront'],
                 };
                 $datos = [
                     $paquete->fecha_entrega
-                        ? [$devuelto ? 'Devuelto' : 'Entregado', static::fechaDeTarjeta($paquete->fecha_entrega) . ', ' . $paquete->fecha_entrega->format('H:i')]
+                        ? [$devuelto ? 'Devuelto' : ($enviado ? 'Enviado' : 'Entregado'), static::fechaDeTarjeta($paquete->fecha_entrega) . ', ' . $paquete->fecha_entrega->format('H:i')]
                         : null,
-                    $paquete->entregadoPor ? [$devuelto ? 'Devolvió' : 'Entregó', $paquete->entregadoPor->name] : null,
-                    filled($paquete->retirado_por) ? ['Recibió', $paquete->retirado_por] : null,
+                    $paquete->entregadoPor ? [$devuelto ? 'Devolvió' : ($enviado ? 'Envió' : 'Entregó'), $paquete->entregadoPor->name] : null,
+                    $enviado ? ($paquete->enviado_con || $paquete->enviado_guia ? ['Con', trim($paquete->enviado_con . ' ' . ($paquete->enviado_guia ? '(guía ' . $paquete->enviado_guia . ')' : ''))] : null)
+                        : (filled($paquete->retirado_por) ? ['Recibió', $paquete->retirado_por] : null),
                 ];
                 break;
 

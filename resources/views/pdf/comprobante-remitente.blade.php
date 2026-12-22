@@ -328,6 +328,9 @@
                                 {{-- Viaja a otra sucursal (App\Services\Traslados): dónde lo recoge su cliente --}}
                                 <div class="detalle"><strong>Se recoge en {{ $paquete->sucursal->nombre }}</strong>{{ filled($paquete->sucursal->direccion) ? ': ' . $paquete->sucursal->direccion : '' }}</div>
                             @endif
+                            @if (\App\Services\EnvioAOtroLugar::enviado($paquete))
+                                <div class="detalle"><strong>{{ \App\Services\EnvioAOtroLugar::resumen($paquete) }}</strong></div>
+                            @endif
                             @if (\App\Services\PagoRemitente::pagado($paquete))
                                 <div class="pagado">Almacenaje pagado: {{ CobroDomicilio::bs((float) $paquete->remitente_pago) }}</div>
                             @endif

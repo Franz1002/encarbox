@@ -183,6 +183,7 @@ class BusquedaGeneral implements GlobalSearchProvider
         return match (true) {
             $p->estado === 'entregado' => $p->domicilio ? 'Entregado a domicilio' : 'Entregado',
             $p->estado === 'devuelto' => 'Devuelto al remitente',
+            $p->estado === 'enviado' => \App\Services\EnvioAOtroLugar::etiqueta($p),
             $p->estado === 'abandonado' => 'Pasó el plazo de custodia',
             $p->enCamino() => \App\Services\Traslados::enCaminoA($p),
             (bool) $p->domicilio || filled($p->domicilio_estado) => 'A domicilio: ' . (\App\Support\EstadoDomicilio::ESTADOS[\App\Support\EstadoDomicilio::enMapa($p)][0] ?? 'Por cobrar'),

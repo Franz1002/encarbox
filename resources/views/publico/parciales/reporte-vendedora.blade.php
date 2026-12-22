@@ -62,6 +62,7 @@
                             @if ($r['por_entregar'] > 0)<div><dt>Por entregar</dt><dd>{{ $r['por_entregar'] }}</dd></div>@endif
                             @if ($r['vencidos'] > 0)<div><dt>Pasaron el plazo de custodia</dt><dd>{{ $r['vencidos'] }}</dd></div>@endif
                             @if ($r['devueltos'] > 0)<div><dt>Se los devolvimos</dt><dd>{{ $r['devueltos'] }}</dd></div>@endif
+                            @if ($r['enviados'] > 0)<div><dt>Enviados a otro lugar</dt><dd>{{ $r['enviados'] }}</dd></div>@endif
                             @if ($r['dias'] !== null)<div><dt>Sus clientes los recogen, en promedio</dt><dd>{{ $r['dias'] < 0.5 ? '' : 'en ' }}{{ ReporteVendedora::enDias($r['dias']) }}</dd></div>@endif
                             @if ($r['pagado'] > 0)<div><dt>Almacenaje que pagó al dejarlos ({{ $paquetes($r['pagados']) }})</dt><dd>{{ CobroDomicilio::bs($r['pagado']) }}</dd></div>@endif
                         </dl>

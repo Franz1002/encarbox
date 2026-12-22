@@ -418,6 +418,8 @@ class TicketTermico
         $extras = implode(' - ', array_filter([
             // En qué sucursal se recoge, si viaja (App\Services\Traslados)
             $paquete->sucursal_origen_id !== null ? mb_strtoupper((string) $paquete->sucursal?->nombre) : '',
+            // Se despacha por flota (App\Services\EnvioAOtroLugar)
+            EnvioAOtroLugar::enviado($paquete) ? 'ENVIO A ' . mb_strtoupper((string) $paquete->enviado_a) : '',
             $paquete->fragil ? 'FRAGIL' : '',
             $paquete->domicilio ? 'DOMICILIO' : '',
             $paquete->estado_recepcion && $paquete->estado_recepcion !== 'buen_estado'
@@ -708,7 +710,8 @@ class TicketTermico
         $extras = str_replace('FRAGIL', 'FRÁGIL', $this->extras($paquete));
 
         // Casillero: letra lo más grande posible dentro del espacio de la izquierda
-        $casillero = trim((string) $paquete->ubicacion);
+        // Lo que se envía a otro lugar no va a un casillero: en su sitio, bien grande, a dónde va
+        $casillero = trim((string) (EnvioAOtroLugar::enviado($paquete) ? mb_strtoupper((string) $paquete->enviado_a) : $paquete->ubicacion));
         if ($casillero === '') {
             $casillero = '-';
         }
@@ -753,7 +756,7 @@ class TicketTermico
         $y += 10;
 
         // Fila del casillero (izquierda) y el QR (derecha)
-        $this->escribir($img, 'CASILLERO', $m, $y + 20, 20, $regular, $negro);
+        $this->escribir($img, EnvioAOtroLugar::enviado($paquete) ? 'SE ENVÍA A' : 'CASILLERO', $m, $y + 20, 20, $regular, $negro);
 
         // La sucursal, en letra chica a la derecha de «CASILLERO», en la misma línea: así el talón no crece (V4, 4d;
         // Franz: «el talón de Quillacollo dice Quillacollo, y el de Cochabamba, Cochabamba»). Si no entra, se acorta
@@ -820,10 +823,10 @@ class TicketTermico
         $this->p->setEmphasis(false);
         // La sucursal en la misma línea, para no alargar el talón (V4, 4d)
         $sucursal = mb_strtoupper(self::sucursalDelTalon($paquete));
-        $this->p->text('CASILLERO' . ($sucursal !== '' ? ' - ' . $sucursal : '') . "\n");
+        $this->p->text((EnvioAOtroLugar::enviado($paquete) ? 'SE ENVIA A' : 'CASILLERO') . ($sucursal !== '' ? ' - ' . $sucursal : '') . "\n");
         $this->p->setEmphasis(true);
         $this->p->setTextSize(3, 3);
-        $this->p->text(($paquete->ubicacion ?: '-') . "\n");
+        $this->p->text((EnvioAOtroLugar::enviado($paquete) ? mb_strtoupper(mb_substr((string) $paquete->enviado_a, 0, 15)) : ($paquete->ubicacion ?: '-')) . "\n");
         $this->p->setTextSize(1, 1);
         $this->p->setEmphasis(false);
         $this->p->setJustification(Printer::JUSTIFY_LEFT);
@@ -1040,6 +1043,10 @@ class TicketTermico
         // Viaja a otra sucursal (App\Services\Traslados): el remitente se lo tiene que decir a su cliente
         if ($paquete->sucursal_origen_id !== null && filled($paquete->sucursal?->nombre)) {
             $extras[] = 'SE RECOGE EN ' . mb_strtoupper($paquete->sucursal->nombre);
+        }
+
+        if (EnvioAOtroLugar::enviado($paquete)) {
+            $extras[] = 'SE ENVIA A ' . mb_strtoupper((string) $paquete->enviado_a);
         }
 
         if ($paquete->fragil) {

@@ -56,7 +56,8 @@ final class CasillerosDelRegistro
 
         // Cada paquete, con el mueble de la oficina donde se recoge: lo que viaja a otra sucursal (App\Services\Traslados)
         // ya sale con un casillero libre de allá
-        $porOficina = collect($paquetes)->map(fn ($p): ?int => self::oficinaDe($pagina, is_array($p) ? $p : []));
+        // Lo que se envía a otro lugar no se guarda en ninguno (App\Services\EnvioAOtroLugar)
+        $porOficina = collect($paquetes)->reject(fn ($p): bool => self::seEnvia($pagina, $p))->map(fn ($p): ?int => self::oficinaDe($pagina, is_array($p) ? $p : []));
 
         foreach ($porOficina->unique() as $oficina) {
             Sucursales::conOficina($oficina, function () use ($oficina, $origen, $porOficina, $paquetes, $llenos, $puesto, &$items, &$estados, &$reparto, &$usados): void {
@@ -65,7 +66,7 @@ final class CasillerosDelRegistro
                 $suyos = [];
 
                 foreach (array_keys($paquetes) as $i => $uuid) {
-                    if ($porOficina[$uuid] !== $oficina) {
+                    if (! $porOficina->has($uuid) || $porOficina[$uuid] !== $oficina) {
                         continue;
                     }
 
@@ -117,6 +118,7 @@ final class CasillerosDelRegistro
             $p['bultos'] ?? null,
             $p['ubicacion'] ?? null,
             $p['destino_id'] ?? null,
+            (bool) ($p['se_envia'] ?? false),
         ], (array) data_get($pagina, 'data.paquetes', [])), self::llenos($pagina), self::origen($pagina), (bool) data_get($pagina, 'data.es_devolucion')]));
     }
 
@@ -146,6 +148,12 @@ final class CasillerosDelRegistro
         }
 
         return self::$origenes[$pagina][1];
+    }
+
+    /** ¿Está marcado «Se envía a otro lugar»? En una devolución a la vendedora esa casilla no va. */
+    public static function seEnvia(Component $pagina, mixed $paquete): bool
+    {
+        return is_array($paquete) && ! empty($paquete['se_envia']) && ! data_get($pagina, 'data.es_devolucion');
     }
 
     /** La oficina donde se recoge ese paquete del formulario: la que dice «¿Dónde lo recoge?» o esta. */
@@ -289,14 +297,25 @@ final class CasillerosDelRegistro
      * la transacción del registro). Devuelve el casillero de cada paquete en el orden del formulario. Si alguno se
      * quedó sin lugar (ni casillero ni otro lugar), no se guarda nada y su campo lo dice.
      *
-     * @return array<int, string>
+     * El de uno que se envía a otro lugar va en null.
+     *
+     * @return array<int, ?string>
      */
     public static function asignar(Component $pagina): array
     {
         self::olvidar($pagina);
         $codigos = [];
+        $repartido = self::reparto($pagina)['reparto'];
 
-        foreach (self::reparto($pagina)['reparto'] as $uuid => $reparto) {
+        foreach ((array) data_get($pagina, 'data.paquetes', []) as $uuid => $paquete) {
+            $reparto = $repartido[$uuid] ?? null;
+
+            if ($reparto === null) {
+                $codigos[] = null;
+
+                continue;
+            }
+
             if ($reparto['codigo'] === null) {
                 throw ValidationException::withMessages([
                     "data.paquetes.{$uuid}.ubicacion" => 'No queda lugar en los casilleros. Elige uno de la lista.',

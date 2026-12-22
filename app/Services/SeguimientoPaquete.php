@@ -102,6 +102,7 @@ final class SeguimientoPaquete
             $p->estado === 'entregado' => self::entregado($p),
             $p->estado === 'abandonado' => self::abandonado($p),
             $p->estado === 'devuelto' => self::devuelto($p),
+            EnvioAOtroLugar::enviado($p) => self::enviado($p),
             $p->enCamino() => self::enCamino($p),
             // Tocó "Quiero domicilio" y falta su ubicación o su referencia: todavía no está marcado como domicilio
             in_array($p->domicilio_estado, ['esperando_ubicacion', 'esperando_referencia'], true) => self::aDomicilio($p, (string) $p->domicilio_estado),
@@ -221,6 +222,21 @@ final class SeguimientoPaquete
             'pasos' => [
                 self::recibido($p),
                 self::paso('Devuelto al remitente', $p->devuelto_at ? self::fecha($p->devuelto_at) : null, 'hecho'),
+            ],
+        ];
+    }
+
+    /** Se despachó por una flota a otra ciudad (App\Services\EnvioAOtroLugar): a dónde y con quién, para que lo busque allá. */
+    private static function enviado(Package $p): array
+    {
+        return [
+            'clave' => 'enviado',
+            'titulo' => EnvioAOtroLugar::etiqueta($p),
+            'texto' => EnvioAOtroLugar::resumen($p) . ' Ya no está en nuestra oficina. Para recogerlo allá, comuníquese con su vendedor'
+                . ($p->enviado_con ? ' o con ' . $p->enviado_con : '') . '.',
+            'pasos' => [
+                self::recibido($p),
+                self::paso(EnvioAOtroLugar::etiqueta($p), $p->enviado_el ? self::cuando($p->enviado_el, conHora: false) : null, 'hecho'),
             ],
         ];
     }

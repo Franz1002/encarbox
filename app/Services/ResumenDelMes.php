@@ -31,7 +31,7 @@ final class ResumenDelMes
      * Lo de un mes. Los paquetes cuentan por el día en que nos los dejó, y su estado es el de ahora: el resumen de
      * un mes pasado cambia solo mientras le queden paquetes por entregar.
      *
-     * @return array{mes: CarbonImmutable, actual: bool, dejados: int, entregados: int, en_oficina: int, a_domicilio: int, por_entregar: int, vencidos: int, devueltos: int, pagados: int, pagado: float}
+     * @return array{mes: CarbonImmutable, actual: bool, dejados: int, entregados: int, en_oficina: int, a_domicilio: int, por_entregar: int, vencidos: int, devueltos: int, enviados: int, pagados: int, pagado: float}
      */
     public static function de(Vendedor $vendedor, CarbonInterface $mes): array
     {
@@ -57,6 +57,8 @@ final class ResumenDelMes
             'vencidos' => $paquetes->where('estado', 'abandonado')->count(),
             // Los que se le devolvieron porque su cliente canceló (App\Services\DevolucionRemitente)
             'devueltos' => $paquetes->where('estado', 'devuelto')->count(),
+            // Los que se despacharon por flota (App\Services\EnvioAOtroLugar)
+            'enviados' => $paquetes->where('estado', EnvioAOtroLugar::ESTADO)->count(),
             'pagados' => $pagaron->count(),
             'pagado' => round((float) $pagaron->sum(fn (Package $p): float => (float) $p->remitente_pago), 2),
         ];
@@ -153,6 +155,10 @@ final class ResumenDelMes
 
         if ($resumen['devueltos'] > 0) {
             $renglones[] = '• Se los devolvimos: ' . $resumen['devueltos'];
+        }
+
+        if ($resumen['enviados'] > 0) {
+            $renglones[] = '• Enviados a otro lugar: ' . $resumen['enviados'];
         }
 
         if ($resumen['pagado'] > 0) {

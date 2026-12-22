@@ -121,6 +121,7 @@ final class PaqueteDelVendedor
             $p->estado === 'entregado' => 'entregado',
             $p->estado === 'devuelto' => 'devuelto',
             $p->enCamino() => 'camino',
+            EnvioAOtroLugar::enviado($p) => 'enviado',
             default => 'otro',
         };
     }
@@ -236,7 +237,7 @@ final class PaqueteDelVendedor
         }
 
         [$titulo, $detalle, $tono] = EnlaceVendedor::estado($p);
-        $terminado = in_array($p->estado, ['entregado', 'devuelto'], true);
+        $terminado = in_array($p->estado, ['entregado', 'devuelto', 'enviado'], true);
         $pasos[] = $paso($titulo, $detalle, match (true) {
             $terminado => 'hecho',
             $tono === 'aviso' => 'aviso',

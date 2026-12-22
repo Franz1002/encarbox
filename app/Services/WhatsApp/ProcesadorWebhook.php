@@ -13,6 +13,7 @@ use App\Services\CobroDomicilio;
 use App\Services\ComprobantePago;
 use App\Services\DevolucionDomicilio;
 use App\Services\EnlaceVendedor;
+use App\Services\EnvioAOtroLugar;
 use App\Services\MarcarUbicacion;
 use App\Services\PedidosTienda;
 use App\Services\RutaPorCalle;
@@ -198,7 +199,7 @@ class ProcesadorWebhook
 
         // Un paquete que ya no está en la oficina (se devolvió al remitente, pasó el plazo de custodia) no se retira ni
         // se lleva: se le dice, y nada cambia. La baja sí vale
-        if ($paquete && in_array($paquete->estado, ['devuelto', 'abandonado'], true) && $accion !== 'BAJA') {
+        if ($paquete && in_array($paquete->estado, ['devuelto', 'enviado', 'abandonado'], true) && $accion !== 'BAJA') {
             $this->api->enviarConEnlaces($telefono, $this->yaNoEsta($paquete), $paquete->id);
 
             return;
@@ -228,6 +229,10 @@ class ProcesadorWebhook
     /** Lo que se le dice al cliente de un paquete que ya no está en la oficina. */
     private function yaNoEsta(Package $paquete): string
     {
+        if (EnvioAOtroLugar::enviado($paquete)) {
+            return "Su paquete {$paquete->codigo} ya no está en nuestra oficina. " . EnvioAOtroLugar::resumen($paquete) . ' Si tiene consultas, comuníquese con su vendedor.';
+        }
+
         return $paquete->estado === 'devuelto'
             ? "Su paquete {$paquete->codigo} ya no está en nuestra oficina: se le devolvió a quien lo envió. Si tiene consultas, comuníquese con su vendedor."
             : "Su paquete {$paquete->codigo} pasó el plazo de custodia. Si tiene consultas, escríbanos por aquí.";

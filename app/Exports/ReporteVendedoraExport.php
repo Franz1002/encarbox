@@ -32,6 +32,7 @@ class ReporteVendedoraExport implements WithMultipleSheets
             ['Por entregar', $r['por_entregar']],
             $r['vencidos'] > 0 ? ['Pasaron el plazo de custodia', $r['vencidos']] : null,
             $r['devueltos'] > 0 ? ['Se los devolvimos', $r['devueltos']] : null,
+            $r['enviados'] > 0 ? ['Enviados a otro lugar', $r['enviados']] : null,
             $r['dias'] !== null ? ['Días que tardan en recoger, en promedio', $r['dias']] : null,
             $r['pagado'] > 0 ? ['Almacenaje que pagó al dejarlos (Bs)', $r['pagado']] : null,
         ]));

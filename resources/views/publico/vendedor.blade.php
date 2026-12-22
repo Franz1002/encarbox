@@ -27,14 +27,17 @@
         // el número de la pestaña siguen siendo las de ahora ($paquetes).
         $lista = $mesElegido ? $paquetesDelMes : $paquetes;
         $resumenLista = $mesElegido ? EnlaceVendedor::resumen($lista) : $resumen;
-        $pendientes = $lista->whereNotIn('estado', ['entregado', 'devuelto'])->values();
+        $pendientes = $lista->whereNotIn('estado', ['entregado', 'devuelto', 'enviado'])->values();
         $entregados = $lista->where('estado', 'entregado')->values();
         // Los que se le devolvieron porque su cliente canceló (App\Services\DevolucionRemitente), aparte
         $devueltos = $lista->where('estado', 'devuelto')->values();
+        // Los que se despacharon por flota a otro lugar (App\Services\EnvioAOtroLugar)
+        $enviados = $lista->where('estado', 'enviado')->values();
         $grupos = array_filter([
             'por-entregar' => ['titulo' => 'Por entregar', 'paquetes' => $pendientes],
             'entregados' => ['titulo' => 'Entregados', 'paquetes' => $entregados],
             'devueltos' => ['titulo' => 'Se los devolvimos', 'paquetes' => $devueltos],
+            'enviados' => ['titulo' => 'Enviados a otro lugar', 'paquetes' => $enviados],
         ], fn ($grupo) => $grupo['paquetes']->isNotEmpty());
         $consulta = rawurlencode('Hola, soy ' . $vendedor->nombre . '. Consulto por mis paquetes.');
         $cuentas = [
@@ -59,6 +62,7 @@
             'camino' => ['texto' => 'En camino a otra oficina', 'numero' => $resumenLista['camino']],
             'entregado' => ['texto' => 'Entregados', 'numero' => $resumenLista['entregados']],
             'devuelto' => ['texto' => 'Devueltos', 'numero' => $devueltos->count()],
+            'enviado' => ['texto' => 'Enviados a otro lugar', 'numero' => $enviados->count()],
         ];
 
         // Las pestañas. El número de «Mis paquetes» es lo que todavía no se entregó; el de «Pedidos», los anotados (el
