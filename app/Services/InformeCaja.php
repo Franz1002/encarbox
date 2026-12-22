@@ -94,6 +94,8 @@ class InformeCaja
             ->filter(fn ($m) => $m->modificado || $m->tipo === 'ajuste')
             ->values();
 
+        $entregados = self::entregados($desde, $hasta);
+
         return [
             'desde' => Carbon::parse($desde),
             'hasta' => Carbon::parse($hasta),
@@ -107,7 +109,8 @@ class InformeCaja
             'salidas' => $salidas->values(),
             'salidas_por_categoria' => $salidasPorCategoria,
             'cierres' => self::cierres($desde, $hasta),
-            'paquetes_por_tarifa' => self::paquetesPorTarifa($desde, $hasta),
+            'paquetes_por_tarifa' => self::paquetesPorTarifa($entregados),
+            'paquetes_por_cobrado' => self::paquetesPorCobrado($entregados),
             'domicilios_por_precio' => self::domiciliosPorPrecio($desde, $hasta),
             'totales' => [
                 'cantidad' => $movimientos->count(),
@@ -136,13 +139,14 @@ class InformeCaja
     }
 
     /**
-     * Los paquetes entregados en el período, por su tarifa de almacenaje (lo pidió el contador el 21 de diciembre:
-     * «cuántos paquetes se recogieron de Bs 2, Bs 3, Bs 4, Bs 5»), con lo que se cobró de almacenaje por ellos (un
-     * paquete de Bs 3 que estuvo dos semanas pagó Bs 6; también lo que pagó el remitente al dejarlo).
+     * Los paquetes entregados en el período, con su tarifa y lo que se cobró de almacenaje por cada uno, también lo que
+     * pagó el remitente al dejarlo (y sin lo que se le quitó por estar mal marcado: PagoRemitente::quitar). Los paquetes
+     * son los de la oficina que se mira; lo cobrado, de cualquier caja: el pago de uno que viajó pudo entrar en la otra
+     * (App\Services\Traslados).
      *
-     * @return Collection<int, array{tarifa: float, paquetes: int, cobrado: float}>
+     * @return Collection<int, array{tarifa: float, cobrado: float}>
      */
-    private static function paquetesPorTarifa(string $desde, string $hasta): Collection
+    private static function entregados(string $desde, string $hasta): Collection
     {
         $entregados = Package::query()
             ->where('estado', 'entregado')
@@ -150,21 +154,54 @@ class InformeCaja
             ->where('fecha_entrega', '<=', Carbon::parse($hasta)->endOfDay())
             ->get(['id', 'costo_almacenaje']);
 
-        $cobradoPorPaquete = Movimiento::query()
-            ->whereIn('package_id', $entregados->pluck('id'))
-            ->whereIn('tipo', ['registro', 'recargo'])
+        // De a 500: el Excel puede ser de un año entero, y la base no acepta una lista sin fin
+        $cobrado = $entregados->pluck('id')->chunk(500)->reduce(fn (array $ya, Collection $ids): array => $ya + Movimiento::withoutGlobalScope(Movimiento::FILTRO_SUCURSAL)
+            ->whereIn('package_id', $ids)
+            ->where(fn ($q) => $q->whereIn('tipo', ['registro', 'recargo'])
+                ->orWhere(fn ($q) => $q->where('tipo', 'ajuste')->where('concepto', PagoRemitente::CONCEPTO_QUITADO)))
             ->selectRaw('package_id, SUM(monto) as total')
             ->groupBy('package_id')
-            ->pluck('total', 'package_id');
+            ->pluck('total', 'package_id')
+            ->all(), []);
 
+        return $entregados->toBase()->map(fn (Package $p): array => [
+            'tarifa' => round((float) $p->costo_almacenaje, 2),
+            'cobrado' => round((float) ($cobrado[$p->id] ?? 0), 2),
+        ]);
+    }
+
+    /**
+     * Por su tarifa de almacenaje (lo pidió el contador el 21 de diciembre: «cuántos paquetes se recogieron de Bs 2, Bs 3,
+     * Bs 4, Bs 5»), con lo que se cobró por ellos: uno de Bs 3 que estuvo dos semanas pagó Bs 6.
+     *
+     * @return Collection<int, array{tarifa: float, paquetes: int, cobrado: float}>
+     */
+    private static function paquetesPorTarifa(Collection $entregados): Collection
+    {
+        return self::agrupados($entregados, 'tarifa');
+    }
+
+    /**
+     * Los mismos, por lo que se cobró por cada uno (22 de diciembre, Franz pidió las dos): ese de Bs 3 que estuvo dos
+     * semanas va con los de Bs 6. En Bs 0, los que no pagaron nada. Suman lo mismo que por tarifa.
+     *
+     * @return Collection<int, array{monto: float, paquetes: int, cobrado: float}>
+     */
+    private static function paquetesPorCobrado(Collection $entregados): Collection
+    {
+        return self::agrupados($entregados, 'cobrado', 'monto');
+    }
+
+    private static function agrupados(Collection $entregados, string $por, ?string $nombre = null): Collection
+    {
         return $entregados
-            ->groupBy(fn ($p) => number_format((float) $p->costo_almacenaje, 2, '.', ''))
-            ->map(fn ($grupo, $tarifa) => [
-                'tarifa' => (float) $tarifa,
+            ->groupBy(fn (array $p): string => number_format($p[$por], 2, '.', ''))
+            ->map(fn (Collection $grupo, string $monto): array => [
+                $nombre ?? $por => (float) $monto,
                 'paquetes' => $grupo->count(),
-                'cobrado' => round((float) $grupo->sum(fn ($p) => (float) ($cobradoPorPaquete[$p->id] ?? 0)), 2),
+                'cobrado' => round((float) $grupo->sum('cobrado'), 2),
             ])
-            ->sortBy('tarifa')
+            ->sortBy($nombre ?? $por)
             ->values();
     }
 

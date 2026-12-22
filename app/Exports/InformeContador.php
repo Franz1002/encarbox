@@ -35,6 +35,7 @@ class InformeContador implements WithMultipleSheets
             $this->hojaSalidas($d),
             $this->hojaCierres($d),
             $this->hojaPaquetesPorTarifa($d),
+            $this->hojaPaquetesPorCobrado($d),
             $this->hojaDomiciliosPorPrecio($d),
         ];
     }
@@ -309,6 +310,31 @@ class InformeContador implements WithMultipleSheets
         return new HojaTabla(
             'Paquetes por tarifa',
             ['Tarifa (Bs)', 'Paquetes entregados', 'Almacenaje cobrado (Bs)'],
+            $filas,
+            ['A' => self::DINERO, 'C' => self::DINERO],
+            $negrita,
+        );
+    }
+
+    /** Los mismos paquetes, por lo que se cobró por cada uno: uno de Bs 3 que estuvo dos semanas va en Bs 6. */
+    private function hojaPaquetesPorCobrado(array $d): HojaTabla
+    {
+        $filas = [];
+
+        foreach ($d['paquetes_por_cobrado'] as $r) {
+            $filas[] = [$r['monto'], $r['paquetes'], $r['cobrado']];
+        }
+
+        $negrita = [];
+
+        if ($filas) {
+            $negrita[] = count($filas) + 2;
+            $filas[] = ['TOTAL', $d['paquetes_por_cobrado']->sum('paquetes'), $d['paquetes_por_cobrado']->sum('cobrado')];
+        }
+
+        return new HojaTabla(
+            'Paquetes por lo cobrado',
+            ['Cobrado por paquete (Bs)', 'Paquetes entregados', 'Almacenaje cobrado (Bs)'],
             $filas,
             ['A' => self::DINERO, 'C' => self::DINERO],
             $negrita,

@@ -27,6 +27,9 @@ class PagoRemitente
 {
     public const CONCEPTO = 'Almacenaje (primeros %d días): lo pagó el remitente al dejarlo';
 
+    /** El del ajuste en negativo de quitar(): con él, el Excel del contador no cuenta ese pago como cobrado. */
+    public const CONCEPTO_QUITADO = 'Se quitó el pago del remitente: se había marcado por error';
+
     /**
      * Al registrar, dentro de la misma transacción que crea el paquete: si algo falla, no queda ni el paquete ni el pago.
      * Con la tarifa en 0 no hay nada que cobrar.
@@ -126,7 +129,7 @@ class PagoRemitente
                 'lote' => $fresco->lote,
                 'monto' => -$monto,
                 'metodo' => $metodo,
-                'concepto' => 'Se quitó el pago del remitente: se había marcado por error',
+                'concepto' => self::CONCEPTO_QUITADO,
             ]);
 
             Bitacora::anotar('cobros', 'Quitó el pago del remitente de ' . $fresco->codigo, $fresco, [

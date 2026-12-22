@@ -13,6 +13,7 @@ use App\Models\Sucursal;
 use App\Models\User;
 use App\Services\CajaAhora;
 use App\Services\InformeCaja;
+use App\Services\PagoRemitente;
 use App\Services\Sucursales;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -275,6 +276,13 @@ class CajaSucursalTest extends TestCase
             ['tarifa' => 2.0, 'paquetes' => 1, 'cobrado' => 2.0],
             ['tarifa' => 3.0, 'paquetes' => 5, 'cobrado' => 9.0],
         ], $d['paquetes_por_tarifa']->all());
+        // Los mismos 6, por lo cobrado: el de dos semanas va en Bs 6; los domicilios, sin almacenaje anotado, en Bs 0
+        $this->assertSame([
+            ['monto' => 0.0, 'paquetes' => 3, 'cobrado' => 0.0],
+            ['monto' => 2.0, 'paquetes' => 1, 'cobrado' => 2.0],
+            ['monto' => 3.0, 'paquetes' => 1, 'cobrado' => 3.0],
+            ['monto' => 6.0, 'paquetes' => 1, 'cobrado' => 6.0],
+        ], $d['paquetes_por_cobrado']->all());
         $this->assertSame([
             ['precio' => 15.0, 'domicilios' => 2, 'total' => 30.0],
             ['precio' => 20.0, 'domicilios' => 1, 'total' => 20.0],
@@ -288,7 +296,38 @@ class CajaSucursalTest extends TestCase
         $this->assertSame(11.0 - 18.0, $d['totales']['total']);
 
         $hojas = collect((new InformeContador('2026-12-01', '2026-12-31'))->sheets())->map->title()->all();
-        $this->assertSame(['Resumen', 'Movimientos', 'Por día', 'Por usuario', 'Modificados y ajustes', 'Salidas', 'Cierres', 'Paquetes por tarifa', 'Domicilios por precio'], $hojas);
+        $this->assertSame(['Resumen', 'Movimientos', 'Por día', 'Por usuario', 'Modificados y ajustes', 'Salidas', 'Cierres', 'Paquetes por tarifa', 'Paquetes por lo cobrado', 'Domicilios por precio'], $hojas);
+
+        // El archivo de verdad se arma entero, y las dos hojas de paquetes suman lo mismo
+        $archivo = tempnam(sys_get_temp_dir(), 'contador');
+        file_put_contents($archivo, \Maatwebsite\Excel\Facades\Excel::raw(new InformeContador('2026-12-01', '2026-12-31'), \Maatwebsite\Excel\Excel::XLSX));
+        $libro = \PhpOffice\PhpSpreadsheet\IOFactory::createReader('Xlsx')->load($archivo);
+        unlink($archivo);
+        $total = fn (string $hoja): array => array_map('floatval', array_slice(collect($libro->getSheetByName($hoja)->toArray(null, true, false))->firstWhere(0, 'TOTAL'), 1, 2));
+        $this->assertSame([6.0, 11.0], $total('Paquetes por tarifa'));
+        $this->assertSame([6.0, 11.0], $total('Paquetes por lo cobrado'));
+    }
+
+    public function test_lo_cobrado_de_un_paquete_no_depende_de_la_caja_ni_cuenta_un_pago_quitado(): void
+    {
+        $this->caja($this->quillacollo);
+        $entregado = ['estado' => 'entregado', 'fecha_entrega' => now(), 'sucursal_id' => $this->quillacollo->getKey()];
+
+        // Viajó desde Cochabamba, y lo que pagó el remitente entró en la caja de allá
+        $viajo = $this->paquete(['costo_almacenaje' => 3], $entregado);
+        Movimiento::create(['tipo' => 'registro', 'package_id' => $viajo->id, 'sucursal_id' => $this->cochabamba->getKey(), 'monto' => 3, 'metodo' => 'efectivo']);
+
+        // Se marcó por error que pagó el remitente, se quitó, y pagó el destinatario al retirar
+        $quitado = $this->paquete(['costo_almacenaje' => 5], ['sucursal_id' => $this->quillacollo->getKey()]);
+        PagoRemitente::cobrar($quitado, 'efectivo');
+        $this->assertTrue(PagoRemitente::quitar($quitado));
+        Movimiento::create(['tipo' => 'registro', 'package_id' => $quitado->id, 'monto' => 5, 'metodo' => 'qr']);
+        $quitado->fresh()->forceFill($entregado)->save();
+
+        $this->assertSame([
+            ['monto' => 3.0, 'paquetes' => 1, 'cobrado' => 3.0],
+            ['monto' => 5.0, 'paquetes' => 1, 'cobrado' => 5.0],
+        ], InformeCaja::generar('2026-12-01', '2026-12-31')['paquetes_por_cobrado']->all());
     }
 
     /** Lo que encontró la revisión del 21 de diciembre: las salidas no son cobros, y cada caja cuenta contra su cierre. */
