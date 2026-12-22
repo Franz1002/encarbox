@@ -58,6 +58,14 @@
     box-shadow: 0 6px 18px -8px rgba(0, 0, 0, 0.45);
 }
 
+/* Con el dedo, el «hover» queda pegado después de tocar: el de .boton--borde lo dejaba transparente sobre el mapa */
+.ubi-gps:hover,
+.ubi-gps:focus-visible {
+    border-color: var(--tinta);
+    background: var(--blanco);
+    color: var(--tinta);
+}
+
 .ubi-gps[aria-busy="true"] {
     opacity: 0.7;
 }

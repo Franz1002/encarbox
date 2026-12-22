@@ -8,8 +8,10 @@ use App\Services\WhatsApp\CloudApi;
 use App\Services\WhatsApp\CobroWhatsapp;
 use App\Services\WhatsApp\Respuestas;
 use App\Support\Domicilio;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 use Throwable;
 
 /**
@@ -32,6 +34,15 @@ final class CotizarDomicilio
 {
     /** Cuánto se guarda una ruta pedida para el mismo lugar (el cliente mueve el punto de ida y vuelta). */
     private const MINUTOS_RUTA = 15;
+
+    /**
+     * Las rutas que puede pedir la página pública de precios. openrouteservice da gratis 2.000 por día y 40 por minuto
+     * para todo el sistema: cuando en el día ya se usaron estas, o en el último minuto se pidieron muchas, el sitio
+     * muestra un precio aproximado y las demás quedan para los clientes que están pidiendo su domicilio.
+     */
+    public const RUTAS_DEL_DIA_PARA_EL_SITIO = 1200;
+
+    public const RUTAS_POR_MINUTO_DEL_SITIO = 15;
 
     /**
      * Cuánto cuesta llevarlo hasta ese lugar.
@@ -67,16 +78,93 @@ final class CotizarDomicilio
     }
 
     /**
+     * Cuánto costaría llevarlo hasta ese lugar, para quien todavía no tiene un paquete: la página de Tarifas (22 de
+     * diciembre, a pedido de Franz, 1A y 2A). Sale de la tarifa y la promoción que haya en el panel en ese momento, más
+     * el almacenaje de un paquete pequeño por un período: por eso la página dice que puede variar.
+     *
+     * No guarda el lugar, y lo redondea a unos 10 metros antes de pedir la ruta.
+     *
+     * @return array{zona: string, texto: ?string, promocion: ?string, recorrido: array<int, array{0: float, 1: float}>, por_calle: bool, coordinar: bool}
+     *   zona: como en cotizar(); coordinar: más lejos que el último tramo se acuerda por WhatsApp (o no se llega)
+     */
+    public static function paraElSitio(float $lat, float $lng): array
+    {
+        $lat = round($lat, 4);
+        $lng = round($lng, 4);
+        $vacio = ['texto' => null, 'promocion' => null, 'recorrido' => [], 'por_calle' => false, 'coordinar' => TarifaDomicilio::config()['fuera_de_zona'] === 'coordinar'];
+
+        if (! Recojos::enCochabamba($lat, $lng)) {
+            return ['zona' => 'fuera'] + $vacio;
+        }
+
+        [$normal, $ruta] = self::precioNormal($lat, $lng, delSitio: true);
+        $deLaRuta = ['recorrido' => (array) ($ruta['recorrido'] ?? []), 'por_calle' => $ruta !== null];
+
+        if ($normal === null) {
+            return ['zona' => 'lejos'] + $deLaRuta + $vacio;
+        }
+
+        [$domicilio, $promocion] = self::conPromocion((float) $normal);
+
+        return [
+            'zona' => 'ok',
+            'texto' => CobroDomicilio::bs($domicilio + self::almacenajeMinimo()),
+            'promocion' => $promocion?->nombre,
+        ] + $deLaRuta + $vacio;
+    }
+
+    /**
+     * El «desde Bs 18» del sitio, sin el «Bs»: el precio más bajo de Zonas y precios más el almacenaje de un paquete
+     * pequeño. Hasta el 22 de diciembre era un número escrito en config/encarbox.php, que no cambiaba con el panel.
+     */
+    public static function desde(): string
+    {
+        try {
+            $tramos = TarifaDomicilio::tramos();
+        } catch (QueryException) {
+            // Sin la base (o antes de la primera migración) el sitio abre igual, con la tarifa inicial
+            $tramos = TarifaDomicilio::INICIAL['tramos'];
+        }
+
+        $menor = min(array_column($tramos, 'precio'));
+
+        return str_replace('Bs ', '', CobroDomicilio::bs($menor + self::almacenajeMinimo()));
+    }
+
+    /** El almacenaje de un paquete pequeño por un período (el tarifario del sitio). */
+    public static function almacenajeMinimo(): float
+    {
+        return (float) collect(config('encarbox.sitio.tarifas'))->min('bs');
+    }
+
+    /** La ruta para la página pública, si todavía quedan de las suyas (mira RUTAS_DEL_DIA_PARA_EL_SITIO). */
+    private static function rutaParaElSitio(float $lat, float $lng): ?array
+    {
+        if (UsoMapas::hoy(UsoMapas::RUTAS) >= self::RUTAS_DEL_DIA_PARA_EL_SITIO) {
+            return null;
+        }
+
+        return RateLimiter::attempt(
+            'cotizar-sitio-rutas',
+            self::RUTAS_POR_MINUTO_DEL_SITIO,
+            // attempt() cambia un null por true: va dentro de un arreglo
+            fn (): array => [RutaPorCalle::conRecorrido($lat, $lng, guardar: false)],
+        )[0] ?? null;
+    }
+
+    /**
      * El precio del domicilio (sin promoción) hasta ese lugar y la ruta de donde sale. La misma ruta se guarda un rato
      * (con 4 decimales: unos 10 metros), y de ella sale el precio: así lo que el cliente vio en el mapa es justo lo que
      * se cobra al confirmar. Sin openrouteservice, la distancia estimada (la recta por el factor de calle).
      *
      * @return array{0: ?float, 1: ?array}
      */
-    private static function precioNormal(float $lat, float $lng): array
+    private static function precioNormal(float $lat, float $lng, bool $delSitio = false): array
     {
         $clave = 'cotizar.' . round($lat, 4) . ',' . round($lng, 4);
-        $ruta = Cache::remember($clave, now()->addMinutes(self::MINUTOS_RUTA), fn () => RutaPorCalle::conRecorrido($lat, $lng));
+        $ruta = Cache::remember($clave, now()->addMinutes(self::MINUTOS_RUTA), fn () => $delSitio
+            ? self::rutaParaElSitio($lat, $lng)
+            : RutaPorCalle::conRecorrido($lat, $lng));
 
         $km = $ruta['km'] ?? TarifaDomicilio::sugerir($lat, $lng)['km_calle'];
 

@@ -7,7 +7,7 @@
 
     $dias = (int) config('encarbox.periodo_dias', 7);
     $desde = collect($s['tarifas'])->min('bs');
-    $domicilio = (int) $s['domicilio_desde_bs'];
+    $domicilio = \App\Services\CotizarDomicilio::desde();
     $recojo = (int) $s['recojo_gratis_desde'];
 
     // "Calle Colombia #235, entre calles…" se muestra en dos líneas
@@ -38,6 +38,11 @@
                 <a class="boton" href="{{ route('vendedores') }}">Soy vendedor</a>
                 <a class="boton boton--borde" href="{{ route('como-funciona') }}">Espero un paquete</a>
             </div>
+            {{-- El precio en el mapa (22 de diciembre, 2A): en Tarifas, para que el inicio cargue rápido --}}
+            <a class="portada__cotizar" href="{{ route('tarifas') }}#cotizar">
+                @include('publico.parciales.icono', ['nombre' => 'pin'])
+                ¿Cuánto cuesta llevarlo a mi casa?
+            </a>
         </div>
 
         @include('publico.parciales.recorrido')

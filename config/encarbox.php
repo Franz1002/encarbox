@@ -187,8 +187,7 @@ return [
             ['nombre' => 'Contenedor Encarbox', 'detalle' => 'El volumen de una bolsa negra', 'bs' => 5],
             ['nombre' => 'Pedidos voluminosos o de varios ítems', 'detalle' => 'Más que un contenedor', 'bs' => 7],
         ],
-        // Entrega a domicilio: lo mínimo que paga el destinatario, con el almacenaje incluido
-        'domicilio_desde_bs' => 18,
+        // El «desde Bs 18» del domicilio ya no va aquí: sale de Zonas y precios (CotizarDomicilio::desde)
         // Recojo sin costo para el vendedor que junta al menos esta cantidad de pedidos
         'recojo_gratis_desde' => 10,
         'plazo_custodia_dias' => 30,

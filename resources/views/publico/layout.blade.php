@@ -68,7 +68,7 @@
                 'name' => 'Servicios de ' . $s['nombre'],
                 'itemListElement' => [
                     $precioDesde('Custodia y almacenaje de encomiendas', 'Guardamos el paquete hasta que lo recojan, por cada ' . config('encarbox.periodo_dias') . ' días según el tamaño.', collect($s['tarifas'] ?? [])->min('bs')),
-                    $precioDesde('Entrega a domicilio en Cochabamba', 'Llevamos el paquete a la puerta del cliente, con el almacenaje incluido.', $s['domicilio_desde_bs']),
+                    $precioDesde('Entrega a domicilio en Cochabamba', 'Llevamos el paquete a la puerta del cliente, con el almacenaje incluido.', (float) \App\Services\CotizarDomicilio::desde()),
                     $precioDesde('Recojo y entregas para tiendas en línea', 'Recogemos los pedidos de los vendedores (sin costo desde ' . $s['recojo_gratis_desde'] . ' pedidos) y avisamos a cada cliente por WhatsApp.', null),
                 ],
             ],

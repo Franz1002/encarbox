@@ -27,6 +27,7 @@
             <li><strong>Del paquete:</strong> código de retiro, fechas de recepción y entrega, cantidad de bultos, estado al recibirlo, valor declarado y observaciones.</li>
             <li><strong>Al registrarlo con la cámara:</strong> a veces fotografiamos la etiqueta del paquete para leer el nombre y el celular del destinatario. La foto se borra apenas se registra el paquete o, si no se registra, al día siguiente.</li>
             <li><strong>Para entregas a domicilio:</strong> dirección, referencias y, si usted la comparte, su ubicación.</li>
+            <li><strong>Al ver en este sitio cuánto cuesta una entrega:</strong> usamos el punto que marca en el mapa solo para medir la distancia. No lo guardamos con sus datos ni sabemos de quién es.</li>
             <li><strong>Al entregar:</strong> nombre de quien retira, su firma y el registro del pago.</li>
             <li><strong>Por WhatsApp:</strong> los mensajes que usted nos envía y el estado de los mensajes que le enviamos (enviado, entregado, leído).</li>
             <li><strong>Al seguir un paquete en este sitio:</strong> la conexión (dirección IP) y el tipo de equipo de cada consulta, para evitar que alguien adivine números de paquete.</li>
@@ -58,6 +59,7 @@
         <ul>
             <li>WhatsApp (Meta) y nuestro proveedor de mensajería, para enviar los avisos.</li>
             <li>Nuestro proveedor de alojamiento web, donde funciona el sistema.</li>
+            <li>El servicio que mide la distancia por las calles (openrouteservice): solo el punto en el mapa, sin su nombre ni su celular.</li>
             <li>Google Maps, para ubicar direcciones de entrega.</li>
             <li>OCR.space, un servicio que lee el texto de la foto de una etiqueta, cuando registramos un paquete con la cámara.</li>
             <li>Las autoridades, cuando la ley lo exija.</li>

@@ -341,6 +341,7 @@ Franz aprobó guardar los dos un año y qué anota la bitácora (mira "Lo que ya
 - **Hoja de recojo, 22 de diciembre**. A pedido de Franz: en Vendedores, una constancia en blanco para firmar cuántos paquetes se recogen. Carta acostada que se parte en dos, original para la oficina y copia para la vendedora. Sin migraciones. Mira "Hoja de recojo". `HojaRecojoTest`.
 - **El sitio dice la verdad sobre el cobro en la puerta, 22 de diciembre**. Decía que nunca se cobra ahí, y desde el 28 de noviembre sí, si se coordina. Y en el celular WhatsApp es un botón en la esquina, que ya no tapa nada. Es lo primero de las mejoras del sitio que eligió Franz. Sin migraciones. Mira "Mejoras del sitio". `SitioPublicoTest`.
 - **Navidad y Año Nuevo en el sitio, 22 de diciembre**. A pedido de Franz: nieve y fuegos artificiales en el inicio, luces y gorrito en todo el sitio, y el saludo. Cambian el 27 de diciembre y se apagan solos el 5 de enero. Sin migraciones. Mira `docs/funciones/fiestas-en-el-sitio.md`. `FiestasTest`.
+- **«¿Cuánto cuesta llevarlo a mi casa?» en el sitio, 22 de diciembre**. El cliente marca su casa en Tarifas y ve el total con los precios del panel. El «desde Bs 18» del sitio también sale del panel. No gasta las rutas de los clientes ni guarda el lugar. Sin migraciones. Mira "Mejoras del sitio". `CotizarSitioTest`.
 
 ## Preguntas abiertas
 
