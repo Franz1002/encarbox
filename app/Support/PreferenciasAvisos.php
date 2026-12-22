@@ -26,8 +26,9 @@ final class PreferenciasAvisos
         'mensajes' => ['mensaje'],
         'impresora' => ['impresora', 'ticket_fallido', 'ticket_vencido', 'impresora_windows'],
         // Desde el 27 de noviembre: alguien pidió ser vendedor desde el sitio (App\Services\SolicitudesVendedor), y un
-        // vendedor pidió un recojo desde su enlace, lo cambió o lo canceló (App\Services\PedirRecojo)
-        'vendedores' => ['solicitud_vendedor', 'recojo_pedido', 'recojo_cancelado'],
+        // vendedor pidió un recojo desde su enlace, lo cambió o lo canceló (App\Services\PedirRecojo). Y desde el 22 de
+        // diciembre, lo que pide sobre un paquete (App\Services\SolicitudesPaquete)
+        'vendedores' => ['solicitud_vendedor', 'recojo_pedido', 'recojo_cancelado', 'solicitud_paquete'],
         // Desde el 3 de diciembre: un error del sistema, solo al superusuario (App\Services\ErroresSistema)
         'sistema' => ['error_sistema'],
         // Desde el 3 de diciembre: una calificación de 1 o 2 estrellas, a los administradores (App\Services\Calificaciones)

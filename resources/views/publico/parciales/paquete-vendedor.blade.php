@@ -38,5 +38,6 @@
             <a class="ven-detalle__boton" href="https://wa.me/?text={{ rawurlencode($compartir) }}" target="_blank" rel="noopener noreferrer" data-compartir="{{ $compartir }}">Compartir seguimiento</a>
         @endif
         <a class="ven-detalle__boton" href="{{ $consultarnos }}" target="_blank" rel="noopener noreferrer">Consultar por este paquete</a>
+        @include('publico.parciales.solicitudes-vendedor')
     </div>
 </div>

@@ -6,6 +6,7 @@ use App\Filament\Pages\EntregaPaquete;
 use App\Filament\Resources\PackageResource\Pages;
 use App\Models\Package;
 use App\Models\Movimiento;
+use App\Models\SolicitudPaquete;
 use App\Models\WhatsappBaja;
 use App\Services\CapturaEtiquetas;
 use App\Services\Casilleros;
@@ -18,6 +19,7 @@ use App\Services\PagoRemitente;
 use App\Services\PaquetesSinRecoger;
 use App\Services\Promociones;
 use App\Services\Sucursales;
+use App\Services\SolicitudesPaquete;
 use App\Services\TicketTermico;
 use App\Services\Traslados;
 use App\Services\WhatsApp\AvisosWhatsapp;
@@ -472,6 +474,81 @@ class PackageResource extends Resource
                     ->success()
                     ->duration(15000)
                     ->send();
+            });
+    }
+
+    /**
+     * Responderle a la vendedora lo que pidió sobre este paquete desde su página (App\Services\SolicitudesPaquete, 22 de
+     * diciembre): corregir el celular o devolvérselo. Solo está mientras espera una respuesta.
+     */
+    public static function accionSolicitud(string $tipo): Tables\Actions\Action
+    {
+        $celular = $tipo === SolicitudPaquete::CELULAR;
+
+        return Tables\Actions\Action::make('solicitud_' . $tipo)
+            ->label($celular ? 'Celular mal' : 'Pide devolución')
+            ->icon($celular ? 'heroicon-m-device-phone-mobile' : 'heroicon-m-arrow-uturn-left')
+            ->color('warning')
+            ->visible(fn (Package $record): bool => SolicitudesPaquete::puedeAtender() && SolicitudesPaquete::abierta($record, $tipo) !== null)
+            ->authorize(fn (): bool => SolicitudesPaquete::puedeAtender())
+            ->modalHeading($celular ? 'La vendedora dice que el celular está mal' : 'La vendedora pide que se lo devuelvan')
+            ->modalDescription(function (Package $record) use ($tipo, $celular): string {
+                $pide = SolicitudesPaquete::abierta($record, $tipo);
+                $quien = trim((string) $record->remitente_nombre) . ', sobre el de ' . trim((string) $record->destinatario_nombre) . ' (' . $record->codigo . '). ';
+
+                return $quien . ($celular
+                    ? 'Tenemos el ' . Telefono::corto($record->destinatario_telefono) . ' y dice que es el ' . Telefono::corto($pide?->celular)
+                        . '. Con ese celular se entrega el paquete: si tienes duda, llámala antes al ' . Telefono::corto($record->remitente_telefono) . '.'
+                    : ($pide?->nota !== null ? '«' . $pide->nota . '». ' : '') . 'Si le dices que sí, le avisamos que puede pasar. Cuando venga, usa «Devolver al remitente».');
+            })
+            ->modalWidth('lg')
+            ->modalSubmitActionLabel('Responder')
+            ->form([
+                Forms\Components\ToggleButtons::make('decision')
+                    ->label('¿Qué le respondes?')
+                    ->options($celular ? ['si' => 'Corregirlo', 'no' => 'No cambiarlo'] : ['si' => 'Sí, puede pasar', 'no' => 'No se puede'])
+                    ->default('si')
+                    ->inline()
+                    ->required()
+                    ->in(['si', 'no'])
+                    ->live(),
+                Forms\Components\Toggle::make('avisar')
+                    ->label('Enviarle a su cliente el aviso, al número nuevo')
+                    ->helperText('Cada aviso tiene costo.')
+                    ->default(true)
+                    ->visible(fn (Get $get, Package $record): bool => $celular && $get('decision') === 'si' && static::puedeAvisarOtraVez($record)),
+                Forms\Components\TextInput::make('respuesta')
+                    ->label(fn (Get $get): string => $get('decision') === 'no' ? '¿Por qué no? Lo lee la vendedora' : 'Un mensaje para ella (opcional)')
+                    ->maxLength(SolicitudesPaquete::LARGO)
+                    ->required(fn (Get $get): bool => $get('decision') === 'no'),
+            ])
+            ->action(function (Package $record, array $data, Tables\Actions\Action $action) use ($tipo, $celular): void {
+                $pide = SolicitudesPaquete::abierta($record, $tipo);
+                $si = $data['decision'] === 'si';
+
+                try {
+                    $hecho = $pide !== null && SolicitudesPaquete::responder($pide, auth()->user(), $si, $data['respuesta'] ?? null);
+                } catch (\InvalidArgumentException $e) {
+                    Notification::make()->title($e->getMessage())->warning()->send();
+                    $action->halt();
+
+                    return;
+                }
+
+                if (! $hecho) {
+                    Notification::make()->title('Ya no hace falta')->body('Otra persona le respondió, ella lo canceló o el paquete ya no espera.')->warning()->send();
+
+                    return;
+                }
+
+                Notification::make()
+                    ->title(match (true) { ! $si => 'Le respondiste a la vendedora', $celular => 'Celular corregido', default => 'Le avisamos que puede pasar' })
+                    ->success()
+                    ->send();
+
+                if ($si && $celular && ($data['avisar'] ?? false)) {
+                    static::enviarAvisoOtraVez($record->refresh());
+                }
             });
     }
 
@@ -1106,7 +1183,7 @@ class PackageResource extends Resource
 
         $tabla = $table
             ->modifyQueryUsing(fn (Builder $query) => VistaPaquetes::filtrar($query, $vista)
-                ->with(['sucursal:id,nombre', 'registradoPor:id,name', 'entregadoPor:id,name', 'repartidor:id,name', 'recordatorioPor:id,name']))
+                ->with(['sucursal:id,nombre', 'registradoPor:id,name', 'entregadoPor:id,name', 'repartidor:id,name', 'recordatorioPor:id,name', 'solicitudes']))
             ->columns([
                 Tables\Columns\TextColumn::make('codigo')
                     ->label('Código')
@@ -1276,6 +1353,12 @@ class PackageResource extends Resource
                     ->label('Solo devoluciones a la vendedora')
                     ->toggle()
                     ->query(fn (Builder $query): Builder => $query->where('devolucion_vendedora', true)),
+                // Lo que pidió su vendedora y nadie respondió (App\Services\SolicitudesPaquete)
+                Tables\Filters\Filter::make('pide_vendedora')
+                    ->label('La vendedora pidió algo')
+                    ->toggle()
+                    ->query(fn (Builder $query): Builder => SolicitudesPaquete::filtrar($query))
+                    ->visible($en(VistaPaquetes::TODOS, VistaPaquetes::OFICINA, VistaPaquetes::DOMICILIO)),
                 Tables\Filters\Filter::make('vencidos')
                     ->label("{$plazo} días o más")
                     ->toggle()
@@ -1361,6 +1444,10 @@ class PackageResource extends Resource
                     ->label('Entregar')
                     ->visible(fn (Package $record): bool => $record->estado === 'pendiente')
                     ->url(fn (Package $record): string => EntregaPaquete::getUrl(['paquete' => $record->id])),
+
+                // Lo que pidió su vendedora: corregir el celular o que se lo devuelvan
+                static::accionSolicitud(SolicitudPaquete::CELULAR),
+                static::accionSolicitud(SolicitudPaquete::DEVOLVER),
 
                 static::accionEscribirle(),
 
@@ -1918,6 +2005,8 @@ class PackageResource extends Resource
         }
 
         $promocion = Promociones::activa();
+        // Lo que pidió su vendedora desde su página (App\Services\SolicitudesPaquete)
+        $pide = SolicitudesPaquete::enLaFila($paquete);
 
         // Una devolución a la vendedora lo dice siempre, con si ya se le avisó
         if ($paquete->devolucion_vendedora) {
@@ -1928,6 +2017,7 @@ class PackageResource extends Resource
         }
 
         return array_values(array_filter([
+            ...$pide,
             PaquetesSinRecoger::escrito($paquete),
             PlazoCustodia::avisado($paquete),
             PlazoCustodia::textoAbandono($paquete),

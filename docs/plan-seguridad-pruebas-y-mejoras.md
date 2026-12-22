@@ -336,6 +336,7 @@ Franz aprobó guardar los dos un año y qué anota la bitácora (mira "Lo que ya
 - **Tocar un paquete en la app del vendedor, 22 de diciembre**. La primera de cuatro mejoras que eligió Franz: su camino con fechas, si a su cliente le llegó nuestro aviso, «Recordarle a mi cliente», «Compartir seguimiento», «Consultar por este paquete» y el filtro «Por atender». Sin migraciones. Mira "Vendedores y su enlace". `PaqueteDelVendedorTest`.
 - **Buscar en todo en la app del vendedor, 22 de diciembre**. La segunda de las cuatro: por nombre, número, celular o qué es, de cualquier mes. Lo busca el sistema, así el celular de sus clientes no va en la página. Sin migraciones. Mira "Vendedores y su enlace". `BuscadorVendedorTest`.
 - **«Mis clientes» en la app del vendedor, 22 de diciembre**. La tercera de las cuatro: al anotar un pedido, «Elegir de mis clientes» llena el nombre y el celular. Franz eligió el celular completo en la lista. Sin migraciones. Mira "Pedidos del vendedor". `ClientesDelVendedorTest`.
+- **Lo que pide la vendedora sobre un paquete, 22 de diciembre**. La última de las cuatro: «El celular está mal» y «Quiero que me lo devuelvan», desde su página. Nada cambia hasta que la oficina responde. Franz eligió que Entregar avise pero deje entregar (1A) y que respondan administradores y caja (2A). Una migración. Mira "Lo que pide la vendedora". `SolicitudesPaqueteTest`.
 
 ## Preguntas abiertas
 

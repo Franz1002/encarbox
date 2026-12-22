@@ -102,6 +102,12 @@ Route::get('/v/{enlace}/paquete/{codigo}', [VendedorController::class, 'paquete'
     ->middleware('throttle:60,1,paquete-vendedor')
     ->name('vendedor.paquete');
 
+// Pedirle algo a la oficina sobre un paquete, o cancelarlo (App\Services\SolicitudesPaquete)
+Route::post('/v/{enlace}/paquete/{codigo}/pedir', [VendedorController::class, 'pedir'])
+    ->where(['enlace' => '[A-Za-z0-9]{20}', 'codigo' => '[A-Za-z0-9-]{6,12}'])
+    ->middleware('throttle:10,1,pedir-vendedor')
+    ->name('vendedor.paquete.pedir');
+
 // Buscar en todos sus paquetes (PaqueteDelVendedor::buscarEnTodo), mientras escribe: la página espera a que pare
 Route::get('/v/{enlace}/buscar', [VendedorController::class, 'buscar'])
     ->where('enlace', '[A-Za-z0-9]{20}')

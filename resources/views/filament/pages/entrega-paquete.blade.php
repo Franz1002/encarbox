@@ -119,6 +119,20 @@
                     @endif
                 </div>
 
+                {{-- Lo que pidió su vendedora (App\Services\SolicitudesPaquete). Avisa, pero se puede entregar: lo eligió Franz --}}
+                @if ($pendiente && \App\Services\SolicitudesPaquete::pideDevolucion($paquete))
+                    <div role="alert" class="rounded-lg px-4 py-3" style="background:rgba(var(--warning-500), .14); box-shadow:0 0 0 1px rgba(var(--warning-500), .6);">
+                        <p class="font-semibold">La vendedora pidió que se lo devuelvan</p>
+                        <p class="text-sm mt-1">Consúltale antes de entregarlo: {{ $paquete->remitente_nombre }}@if ($atiendeCaja), al {{ \App\Support\Telefono::corto($paquete->remitente_telefono) }}@endif. Si está de acuerdo, puedes entregarlo.</p>
+                    </div>
+                @endif
+                @if ($atiendeCaja && ($otroCelular = \App\Services\SolicitudesPaquete::abierta($paquete, 'celular')))
+                    <div role="alert" class="rounded-lg px-4 py-3" style="background:rgba(var(--warning-500), .14); box-shadow:0 0 0 1px rgba(var(--warning-500), .6);">
+                        <p class="font-semibold">La vendedora dice que el celular está mal</p>
+                        <p class="text-sm mt-1">Dice que es el {{ \App\Support\Telefono::corto($otroCelular->celular) }}. Si es así, corrígelo primero en Paquetes, con «Celular mal».</p>
+                    </div>
+                @endif
+
                 <div class="border-t eb-borde pt-1">
                     <div class="eb-row">
                         <span class="text-gray-500">Destinatario</span>

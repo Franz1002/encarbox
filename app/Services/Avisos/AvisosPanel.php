@@ -9,6 +9,7 @@ use App\Models\WhatsappMensaje;
 use App\Notifications\AvisoPanel;
 use App\Services\CobroDomicilio;
 use App\Services\PedirRecojo;
+use App\Services\SolicitudesPaquete;
 use App\Services\SolicitudesVendedor;
 use App\Services\WhatsApp\Conversaciones;
 use App\Support\Horario;
@@ -46,7 +47,7 @@ final class AvisosPanel
      * Los de un paquete son los mismos del celular (AvisosCelular::TIPOS); "mensaje" va también al celular desde el 30
      * de noviembre (AvisosCelular::alMensaje); los de la impresora (AvisosImpresora::TIPOS) son solo de la campana.
      */
-    public const TIPOS = ['pedido', 'otra_vez', 'comprobante', 'por_vencer', 'vencido', 'mensaje', 'impresora', 'ticket_fallido', 'ticket_vencido', SolicitudesVendedor::AVISO, PedirRecojo::AVISO, PedirRecojo::AVISO_CANCELADO];
+    public const TIPOS = ['pedido', 'otra_vez', 'comprobante', 'por_vencer', 'vencido', 'mensaje', 'impresora', 'ticket_fallido', 'ticket_vencido', SolicitudesVendedor::AVISO, PedirRecojo::AVISO, PedirRecojo::AVISO_CANCELADO, SolicitudesPaquete::AVISO];
 
     /** Días que se guardan en la campana: después se borran solos. */
     public const DIAS = 30;
@@ -212,6 +213,11 @@ final class AvisosPanel
             // Un recojo que pidió un vendedor: se apaga cuando alguien elige quién va, o si se cancela o se recoge
             if (in_array($tipo, [PedirRecojo::AVISO, PedirRecojo::AVISO_CANCELADO], true)) {
                 return ! PedirRecojo::sigueValiendo($aviso);
+            }
+
+            // Lo que pidió una vendedora sobre un paquete: se apaga cuando alguien le responde, o si lo cancela
+            if ($tipo === SolicitudesPaquete::AVISO) {
+                return ! SolicitudesPaquete::sigueValiendo($aviso);
             }
 
             $paquete = $paquetes->get((int) ($aviso['paquete'] ?? 0));

@@ -2417,3 +2417,109 @@ html:not(.js) .solo-js {
         justify-self: stretch;
     }
 }
+
+/* ---------- Pedirle algo a la oficina sobre un paquete (App\Services\SolicitudesPaquete, 22 de diciembre) ---------- */
+
+.ven-pide {
+    border: 1px solid var(--linea);
+    border-radius: 16px;
+}
+
+.ven-pide summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 46px;
+    padding: 8px 16px;
+    font-weight: 700;
+    cursor: pointer;
+    list-style: none;
+}
+
+.ven-pide summary::-webkit-details-marker {
+    display: none;
+}
+
+.ven-pide summary::after {
+    content: '+';
+    color: var(--tinta-2);
+    font-size: 1.3rem;
+    line-height: 1;
+}
+
+.ven-pide[open] summary::after {
+    content: '\2212';
+}
+
+.ven-pide form {
+    display: grid;
+    gap: 8px;
+    padding: 4px 16px 16px;
+}
+
+.ven-pide label {
+    font-weight: 700;
+}
+
+.ven-pide input:not([type="hidden"]) {
+    width: 100%;
+    min-height: 50px;
+    padding: 10px 14px;
+    border: 2px solid var(--linea);
+    border-radius: 12px;
+    background: var(--papel);
+    color: var(--tinta);
+    font: inherit;
+}
+
+.ven-pide__nota {
+    margin: 0 !important;
+    text-align: left;
+}
+
+.ven-pide__va {
+    padding: 12px 16px;
+    border-radius: 14px;
+    background: #fdf0d5;
+    color: var(--tinta);
+}
+
+.ven-pide__va--aceptada {
+    background: #dff8ef;
+}
+
+.ven-pide__va--rechazada {
+    background: #e9eefa;
+}
+
+.ven-pide__va p {
+    margin: 0 0 4px;
+    overflow-wrap: anywhere;
+}
+
+.ven-pide__cancelar {
+    min-height: 40px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--tinta);
+    font: inherit;
+    font-size: 0.95rem;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.ven-pide__mensaje,
+.ven-pide__error {
+    margin: 0;
+    font-weight: 700;
+    text-align: center;
+}
+
+.ven-pide__mensaje {
+    color: var(--verde-tinta);
+}
+
+.ven-pide__error {
+    color: #b42318;
+}
