@@ -13,6 +13,8 @@
 @section('titulo', 'Lugar de entrega | Encarbox')
 @section('descripcion', 'Marque dónde quiere recibir su paquete.')
 @section('privada', '1')
+{{-- Aquí se marca la casa y se paga: sin adornos de fiestas que distraigan --}}
+@section('sin_fiesta', '1')
 @if ($paquete)
     @section('whatsapp_texto', 'Hola, consulto por la entrega de mi paquete ' . $paquete->codigo . '.')
 @endif

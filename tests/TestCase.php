@@ -51,6 +51,9 @@ abstract class TestCase extends BaseTestCase
         // pruebas que caen en esos días: las pruebas van con la regla de siempre, y AlmacenajeParoTest la prueba aparte
         config(['encarbox.almacenaje_una_tarifa_hasta' => null]);
 
+        // Los adornos de Navidad y Año Nuevo dependen del día en que corre la prueba: sin ellos, y FiestasTest los prueba
+        config(['encarbox.fiestas' => []]);
+
         // Las sucursales activas se leen una vez por pedido y quedan en memoria: una prueba que activa Quillacollo se la
         // dejaba activa a la siguiente (22 de diciembre)
         \App\Services\Sucursales::enPanel(false);

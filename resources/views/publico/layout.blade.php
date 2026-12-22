@@ -19,6 +19,15 @@
         $whatsappTexto = html_entity_decode(trim($__env->yieldContent('whatsapp_texto')), ENT_QUOTES | ENT_HTML5, 'UTF-8');
 
 
+        // Navidad y Año Nuevo (App\Support\Fiestas). Las luces y el gorrito van en todo el sitio; el saludo, en el inicio
+        // y en lo que abren los clientes y las vendedoras; la nieve y los fuegos, solo en el inicio (1A y 2A, 22 de
+        // diciembre). Donde se marca la entrega y se paga (ubicacion.blade.php) no va nada: @section('sin_fiesta')
+        $fiesta = trim($__env->yieldContent('sin_fiesta')) === ''
+            ? \App\Support\Fiestas::hoy(is_string(request()->query('fiesta')) ? request()->query('fiesta') : null)
+            : null;
+        $deUsted = $privada || request()->routeIs('seguimiento', 'seguimiento.*');
+        $conSaludo = $fiesta && (request()->routeIs('inicio') || $deUsted);
+
         // Lo que muestra Google del inicio, con lo que busca la gente (27 de noviembre, a pedido de Franz): encomiendas,
         // entrega a domicilio, tiendas en línea y guardar productos. Cada página tiene el suyo (@section)
         $titulo = $s['nombre'] . ': encomiendas y entregas a domicilio en Cochabamba';
@@ -117,6 +126,9 @@
     <link rel="stylesheet" href="{{ $v('css/sitio.css') }}">
     {{-- Lo de las páginas nuevas: el recorrido animado, los videos, las tarifas por tamaño --}}
     <link rel="stylesheet" href="{{ $v('css/sitio-paginas.css') }}">
+    @if ($fiesta)
+        <link rel="stylesheet" href="{{ $v('css/fiestas.css') }}">
+    @endif
     {{-- Lo propio de una página (el seguimiento del paquete trae el suyo y, con el paquete en camino, el mapa) --}}
     @stack('cabeza')
 
@@ -136,7 +148,7 @@
         <script type="application/ld+json">{!! json_encode($sitioWeb, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG) !!}</script>
     @endif
 </head>
-<body>
+<body @if ($fiesta) data-fiesta="{{ $fiesta }}" @endif>
     @if (\App\Support\Demo::activo())
         <div class="eb-demo-franja" role="note"><span><strong>Demo</strong> con datos inventados. El sistema está en <a href="{{ url('/admin') }}">el panel</a>.</span></div>
     @endif
@@ -176,7 +188,14 @@
                 </nav>
             @endif
         </div>
+        @if ($fiesta)
+            <div class="fiesta-luces" aria-hidden="true"><i></i><i></i></div>
+        @endif
     </header>
+
+    @if ($conSaludo)
+        <p class="fiesta-saludo">{{ \App\Support\Fiestas::saludo($fiesta, $deUsted) }}</p>
+    @endif
 
     <main id="contenido">
         @yield('contenido')
@@ -268,6 +287,9 @@
     {{-- Si el archivo no llega a cargar, se quita la marca "js" y el menú del celular queda a la vista --}}
     <script src="{{ $v('js/sitio.js') }}" defer onerror="document.documentElement.classList.remove('js')"></script>
     <script src="{{ $v('js/sitio-paginas.js') }}" defer></script>
+    @if ($fiesta && request()->routeIs('inicio'))
+        <script src="{{ $v('js/fiestas.js') }}" defer></script>
+    @endif
     @stack('guiones')
 </body>
 </html>

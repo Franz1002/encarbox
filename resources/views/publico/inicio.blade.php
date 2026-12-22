@@ -18,7 +18,7 @@
 @endphp
 
 {{-- Portada: la promesa y, al lado, el recorrido de un paquete andando --}}
-<section class="portada portada--recorrido">
+<section class="portada portada--recorrido" data-portada>
     <div class="contenedor portada__fila">
         <div class="portada__texto">
             <p class="portada__lugar">

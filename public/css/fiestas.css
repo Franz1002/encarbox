@@ -1,0 +1,106 @@
+/*
+ * Navidad y Año Nuevo en el sitio público (App\Support\Fiestas): se carga solo en esas fechas.
+ *   1. Las luces debajo de la cabecera.  2. El gorrito del logo.  3. El saludo.  4. La nieve y los fuegos (fiestas.js).
+ * Nada de esto recibe toques ni tapa textos: las luces cuelgan de la cabecera y la nieve va detrás del texto.
+ */
+
+/* 1. Las luces: el cable con los focos apagados y, encima, dos grupos que se encienden por turnos. Solo cambia la
+      opacidad, que el celular dibuja sin esfuerzo */
+.fiesta-luces,
+.fiesta-luces i {
+    position: absolute;
+    right: 0;
+    left: 0;
+    height: 26px;
+    background-position: center top;
+    background-repeat: repeat-x;
+    pointer-events: none;
+}
+
+.fiesta-luces {
+    top: 100%;
+}
+
+.fiesta-luces i {
+    top: 0;
+}
+
+[data-fiesta="navidad"] .fiesta-luces { background-image: url("../img/fiestas/luces-navidad.svg"); }
+[data-fiesta="navidad"] .fiesta-luces i:first-child { background-image: url("../img/fiestas/luces-navidad-a.svg"); }
+[data-fiesta="navidad"] .fiesta-luces i:last-child { background-image: url("../img/fiestas/luces-navidad-b.svg"); }
+[data-fiesta="ano-nuevo"] .fiesta-luces { background-image: url("../img/fiestas/luces-ano-nuevo.svg"); }
+[data-fiesta="ano-nuevo"] .fiesta-luces i:first-child { background-image: url("../img/fiestas/luces-ano-nuevo-a.svg"); }
+[data-fiesta="ano-nuevo"] .fiesta-luces i:last-child { background-image: url("../img/fiestas/luces-ano-nuevo-b.svg"); }
+
+/* 2. El gorrito, en la esquina del cubo. Solo arriba: el logo del pie queda como siempre */
+.cabecera .marca {
+    position: relative;
+}
+
+.cabecera .marca::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 9px;
+    width: 31px;
+    height: 23px;
+    margin-top: -31px;
+    background: center / contain no-repeat;
+    transform: rotate(10deg);
+    pointer-events: none;
+}
+
+[data-fiesta="navidad"] .cabecera .marca::before { background-image: url("../img/fiestas/gorro-navidad.svg"); }
+[data-fiesta="ano-nuevo"] .cabecera .marca::before { background-image: url("../img/fiestas/gorro-ano-nuevo.svg"); }
+
+/* 3. El saludo: una franja debajo de las luces, que se va con la página al bajar */
+.fiesta-saludo {
+    margin: 0;
+    padding: 30px 16px 6px;
+    background: var(--azul);
+    color: #ffe08a;
+    font-size: 1rem;
+    font-weight: 700;
+    text-align: center;
+    text-wrap: balance;
+}
+
+/* El brillo de la portada empieza de a poco: sin esto se ve un corte debajo del saludo */
+.fiesta-saludo + main .portada::before {
+    mask-image: linear-gradient(transparent, #000 160px);
+}
+
+/* 4. La nieve y los fuegos, detrás del texto de la portada (que ya es su propia pila: isolation) */
+.fiesta-cielo {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: -1;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .fiesta-luces i {
+        animation: fiesta-titilar 2.4s ease-in-out infinite;
+    }
+
+    .fiesta-luces i:last-child {
+        animation-delay: -1.2s;
+    }
+}
+
+@keyframes fiesta-titilar {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.12; }
+}
+
+@media print {
+    .fiesta-luces,
+    .fiesta-saludo,
+    .fiesta-cielo,
+    .cabecera .marca::before {
+        display: none;
+    }
+}
