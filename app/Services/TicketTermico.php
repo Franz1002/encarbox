@@ -1164,6 +1164,19 @@ class TicketTermico
             $this->izqDer('Diferencia QR', $this->bs((float) $c['qr_diferencia']));
         }
 
+        // Cada gasto y retiro, también los del QR (22 de diciembre)
+        if ($c['lista_salidas'] !== []) {
+            $this->linea();
+            $this->p->setEmphasis(true);
+            $this->parrafo('Gastos y retiros');
+            $this->p->setEmphasis(false);
+
+            foreach ($c['lista_salidas'] as $salida) {
+                $this->izqDer($salida['fecha']->format('d/m') . ' ' . Movimiento::TIPOS[$salida['tipo']] . ($salida['de'] === 'qr' ? ' (QR)' : ''), $this->bs($salida['monto']));
+                $this->parrafo('  ' . $salida['concepto']);
+            }
+        }
+
         if (filled($cierre->nota)) {
             $this->linea();
             $this->parrafo('Nota: ' . $cierre->nota);

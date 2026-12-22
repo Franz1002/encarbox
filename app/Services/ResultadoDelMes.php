@@ -11,17 +11,17 @@ use Illuminate\Support\Carbon;
 use Throwable;
 
 /**
- * El resultado del mes (22 de diciembre, a pedido de Franz): cuánto entró, cuánto se gastó y cuánto quedó, de la sucursal
- * que se mira (o de todas, el general). Sale del libro de caja por la fecha de cada movimiento, igual que el Excel del
- * contador: los dos dicen lo mismo.
+ * El resultado del mes (22 de diciembre, a pedido de Franz): cuánto entró, cuánto se gastó de la caja o del QR y cuánto
+ * queda, de la sucursal que se mira (o de todas, el general). Sale del libro de caja por la fecha de cada movimiento,
+ * igual que el Excel del contador: los dos dicen lo mismo.
  *
- * Lo que eligió Franz: los retiros de los socios no bajan la ganancia, se muestran aparte (1A); lo ven solo los
- * administradores (2A); y lo que cobra Meta por los WhatsApp va aparte y no se resta, porque lo paga un socio y no sale de
- * la caja ni del banco del negocio.
+ * No es la ganancia del negocio, y por eso no la llama así: los sueldos y otros pagos se hacen con plata de afuera y los
+ * lleva el contador. Aquí va solo la plata que sale de la caja o del QR. Lo que eligió Franz: los retiros se muestran
+ * aparte, sin restar (1A); lo ven solo los administradores (2A); y el WhatsApp también aparte, porque lo paga un socio.
  */
 final class ResultadoDelMes
 {
-    /** Desde este día se anotan los gastos en el sistema: antes no hay, y la ganancia de esos meses sale de más. */
+    /** Desde este día se anotan los gastos y los retiros en el sistema. */
     public const DESDE_LOS_GASTOS = '2026-12-21';
 
     /** Cuántos meses se comparan abajo, y hasta cuántos atrás se pueden elegir. */
@@ -30,7 +30,7 @@ final class ResultadoDelMes
     private const ATRAS = 24;
 
     /**
-     * @return array{mes: Carbon, entro: array{almacenaje: float, domicilios: float, ajustes: float, total: float}, gastos: array<int, array{categoria: string, monto: float}>, gastos_total: float, ganancia: float, retiros: array{anotados: float, al_cerrar: float, total: float}, whatsapp: ?float, faltan_gastos: ?string}
+     * @return array{mes: Carbon, entro: array{almacenaje: float, domicilios: float, ajustes: float, total: float}, gastos: array, gastos_total: float, queda: float, retiros: array, retiros_total: float, whatsapp: ?float, faltan_gastos: ?string}
      */
     public static function de(CarbonInterface $mes): array
     {
@@ -59,7 +59,7 @@ final class ResultadoDelMes
     /**
      * Los últimos meses, el más nuevo primero, para comparar. Solo los que tienen algo.
      *
-     * @return array<int, array{clave: string, nombre: string, entro: float, gastos: float, ganancia: float, faltan_gastos: bool}>
+     * @return array<int, array{clave: string, nombre: string, entro: float, gastos: float, queda: float, faltan_gastos: bool}>
      */
     public static function anteriores(): array
     {
@@ -73,7 +73,7 @@ final class ResultadoDelMes
                     'nombre' => $nombre,
                     'entro' => $c['entro']['total'],
                     'gastos' => $c['gastos_total'],
-                    'ganancia' => $c['ganancia'],
+                    'queda' => $c['queda'],
                     'faltan_gastos' => self::faltanGastos($mes) !== null,
                 ];
             })
@@ -118,14 +118,11 @@ final class ResultadoDelMes
         $desde = Carbon::instance($mes)->startOfMonth();
         $hasta = $desde->copy()->endOfMonth();
 
-        // La corrección de un gasto o de un retiro cuenta con lo que corrige (Movimiento::esSalida)
-        $filas = Movimiento::query()
+        $movimientos = Movimiento::query()
             ->when($sucursal !== null, fn ($q) => $q->deLaCaja($sucursal))
-            ->whereBetween('fecha', [$desde, $hasta])
-            ->selectRaw('COALESCE(salida, tipo) as que_es, categoria, SUM(monto) as total')
-            ->groupBy('que_es', 'categoria')
-            ->get();
-        $suma = fn (string ...$tipos): float => round((float) $filas->whereIn('que_es', $tipos)->sum(fn ($f): float => (float) $f->total), 2);
+            ->whereBetween('fecha', [$desde, $hasta]);
+        $filas = (clone $movimientos)->cobros()->selectRaw('tipo, SUM(monto) as total')->groupBy('tipo')->get();
+        $suma = fn (string ...$tipos): float => round((float) $filas->whereIn('tipo', $tipos)->sum(fn ($f): float => (float) $f->total), 2);
 
         $entro = [
             'almacenaje' => $suma('registro', 'recargo'),
@@ -134,29 +131,28 @@ final class ResultadoDelMes
             'total' => $suma('registro', 'recargo', 'domicilio', 'ajuste'),
         ];
 
-        $gastos = $filas->where('que_es', 'gasto')
-            ->groupBy(fn ($f): string => Movimiento::CATEGORIAS[$f->categoria] ?? 'Sin categoría')
-            ->map(fn ($grupo, string $categoria): array => ['categoria' => $categoria, 'monto' => -round((float) $grupo->sum(fn ($f): float => (float) $f->total), 2)])
-            // Uno corregido a 0 no se muestra
-            ->filter(fn (array $g): bool => abs($g['monto']) > 0.004)
-            ->sortByDesc('monto')
-            ->values()
-            ->all();
-        $gastado = round(array_sum(array_column($gastos, 'monto')), 2);
+        $salidas = collect(SalidasCaja::lista($movimientos));
+        $gastos = $salidas->where('tipo', 'gasto')->values();
+        $gastado = round((float) $gastos->sum('monto'), 2);
 
         // Los retiros anotados y lo que se sacó al cerrar la caja, que va en el cierre y no en el libro
-        $anotados = -$suma('retiro');
-        $alCerrar = round((float) CierreCaja::query()
-            ->when($sucursal !== null, fn ($q) => $q->where('sucursal_id', $sucursal))
-            ->whereBetween('created_at', [$desde, $hasta])
-            ->sum('retiro'), 2);
+        $retiros = $salidas->where('tipo', 'retiro')
+            ->concat(CierreCaja::query()
+                ->when($sucursal !== null, fn ($q) => $q->where('sucursal_id', $sucursal))
+                ->whereBetween('created_at', [$desde, $hasta])
+                ->where('retiro', '>', 0)
+                ->get()
+                ->map(fn (CierreCaja $c): array => ['tipo' => 'retiro', 'fecha' => $c->created_at, 'concepto' => 'Al cerrar la caja' . (filled($c->nota) ? ': ' . $c->nota : ''), 'de' => 'efectivo', 'monto' => (float) $c->retiro]))
+            ->sortBy('fecha')
+            ->values();
 
         return [
             'entro' => $entro,
-            'gastos' => $gastos,
+            'gastos' => $gastos->all(),
             'gastos_total' => $gastado,
-            'ganancia' => round($entro['total'] - $gastado, 2),
-            'retiros' => ['anotados' => $anotados + 0.0, 'al_cerrar' => $alCerrar, 'total' => round($anotados + $alCerrar, 2)],
+            'queda' => round($entro['total'] - $gastado, 2),
+            'retiros' => $retiros->all(),
+            'retiros_total' => round((float) $retiros->sum('monto'), 2),
         ];
     }
 
@@ -187,8 +183,8 @@ final class ResultadoDelMes
 
         return match (true) {
             $inicio->greaterThanOrEqualTo($desde) => null,
-            $inicio->isSameMonth($desde) => 'Los gastos se anotan desde el 21 de diciembre: los de antes no están, así que la ganancia de verdad fue menor.',
-            default => 'Ese mes los gastos todavía no se anotaban en el sistema: la ganancia de verdad fue menor.',
+            $inicio->isSameMonth($desde) => 'Los gastos y retiros se anotan desde el 21 de diciembre: los de antes no están aquí.',
+            default => 'Ese mes todavía no se anotaban los gastos ni los retiros.',
         };
     }
 }

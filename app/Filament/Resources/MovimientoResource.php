@@ -237,15 +237,7 @@ class MovimientoResource extends Resource
                     ->options(['gasto' => 'Un gasto', 'retiro' => 'Un retiro'])
                     ->inline()
                     ->required()
-                    ->in(Movimiento::SALIDAS)
-                    ->live(),
-                Forms\Components\Select::make('categoria')
-                    ->label('Categoría')
-                    ->options(Movimiento::CATEGORIAS)
-                    ->native(true)
-                    ->required(fn (Forms\Get $get): bool => $get('tipo') === 'gasto')
-                    ->in(array_keys(Movimiento::CATEGORIAS))
-                    ->visible(fn (Forms\Get $get): bool => $get('tipo') === 'gasto'),
+                    ->in(Movimiento::SALIDAS),
                 Forms\Components\TextInput::make('monto')
                     ->label('¿Cuánto fue? (Bs)')
                     ->helperText('0 si no salió nada.')
@@ -270,7 +262,7 @@ class MovimientoResource extends Resource
             ])
             ->action(function (Movimiento $record, array $data, Tables\Actions\Action $action): void {
                 try {
-                    SalidasCaja::corregir($record, (string) $data['tipo'], (float) $data['monto'], $data['de_donde'] ?? null, (string) $data['motivo'], $data['categoria'] ?? null);
+                    SalidasCaja::corregir($record, (string) $data['tipo'], (float) $data['monto'], $data['de_donde'] ?? null, (string) $data['motivo']);
                 } catch (\InvalidArgumentException $e) {
                     Notification::make()->title('No se pudo corregir')->body($e->getMessage())->warning()->send();
                     $action->halt();

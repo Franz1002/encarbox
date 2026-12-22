@@ -79,7 +79,7 @@ class InformeCaja
 
         // Las salidas por categoría (lo pidió el contador): los retiros en su propia fila. En positivo: lo que salió
         $salidasPorCategoria = $salidas
-            ->groupBy(fn ($m) => $m->tipoDeSalida() === 'retiro' ? 'Retiro' : 'Gasto · ' . (Movimiento::CATEGORIAS[$m->categoria] ?? 'Sin categoría'))
+            ->groupBy(fn ($m) => $m->tipoDeSalida() === 'retiro' ? 'Retiro' : 'Gasto' . (isset(Movimiento::CATEGORIAS[$m->categoria]) ? ' · ' . Movimiento::CATEGORIAS[$m->categoria] : ''))
             ->map(fn ($grupo, $categoria) => [
                 'categoria' => $categoria,
                 'cantidad' => $grupo->where('tipo', '!=', 'ajuste')->count(),

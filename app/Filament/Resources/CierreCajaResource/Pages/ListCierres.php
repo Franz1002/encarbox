@@ -68,6 +68,12 @@ class ListCierres extends ListRecords
                         ->label('En la caja tendría que haber')
                         ->content(fn(Get $get) => CierreCaja::deberiaHtml(CierreCaja::calcularDesdeEstado($this->estado($get)))),
 
+                    // Uno por uno, también lo que salió del QR (22 de diciembre: «que se note al cerrar caja»)
+                    Forms\Components\Placeholder::make('salidas')
+                        ->label('Gastos y retiros desde el último cierre')
+                        ->visible(fn(Get $get) => CierreCaja::calcularDesdeEstado($this->estado($get))['lista_salidas'] !== [])
+                        ->content(fn(Get $get) => CierreCaja::salidasHtml(CierreCaja::calcularDesdeEstado($this->estado($get)))),
+
                     Forms\Components\TextInput::make('contado')
                         ->label('¿Cuánto contaste? (Bs)')
                         ->helperText('Todo el efectivo que hay ahora en la caja, incluido el cambio.')

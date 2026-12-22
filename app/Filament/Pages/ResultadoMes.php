@@ -11,7 +11,7 @@ use Filament\Pages\Page;
 use Livewire\Attributes\Url;
 
 /**
- * Reportes → «Resultado del mes» (22 de diciembre, a pedido de Franz): cuánto entró, cuánto se gastó y cuánto quedó. La
+ * Reportes → «Resultado del mes» (22 de diciembre, a pedido de Franz): lo que entró y lo que salió de la caja y del QR. La
  * cuenta es de App\Services\ResultadoDelMes. Solo administradores, como los otros reportes: el de una sucursal ve la
  * suya, y el general, la que elige arriba o todas.
  */
@@ -48,7 +48,7 @@ class ResultadoMes extends Page
 
     public function getSubheading(): ?string
     {
-        return 'Cuánto entró, cuánto se gastó y cuánto quedó, según el libro de caja.';
+        return 'Lo que entró y lo que salió de la caja y del QR.';
     }
 
     protected function getViewData(): array

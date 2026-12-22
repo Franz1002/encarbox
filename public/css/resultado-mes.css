@@ -28,14 +28,20 @@
 .rm-fila--titulo:not(:first-child) { margin-top: .5rem; padding-top: .75rem; border-top: 1px solid var(--eb-border); }
 .rm-fila--chica { padding-left: .9rem; font-size: .92rem; color: var(--eb-text-muted); }
 
-.rm-ganancia {
+.rm-lista--otra { padding-top: .75rem; border-top: 1px solid var(--eb-border); }
+
+.rm-detalle summary { min-height: 2.75rem; display: flex; align-items: center; font-size: .92rem; color: var(--eb-accent); cursor: pointer; }
+.rm-detalle summary::-webkit-details-marker { display: none; }
+.rm-detalle dt { overflow-wrap: anywhere; }
+
+.rm-queda {
   display: flex; justify-content: space-between; align-items: center; gap: 1rem;
   padding: .9rem 1rem; border-radius: .6rem; background: var(--eb-surface-2); border-left: 4px solid var(--eb-success);
 }
-.rm-ganancia--menos { border-left-color: var(--eb-danger); }
-.rm-ganancia h2 { margin: 0; font-size: 1.05rem; font-weight: 600; color: var(--eb-text); }
-.rm-ganancia p { margin: 0; font-size: .85rem; color: var(--eb-text-muted); }
-.rm-ganancia strong { flex: none; font-size: 1.9rem; line-height: 1.1; color: var(--eb-text); font-variant-numeric: tabular-nums; }
+.rm-queda--menos { border-left-color: var(--eb-danger); }
+.rm-queda h2 { margin: 0; font-size: 1.05rem; font-weight: 600; color: var(--eb-text); }
+.rm-queda p { margin: 0; font-size: .85rem; color: var(--eb-text-muted); }
+.rm-queda strong { flex: none; font-size: 1.9rem; line-height: 1.1; color: var(--eb-text); font-variant-numeric: tabular-nums; }
 
 .rm-tabla { width: 100%; border-collapse: collapse; font-size: .92rem; color: var(--eb-text); }
 .rm-tabla th, .rm-tabla td { padding: .5rem .35rem; text-align: right; font-variant-numeric: tabular-nums; }
@@ -52,6 +58,6 @@
   .rm-elegir__campo { flex: 1; min-width: 0; }
   /* Debajo de la lista: al lado, el nombre del mes salía cortado */
   .rm-aqui { flex-basis: 100%; }
-  .rm-ganancia strong { font-size: 1.55rem; }
+  .rm-queda strong { font-size: 1.55rem; }
   .rm-tabla { font-size: .82rem; }
 }

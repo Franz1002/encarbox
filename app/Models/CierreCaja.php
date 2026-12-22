@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\SalidasCaja;
 use App\Services\Sucursales;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -190,6 +191,7 @@ class CierreCaja extends Model
             'qr_verificado' => $qrVerificado !== null ? round($qrVerificado, 2) : null,
             'qr_diferencia' => $qrVerificado !== null ? round($qrVerificado - $qrEsperado, 2) : null,
             'por_tipo' => $porTipo,
+            'lista_salidas' => self::listaSalidas($desdeId, $hastaId, $sucursal ?? Sucursales::deLaCaja()),
         ];
     }
 
@@ -227,7 +229,34 @@ class CierreCaja extends Model
             'qr_verificado' => $this->qr_verificado !== null ? (float) $this->qr_verificado : null,
             'qr_diferencia' => $this->qr_diferencia !== null ? (float) $this->qr_diferencia : null,
             'por_tipo' => $this->resumen['por_tipo'] ?? [],
+            // Del libro, que no cambia: también en los cierres de antes
+            'lista_salidas' => self::listaSalidas((int) $this->desde_id, (int) $this->hasta_id, (int) $this->sucursal_id),
         ];
+    }
+
+    /**
+     * Los gastos y retiros de un cierre, uno por uno. Sin forma de pago van las correcciones de un día ya cerrado
+     * (App\Services\SalidasCaja::corregir): esa plata no es de este cierre.
+     */
+    private static function listaSalidas(int $desdeId, int $hastaId, ?int $sucursal): array
+    {
+        return SalidasCaja::lista(Movimiento::query()
+            ->deLaCaja($sucursal)
+            ->where('id', '>', $desdeId)
+            ->where('id', '<=', $hastaId)
+            ->whereNotNull('metodo'));
+    }
+
+    /** Cada gasto y retiro con su fecha, de dónde salió y cuánto; vacío si no hubo. */
+    public static function salidasHtml(array $c): HtmlString
+    {
+        $filas = array_map(fn (array $s): string => '<tr>'
+            . '<td style="padding:.25rem .5rem .25rem 0; vertical-align:top;">' . e(Movimiento::TIPOS[$s['tipo']] . ' · ' . $s['concepto'])
+            . '<div style="opacity:.7; font-size:.8rem;">' . e($s['fecha']->format('d/m') . ' · ' . (SalidasCaja::DE_DONDE[$s['de']] ?? '—')) . '</div></td>'
+            . '<td style="padding:.25rem 0; text-align:right; vertical-align:top; white-space:nowrap;">' . e(\App\Services\CajaAhora::bs($s['monto'])) . '</td>'
+            . '</tr>', $c['lista_salidas'] ?? []);
+
+        return new HtmlString($filas === [] ? '' : '<table style="width:100%; border-collapse:collapse; font-size:.92rem;">' . implode('', $filas) . '</table>');
     }
 
     /** Tabla de resumen para mostrar en pantalla. */
