@@ -99,6 +99,9 @@ class Package extends Model
         // «Devolver al remitente» (App\Services\DevolucionRemitente). Tampoco están en $fillable: los anota ese servicio
         'devuelto_at' => 'datetime',
         'devuelto_cobro' => 'decimal:2',
+        // «Enviado a otro lugar» (App\Services\EnvioAOtroLugar). Tampoco están en $fillable: los anota ese servicio
+        'enviado_el' => 'date',
+        'enviado_cobro' => 'decimal:2',
         // Cuándo llegó a la oficina donde se recoge, si viajó (App\Services\Traslados, que la anota)
         'llego_at' => 'datetime',
         // Si lo mandaron a otra sucursal cuando ya esperaba (Traslados::mandar): desde cuándo se cuenta su almacenaje, que

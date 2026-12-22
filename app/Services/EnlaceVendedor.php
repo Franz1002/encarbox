@@ -169,6 +169,11 @@ final class EnlaceVendedor
             return ['Se lo devolvimos', $cuando, 'entregado'];
         }
 
+        // Se despachó por flota a otro lugar (App\Services\EnvioAOtroLugar)
+        if (EnvioAOtroLugar::enviado($p)) {
+            return [EnvioAOtroLugar::etiqueta($p), EnvioAOtroLugar::resumen($p), 'entregado'];
+        }
+
         // Viaja a la sucursal donde se recoge (App\Services\Traslados; Franz eligió 4A)
         if ($p->enCamino()) {
             return [Traslados::enCaminoA($p), 'Le avisaremos a su cliente cuando llegue.', 'camino'];

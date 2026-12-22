@@ -83,6 +83,7 @@ final class ReporteVendedora
             'por_entregar' => $paquetes->whereIn('estado', ['pendiente', Package::EN_CAMINO])->count(),
             'vencidos' => $paquetes->where('estado', 'abandonado')->count(),
             'devueltos' => $paquetes->where('estado', 'devuelto')->count(),
+            'enviados' => $paquetes->where('estado', EnvioAOtroLugar::ESTADO)->count(),
             'en_oficina' => $entregados->count() - $aDomicilio,
             'a_domicilio' => $aDomicilio,
             'pagado' => round((float) $pagaron->sum(fn (Package $p): float => (float) $p->remitente_pago), 2),

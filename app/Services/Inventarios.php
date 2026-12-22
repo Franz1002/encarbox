@@ -302,6 +302,10 @@ final class Inventarios
             return [self::REVISAR, null, "figura devuelto al remitente{$cuando}. ¿Se marcó mal, o el talón está en otro paquete?"];
         }
 
+        if (EnvioAOtroLugar::enviado($paquete)) {
+            return [self::REVISAR, null, 'figura enviado a ' . ($paquete->enviado_a ?: 'otro lugar') . ($paquete->enviado_el ? ' el ' . Domicilio::fechaLegible($paquete->enviado_el) : '') . '. ¿Se marcó mal, o el talón está en otro paquete?'];
+        }
+
         // Viene de otra sucursal y nadie lo recibió todavía (App\Services\Traslados)
         if ($paquete->enCamino()) {
             return [self::REVISAR, null, 'figura en camino. Si ya llegó, recíbelo en Traslados: recién ahí se le avisa al cliente.'];
@@ -691,6 +695,7 @@ final class Inventarios
             $p->estado === 'entregado' => $donde . ' · se entregó después' . ($p->fecha_entrega ? ', el ' . Domicilio::fechaLegible($p->fecha_entrega) : ''),
             $p->estado === 'abandonado' => $donde . ' · después se dio por abandonado',
             $p->estado === 'devuelto' => $donde . ' · después se devolvió al remitente',
+            EnvioAOtroLugar::enviado($p) => $donde . ' · después se envió a ' . ($p->enviado_a ?: 'otro lugar'),
             default => $donde . $recibido,
         };
     }

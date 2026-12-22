@@ -82,7 +82,7 @@ class ResumenVendedorTest extends TestCase
             'por_entregar' => 1,
             'vencidos' => 1,
             // Los devueltos al remitente (28 de noviembre, App\Services\DevolucionRemitente): ese mes, ninguno
-            'devueltos' => 0,
+            'devueltos' => 0, 'enviados' => 0,
             'pagados' => 2,
             'pagado' => 6.0,
         ], $octubre);

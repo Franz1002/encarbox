@@ -25,6 +25,7 @@
         'Entregados a domicilio' => $r['a_domicilio'],
         'Pasaron el plazo de custodia' => $r['vencidos'],
         'Se los devolvimos' => $r['devueltos'],
+        'Enviados a otro lugar' => $r['enviados'],
         'Almacenaje que pagó al dejarlos' => $r['pagado'] > 0 ? CobroDomicilio::bs($r['pagado']) . ' (' . $paquetes($r['pagados']) . ')' : null,
     ]);
 @endphp

@@ -22,6 +22,7 @@ use App\Support\CasillerosDelRegistro;
 use App\Support\OpcionesRegistro;
 use App\Services\DevolucionesVendedora;
 use App\Services\RecojosGrandes;
+use App\Services\EnvioAOtroLugar;
 use App\Services\Sucursales;
 use App\Services\Traslados;
 use App\Models\RecojoGrande;
@@ -333,8 +334,23 @@ class CreatePackage extends CreateRecord
                 $pagaRemitente = (bool) ($datosPaquete['pago_remitente'] ?? false);
                 unset($datosPaquete['pago_remitente']);
 
-                if ($pagaRemitente && ! is_string($metodoPago)) {
+                if ($pagaRemitente && empty($datosPaquete['se_envia']) && ! is_string($metodoPago)) {
                     throw ValidationException::withMessages(['data.pago_remitente_metodo' => 'Elige cómo pagó el remitente.']);
+                }
+
+                // Tampoco: «Se envía a otro lugar» y sus datos (App\Services\EnvioAOtroLugar). Sin costo, casillero ni pago
+                $envio = ! $this->esDevolucion && ! empty($datosPaquete['se_envia']) ? [
+                    'a' => $datosPaquete['enviado_a'] ?? null,
+                    'con' => $datosPaquete['enviado_con'] ?? null,
+                    'guia' => $datosPaquete['enviado_guia'] ?? null,
+                    'el' => $datosPaquete['enviado_el'] ?? null,
+                ] : null;
+                unset($datosPaquete['se_envia'], $datosPaquete['enviado_a'], $datosPaquete['enviado_con'], $datosPaquete['enviado_guia'], $datosPaquete['enviado_el']);
+
+                if ($envio !== null) {
+                    $pagaRemitente = false;
+                    unset($datosPaquete['destino_id'], $datosPaquete['ubicacion']);
+                    $datosPaquete['costo_almacenaje'] = 0;
                 }
 
                 // Tampoco: «¿Dónde lo recoge?». Si es en otra sucursal, ya es de allá y queda en camino (App\Services\Traslados)
@@ -351,6 +367,14 @@ class CreatePackage extends CreateRecord
 
                 if ($this->esDevolucion) {
                     $paquete->forceFill(['devolucion_vendedora' => true])->save();
+                }
+
+                if ($envio !== null) {
+                    try {
+                        EnvioAOtroLugar::alRegistrar($paquete, auth()->user(), $envio);
+                    } catch (\InvalidArgumentException $e) {
+                        throw ValidationException::withMessages(['data.paquetes.' . ($claves[$orden] ?? $orden) . '.enviado_a' => $e->getMessage()]);
+                    }
                 }
 
                 if (!$primero) {
@@ -969,9 +993,10 @@ class CreatePackage extends CreateRecord
 
         $paquetes = $this->paquetesRegistrados()
             ->with('sucursal:id,nombre')
-            ->get(['destinatario_nombre', 'ubicacion', 'remitente_pago', 'remitente_pago_metodo', 'estado', 'sucursal_id']);
+            ->get(['destinatario_nombre', 'ubicacion', 'remitente_pago', 'remitente_pago_metodo', 'estado', 'sucursal_id', 'enviado_a']);
         $partes = [];
-        [$viajan, $seQuedan] = $paquetes->partition(fn (Package $p): bool => $p->enCamino());
+        [$seEnvian, $deAqui] = $paquetes->partition(fn (Package $p): bool => EnvioAOtroLugar::enviado($p));
+        [$viajan, $seQuedan] = $deAqui->partition(fn (Package $p): bool => $p->enCamino());
 
         if ($this->repartido && $seQuedan->isNotEmpty()) {
             $texto = Casilleros::dondeGuardarlos($seQuedan->map(fn (Package $p): array => [
@@ -994,6 +1019,13 @@ class CreatePackage extends CreateRecord
             $partes[] = ($suyos->count() === 1 ? 'Viaja' : 'Viajan') . " a {$sucursal}: "
                 . Casilleros::enLista($suyos->map(fn (Package $p): string => (string) strtok((string) $p->destinatario_nombre, ' '))->unique()->all())
                 . '. No ' . ($suyos->count() === 1 ? 'lo guardes' : 'los guardes') . ' aquí: el aviso sale cuando ' . ($suyos->count() === 1 ? 'llegue' : 'lleguen') . '.';
+        }
+
+        // Los que se despachan por flota (App\Services\EnvioAOtroLugar)
+        foreach ($seEnvian->groupBy('enviado_a') as $lugar => $suyos) {
+            $partes[] = ($suyos->count() === 1 ? 'Se envía' : 'Se envían') . " a {$lugar}: "
+                . Casilleros::enLista($suyos->map(fn (Package $p): string => (string) strtok((string) $p->destinatario_nombre, ' '))->unique()->all())
+                . '. No se le avisa al destinatario.';
         }
 
         // Lo que pagó el remitente, que ya está en la caja

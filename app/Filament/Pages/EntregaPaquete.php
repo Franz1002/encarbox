@@ -407,11 +407,12 @@ class EntregaPaquete extends Page
         $this->cobroConfirmado = false;
     }
 
-    /** Por qué ya no se entrega: se devolvió al remitente o se dio por abandonado. Null si todavía espera (o viaja). */
+    /** Por qué ya no se entrega: se devolvió al remitente, se envió a otro lugar o se dio por abandonado. Null si todavía espera (o viaja). */
     private static function yaNoEspera(Package $paquete): ?string
     {
         return match ($paquete->estado) {
             'devuelto' => 'Este paquete se devolvió al remitente: ya no se entrega.',
+            'enviado' => \App\Services\EnvioAOtroLugar::resumen($paquete) . ' Ya no está en la oficina.',
             'abandonado' => 'Este paquete se dio por abandonado. Si vinieron por él, un administrador lo vuelve a «Pendiente» en Editar.',
             default => null,
         };

@@ -113,8 +113,8 @@
                             Pendiente
                         </span>
                     @else
-                        <x-filament::badge :color="match ($paquete->estado) { 'entregado' => 'success', 'devuelto' => 'gray', 'en_camino' => 'info', default => 'danger' }" size="lg">
-                            {{ match (true) { $paquete->estado === 'devuelto' => 'Devuelto al remitente', $paquete->enCamino() => \App\Services\Traslados::enCaminoA($paquete), default => ucfirst($paquete->estado) } }}
+                        <x-filament::badge :color="match ($paquete->estado) { 'entregado' => 'success', 'devuelto', 'enviado' => 'gray', 'en_camino' => 'info', default => 'danger' }" size="lg">
+                            {{ match (true) { $paquete->estado === 'devuelto' => 'Devuelto al remitente', $paquete->estado === 'enviado' => \App\Services\EnvioAOtroLugar::etiqueta($paquete), $paquete->enCamino() => \App\Services\Traslados::enCaminoA($paquete), default => ucfirst($paquete->estado) } }}
                         </x-filament::badge>
                     @endif
                 </div>
@@ -532,6 +532,20 @@
                         <div class="eb-row">
                             <span class="text-gray-500">Por qué</span>
                             <span class="font-medium text-right">{{ $paquete->devuelto_motivo ?? '—' }}</span>
+                        </div>
+                    </div>
+
+                @elseif ($paquete->estado === 'enviado')
+
+                    {{-- Se despachó por flota (App\Services\EnvioAOtroLugar): a dónde y con quién, para decírselo a quien vino --}}
+                    <div class="border-t eb-borde pt-1">
+                        <div class="eb-row">
+                            <span class="text-gray-500">Ya no está aquí</span>
+                            <span class="font-medium text-right">{{ \App\Services\EnvioAOtroLugar::resumen($paquete) }}</span>
+                        </div>
+                        <div class="eb-row">
+                            <span class="text-gray-500">Lo envió</span>
+                            <span class="font-medium text-right">{{ $paquete->entregadoPor?->name ?? '—' }}</span>
                         </div>
                     </div>
 

@@ -97,8 +97,9 @@ class VistaPaquetes
                 ->where('domicilio', true)
                 ->where('domicilio_estado', 'en_ruta'),
 
-            // Con los devueltos al remitente (App\Services\DevolucionRemitente), que llevan su marca
-            self::ENTREGADOS => $consulta->whereIn('estado', ['entregado', 'devuelto']),
+            // Con los devueltos al remitente (App\Services\DevolucionRemitente) y los enviados a otro lugar
+            // (App\Services\EnvioAOtroLugar), que llevan su marca
+            self::ENTREGADOS => $consulta->whereIn('estado', ['entregado', 'devuelto', 'enviado']),
 
             default => $consulta,
         };
@@ -148,6 +149,10 @@ class VistaPaquetes
 
         if ($paquete->estado === 'devuelto') {
             return ['Devuelto', 'gray', 'heroicon-m-arrow-uturn-left'];
+        }
+
+        if (\App\Services\EnvioAOtroLugar::enviado($paquete)) {
+            return [\App\Services\EnvioAOtroLugar::etiqueta($paquete), 'gray', 'heroicon-m-paper-airplane'];
         }
 
         // Viaja entre oficinas (App\Services\Traslados): no es el «En ruta» del repartidor
