@@ -20,13 +20,16 @@ class HojaRecojoTest extends TestCase
     {
         $html = view('pdf.hoja-recojo', HojaRecojoController::datos())->render();
 
-        foreach (['ORIGINAL', 'COPIA', 'Para Encarbox', 'Para la vendedora'] as $una) {
+        foreach (['ORIGINAL', 'COPIA', 'Para Encarbox', 'Para quien entrega'] as $una) {
             $this->assertSame(1, substr_count($html, ">{$una}<"), $una);
         }
 
-        foreach (['>CONSTANCIA DE RECOJO<', '>Fecha<', '>Vendedora<', 'class="total"', '>Firma de la vendedora<', '>Nombre y firma, Encarbox<'] as $dos) {
+        foreach (['>CONSTANCIA DE RECOJO<', '>Fecha<', '>Nombre o tienda<', 'class="total"', '>Nombre y firma<', '>Nombre y firma, Encarbox<'] as $dos) {
             $this->assertSame(2, substr_count($html, $dos), $dos);
         }
+
+        // También se les recoge a vendedores y a tiendas
+        $this->assertStringNotContainsStringIgnoringCase('vendedora', $html);
     }
 
     public function test_sale_en_una_carta_acostada_para_quienes_registran(): void

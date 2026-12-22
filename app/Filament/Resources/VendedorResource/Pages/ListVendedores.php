@@ -31,7 +31,7 @@ class ListVendedores extends ListRecords
                 ->label('Hoja de recojo')
                 ->icon('heroicon-o-clipboard-document-check')
                 ->color('gray')
-                ->tooltip('En blanco, en carta acostada: el original para la oficina y la copia para la vendedora. Cuántas, en «Copias» al imprimir.')
+                ->tooltip('En blanco, en carta acostada: el original para la oficina y la copia para quien entrega. Cuántas, en «Copias» al imprimir.')
                 ->visible(fn (): bool => Permisos::puede(Permisos::REGISTRAR))
                 ->url(route('filament.admin.vendedores.hoja-recojo'), shouldOpenInNewTab: true),
 

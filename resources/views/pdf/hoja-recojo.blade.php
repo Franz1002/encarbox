@@ -1,7 +1,8 @@
 {{-- La hoja de recojo en blanco (HojaRecojoController, 22 de diciembre, a pedido de Franz): carta acostada, partida en dos
-     mitades iguales por la línea del medio. El original, para la oficina, y la copia, para la vendedora; las dos con las
+     mitades iguales por la línea del medio. El original, para la oficina, y la copia, para quien entrega; las dos con las
      dos firmas, para que sirvan de constancia. Cada cosa va en su lugar exacto, en mm (position: absolute), como en las
-     etiquetas. Sin fondos de color: en la impresora de tinta no salen bien --}}
+     etiquetas. Sin fondos de color: en la impresora de tinta no salen bien. No dice «vendedora»: también se les recoge a
+     vendedores y a tiendas (Franz eligió «Nombre o tienda») --}}
 @php
     $ancho = \App\Http\Controllers\HojaRecojoController::ANCHO;
     $alto = \App\Http\Controllers\HojaRecojoController::ALTO;
@@ -12,7 +13,7 @@
     $firma = ($util - 10) / 2;
     $partes = [
         ['izquierda' => 12, 'cual' => 'ORIGINAL', 'para' => 'Para Encarbox'],
-        ['izquierda' => $mitad + 12, 'cual' => 'COPIA', 'para' => 'Para la vendedora'],
+        ['izquierda' => $mitad + 12, 'cual' => 'COPIA', 'para' => 'Para quien entrega'],
     ];
 @endphp
 <!DOCTYPE html>
@@ -52,20 +53,20 @@
             <div class="titulo" style="left: 0; top: 37mm; width: {{ $mm($util) }};">CONSTANCIA DE RECOJO</div>
 
             <div class="dato" style="left: 0; top: 55mm;">Fecha</div>
-            <div class="linea" style="left: 30mm; top: 59.5mm; width: 55mm;"></div>
+            <div class="linea" style="left: 42mm; top: 59.5mm; width: 55mm;"></div>
 
-            <div class="dato" style="left: 0; top: 72mm;">Vendedora</div>
-            <div class="linea" style="left: 30mm; top: 76.5mm; width: {{ $mm($util - 30) }};"></div>
+            <div class="dato" style="left: 0; top: 72mm;">Nombre o tienda</div>
+            <div class="linea" style="left: 42mm; top: 76.5mm; width: {{ $mm($util - 42) }};"></div>
 
             <div class="dato" style="left: 0; top: 94mm;">Total de</div>
             <div class="dato" style="left: 0; top: 99.5mm;">paquetes</div>
-            <div class="total" style="left: 30mm; top: 87mm; width: 55mm; height: 22mm;"></div>
+            <div class="total" style="left: 42mm; top: 87mm; width: 55mm; height: 22mm;"></div>
 
-            <div class="texto" style="left: 0; top: 121mm; width: {{ $mm($util) }};">Encarbox recogió de la vendedora el total de paquetes escrito arriba. Los dos lo contaron y están de acuerdo.</div>
+            <div class="texto" style="left: 0; top: 121mm; width: {{ $mm($util) }};">Encarbox recogió el total de paquetes escrito arriba. Las dos partes lo contaron y están de acuerdo.</div>
 
             <div class="linea" style="left: 0; top: 167mm; width: {{ $mm($firma) }};"></div>
             <div class="bajo" style="left: 0; top: 169.5mm; width: {{ $mm($firma) }};">Entregó</div>
-            <div class="bajo2" style="left: 0; top: 174mm; width: {{ $mm($firma) }};">Firma de la vendedora</div>
+            <div class="bajo2" style="left: 0; top: 174mm; width: {{ $mm($firma) }};">Nombre y firma</div>
 
             <div class="linea" style="left: {{ $mm($firma + 10) }}; top: 167mm; width: {{ $mm($firma) }};"></div>
             <div class="bajo" style="left: {{ $mm($firma + 10) }}; top: 169.5mm; width: {{ $mm($firma) }};">Recogió</div>
