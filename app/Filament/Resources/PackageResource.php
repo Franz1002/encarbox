@@ -527,7 +527,9 @@ class PackageResource extends Resource
 
         Notification::make()
             ->title('No se pudo enviar el aviso')
-            ->body(e($envio['motivo'] . ' Puedes escribirle a mano desde el WhatsApp de la oficina.'))
+            ->body(e($envio['motivo'] . (WhatsappBaja::estaDeBaja($paquete->destinatario_telefono)
+                ? ' Un administrador lo quita en WhatsApp → «No quieren avisos».'
+                : ' Puedes escribirle a mano desde el WhatsApp de la oficina.')))
             ->warning()
             ->persistent()
             ->send();
