@@ -2337,3 +2337,83 @@ html:not(.js) .solo-js {
     font-size: 0.95rem;
     overflow-wrap: anywhere;
 }
+
+/* ---------- Mis clientes, al anotar un pedido (public/js/vendedor-clientes.js, 22 de diciembre) ---------- */
+
+.ven-ped-clientes {
+    display: inline-flex;
+    grid-column: 1 / -1;
+    align-items: center;
+    justify-content: center;
+    justify-self: start;
+    gap: 9px;
+    min-height: 46px;
+    padding: 8px 18px;
+    border: 2px solid var(--verde-tinta);
+    border-radius: 999px;
+    background: var(--blanco);
+    color: var(--verde-tinta);
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.ven-ped-clientes:hover {
+    background: #e4faf2;
+}
+
+.ven-ped-clientes .icono {
+    width: 20px;
+    height: 20px;
+}
+
+.ven-clientes .ven-buscar {
+    margin-bottom: 12px;
+}
+
+.ven-clientes__lista {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.ven-cliente {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 12px;
+    width: 100%;
+    padding: 12px 6px;
+    border: 0;
+    border-bottom: 1px solid var(--linea);
+    background: none;
+    color: var(--tinta);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.ven-cliente:hover {
+    background: var(--papel);
+}
+
+.ven-cliente__nombre {
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.ven-cliente__celular {
+    font-variant-numeric: tabular-nums;
+}
+
+.ven-cliente__detalle {
+    grid-column: 1 / -1;
+    color: var(--tinta-2);
+    font-size: 0.9rem;
+}
+
+@media (max-width: 640px) {
+    .ven-ped-clientes {
+        justify-self: stretch;
+    }
+}

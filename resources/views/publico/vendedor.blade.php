@@ -134,6 +134,7 @@
         <script src="{{ $v('js/recojo-vendedor.js') }}" defer></script>
         <script src="{{ $v('js/vendedor-pagina.js') }}" defer></script>
         <script src="{{ $v('js/vendedor-paquete.js') }}" defer></script>
+        <script src="{{ $v('js/vendedor-clientes.js') }}" defer></script>
         <script src="{{ $v('js/vendedor-instalar.js') }}" defer></script>
     @endpush
 @endif
@@ -217,6 +218,22 @@
         <button type="button" class="ven-avisos__cerrar" data-paquete-cerrar aria-label="Cerrar">&times;</button>
         <div data-paquete-contenido></div>
     </dialog>
+
+    @if ($hayClientes)
+        <dialog class="ven-avisos ven-clientes" data-clientes-ventana aria-labelledby="ven-clientes-titulo">
+            <div class="ven-avisos__cabeza">
+                <h2 class="ven-avisos__titulo" id="ven-clientes-titulo">Mis clientes</h2>
+                <button type="button" class="ven-avisos__cerrar" data-clientes-cerrar aria-label="Cerrar">&times;</button>
+            </div>
+            <label class="ven-buscar">
+                @include('publico.parciales.icono', ['nombre' => 'buscar'])
+                <span class="solo-lectores">Buscar un cliente</span>
+                <input type="search" placeholder="Nombre o celular" autocomplete="off" enterkeyhint="search" data-clientes-buscar>
+            </label>
+            <p class="ven-avisos__nota" data-clientes-mensaje role="status" hidden></p>
+            <ul class="ven-clientes__lista" data-clientes-lista></ul>
+        </dialog>
+    @endif
 
     <div class="ven-paneles" data-paneles>
         {{-- Mis paquetes: con filtros y un buscador; sin JavaScript, las dos listas enteras --}}
@@ -350,6 +367,14 @@
                     <form id="ped-uno" role="tabpanel" aria-labelledby="ped-tab-uno" class="ven-ped-uno" method="post"
                         action="{{ route('vendedor.pedidos.agregar', ['enlace' => $enlace]) }}" novalidate data-panel="uno">
                         @csrf
+                        {{-- A quienes ya les envió (App\Services\ClientesDelVendedor): llena el nombre y el celular. Los celulares
+                             no van en la página: se piden al tocarlo (public/js/vendedor-clientes.js) --}}
+                        @if ($hayClientes)
+                            <button type="button" class="ven-ped-clientes solo-js" data-elegir-cliente="{{ route('vendedor.pedidos.clientes', ['enlace' => $enlace]) }}" aria-haspopup="dialog">
+                                @include('publico.parciales.icono', ['nombre' => 'lista'])
+                                Elegir de mis clientes
+                            </button>
+                        @endif
                         <div class="ven-ped-campo">
                             <label for="ped-nombre">Nombre del destinatario</label>
                             <input id="ped-nombre" name="nombre" type="text" maxlength="120" autocomplete="off" autocapitalize="words" enterkeyhint="next"

@@ -160,6 +160,8 @@ Route::get('/celular/paises', function () {
 $enlaceVendedor = ['enlace' => '[A-Za-z0-9]{20}', 'pedido' => '[0-9]+'];
 Route::controller(\App\Http\Controllers\PedidosVendedorController::class)->prefix('/v/{enlace}/pedidos')->group(function () use ($enlaceVendedor) {
     Route::get('/plantilla', 'plantilla')->where($enlaceVendedor)->middleware('throttle:10,1,pedidos-plantilla')->name('vendedor.pedidos.plantilla');
+    // Lleva los celulares de sus clientes: con un límite más corto
+    Route::get('/clientes', 'clientes')->where($enlaceVendedor)->middleware('throttle:15,1,pedidos-clientes')->name('vendedor.pedidos.clientes');
     Route::post('/excel', 'excel')->where($enlaceVendedor)->middleware('throttle:10,1,pedidos-excel')->name('vendedor.pedidos.excel');
 
     Route::middleware('throttle:60,1,pedidos')->group(function () use ($enlaceVendedor) {
