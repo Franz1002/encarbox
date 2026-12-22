@@ -9,6 +9,7 @@ use App\Models\Calificacion;
 use App\Models\Incidencia;
 use App\Models\Movimiento;
 use App\Models\Package;
+use App\Filament\Resources\WhatsappBajaResource;
 use App\Models\WhatsappBaja;
 use App\Support\DireccionAnterior;
 use App\Support\Domicilio;
@@ -119,6 +120,8 @@ class FichaCliente extends Page
             'incidencias' => $codigos->isEmpty() ? collect() : Incidencia::query()->whereIn('codigo', $codigos)->latest('id')->limit(10)->get(),
             'calificaciones' => $codigos->isEmpty() ? collect() : Calificacion::query()->whereIn('codigo', $codigos)->latest('id')->limit(10)->get(),
             'baja' => $telefono !== null && WhatsappBaja::query()->where('telefono', WhatsappBaja::normalizar($telefono))->exists(),
+            // Donde se le quita (solo administradores)
+            'bajaUrl' => WhatsappBajaResource::canViewAny() ? WhatsappBajaResource::getUrl('index', ['tableSearch' => WhatsappBaja::normalizar($telefono)]) : null,
             'conversacion' => $telefono !== null && Permisos::puede(Permisos::CONVERSACIONES)
                 ? Conversaciones::getUrl(['tel' => ltrim($telefono, '+')])
                 : null,

@@ -332,6 +332,7 @@ Franz aprobó guardar los dos un año y qué anota la bitácora (mira "Lo que ya
 - **Arreglos de la revisión general, 22 de diciembre** (Franz pidió revisar todos los módulos y eligió empezar por las fallas). Un paquete que otra persona devolvió o dio por abandonado con la pantalla abierta ya no se entrega ni se cobra (`EntregaPaqueteTest`); «Corregir» un gasto o un retiro mal anotado (mira "Caja ahora", `CorregirSalidaTest`); los celulares de los paquetes, con índice; y se borró el WhatsApp viejo de la V1.
 - **Resultado del mes, 22 de diciembre**. Reportes → «Resultado del mes»: lo que entró menos los gastos, por mes y por sucursal. Franz eligió los retiros aparte (1A), solo administradores (2A) y el WhatsApp aparte y sin restar, porque lo paga un socio. Sin migraciones. Mira "Resultado del mes". `ResultadoDelMesTest`.
 - **Gastos y retiros, más básico, 22 de diciembre**. Franz: solo la plata que sale de la caja o del QR, sin sueldos, y que se note al cerrar. Se quitó la categoría de los gastos; la ventana de cerrar, el detalle del cierre y su ticket traen cada gasto y retiro (también los del QR, que no salían); y el Resultado del mes dice «Queda» en vez de «Ganancia». `CorregirSalidaTest`.
+- **«No quieren avisos», 22 de diciembre**. WhatsApp → «No quieren avisos»: quienes tocaron «No deseo avisos», con «Volver a avisarle» (tiene otro paquete o lo marcó por error) y el envío del aviso en el mismo paso. Solo administradores, con la bitácora. Sin migraciones. Mira "WhatsApp". `BajasWhatsappTest`.
 
 ## Preguntas abiertas
 

@@ -18,7 +18,7 @@
                 <div class="eb-fc__quien">
                     <h2 class="eb-fc__nombre">{{ $nombre }}</h2>
                     <p class="eb-fc__celular">{{ $celular }}
-                        @if ($baja)<span class="eb-fc__marca eb-fc__marca--mal">Pidió no recibir avisos por WhatsApp</span>@endif
+                        @if ($baja)<span class="eb-fc__marca eb-fc__marca--mal">Pidió no recibir avisos por WhatsApp</span>@if ($bajaUrl) <a class="eb-fc__enlace" href="{{ $bajaUrl }}">Quitarlo</a>@endif @endif
                     </p>
                     @if ($nombres->count() > 1)
                         <p class="eb-fc__otros">También registrado como: {{ $nombres->slice(1)->implode(', ') }}</p>

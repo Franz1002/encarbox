@@ -28,7 +28,7 @@ class SimularCliente extends Page
     protected static ?string $navigationLabel = 'Simular cliente';
     protected static ?string $navigationGroup = 'WhatsApp';
 
-    protected static ?int $navigationSort = 3;
+    protected static ?int $navigationSort = 4;
 
     protected static ?string $title = 'Hacer de cliente (demo)';
 
