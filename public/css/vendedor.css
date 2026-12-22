@@ -2523,3 +2523,34 @@ html:not(.js) .solo-js {
 .ven-pide__error {
     color: #b42318;
 }
+
+/* Sus clientes que coinciden, debajo del nombre que está escribiendo */
+.ven-ped-campo:has(> .ven-sugeridos) {
+    position: relative;
+}
+
+.ven-sugeridos {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    z-index: 20;
+    width: max(100%, 280px);
+    max-width: calc(100vw - 48px);
+    max-height: 19rem;
+    margin: 4px 0 0;
+    padding: 4px 10px;
+    overflow-y: auto;
+    border: 1px solid #b9c6e6;
+    border-radius: 14px;
+    background: var(--blanco);
+    box-shadow: 0 16px 36px rgba(0, 17, 71, 0.2);
+    list-style: none;
+}
+
+.ven-sugeridos .ven-cliente:last-child {
+    border-bottom: 0;
+}
+
+.ven-cliente--marcado {
+    background: var(--papel);
+}

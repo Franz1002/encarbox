@@ -6,6 +6,7 @@ use App\Models\Package;
 use App\Models\Vendedor;
 use App\Support\Telefono;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 
 /**
  * «Mis clientes» en la página del vendedor (22 de diciembre, la tercera de las mejoras que eligió Franz): a quienes ya les
@@ -27,7 +28,7 @@ final class ClientesDelVendedor
     }
 
     /**
-     * El último a quien le envió, primero.
+     * Por orden alfabético (Franz, 22 de diciembre). Con dos del mismo nombre, el celular y el detalle dicen cuál es cuál.
      *
      * @return array<int, array{nombre: string, celular: string, detalle: string}>
      */
@@ -50,6 +51,7 @@ final class ClientesDelVendedor
                 'detalle' => ((int) $c->cuantos === 1 ? '1 paquete, el ' : $c->cuantos . ' paquetes, el último el ')
                     . EnlaceVendedor::fecha(Carbon::parse($ultimos[$c->ultimo]->created_at)),
             ])
+            ->sortBy(fn (array $c): string => Str::lower(Str::ascii($c['nombre'])) . ' ' . $c['celular'], SORT_NATURAL)
             ->values()
             ->all();
     }
