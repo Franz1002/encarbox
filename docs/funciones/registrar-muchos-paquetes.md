@@ -14,6 +14,15 @@ Desde el 25 de noviembre, a pedido de Franz: el día antes había registrado 35 
 
 Desde el 5 de diciembre, a pedido de Franz: debajo de la tarifa de cada paquete, en Registrar y en Editar, los botones Bs 2 · Bs 3 · Bs 5 · Bs 7 (`encarbox.tarifas_rapidas`, `PackageResource::tarifasRapidas`). Bs 2 es para los paquetes más chicos y ocupa un lugar del casillero, como Bs 3. Un toque escribe el precio en el campo y sale de él (`window.EncarboxTarifaRapida`, en `public/js/registro.js`), así el casillero y lo que paga el remitente se ponen al día como si se hubiera tecleado. Se puede seguir escribiendo otro precio. Solo en el sistema: el sitio web sigue con sus precios (`sitio.tarifas`). Lo prueba `TarifasRapidasTest`.
 
+## El destinatario con sugerencias y «Varios» de un toque
+
+Desde el 22 de diciembre, a pedido de Franz, para registrar más rápido:
+
+- **El destinatario**: al escribir su nombre (o 3 cifras o más de su celular), debajo salen los clientes que ya recibieron algo: primero los de ese remitente y después los de otros, con «De otro remitente». Cada uno va con su celular y la fecha del último, porque puede haber dos con el mismo nombre: nunca se llena solo, se elige. Al elegir se llenan los dos campos y el cursor pasa a la descripción. `DestinatariosController`, con el mismo motor del remitente (`public/js/registro.js`: `data-eb-de` es el campo del remitente y `data-eb-sigue`, a dónde pasa el cursor). En una devolución a la vendedora siguen saliendo vendedoras. Solo para quienes registran.
+- **La descripción**: «Varios», «Artículos del hogar», «Electrónicos» y «Accesorios», debajo del campo, en Registrar y en Editar (`encarbox.descripciones_rapidas`, `PackageResource::descripcionesRapidas`). Reemplaza lo escrito; si termina en «;», se suma como otro bulto («Camisa; Accesorios»). Trampa: el botón lleva `x-on:mousedown.prevent`; sin eso, al tocarlo el campo pierde el foco, se corrige solo y se borra el «;».
+- En «Escribir», desde el celular, dejar vacío «Qué es» ya pone «Varios».
+- `DestinatarioBuscadorTest`.
+
 ## El remitente con sugerencias
 
 Desde el 5 de diciembre, a pedido de Franz: al escribir el nombre del remitente en Registrar (y en Editar), desde dos letras aparecen debajo los vendedores que coinciden, por el nombre o por 3 cifras o más del celular («sti» → «Stiven Store · 70001234»), primero los que empiezan con lo escrito. Con el mouse, o con las flechas y Enter, se elige uno: se escriben su nombre y su celular, y como el celular «sale» del campo, aparece «Traer sus pedidos anotados» si tiene. Escape la cierra. Lo que no está en la lista se escribe igual, a mano. Lo lleva `RemitentesController` (ruta `filament.admin.registro.remitentes`, solo `Permisos::REGISTRAR`, como mucho 8, 120 por minuto) y el bloque «sugerencias» de `public/js/registro.js` (la lista va en `<body>`, fuera de lo que Livewire vuelve a dibujar). Lo prueba `RemitenteBuscadorTest`.
