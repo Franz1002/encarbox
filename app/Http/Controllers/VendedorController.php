@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Acceso;
 use App\Models\Vendedor;
+use App\Services\ClientesDelVendedor;
 use App\Services\EnlaceVendedor;
 use App\Services\LogoVendedor;
 use App\Services\PaqueteDelVendedor;
@@ -64,6 +65,7 @@ class VendedorController extends Controller
             'paquetesDelMes' => $delMes,
             // Arriba, lo que anota antes de traerlo (App\Services\PedidosVendedor)
             'pedidos' => PedidosVendedor::delVendedor($vendedor),
+            'hayClientes' => ClientesDelVendedor::hay($vendedor),
             // Pedir que pasen por sus pedidos, o cómo va el que pidió (App\Services\PedirRecojo)
             'recojo' => PedirRecojo::paraSuPagina($vendedor),
             'diasRecojo' => PedirRecojo::dias(),

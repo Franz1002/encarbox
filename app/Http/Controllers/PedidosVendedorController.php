@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Vendedor;
+use App\Services\ClientesDelVendedor;
 use App\Services\PedidosVendedor;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -38,6 +39,13 @@ class PedidosVendedorController extends Controller
             'pedido' => PedidosVendedor::paraLaPagina($pedido),
             'cuantos' => PedidosVendedor::cuantos($vendedor),
         ], 201);
+    }
+
+    /** «Elegir de mis clientes»: a quienes ya les envió, con su celular. Se pide recién al tocarlo. */
+    public function clientes(string $enlace): JsonResponse
+    {
+        return response()->json(['clientes' => ClientesDelVendedor::lista($this->vendedor($enlace))])
+            ->withHeaders(['Cache-Control' => 'no-store, private', 'X-Robots-Tag' => 'noindex, nofollow']);
     }
 
     /** «Pegar una lista»: se guarda lo que está bien y lo demás vuelve al cuadro, con lo que le falta. */

@@ -87,6 +87,7 @@
 - `app/Filament/Pages/Inventario.php` (Casilleros → Inventario), `app/Services/Inventarios.php`, `app/Models/Inventario.php` e `InventarioLectura.php`, `resources/views/filament/pages/inventario.blade.php` y `public/css/inventario.css`: el inventario de la oficina con el escáner. Mira "Inventario de la oficina".
 - `app/Services/SalidasCaja.php` (columnas `movimientos.categoria` y `comprobante`) y `app/Http/Controllers/SalidaComprobanteController.php`: los gastos y retiros de la caja y la foto del recibo. La caja de cada sucursal: `Movimiento` y `CierreCaja` (`sucursal_id`, `deLaCaja`). El Excel del contador: `app/Exports/InformeContador.php` con `app/Services/InformeCaja.php`. Mira "Caja ahora".
 - `app/Services/PaqueteDelVendedor.php` y `public/js/vendedor-paquete.js`: tocar un paquete en la página del vendedor. Mira "Vendedores y su enlace".
+- `app/Services/ClientesDelVendedor.php` y `public/js/vendedor-clientes.js`: «Elegir de mis clientes», al anotar un pedido. Mira "Pedidos del vendedor".
 - `app/Services/BajasWhatsapp.php` y `app/Filament/Resources/WhatsappBajaResource.php`: WhatsApp → «No quieren avisos», para volver a avisarle a quien lo quitó. Mira "WhatsApp".
 - `app/Services/ResultadoDelMes.php` y `app/Filament/Pages/ResultadoMes.php`: Reportes → «Resultado del mes», lo que entró y lo que salió de la caja y del QR. Mira "Resultado del mes".
 - `app/Services/Traslados.php` y `app/Filament/Pages/Traslados.php`: los paquetes que se dejan en una sucursal y se recogen en otra. Mira "Traslados".
