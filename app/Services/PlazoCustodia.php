@@ -58,8 +58,8 @@ final class PlazoCustodia
             ->where('domicilio', false)
             // Una devolución a la vendedora tiene su propio aviso (App\Services\DevolucionesVendedora)
             ->where('devolucion_vendedora', false)
-            // Desde que llegó, si viajó desde otra sucursal (Package::enOficinaDesde)
-            ->enOficinaDesdeAntesDe(self::limite());
+            // Como el almacenaje: también lo que esperó en otra sucursal antes de que lo mandaran (Package::almacenajeDesde)
+            ->almacenajeDesdeAntesDe(self::limite());
     }
 
     /** Los que cumplieron el plazo y todavía no se le avisaron al remitente. */
@@ -129,7 +129,7 @@ final class PlazoCustodia
         $dias = self::dias();
 
         $lineas = $paquetes->map(fn (Package $p): string => '• ' . NombreYApellido::de((string) $p->destinatario_nombre)
-            . ' · ' . $p->codigo . ' · desde el ' . self::fecha($p->enOficinaDesde()))->implode("\n");
+            . ' · ' . $p->codigo . ' · desde el ' . self::fecha($p->almacenajeDesde()))->implode("\n");
 
         return 'Hola' . ($nombre !== '' && $nombre !== 'Sin nombre' ? ", {$nombre}" : '') . '. Le escribimos de Encarbox. '
             . ($uno
@@ -240,7 +240,7 @@ final class PlazoCustodia
         Bitacora::anotar('paquetes', 'Dio por abandonado el paquete ' . $paquete->codigo, $paquete, [
             Bitacora::dato('Destinatario', $paquete->destinatario_nombre),
             Bitacora::dato('Remitente', trim($paquete->remitente_nombre . ' · ' . Telefono::corto($paquete->remitente_telefono), ' ·')),
-            Bitacora::dato('Recibido', self::fecha($paquete->enOficinaDesde())),
+            Bitacora::dato('Recibido', self::fecha($paquete->almacenajeDesde())),
             Bitacora::dato('Aviso al remitente', self::fecha(Carbon::parse($paquete->aviso_vendedor_at))),
             Bitacora::dato('Casillero', $paquete->ubicacion),
         ]);

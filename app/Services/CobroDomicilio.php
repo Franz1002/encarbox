@@ -97,7 +97,7 @@ class CobroDomicilio
     public static function almacenajeAl(Package $p, CarbonInterface $fecha): float
     {
         // La misma regla que al retirar en la oficina (también la tarifa sola del paro: Package::periodosEntre)
-        return round(Package::periodosEntre($p->enOficinaDesde(), $fecha) * (float) $p->costo_almacenaje, 2);
+        return round(Package::periodosEntre($p->almacenajeDesde(), $fecha) * (float) $p->costo_almacenaje, 2);
     }
 
     /**

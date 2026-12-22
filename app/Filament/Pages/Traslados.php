@@ -226,7 +226,11 @@ class Traslados extends Page
             ->requiresConfirmation()
             ->modalHeading(fn (array $arguments): string => ($p = $paquete($arguments)) !== null
                 ? $p->codigo . ' se queda en ' . ($p->sucursalOrigen?->nombre ?? 'esta oficina') : 'Ya no viaja')
-            ->modalDescription('Para cuando se marcó por error o el cliente cambió de idea antes de que saliera. Se le busca un casillero de aquí, sale su talón nuevo y se le avisa al destinatario que ya puede recogerlo. Si el remitente pagó y elegiste la caja de la otra sucursal, ese pago sigue allá.')
+            ->modalDescription(fn (array $arguments): string => 'Para cuando se marcó por error o el cliente cambió de idea antes de que saliera. Se le busca un casillero de aquí y sale su talón nuevo. '
+                . ($paquete($arguments)?->salio_at !== null
+                    ? 'Al destinatario no se le avisa otra vez: ya tuvo su aviso de aquí.'
+                    : 'Al destinatario se le avisa que ya puede recogerlo.')
+                . ' Si el remitente pagó y elegiste la caja de la otra sucursal, ese pago sigue allá.')
             ->modalSubmitActionLabel('Se queda aquí')
             ->action(function (array $arguments) use ($paquete): void {
                 $this->exigirPermiso();
@@ -240,20 +244,28 @@ class Traslados extends Page
                     return;
                 }
 
-                $texto = $casillero !== null ? "Guárdalo en {$casillero}." : 'Corrige el casillero en su talón.';
-
-                if (config('encarbox.imprimir_al_registrar')) {
-                    try {
-                        TicketTermico::imprimir(collect([$p->fresh()]), conTalones: true, conRecibo: false);
-                        $texto .= ' Su talón nuevo va a la impresora: pégalo encima del viejo.';
-                    } catch (\Throwable $e) {
-                        report($e);
-                        $texto .= ' No se pudo imprimir su talón nuevo: usa «Reimprimir».';
-                    }
-                }
+                $texto = ($casillero !== null ? "Guárdalo en {$casillero}. " : '') . self::imprimirTalon($p);
 
                 Notification::make()->title($p->codigo . ' ya no viaja')->body($texto)->success()->duration(15000)->send();
             });
+    }
+
+    /** Su talón cambió (la sucursal y el casillero): sale el nuevo, y qué hacer con él. */
+    public static function imprimirTalon(Package $paquete): string
+    {
+        if (! config('encarbox.imprimir_al_registrar')) {
+            return 'Corrige la sucursal y el casillero en su talón.';
+        }
+
+        try {
+            TicketTermico::imprimir(collect([$paquete->fresh()]), conTalones: true, conRecibo: false);
+
+            return 'Su talón nuevo va a la impresora: pégalo encima del viejo.';
+        } catch (\Throwable $e) {
+            report($e);
+
+            return 'No se pudo imprimir su talón nuevo: usa «Reimprimir».';
+        }
     }
 
     /** Las filas de una lista, ya en palabras. */
@@ -265,9 +277,9 @@ class Traslados extends Page
             'detalle' => implode(' · ', array_filter([
                 ($p->sucursalOrigen?->nombre ?? 'Otra sucursal') . ' → ' . ($p->sucursal?->nombre ?? 'otra sucursal'),
                 'salió ' . match (true) {
-                    $p->created_at->isToday() => 'hoy, ' . $p->created_at->format('H:i'),
-                    $p->created_at->isYesterday() => 'ayer',
-                    default => 'el ' . \App\Support\Domicilio::fechaLegible($p->created_at),
+                    ($salio = $p->salio_at ?? $p->created_at)->isToday() => 'hoy, ' . $salio->format('H:i'),
+                    $salio->isYesterday() => 'ayer',
+                    default => 'el ' . \App\Support\Domicilio::fechaLegible($salio),
                 },
                 'de ' . trim((string) $p->remitente_nombre),
                 (int) $p->bultos > 1 ? $p->bultos . ' bultos' : null,

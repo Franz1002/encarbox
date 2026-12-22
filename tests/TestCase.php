@@ -50,6 +50,10 @@ abstract class TestCase extends BaseTestCase
         // La tarifa sola del paro (encarbox.almacenaje_una_tarifa_hasta) cambiaría las cuentas del almacenaje de las
         // pruebas que caen en esos días: las pruebas van con la regla de siempre, y AlmacenajeParoTest la prueba aparte
         config(['encarbox.almacenaje_una_tarifa_hasta' => null]);
+
+        // Las sucursales activas se leen una vez por pedido y quedan en memoria: una prueba que activa Quillacollo se la
+        // dejaba activa a la siguiente (22 de diciembre)
+        \App\Services\Sucursales::enPanel(false);
     }
 
     /** Una cuenta activa (salvo que se pida otra cosa) con su rol: admin o cajero. */

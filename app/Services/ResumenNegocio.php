@@ -160,7 +160,7 @@ class ResumenNegocio
 
         $pendientes = Package::query()
             ->where('estado', 'pendiente')
-            ->get(['id', 'codigo', 'estado', 'destinatario_nombre', 'ubicacion', 'costo_almacenaje', 'created_at', 'llego_at', 'fecha_entrega']);
+            ->get(['id', 'codigo', 'estado', 'destinatario_nombre', 'ubicacion', 'costo_almacenaje', 'created_at', 'llego_at', 'almacenaje_desde', 'fecha_entrega']);
 
         $tramos = [
             ['etiqueta' => "0 a {$periodo} días", 'n' => 0],

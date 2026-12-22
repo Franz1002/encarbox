@@ -31,7 +31,7 @@
     <div data-avisos-estado="apagado" hidden>
         <p>Le avisamos aquí, aunque tenga su página cerrada:</p>
         <ul class="ven-avisos__lista">
-            @foreach (AvisosVendedor::TIPOS as $tipo)
+            @foreach (AvisosVendedor::tipos() as $tipo)
                 <li>{{ $tipo['titulo'] }}</li>
             @endforeach
         </ul>
@@ -44,7 +44,7 @@
         <p>Le avisamos en este celular cuando:</p>
         <fieldset class="ven-avisos__tipos">
             <legend class="solo-lectores">Qué avisos quiere recibir</legend>
-            @foreach (AvisosVendedor::TIPOS as $clave => $tipo)
+            @foreach (AvisosVendedor::tipos() as $clave => $tipo)
                 <label class="ven-avisos__tipo">
                     <input type="checkbox" value="{{ $clave }}" data-avisos-tipo>
                     <span>

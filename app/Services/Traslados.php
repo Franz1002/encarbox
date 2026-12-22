@@ -6,6 +6,7 @@ use App\Jobs\EnviarAvisoWhatsapp;
 use App\Models\Bitacora;
 use App\Models\Package;
 use App\Models\User;
+use App\Services\Avisos\AvisosVendedor;
 use App\Support\Permisos;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -23,6 +24,8 @@ use InvalidArgumentException;
  * de dónde salió queda en sucursal_origen_id. Mientras viaja (estado «en_camino») no se entrega, no se cobra y no se avisa:
  * casi todo el sistema mira lo «pendiente». Al recibirlo pasa a pendiente, el almacenaje empieza a contar (llego_at) y
  * recién ahí sale el aviso al destinatario.
+ *
+ * Desde el 22 de diciembre también se manda uno que ya espera en la oficina (mandar): su almacenaje no vuelve a empezar.
  */
 final class Traslados
 {
@@ -83,6 +86,80 @@ final class Traslados
     }
 
     /**
+     * ¿Esta persona puede mandarlo a otra sucursal? Quien registra, uno que espera en su oficina y tiene adónde ir. No uno a
+     * domicilio (primero se le quita), ni uno al que hay que devolverle un domicilio: esa plata está en la caja de aquí. Ni
+     * una devolución a la vendedora.
+     */
+    public static function puedeMandar(Package $paquete): bool
+    {
+        return $paquete->estado === 'pendiente' && ! $paquete->domicilio && ! $paquete->devolucion_vendedora
+            && Permisos::puede(Permisos::REGISTRAR)
+            && in_array(Sucursales::filtro(), [null, (int) $paquete->sucursal_id], true)
+            && self::destinos((int) $paquete->sucursal_id) !== []
+            && DevolucionDomicilio::pendiente($paquete) === null;
+    }
+
+    /**
+     * El cliente prefiere recogerlo en otra sucursal y ya esperaba aquí: queda en camino, con un casillero de allá
+     * reservado. El almacenaje sigue desde antes y lo cobra la otra oficina (lo eligió Franz); al recibirlo le llega otra
+     * vez el aviso, con la dirección de allá, y los 7 días de «Escribirle» empiezan de nuevo. Devuelve el casillero de allá.
+     */
+    public static function mandar(Package $paquete, int $destino, User $quien): ?string
+    {
+        $paquete->refresh();
+        $origen = (int) $paquete->sucursal_id;
+
+        if (! self::puedeMandar($paquete)) {
+            throw new InvalidArgumentException('Este paquete ya no espera en la oficina, o pasó a domicilio.');
+        }
+
+        if (self::destino($destino, $origen) === null) {
+            throw new InvalidArgumentException('Elige una sucursal de la lista.');
+        }
+
+        $antes = $paquete->ubicacion;
+
+        $casillero = Casilleros::enFilaDe([$origen, $destino], function () use ($paquete, $origen, $destino): ?string {
+            $casillero = Sucursales::conOficina($destino, fn (): ?string => Casilleros::armados() ? Casilleros::sugerirPara($paquete) : null);
+
+            // Revisa y cambia en una sola consulta: si justo lo entregaron o pidió domicilio, no se manda
+            $cambiados = Sucursales::conOficina($origen, fn (): int => Package::query()->whereKey($paquete->getKey())
+                ->where('estado', 'pendiente')
+                ->where('domicilio', false)
+                ->where('sucursal_id', $origen)
+                ->update([
+                    'estado' => Package::EN_CAMINO,
+                    'sucursal_id' => $destino,
+                    'sucursal_origen_id' => $origen,
+                    'ubicacion' => $casillero,
+                    'almacenaje_desde' => $paquete->almacenajeDesde(),
+                    'salio_at' => now(),
+                    'llego_at' => null,
+                    'recibido_por' => null,
+                    // Si había tocado «Quiero domicilio» sin terminar, se pide de nuevo desde allá
+                    'domicilio_estado' => null,
+                    'recordatorio_at' => null,
+                    'recordatorio_por' => null,
+                ]));
+
+            if ($cambiados === 0) {
+                throw new InvalidArgumentException('Este paquete ya no espera en la oficina, o pasó a domicilio.');
+            }
+
+            return $casillero;
+        });
+
+        $paquete->refresh();
+
+        Bitacora::anotar('paquetes', 'Mandó el paquete ' . $paquete->codigo . ' a ' . Sucursales::nombreDe($destino), $paquete, [
+            Bitacora::cambio('Dónde se recoge', Sucursales::nombreDe($origen), Sucursales::nombreDe($destino)),
+            Bitacora::cambio('Casillero', $antes, $casillero),
+        ]);
+
+        return $casillero;
+    }
+
+    /**
      * Llegaron: esperan en su casillero, el almacenaje empieza a contar y sale el aviso a cada destinatario. Cada uno se
      * revisa y se cambia en una sola consulta: si dos personas lo reciben a la vez, cuenta y avisa una sola vez. Los que
      * esta persona no puede recibir se dejan como están.
@@ -112,6 +189,8 @@ final class Traslados
             ]);
 
         $recibidos->each(fn (Package $p) => self::avisar($p));
+        // Y a quien los dejó, en el celular, si activó los avisos de su página
+        AvisosVendedor::alLlegar($recibidos);
 
         return $recibidos;
     }
@@ -119,7 +198,8 @@ final class Traslados
     /**
      * Al final se queda donde se registró (se marcó por error, o el cliente cambió de idea antes de que saliera): vuelve a
      * ser de esa oficina, con un casillero de ahí, y sale el aviso como al registrar. El almacenaje cuenta desde el
-     * registro. Devuelve el casillero nuevo, para guardarlo y corregir su talón (null sin el mueble armado).
+     * registro. Devuelve el casillero nuevo, para guardarlo y corregir su talón (null sin el mueble armado). Uno que ya
+     * esperaba aquí cuando lo mandaron (mandar) ya tuvo su aviso, y no se le manda otro.
      */
     public static function quedarse(Package $paquete, User $quien): ?string
     {
@@ -129,6 +209,7 @@ final class Traslados
 
         $origen = (int) $paquete->sucursal_origen_id;
         $iba = Sucursales::nombreDe((int) $paquete->sucursal_id);
+        $yaEsperaba = $paquete->salio_at !== null;
 
         $casillero = Casilleros::enFilaDe([$origen], fn (): ?string => Sucursales::conOficina($origen, function () use ($paquete, $origen): ?string {
             $casillero = Casilleros::armados() ? Casilleros::sugerirPara($paquete) : null;
@@ -137,6 +218,7 @@ final class Traslados
                 'estado' => 'pendiente',
                 'sucursal_id' => $origen,
                 'sucursal_origen_id' => null,
+                'salio_at' => null,
                 'ubicacion' => $casillero ?? $paquete->ubicacion,
             ]);
 
@@ -155,7 +237,9 @@ final class Traslados
             Bitacora::cambio('Casillero', $antes, $paquete->ubicacion),
         ]);
 
-        self::avisar($paquete);
+        if (! $yaEsperaba) {
+            self::avisar($paquete);
+        }
 
         return $casillero;
     }

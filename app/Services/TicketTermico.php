@@ -556,7 +556,7 @@ class TicketTermico
         $dias = (int) $paquete->dias_almacenaje;
         // Lo que se cobró: hasta el día del tope del paro, una sola tarifa (Package::periodosEntre)
         $periodos = $paquete->fecha_entrega
-            ? Package::periodosEntre($paquete->enOficinaDesde(), $paquete->fecha_entrega)
+            ? Package::periodosEntre($paquete->almacenajeDesde(), $paquete->fecha_entrega)
             : max(1, (int) ceil($dias / $periodo));
 
         $this->encabezado(conHorario: false);

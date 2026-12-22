@@ -103,6 +103,10 @@ class Package extends Model
         'devuelto_cobro' => 'decimal:2',
         // Cuándo llegó a la oficina donde se recoge, si viajó (App\Services\Traslados, que la anota)
         'llego_at' => 'datetime',
+        // Si lo mandaron a otra sucursal cuando ya esperaba (Traslados::mandar): desde cuándo se cuenta su almacenaje, que
+        // no vuelve a empezar, y cuándo salió
+        'almacenaje_desde' => 'datetime',
+        'salio_at' => 'datetime',
     ];
 
     /** Viaja a la oficina donde se recoge: todavía no se entrega, no se cobra ni se avisa (App\Services\Traslados). */
@@ -177,6 +181,14 @@ class Package extends Model
         return $consulta->where(fn (Builder $q) => $q
             ->where(fn (Builder $q) => $q->whereNull('llego_at')->where('created_at', '<', $limite))
             ->orWhere('llego_at', '<', $limite));
+    }
+
+    /** Los que deben almacenaje desde antes de $limite (almacenajeDesde). */
+    public function scopeAlmacenajeDesdeAntesDe(Builder $consulta, CarbonInterface $limite): Builder
+    {
+        return $consulta->where(fn (Builder $q) => $q
+            ->where('almacenaje_desde', '<', $limite)
+            ->orWhere(fn (Builder $q) => $q->whereNull('almacenaje_desde')->enOficinaDesdeAntesDe($limite)));
     }
 
     /**
@@ -381,21 +393,38 @@ class Package extends Model
         }
     }
 
-    /**
-     * Desde cuándo está en la oficina donde se recoge, que es desde cuándo se cuenta el almacenaje: el registro o, si
-     * viajó desde otra, el día en que llegó (lo decidió Franz el 21 de diciembre). En camino todavía no empezó.
-     */
+    /** Desde cuándo está en la oficina donde se recoge: el registro o, si viajó desde otra, el día en que llegó. */
     public function enOficinaDesde(): CarbonInterface
     {
         return $this->llego_at ?? ($this->enCamino() ? now() : $this->created_at);
     }
 
-    /** Días corridos en la oficina hasta hoy (o hasta la entrega, si ya se entregó). */
+    /**
+     * Desde cuándo se cuenta el almacenaje (lo decidió Franz): si viajó desde que se registró, desde que llegó (21 de
+     * diciembre); si lo mandaron a otra sucursal cuando ya esperaba, no vuelve a empezar (22 de diciembre).
+     */
+    public function almacenajeDesde(): CarbonInterface
+    {
+        return $this->almacenaje_desde ?? $this->enOficinaDesde();
+    }
+
+    /** Días corridos de almacenaje hasta hoy (o hasta la entrega, si ya se entregó). */
     public function diasAlmacenaje(): int
+    {
+        return $this->diasDesde($this->almacenajeDesde());
+    }
+
+    /** Días corridos en la oficina donde se recoge: para no decirle «no lo recogió» a quien le llegó ayer de otra. */
+    public function diasEnOficina(): int
+    {
+        return $this->diasDesde($this->enOficinaDesde());
+    }
+
+    private function diasDesde(CarbonInterface $desde): int
     {
         $fin = $this->fecha_entrega ?? now();
 
-        return max(0, (int) $this->enOficinaDesde()->copy()->startOfDay()->diffInDays($fin->copy()->startOfDay()));
+        return max(0, (int) $desde->copy()->startOfDay()->diffInDays($fin->copy()->startOfDay()));
     }
 
     /** Enlace a Google Maps con la ubicación que compartió el cliente. */
@@ -453,7 +482,7 @@ class Package extends Model
     /** Períodos de almacenaje que se cobran al retirar: el primero y los adicionales. */
     public function periodosAlmacenaje(): int
     {
-        return self::periodosEntre($this->enOficinaDesde(), $this->fecha_entrega ?? now());
+        return self::periodosEntre($this->almacenajeDesde(), $this->fecha_entrega ?? now());
     }
 
     /** Almacenaje total a cobrar hoy al destinatario: la tarifa por cada período. */

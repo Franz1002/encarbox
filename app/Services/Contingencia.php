@@ -60,7 +60,7 @@ final class Contingencia
                 // Lo mismo que «A cobrar hoy», para cada uno de los próximos días (fecha → Bs)
                 'cobrar' => $dias->mapWithKeys(fn (CarbonInterface $dia) => [
                     $dia->toDateString() => max(0.0, round(
-                        Package::periodosEntre($p->enOficinaDesde(), $dia) * (float) $p->costo_almacenaje - (float) $p->almacenaje_pagado,
+                        Package::periodosEntre($p->almacenajeDesde(), $dia) * (float) $p->costo_almacenaje - (float) $p->almacenaje_pagado,
                         2,
                     )),
                 ])->all(),

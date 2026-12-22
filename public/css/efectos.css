@@ -115,7 +115,12 @@
         transform: scale(0.95);
     }
 
-    .fi-ta-record.eb-tarjeta:active {
+    /*
+     * Al tocar sus acciones, no: el menú de los tres puntos está adentro de la tarjeta con «position: fixed», y con un
+     * «transform» en la tarjeta se corre de lugar mientras se apoya el dedo. El toque caía en el paquete de abajo
+     * (22 de diciembre)
+     */
+    .fi-ta-record.eb-tarjeta:active:not(:has(.fi-ta-actions:active)) {
         transform: scale(0.985);
     }
 

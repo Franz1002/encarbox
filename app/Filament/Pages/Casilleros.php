@@ -571,7 +571,7 @@ class Casilleros extends Page
             ->whereIn('id', $estado['paquetes'])
             ->with('repartidor:id,name')
             ->orderBy('id')
-            ->get(['id', 'codigo', 'estado', 'destinatario_nombre', 'costo_almacenaje', 'bultos', 'created_at', 'llego_at', 'domicilio', 'domicilio_estado', 'domicilio_repartidor_id', 'domicilio_repartidor']);
+            ->get(['id', 'codigo', 'estado', 'destinatario_nombre', 'costo_almacenaje', 'bultos', 'created_at', 'llego_at', 'almacenaje_desde', 'domicilio', 'domicilio_estado', 'domicilio_repartidor_id', 'domicilio_repartidor']);
 
         $marcadoAt = $estado['marcado_at'];
 

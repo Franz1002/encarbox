@@ -41,6 +41,9 @@ class EnviarAvisoWhatsapp implements ShouldQueue
             ->where('direccion', 'saliente')
             ->whereIn('plantilla', AvisoDestinatario::plantillas())
             ->where('estado', '!=', 'failed')
+            // Si llegó de otra sucursal, el aviso de cuando esperaba en la de antes no cuenta: ese decía otra dirección
+            // (App\Services\Traslados::mandar)
+            ->when($paquete->llego_at !== null, fn ($q) => $q->where('created_at', '>=', $paquete->llego_at))
             ->exists();
 
         if ($yaEnviado) {
