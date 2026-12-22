@@ -6,8 +6,8 @@ use App\Support\Domicilio;
 use Illuminate\Support\Carbon;
 
 /**
- * Desde cuántos pedidos se recogen sin costo: 10, o menos mientras dure una promoción (22 de diciembre, a pedido de
- * Franz: por Navidad, desde 5, como dice el video). Los números y el último día están en config/encarbox.php
+ * Desde cuántos pedidos se recogen sin costo: 10, o menos mientras dure una promoción. Hoy no hay ninguna: la de Navidad
+ * (desde 5) se puso y la quitó Franz el 22 de diciembre. Los números y el último día están en config/encarbox.php
  * ('sitio.recojo_gratis_desde' y 'sitio.recojo_promocion'); pasado ese día vuelve sola a la de siempre, en el sitio, la
  * app de las vendedoras y la tablet del mostrador.
  */

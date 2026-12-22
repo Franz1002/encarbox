@@ -8,7 +8,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
-/** El recojo sin costo desde 5 pedidos por Navidad (22 de diciembre, a pedido de Franz), que vuelve solo a 10. */
+/** Desde cuántos pedidos el recojo es sin costo: 10, y una promoción por unos días, que vuelve sola a 10. */
 class RecojoGratisTest extends TestCase
 {
     use RefreshDatabase;
@@ -16,14 +16,20 @@ class RecojoGratisTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        // TestCase la apaga para las demás pruebas: aquí va la de verdad
-        config(['encarbox.sitio.recojo_promocion' => (require config_path('encarbox.php'))['sitio']['recojo_promocion']]);
+        config(['encarbox.sitio.recojo_promocion' => ['desde' => 5, 'hasta' => '2026-12-31', 'motivo' => 'Por Navidad']]);
     }
 
     protected function tearDown(): void
     {
         Carbon::setTestNow();
         parent::tearDown();
+    }
+
+    /** Franz la quitó el 22 de diciembre: «se mantiene 10». */
+    public function test_hoy_no_hay_ninguna_promocion_y_es_desde_diez(): void
+    {
+        $sitio = (require config_path('encarbox.php'))['sitio'];
+        $this->assertSame([10, null], [$sitio['recojo_gratis_desde'], $sitio['recojo_promocion']]);
     }
 
     public function test_vuelve_sola_a_diez_en_hora_de_bolivia(): void

@@ -54,7 +54,7 @@ abstract class TestCase extends BaseTestCase
         // Los adornos de Navidad y Año Nuevo dependen del día en que corre la prueba: sin ellos, y FiestasTest los prueba
         config(['encarbox.fiestas' => []]);
 
-        // Lo mismo con el recojo desde 5 por Navidad: RecojoGratisTest
+        // Lo mismo con una promoción del recojo, si hubiera: RecojoGratisTest
         config(['encarbox.sitio.recojo_promocion' => null]);
 
         // Las sucursales activas se leen una vez por pedido y quedan en memoria: una prueba que activa Quillacollo se la
