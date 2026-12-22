@@ -226,7 +226,29 @@
             campo.dispatchEvent(new Event('blur'));
         } catch (e) { /* el campo se sigue escribiendo a mano */ }
     };
+
+    // Las descripciones de un toque («Varios»…: PackageResource::descripcionesRapidas). Con «camisa;» ya escrito, se suma
+    // como el segundo bulto; si no, queda en lugar de lo que había
+    window.EncarboxDescripcionRapida = function (boton) {
+        try {
+            var caja = boton.closest('.fi-fo-field-wrp');
+            var campo = caja && caja.querySelector('input');
+            var texto = boton.getAttribute('data-descripcion');
+
+            if (!campo || campo.disabled || !texto) return;
+
+            var antes = campo.value.trim();
+            campo.value = /;$/.test(antes) ? antes + ' ' + texto : texto;
+            campo.dispatchEvent(new Event('input', { bubbles: true }));
+            campo.dispatchEvent(new Event('change', { bubbles: true }));
+            campo.dispatchEvent(new Event('blur'));
+        } catch (e) { /* el campo se sigue escribiendo a mano */ }
+    };
+
     // ── El remitente: sugerencias de vendedores al escribir su nombre (RemitentesController) ──
+    // Y el destinatario (22 de diciembre, DestinatariosController): los clientes de ese remitente primero, cada uno con su
+    // celular, porque puede haber dos con el mismo nombre. data-eb-de es el campo del remitente y data-eb-sigue, a dónde
+    // pasa el cursor al elegir.
     // La lista va en <body>, fuera de lo que Livewire vuelve a dibujar. Al elegir uno se escriben su nombre y su
     // celular, como si se hubieran tecleado; el celular sale del campo para que se ofrezcan sus pedidos anotados.
     // Lo que no está en la lista se sigue escribiendo a mano.
@@ -282,6 +304,12 @@
                 cel.textContent = v.celular;
                 li.appendChild(nombre);
                 li.appendChild(cel);
+                if (v.detalle) {
+                    var detalle = document.createElement('span');
+                    detalle.className = 'eb-remitente__detalle';
+                    detalle.textContent = v.detalle;
+                    li.appendChild(detalle);
+                }
                 ul.appendChild(li);
             });
             ul.hidden = items.length === 0;
@@ -312,6 +340,9 @@
                 celular.dispatchEvent(new Event('blur'));
             }
             cerrar();
+            var sigue = campo.getAttribute('data-eb-sigue');
+            var siguiente = sigue ? caja.querySelector('input[id$="' + sigue + '"]') : null;
+            if (siguiente) siguiente.focus();
         }
 
         function buscar(input) {
@@ -323,7 +354,10 @@
             if (q.length < 2) { cerrar(); return; }
             reloj = setTimeout(function () {
                 var este = ++pedido;
-                fetch(input.getAttribute('data-eb-remitente') + '?q=' + encodeURIComponent(q), {
+                var de = input.getAttribute('data-eb-de');
+                var remitente = de ? document.querySelector('input[id$="' + de + '"]') : null;
+                fetch(input.getAttribute('data-eb-remitente') + '?q=' + encodeURIComponent(q)
+                    + (remitente && remitente.value ? '&de=' + encodeURIComponent(remitente.value) : ''), {
                     headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
                     credentials: 'same-origin'
                 }).then(function (r) { return r.ok ? r.json() : { vendedores: [] }; })

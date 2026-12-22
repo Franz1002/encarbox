@@ -123,6 +123,9 @@ return [
     // Franz: Bs 2 para los más chicos). Solo en el sistema: los del sitio web son los de sitio.tarifas
     'tarifas_rapidas' => [2, 3, 5, 7],
 
+    // Lo que más se escribe en la descripción, de un toque (22 de diciembre, a pedido de Franz: casi siempre es «Varios»)
+    'descripciones_rapidas' => ['Varios', 'Artículos del hogar', 'Electrónicos', 'Accesorios'],
+
     // Líneas de términos al pie del recibo del remitente (lo completo está en /terminos del sitio). Que se retira con el
     // código y el celular ya lo dice el recibo, junto al código (20 de noviembre: recibos más cortos)
     'terminos' => [

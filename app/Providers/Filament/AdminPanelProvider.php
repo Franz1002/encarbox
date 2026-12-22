@@ -244,6 +244,9 @@ class AdminPanelProvider extends PanelProvider
                 // Registrar paquete: las sugerencias del remitente al escribir su nombre (vendedores anotados)
                 Route::get('registro/remitentes', \App\Http\Controllers\RemitentesController::class)
                     ->middleware('throttle:120,1,remitentes')->name('registro.remitentes');
+                // Y las del destinatario: los clientes de ese remitente, y los de los demás
+                Route::get('registro/destinatarios', \App\Http\Controllers\DestinatariosController::class)
+                    ->middleware('throttle:120,1,destinatarios')->name('registro.destinatarios');
                 Route::get('avisos/campana', CampanaController::class)->middleware('throttle:60,1,campana')->name('avisos.campana');
                 // Registrar con la cámara del celular (App\Services\CapturaEtiquetas): la página de la cámara que abre el QR, las
                 // fotos que manda (cada una se lee: pocas por minuto), «Deshacer», lo que pregunta la PC cada 2 segundos (solo,

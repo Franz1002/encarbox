@@ -133,7 +133,14 @@ class PackageResource extends Resource
                 // el remitente (public/js/registro.js), que llenan también su celular
                 ->extraInputAttributes(fn (Get $get): array => $registro && $get('../../es_devolucion')
                     ? ['data-eb-remitente' => route('filament.admin.registro.remitentes'), 'data-eb-celular' => 'destinatario_telefono', 'autocomplete' => 'off']
-                    : [], merge: true)
+                    // Al registrar, los clientes de ese remitente y los demás (DestinatariosController, 22 de diciembre)
+                    : ($registro ? [
+                        'data-eb-remitente' => route('filament.admin.registro.destinatarios'),
+                        'data-eb-celular' => 'destinatario_telefono',
+                        'data-eb-de' => 'remitente_telefono',
+                        'data-eb-sigue' => 'descripcion',
+                        'autocomplete' => 'off',
+                    ] : []), merge: true)
                 ->required()
                 ->live(onBlur: true, condition: ! $registro)
                 ->afterStateUpdated(fn (?string $state, Forms\Set $set) => $set('destinatario_nombre', Mayusculas::nombre($state)))
@@ -158,7 +165,7 @@ class PackageResource extends Resource
                 ->live(onBlur: true, condition: ! $registro)
                 ->afterStateUpdated(fn (?string $state, Forms\Set $set) => $set('descripcion', Mayusculas::descripcion($state)))
                 ->dehydrateStateUsing(fn (?string $state): ?string => $registro ? Mayusculas::descripcion($state) : $state)
-                ->helperText('Varios bultos: sepáralos con ; (ej.: camisa; libro) y cada talón mostrará el suyo')
+                ->helperText(self::descripcionesRapidas())
                 ->columnSpanFull(),
 
             Forms\Components\TextInput::make('bultos')
@@ -311,6 +318,24 @@ class PackageResource extends Resource
                 ->columns(2)
                 ->columnSpanFull(),
         ];
+    }
+
+    /**
+     * Lo que más se escribe en la descripción, de un toque (22 de diciembre, a pedido de Franz: «Varios» sin escribirlo). Las
+     * de config/encarbox.php (descripciones_rapidas); el botón lo escribe public/js/registro.js.
+     */
+    public static function descripcionesRapidas(): HtmlString
+    {
+        $botones = collect(config('encarbox.descripciones_rapidas', []))
+            ->map(fn (string $texto): string => '<button type="button" class="eb-tarifa-rapida" data-descripcion="' . e($texto) . '"'
+                // Sin mousedown.prevent, tocarlo saca el foco del campo, que se corrige solo y pierde el «;» de «camisa;»
+                . ' x-on:mousedown.prevent x-on:click="window.EncarboxDescripcionRapida && window.EncarboxDescripcionRapida($el)">' . e($texto) . '</button>')
+            ->implode('');
+
+        return new HtmlString(
+            ($botones !== '' ? '<span class="eb-tarifas-rapidas" role="group" aria-label="Descripción de un toque">' . $botones . '</span>' : '')
+            . '<span class="eb-tarifas-nota">Varios bultos: sepáralos con ; (ej.: camisa; libro) y cada talón mostrará el suyo</span>'
+        );
     }
 
     /**
