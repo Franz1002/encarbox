@@ -19,6 +19,8 @@
 @use('App\Services\ResumenDelMes')
 
 @php
+    // La página de ejemplo para grabar videos (App\Services\SimuladorVendedora): sin instalarla ni los avisos al celular
+    $simulado ??= false;
     $s = config('encarbox.sitio');
     $v = fn (string $archivo) => asset($archivo) . '?v=' . filemtime(public_path($archivo));
 
@@ -83,6 +85,10 @@
 
 {{-- Una página privada: arriba solo el logo y WhatsApp, y abajo un pie corto (publico/layout.blade.php) --}}
 @section('privada', '1')
+{{-- Para grabar, sin los adornos de Navidad (el video sirve todo el año), salvo que se pidan: ?fiesta=navidad --}}
+@if ($simulado && ! request()->has('fiesta'))
+    @section('sin_fiesta', '1')
+@endif
 @if ($vendedor)
     @section('whatsapp_texto', 'Hola, soy ' . $vendedor->nombre . '. Consulto por mis paquetes.')
     {{-- Su logo en la pestaña y al agregarla a la pantalla de inicio del iPhone (App\Services\LogoVendedor) --}}
@@ -101,7 +107,7 @@
     @push('cabeza')
         <link rel="stylesheet" href="{{ $v('css/celular-pais.css') }}">
         {{-- Su página como una app en el celular (27 de noviembre): el manifiesto, que abre en su enlace, y su nombre debajo del ícono --}}
-        <link rel="manifest" href="{{ route('vendedor.manifiesto', ['enlace' => $vendedor->enlace]) }}">
+        <link rel="manifest" href="{{ $simulado ? route('simulador.vendedora.manifiesto') : route('vendedor.manifiesto', ['enlace' => $vendedor->enlace]) }}">
         <meta name="apple-mobile-web-app-title" content="{{ EnlaceVendedor::nombreDeLaApp($vendedor)['corto'] }}">
         <script>
             // Android avisa cuando su página se puede instalar: se guarda para el aviso de arriba (js/vendedor-instalar.js).
@@ -116,7 +122,7 @@
     @endpush
     {{-- La campanita de los avisos en su celular (parciales/avisos-vendedor.blade.php): escondida hasta que el guion
          sabe que el navegador puede recibirlos. En la demo no: varias personas abren la página del mismo vendedor --}}
-    @unless (\App\Support\Demo::activo())
+    @unless (\App\Support\Demo::activo() || $simulado)
         @push('cabecera_privada')
             <button type="button" class="cabecera__avisos" data-avisos-boton hidden aria-haspopup="dialog" aria-label="Avisos en este celular">
                 @include('publico.parciales.icono', ['nombre' => 'campana'])
@@ -129,6 +135,9 @@
         @endpush
     @endunless
     @push('guiones')
+        @if ($simulado)
+            <script src="{{ $v('js/simulador-vendedora.js') }}" data-base="{{ route('simulador.vendedora', [], false) }}"></script>
+        @endif
         <script src="{{ $v('js/celular-pais.js') }}" defer></script>
         <script src="{{ $v('js/pedidos-vendedor.js') }}" defer></script>
         <script src="{{ $v('js/recojo-vendedor.js') }}" defer></script>
@@ -156,9 +165,11 @@
     </section>
 @else
     {{-- «Tenga su página a mano»: instalarla como una app, solo en el celular (escondido hasta que se puede) --}}
-    @include('publico.parciales.instalar-vendedor')
+    @unless ($simulado)
+        @include('publico.parciales.instalar-vendedor')
+    @endunless
     {{-- «¿Le avisamos en este celular?» y la ventana de la campanita: los avisos de su página en su celular --}}
-    @unless (\App\Support\Demo::activo())
+    @unless (\App\Support\Demo::activo() || $simulado)
         @include('publico.parciales.avisos-vendedor')
     @endunless
 

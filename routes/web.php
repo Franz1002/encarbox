@@ -54,6 +54,13 @@ Route::get('/simulador', [\App\Http\Controllers\SimuladorController::class, 'pan
 Route::get('/simulador/manifiesto', [\App\Http\Controllers\SimuladorController::class, 'manifiesto'])
     ->middleware('throttle:30,1,simulador-manifiesto')
     ->name('simulador.manifiesto');
+// La página de una vendedora, de ejemplo, también para grabar (App\Services\SimuladorVendedora)
+Route::controller(\App\Http\Controllers\SimuladorVendedoraController::class)->prefix('simulador/vendedora')->group(function (): void {
+    Route::get('/', 'pantalla')->middleware('auth')->name('simulador.vendedora');
+    Route::get('/paquete/{codigo}', 'paquete')->where('codigo', '[A-Za-z0-9-]{6,12}')->middleware('auth')->name('simulador.vendedora.paquete');
+    Route::get('/buscar', 'buscar')->middleware('auth')->name('simulador.vendedora.buscar');
+    Route::get('/manifiesto', 'manifiesto')->middleware('throttle:30,1,simulador-vendedora-manifiesto')->name('simulador.vendedora.manifiesto');
+});
 
 // El contador de visitas del sitio (App\Services\VisitasSitio): cada página que se cuenta avisa aquí cuando se ve, con
 // su ficha cifrada (la agrega ContarVisitas). Sin el token de los formularios: la ficha ya dice que la página salió de
