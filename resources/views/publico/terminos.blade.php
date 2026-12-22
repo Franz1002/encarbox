@@ -17,7 +17,7 @@
 <section class="seccion">
     <div class="contenedor texto-legal">
         <h1>Términos del servicio</h1>
-        <p class="actualizado">Última actualización: 12 de noviembre de 2026</p>
+        <p class="actualizado">Última actualización: 22 de diciembre de 2026</p>
 
         <h2>1. El servicio</h2>
         <p>
@@ -82,7 +82,7 @@
                 y del día {{ $dias + 1 }} al {{ $dias * 2 }}, dos).
             </li>
             <li>La tarifa puede variar según el tamaño del paquete; se informa al registrarlo.</li>
-            <li>La entrega a domicilio tiene un costo adicional según la zona. Se informa antes de la entrega y se paga por adelantado con QR.</li>
+            <li>La entrega a domicilio tiene un costo adicional según la distancia. Se informa antes de la entrega y se paga con QR por adelantado o, si se coordina con la oficina, al recibir el paquete.</li>
         </ul>
 
         <h2>8. Plazo de custodia y paquetes no retirados</h2>

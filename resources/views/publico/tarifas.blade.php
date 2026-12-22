@@ -43,8 +43,9 @@
             <p class="precio__monto"><small>desde</small> Bs {{ $domicilio }}</p>
             <p>Con el almacenaje incluido. El precio final depende de la distancia desde nuestra oficina y te lo decimos antes de que pagues.</p>
             <ul class="lista lista--clara">
-                <li>Pago por adelantado con QR.</li>
-                <li>En la puerta no se cobra nada.</li>
+                {{-- Desde el 28 de noviembre también se cobra en la puerta (CobroDomicilio::seCobraEnLaPuerta) --}}
+                <li>Pagas con QR antes de la entrega.</li>
+                <li>O al recibirlo, en efectivo o con QR, si lo coordinas con la oficina.</li>
             </ul>
         </article>
 

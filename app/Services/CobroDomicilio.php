@@ -14,7 +14,8 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Cobro del domicilio por adelantado (QR).
- * El cliente paga el domicilio y el almacenaje antes de la entrega: en la puerta no se cobra nada.
+ * El cliente paga el domicilio y el almacenaje antes de la entrega o, desde el 28 de noviembre, al recibirlo
+ * (seCobraEnLaPuerta).
  *
  * Por cobrar → (cobrar) → Esperando pago → (confirmar pago) → Por entregar.
  * Si pasan 24 horas sin pago queda en Pago vencido y se puede volver a cobrar. Ese plazo es

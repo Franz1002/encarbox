@@ -43,6 +43,21 @@ class SitioPublicoTest extends TestCase
             ->assertDontSee('71234567');
     }
 
+    /** Desde el 28 de noviembre también se cobra en la puerta (CobrarEnLaPuertaTest): el sitio no puede decir que nunca. */
+    public function test_ninguna_pagina_promete_que_en_la_puerta_no_se_cobra(): void
+    {
+        foreach (self::paginas() as $nombre => [$ruta]) {
+            $texto = mb_strtolower(preg_replace('/\s+/u', ' ', strip_tags((string) $this->get($ruta)->getContent())));
+
+            foreach (['en la puerta no se cobra', 'nunca te pedirá dinero', 'se paga por adelantado con qr'] as $promesa) {
+                $this->assertStringNotContainsString($promesa, $texto, "{$nombre}: {$promesa}");
+            }
+        }
+
+        $this->get('/servicios')->assertSee('Solo cobra en la puerta si lo coordinaste antes con la oficina.');
+        $this->get('/tarifas')->assertSee('O al recibirlo, en efectivo o con QR, si lo coordinas con la oficina.');
+    }
+
     public function test_el_aviso_de_que_el_sistema_esta_vivo(): void
     {
         // Para un monitor externo que avise si el sitio se cae
