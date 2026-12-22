@@ -193,6 +193,8 @@ class ReporteVendedoraTest extends TestCase
     public function test_cuenta_lo_mismo_que_el_resumen_que_manda_la_oficina(): void
     {
         $this->unMes();
+        $this->dejo('2026-12-02 10:00', 'Fuera de Plazo', '71234506', ['estado' => 'abandonado']);
+        $this->dejo('2026-12-02 11:00', 'Se Devolvio', '71234507', ['estado' => 'devuelto', 'devuelto_at' => Carbon::parse('2026-12-04 10:00')]);
         $r = ReporteVendedora::de($this->vendedor, now());
 
         foreach (ResumenDelMes::de($this->vendedor, now()) as $que => $cuanto) {
@@ -200,5 +202,8 @@ class ReporteVendedoraTest extends TestCase
                 $this->assertSame($cuanto, $r[$que], $que);
             }
         }
+
+        $this->assertSame([9, 1, 1], [$r['dejados'], $r['vencidos'], $r['devueltos']]);
+        $this->get('/v/' . $this->vendedor->enlace)->assertSeeInOrder(['Pasaron el plazo de custodia', '1', 'Se los devolvimos', '1', 'Almacenaje que pagó al dejarlos', 'Bs 3']);
     }
 }
