@@ -126,6 +126,23 @@ return [
     // Lo que más se escribe en la descripción, de un toque (22 de diciembre, a pedido de Franz: casi siempre es «Varios»)
     'descripciones_rapidas' => ['Varios', 'Artículos del hogar', 'Electrónicos', 'Accesorios'],
 
+    // Los adornos del sitio público (22 de diciembre, a pedido de Franz; App\Support\Fiestas). Días de Bolivia, los dos
+    // incluidos: se encienden y se apagan solos. Para el año que viene, basta cambiar las fechas y los saludos
+    'fiestas' => [
+        'navidad' => [
+            'desde' => '2026-12-22',
+            'hasta' => '2026-12-26',
+            'saludo' => 'Felices fiestas te desea Encarbox',
+            'saludo_usted' => 'Felices fiestas le desea Encarbox',
+        ],
+        'ano-nuevo' => [
+            'desde' => '2026-12-27',
+            'hasta' => '2027-01-04',
+            'saludo' => 'Feliz Año Nuevo 2027 te desea Encarbox',
+            'saludo_usted' => 'Feliz Año Nuevo 2027 le desea Encarbox',
+        ],
+    ],
+
     // Líneas de términos al pie del recibo del remitente (lo completo está en /terminos del sitio). Que se retira con el
     // código y el celular ya lo dice el recibo, junto al código (20 de noviembre: recibos más cortos)
     'terminos' => [
