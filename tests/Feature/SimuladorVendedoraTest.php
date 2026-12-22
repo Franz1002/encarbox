@@ -101,12 +101,15 @@ class SimuladorVendedoraTest extends TestCase
         }
     }
 
-    public function test_los_adornos_de_navidad_solo_si_se_piden(): void
+    public function test_lleva_los_adornos_de_navidad_y_se_pueden_quitar(): void
     {
         config(['encarbox.fiestas' => (require config_path('encarbox.php'))['fiestas']]);
         $this->actingAs($this->usuario('admin'));
 
+        $this->get('/simulador/vendedora')->assertSee('fiesta-luces', false)->assertSee('Felices fiestas le desea Encarbox');
+        $this->get('/simulador/vendedora?sin-fiesta')->assertDontSee('fiesta-luces', false);
+
+        Carbon::setTestNow('2027-01-05 10:00');
         $this->get('/simulador/vendedora')->assertDontSee('fiesta-luces', false);
-        $this->get('/simulador/vendedora?fiesta=navidad')->assertSee('fiesta-luces', false);
     }
 }
