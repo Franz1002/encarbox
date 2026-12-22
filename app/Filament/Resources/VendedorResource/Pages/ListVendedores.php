@@ -26,6 +26,15 @@ class ListVendedores extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
+            // En blanco, para llevarla a los recojos y hacer firmar el total (HojaRecojoController, 22 de diciembre)
+            Actions\Action::make('hoja_recojo')
+                ->label('Hoja de recojo')
+                ->icon('heroicon-o-clipboard-document-check')
+                ->color('gray')
+                ->tooltip('En blanco, en carta acostada: el original para la oficina y la copia para la vendedora. Cuántas, en «Copias» al imprimir.')
+                ->visible(fn (): bool => Permisos::puede(Permisos::REGISTRAR))
+                ->url(route('filament.admin.vendedores.hoja-recojo'), shouldOpenInNewTab: true),
+
             // Un vendedor que todavía no trajo nada (27 de noviembre, a pedido de Franz): así tiene su enlace antes, para
             // anotar sus pedidos. Solo los que el personal conoce; los del sitio llegan como Solicitudes
             Actions\Action::make('nuevo')
