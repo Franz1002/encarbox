@@ -143,8 +143,9 @@ class CierreCaja extends Model
             ->where('id', '<=', $hastaId);
 
         $filas = (clone $movimientos)
-            ->selectRaw('tipo, metodo, COUNT(*) as n, SUM(monto) as total')
-            ->groupBy('tipo', 'metodo')
+            // La corrección de un gasto o de un retiro cuenta con lo que corrige (Movimiento::esSalida)
+            ->selectRaw('COALESCE(salida, tipo) as que_es, metodo, COUNT(*) as n, SUM(monto) as total')
+            ->groupBy('que_es', 'metodo')
             ->get();
 
         $porTipo = [];
@@ -154,11 +155,11 @@ class CierreCaja extends Model
         }
 
         foreach ($filas as $fila) {
-            $porTipo[$fila->tipo] ??= ['n' => 0, 'efectivo' => 0.0, 'qr' => 0.0];
-            $porTipo[$fila->tipo]['n'] += (int) $fila->n;
+            $porTipo[$fila->que_es] ??= ['n' => 0, 'efectivo' => 0.0, 'qr' => 0.0];
+            $porTipo[$fila->que_es]['n'] += (int) $fila->n;
 
             if (in_array($fila->metodo, ['efectivo', 'qr'], true)) {
-                $porTipo[$fila->tipo][$fila->metodo] += round((float) $fila->total, 2);
+                $porTipo[$fila->que_es][$fila->metodo] += round((float) $fila->total, 2);
             }
         }
 

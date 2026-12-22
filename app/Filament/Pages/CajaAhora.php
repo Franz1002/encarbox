@@ -66,7 +66,7 @@ class CajaAhora extends Page
                 ->color('gray')
                 ->visible(fn (): bool => Permisos::puede(Permisos::SALIDAS) && Sucursales::deLaCaja() !== null)
                 ->modalHeading(fn (): string => 'Salida de la caja' . (Sucursales::hayVarias() ? ' de ' . Sucursales::nombreDe(Sucursales::deLaCaja()) : ''))
-                ->modalDescription('Un gasto o la plata que sacas de la caja. Queda en el libro de caja y se resta de lo que tendría que haber. No se borra: si te equivocas, avisa a un administrador.')
+                ->modalDescription('Un gasto o la plata que sacas de la caja. Queda en el libro de caja y se resta de lo que tendría que haber. No se borra: si te equivocas, un administrador la corrige en el Libro de caja.')
                 ->modalWidth('lg')
                 ->modalSubmitActionLabel('Anotar')
                 ->form([
@@ -108,7 +108,7 @@ class CajaAhora extends Page
                         ->placeholder(fn (Get $get): string => $get('tipo') === 'retiro' ? 'Por ejemplo, «Se lo llevó Franz para depositar»' : 'Por ejemplo, «Cinta de embalar»')
                         ->required()
                         ->minLength(3)
-                        ->maxLength(255),
+                        ->maxLength(SalidasCaja::LARGO),
                     FileUpload::make('comprobante')
                         ->label('Foto del recibo (opcional)')
                         ->disk('local')

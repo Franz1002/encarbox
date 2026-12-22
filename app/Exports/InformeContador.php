@@ -51,7 +51,7 @@ class InformeContador implements WithMultipleSheets
         $totales = $d['totales'];
 
         // Los gastos y retiros, en negativo: el TOTAL queda como lo que entró menos lo que salió
-        if ($totales['salidas_cantidad'] > 0) {
+        if ($totales['salidas_cantidad'] > 0 || $totales['salidas'] != 0) {
             $filas[] = ['Salidas (gastos y retiros)', $totales['salidas_cantidad'], $totales['salidas_efectivo'], $totales['salidas_qr'], $totales['salidas']];
         }
 
@@ -239,8 +239,8 @@ class InformeContador implements WithMultipleSheets
                 $filas[] = [
                     $m->fecha->format('d/m/Y H:i'),
                     SalidasCaja::etiqueta($m),
-                    $m->concepto,
-                    SalidasCaja::DE_DONDE[$m->metodo] ?? $m->metodo,
+                    $m->concepto . (filled($m->nota) ? ' (' . $m->nota . ')' : ''),
+                    SalidasCaja::DE_DONDE[$m->metodo] ?? ($m->esSalida() ? 'De un día ya cerrado' : $m->metodo),
                     -(float) $m->monto,
                     $m->user_nombre,
                     filled($m->comprobante) ? 'Con foto' : '',

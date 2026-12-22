@@ -83,7 +83,7 @@ class ResumenNegocio
         // parte 4c): no son ingresos, y restarlas de lo cobrado confundía
         $filas = Movimiento::query()
             ->whereBetween('fecha', [$inicio, $fin])
-            ->whereNotIn('tipo', Movimiento::SALIDAS)
+            ->cobros()
             ->whereNot($esCorreccion)
             ->get(['tipo', 'metodo', 'monto', 'user_id', 'fecha'])
             ->map(fn (Movimiento $m) => $fila($m, $m->fecha));
