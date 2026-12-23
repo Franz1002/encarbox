@@ -86,15 +86,39 @@ class Conversaciones
             ->limit($cuantos)
             ->pluck('id');
 
-        $mensajes = WhatsappMensaje::whereIn('id', $ultimos)->orderByDesc('id')->get();
+        // Las conversaciones fijadas van arriba y se ven siempre, aunque sean viejas (solo en la vista normal)
+        if ($filtro === 'todos' && $buscar === '') {
+            $faltan = WhatsappVisto::whereNotNull('fijado_at')->pluck('telefono')
+                ->diff(WhatsappMensaje::whereIn('id', $ultimos)->pluck('telefono'));
+
+            if ($faltan->isNotEmpty()) {
+                $ultimos = $ultimos->concat(
+                    WhatsappMensaje::selectRaw('MAX(id) as id')->whereIn('telefono', $faltan)->groupBy('telefono')->pluck('id')
+                );
+            }
+        }
+
+        $mensajes = WhatsappMensaje::whereIn('id', $ultimos)->get();
         $telefonos = $mensajes->pluck('telefono')->all();
 
         $nombres = self::nombres($telefonos);
         $perfiles = self::perfiles($telefonos);
-        $vistos = WhatsappVisto::whereIn('telefono', $telefonos)->pluck('visto_at', 'telefono');
+        $marcas = WhatsappVisto::whereIn('telefono', $telefonos)->get()->keyBy('telefono');
         $entrantes = self::ultimosEntrantes($telefonos);
 
-        return $mensajes->map(function (WhatsappMensaje $m) use ($nombres, $perfiles, $vistos, $entrantes): array {
+        // Fijadas primero (la más reciente arriba); el resto, por el último mensaje
+        $mensajes = $mensajes->sort(function (WhatsappMensaje $a, WhatsappMensaje $b) use ($marcas): int {
+            $fa = $marcas->get($a->telefono)?->fijado_at;
+            $fb = $marcas->get($b->telefono)?->fijado_at;
+
+            return match (true) {
+                ($fa !== null) !== ($fb !== null) => $fa !== null ? -1 : 1,
+                $fa !== null && ! $fa->eq($fb) => $fb->lt($fa) ? -1 : 1,
+                default => $b->id <=> $a->id,
+            };
+        })->values();
+
+        return $mensajes->map(function (WhatsappMensaje $m) use ($nombres, $perfiles, $marcas, $entrantes): array {
             $ultimoEntrante = $entrantes[$m->telefono] ?? null;
 
             return [
@@ -105,7 +129,9 @@ class Conversaciones
                 'texto' => Str::limit(self::texto($m), 70),
                 'mio' => $m->direccion === 'saliente',
                 'cuando' => $m->created_at,
-                'sin_leer' => self::sinLeerDe($m->telefono, $vistos[$m->telefono] ?? null),
+                'sin_leer' => self::sinLeerDe($m->telefono, $marcas->get($m->telefono)?->visto_at)
+                    ?: ($marcas->get($m->telefono)?->no_leido ? 1 : 0),
+                'fijado' => $marcas->get($m->telefono)?->fijado_at !== null,
                 'abierta' => $ultimoEntrante !== null && $ultimoEntrante->gt(now()->subHours(self::HORAS_DE_VENTANA)),
             ];
         })->values();
@@ -695,7 +721,7 @@ class Conversaciones
      */
     public static function marcarVista(string $telefono): void
     {
-        WhatsappVisto::updateOrCreate(['telefono' => $telefono], ['visto_at' => now()]);
+        WhatsappVisto::updateOrCreate(['telefono' => $telefono], ['visto_at' => now(), 'no_leido' => false]);
 
         self::marcarLeidoEnWhatsapp($telefono);
     }
@@ -734,6 +760,50 @@ class Conversaciones
      * Cuentan los textos, fotos y audios. Los botones y las ubicaciones para un domicilio no: esos los atiende el
      * sistema solo (paraLeer).
      */
+    /** Marca una conversación como «no leída» a mano (D, 23 de diciembre): vuelve a figurar como nueva. */
+    public static function marcarNoLeido(string $telefono): void
+    {
+        // Si nunca se vio, ya figura como nueva: no hace falta nada
+        WhatsappVisto::where('telefono', $telefono)->update(['no_leido' => true]);
+    }
+
+    /** Fija o quita de fijadas una conversación (D): las fijadas van arriba de la lista. */
+    public static function fijar(string $telefono, bool $fijar): void
+    {
+        self::guardarMarca($telefono, ['fijado_at' => $fijar ? now() : null]);
+    }
+
+    /** Guarda la nota interna de una conversación (D), que el cliente no ve. Vacía la borra. */
+    public static function guardarNota(string $telefono, ?string $nota): void
+    {
+        $nota = trim((string) $nota);
+        self::guardarMarca($telefono, ['nota' => $nota !== '' ? Str::limit($nota, 1000, '') : null]);
+    }
+
+    /** El estado de una conversación para el panel: si está fijada, si se marcó no leída y su nota. */
+    public static function estadoConversacion(string $telefono): array
+    {
+        $m = WhatsappVisto::where('telefono', $telefono)->first();
+
+        return [
+            'fijado' => $m?->fijado_at !== null,
+            'no_leido' => (bool) ($m?->no_leido),
+            'nota' => $m?->nota,
+        ];
+    }
+
+    /** Guarda algo en la marca de una conversación sin tocar «visto»; si nunca se vio, la deja figurando como nueva. */
+    private static function guardarMarca(string $telefono, array $datos): void
+    {
+        $marca = WhatsappVisto::firstOrNew(['telefono' => $telefono]);
+
+        if ($marca->visto_at === null) {
+            $marca->visto_at = Carbon::createFromTimestamp(0);
+        }
+
+        $marca->fill($datos)->save();
+    }
+
     public static function conNovedades(): int
     {
         return self::conSinLeer()->distinct()->count('whatsapp_mensajes.telefono');
@@ -755,7 +825,8 @@ class Conversaciones
         return self::paraLeer(WhatsappMensaje::query())
             ->leftJoin('whatsapp_vistos', 'whatsapp_vistos.telefono', '=', 'whatsapp_mensajes.telefono')
             ->where(fn ($q) => $q->whereNull('whatsapp_vistos.visto_at')
-                ->orWhereColumn('whatsapp_mensajes.created_at', '>', 'whatsapp_vistos.visto_at'))
+                ->orWhereColumn('whatsapp_mensajes.created_at', '>', 'whatsapp_vistos.visto_at')
+                ->orWhere('whatsapp_vistos.no_leido', true))
             ->select('whatsapp_mensajes.telefono');
     }
 

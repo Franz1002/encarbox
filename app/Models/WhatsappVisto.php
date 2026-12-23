@@ -20,9 +20,11 @@ class WhatsappVisto extends Model
 
     public $timestamps = false;
 
-    protected $fillable = ['telefono', 'visto_at'];
+    protected $fillable = ['telefono', 'visto_at', 'no_leido', 'fijado_at', 'nota'];
 
     protected $casts = [
         'visto_at' => 'datetime',
+        'no_leido' => 'boolean',
+        'fijado_at' => 'datetime',
     ];
 }

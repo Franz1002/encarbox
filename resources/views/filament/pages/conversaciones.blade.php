@@ -64,7 +64,7 @@
                                 class="wa-persona {{ $telefono === $c['telefono'] ? 'wa-persona--elegida' : '' }}"
                                 @if ($telefono === $c['telefono']) aria-current="true" @endif>
                                 <span class="wa-persona__arriba">
-                                    <span class="wa-persona__nombre">{{ $c['nombre'] ?? $c['perfil'] ?? $c['numero'] }}</span>
+                                    <span class="wa-persona__nombre">@if ($c['fijado'] ?? false)<span class="wa-persona__pin" aria-hidden="true">📌</span> @endif{{ $c['nombre'] ?? $c['perfil'] ?? $c['numero'] }}</span>
                                     <span class="wa-persona__hora">{{ $cuando($c['cuando']) }}</span>
                                 </span>
                                 <span class="wa-persona__abajo">
@@ -114,6 +114,15 @@
                         @if (count($paquetes) > 0)<span class="wa-cabecera__n">{{ count($paquetes) }}</span>@endif
                     </button>
                     <a class="wa-cabecera__llamar" href="tel:+{{ $contacto['telefono'] }}">Llamar</a>
+                    <div class="wa-cabecera__mas" x-data="{ m: false }" x-on:click.outside="m = false" x-on:keydown.escape="m = false">
+                        <button type="button" class="wa-cabecera__masbtn" x-on:click="m = ! m" x-bind:aria-expanded="m" aria-label="Opciones de la conversación">
+                            <x-filament::icon icon="heroicon-m-ellipsis-vertical" class="wa-volver__icono" />
+                        </button>
+                        <div class="wa-cabecera__menu" x-show="m" x-cloak x-transition.opacity>
+                            <button type="button" wire:click="fijar" x-on:click="m = false">{{ ($estado['fijado'] ?? false) ? 'Quitar de fijadas' : 'Fijar arriba' }}</button>
+                            <button type="button" wire:click="marcarNoLeido" x-on:click="m = false">Marcar como no leída</button>
+                        </div>
+                    </div>
                 </header>
 
                 <div class="wa-mensajes" x-data
@@ -392,6 +401,13 @@
                     </header>
 
                     <div class="wa-panel__cuerpo">
+                        {{-- Una nota interna que el cliente no ve (D, 23 de diciembre) --}}
+                        <div class="wa-nota">
+                            <label class="wa-nota__titulo" for="wa-nota">Nota interna <span>· el cliente no la ve</span></label>
+                            <textarea id="wa-nota" class="wa-nota__campo" wire:model="nota" rows="2" maxlength="1000" placeholder="Ej.: llamar mañana, debe Bs 6…"></textarea>
+                            <button type="button" class="wa-nota__guardar" wire:click="guardarNota" wire:loading.attr="disabled" wire:target="guardarNota">Guardar nota</button>
+                        </div>
+
                         <p class="wa-panel__titulo">{{ count($paquetes) === 1 ? '1 paquete' : count($paquetes) . ' paquetes' }}</p>
                         @forelse ($paquetes as $pq)
                             <article class="wa-pq">
