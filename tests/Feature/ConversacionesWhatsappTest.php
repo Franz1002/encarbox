@@ -489,6 +489,36 @@ class ConversacionesWhatsappTest extends TestCase
         $this->assertSame(5, \Illuminate\Support\Facades\DB::table('respuestas_rapidas')->count());
     }
 
+    /** La imagen del aviso que recibió el cliente se ve en el chat (A, 23 de diciembre): antes salía solo el texto. */
+    public function test_la_imagen_del_aviso_se_ve_en_el_chat(): void
+    {
+        $plantilla = config('encarbox.whatsapp_plantillas.aviso_con_imagen');
+        $paquete = $this->paquete(['codigo' => 'ENB-IMG001', 'destinatario_telefono' => '+' . self::CLIENTE]);
+        $this->saliente([
+            'package_id' => $paquete->id,
+            'tipo' => 'template',
+            'plantilla' => $plantilla,
+            'contenido' => null,
+            'payload' => ['type' => 'template', 'template' => ['name' => $plantilla, 'language' => ['code' => 'es'], 'components' => [
+                ['type' => 'header', 'parameters' => [['type' => 'image', 'image' => ['id' => 'm1']]]],
+            ]]],
+        ]);
+
+        $conImagen = collect($this->hilo())->firstWhere('vista', 'plantilla');
+        $this->assertSame(route('ticket.imagen', $paquete->id), $conImagen['imagen_plantilla']);
+
+        // El aviso con PDF (encabezado de documento) no trae imagen
+        $this->avisoEnviado();
+        $this->assertNull(collect($this->hilo())->last()['imagen_plantilla']);
+
+        // La ruta dibuja el PNG del ticket, con los datos de ahora, solo para quien registra
+        $this->actingAs($this->usuario('cajero'))
+            ->get(route('ticket.imagen', $paquete->id))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/png');
+        $this->actingAs($this->usuario('repartidor'))->get(route('ticket.imagen', $paquete->id))->assertForbidden();
+    }
+
     public function test_la_pagina_dibuja_cada_tipo_de_mensaje_sin_errores(): void
     {
         config(['encarbox.whatsapp_api_enabled' => true]);

@@ -218,6 +218,18 @@ Route::get('/ticket/{package}', function (Package $package) {
     return $package->generarTicketPdf()->stream();
 })->middleware('auth')->name('ticket.show');
 
+// La imagen del aviso (el ticket con el QR), para verla en Conversaciones (23 de diciembre): se dibuja de nuevo con los
+// datos de ahora, como el PDF. La abre quien registra (administradores y caja), con la cuenta activa
+Route::get('/ticket/{package}/imagen', function (Package $package) {
+    abort_unless(Permisos::puede(Permisos::REGISTRAR), 403);
+
+    return response(\App\Services\TicketImagen::png($package), 200, [
+        'Content-Type' => 'image/png',
+        'Cache-Control' => 'no-store, private',
+        'X-Content-Type-Options' => 'nosniff',
+    ]);
+})->middleware('auth')->name('ticket.imagen');
+
 // Webhook de la API oficial de WhatsApp (Meta)
 Route::get('/webhook/whatsapp', [WhatsappWebhookController::class, 'verificar'])->name('whatsapp.verificar');
 Route::post('/webhook/whatsapp', [WhatsappWebhookController::class, 'recibir'])

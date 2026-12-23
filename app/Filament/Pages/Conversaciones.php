@@ -7,6 +7,7 @@ use App\Services\WhatsApp\ArchivosWhatsapp;
 use App\Services\WhatsApp\Conversaciones as Servicio;
 use App\Support\Permisos;
 use Filament\Notifications\Notification;
+use Filament\Support\Enums\MaxWidth;
 use Filament\Pages\Page;
 use Illuminate\Support\Facades\Log;
 use Livewire\Attributes\Url;
@@ -24,8 +25,9 @@ use Throwable;
  *
  * Desde el 28 de noviembre (a pedido de Franz, «que parezca más un WhatsApp»): las fotos, audios, videos y documentos
  * se ven adentro; las reacciones, pegadas a su mensaje; la cita del mensaje al que responde; las palomitas; el texto
- * de verdad de las plantillas; la ubicación y los contactos. Y se responde también con una foto o un documento (📎) y
- * con las respuestas rápidas (⚡), que arma un administrador en WhatsApp → Respuestas rápidas.
+ * de verdad de las plantillas con su imagen y su PDF; la ubicación y los contactos. Y se responde también con una foto
+ * o un documento (📎). Desde el 23 de diciembre (A), a pedido de Franz: a pantalla completa, con la imagen del aviso que
+ * recibió el cliente, y las fotos se abren en grande sin salir del chat.
  */
 class Conversaciones extends Page
 {
@@ -43,6 +45,12 @@ class Conversaciones extends Page
     protected static ?string $slug = 'whatsapp/conversaciones';
 
     protected static string $view = 'filament.pages.conversaciones';
+
+    /** A pantalla completa (A, 23 de diciembre): el chat usa todo el ancho. */
+    public function getMaxContentWidth(): MaxWidth
+    {
+        return MaxWidth::Full;
+    }
 
     /** El celular de la conversación abierta (como llega de Meta: 59170000000). Va en la dirección para poder compartirla. */
     #[Url(as: 'tel')]

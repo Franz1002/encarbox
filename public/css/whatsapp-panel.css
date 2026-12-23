@@ -1009,3 +1009,76 @@ button.wc-dia:focus-visible { outline: 2px solid var(--eb-accent); outline-offse
         white-space: nowrap;
     }
 }
+
+
+/* ───────────── Conversaciones: pantalla completa, imagen del aviso y ver en grande (A, 23 de diciembre) ─────────────
+   A pedido de Franz: el chat usa todo el ancho (la página va en MaxWidth::Full) y casi todo el alto; la imagen del
+   aviso que recibió el cliente se ve dentro del globo; y una foto se abre en grande sin salir del chat. */
+
+/* Se esconde el título «Conversaciones» de la página para que el chat gane alto: ya se sabe en qué pantalla está */
+.fi-page:has(.wa) > .fi-page-header,
+.fi-page:has(.wa) .fi-header { display: none; }
+.fi-main:has(.wa) { padding-top: 1rem; }
+
+.wa { height: calc(100dvh - 8rem); }
+
+@media (max-width: 767px) {
+    .wa { height: calc(100dvh - var(--eb-barra-alto, 0rem) - 6rem); }
+}
+
+/* La foto y la imagen del aviso: un botón, no un enlace */
+button.wa-foto-enlace {
+    display: block;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: zoom-in;
+}
+button.wa-foto-enlace:focus-visible { outline: 2px solid var(--eb-accent); outline-offset: 2px; border-radius: 0.6rem; }
+
+.wa-plantilla { margin: 0.1rem 0 0.35rem; }
+.wa-plantilla__img { max-width: 15rem; max-height: none; aspect-ratio: 1200 / 820; object-fit: contain; background: var(--eb-hover); }
+
+/* La ventana de la imagen en grande */
+.wa-lightbox {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: clamp(1rem, 4vw, 2.5rem);
+    background: rgba(0, 0, 0, 0.85);
+}
+.wa-lightbox[x-cloak] { display: none; }
+.wa-lightbox__img {
+    max-width: 100%;
+    max-height: 88vh;
+    border-radius: 0.5rem;
+    object-fit: contain;
+    cursor: default;
+}
+.wa-lightbox__abrir {
+    position: absolute;
+    bottom: 1.1rem;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 0.5rem 1rem;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.14);
+    color: #fff;
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+.wa-lightbox__abrir:hover { background: rgba(255, 255, 255, 0.24); }
+.wa-lightbox__cerrar {
+    position: absolute;
+    top: 1rem;
+    right: 1rem;
+    display: inline-flex;
+    padding: 0.5rem;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.14);
+    color: #fff;
+}
+.wa-lightbox__cerrar:hover { background: rgba(255, 255, 255, 0.24); }
