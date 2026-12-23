@@ -592,6 +592,52 @@ class ConversacionesWhatsappTest extends TestCase
         $this->assertGreaterThanOrEqual(3.0, $pendiente['a_cobrar']);
     }
 
+    /** Fijar una conversación la pone arriba de la lista, con su estrella (D, 23 de diciembre). */
+    public function test_fijar_pone_la_conversacion_arriba(): void
+    {
+        $this->saliente();                                  // CLIENTE, id menor
+        $this->saliente(['telefono' => '59170000009']);     // otra, id mayor: iría primera
+
+        $this->assertSame('59170000009', Conversaciones::lista()->first()['telefono']);
+
+        Conversaciones::fijar(self::CLIENTE, true);
+        $primera = Conversaciones::lista()->first();
+        $this->assertSame(self::CLIENTE, $primera['telefono']);
+        $this->assertTrue($primera['fijado']);
+
+        Conversaciones::fijar(self::CLIENTE, false);
+        $this->assertSame('59170000009', Conversaciones::lista()->first()['telefono']);
+    }
+
+    /** Marcar una conversación como no leída la vuelve a dejar como nueva (D). */
+    public function test_marcar_no_leida_la_hace_figurar_como_nueva(): void
+    {
+        $this->llega(['type' => 'text', 'text' => ['body' => 'Hola']]);
+        Conversaciones::marcarVista(self::CLIENTE);
+        $this->assertSame(0, Conversaciones::cuantosSinLeer(self::CLIENTE));
+
+        Conversaciones::marcarNoLeido(self::CLIENTE);
+        $this->assertSame(1, Conversaciones::lista()->firstWhere('telefono', self::CLIENTE)['sin_leer']);
+        $this->assertSame(1, Conversaciones::conNovedades());
+
+        // Abrirla otra vez la deja leída
+        Conversaciones::marcarVista(self::CLIENTE);
+        $this->assertSame(0, Conversaciones::lista()->firstWhere('telefono', self::CLIENTE)['sin_leer']);
+    }
+
+    /** La nota interna se guarda, se puede borrar y nunca se le manda al cliente (D). */
+    public function test_la_nota_interna_se_guarda_y_no_sale_a_meta(): void
+    {
+        Conversaciones::guardarNota(self::CLIENTE, '  Llamar mañana, debe Bs 6  ');
+        $this->assertSame('Llamar mañana, debe Bs 6', Conversaciones::estadoConversacion(self::CLIENTE)['nota']);
+
+        // Vaciarla la borra
+        Conversaciones::guardarNota(self::CLIENTE, '');
+        $this->assertNull(Conversaciones::estadoConversacion(self::CLIENTE)['nota']);
+
+        Http::assertNothingSent();
+    }
+
     public function test_la_pagina_dibuja_cada_tipo_de_mensaje_sin_errores(): void
     {
         config(['encarbox.whatsapp_api_enabled' => true]);

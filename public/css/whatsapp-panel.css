@@ -1292,3 +1292,81 @@ button.wa-foto-enlace:focus-visible { outline: 2px solid var(--eb-accent); outli
 .wa-pq__boton:hover { background: var(--eb-hover); }
 .wa-pq__boton--primario { border-color: var(--eb-accent); background: var(--eb-accent); color: var(--eb-on-accent, #1b1204); }
 .wa-pq__boton--primario:hover { background: var(--eb-accent); opacity: 0.9; }
+
+
+/* ───────── Orden del chat: fijar, no leído y nota (D, 23 de diciembre) ───────── */
+
+.wa-persona__pin { font-size: 0.8rem; }
+
+/* El menú de opciones de la cabecera */
+.wa-cabecera__mas { position: relative; flex: none; }
+.wa-cabecera__masbtn {
+    display: inline-flex;
+    padding: 0.4rem;
+    border-radius: 0.5rem;
+    color: var(--eb-text-muted);
+}
+.wa-cabecera__masbtn:hover,
+.wa-cabecera__masbtn[aria-expanded="true"] { background: var(--eb-hover); color: var(--eb-text); }
+.wa-cabecera__masbtn:focus-visible { outline: 2px solid var(--eb-accent); outline-offset: -1px; }
+.wa-cabecera__menu {
+    position: absolute;
+    top: 2.3rem;
+    right: 0;
+    z-index: 16;
+    display: grid;
+    min-width: 12rem;
+    padding: 0.3rem;
+    border: 1px solid var(--eb-border-strong);
+    border-radius: 0.7rem;
+    background: var(--eb-surface);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.2);
+}
+.wa-cabecera__menu[x-cloak] { display: none; }
+.wa-cabecera__menu button {
+    padding: 0.55rem 0.6rem;
+    border-radius: 0.45rem;
+    color: var(--eb-text);
+    font-size: 0.9rem;
+    text-align: left;
+}
+.wa-cabecera__menu button:hover { background: var(--eb-hover); }
+.wa-cabecera__menu button:focus-visible { outline: 2px solid var(--eb-accent); outline-offset: -1px; }
+
+/* La nota interna, arriba del panel */
+.wa-nota {
+    display: grid;
+    gap: 0.4rem;
+    margin-bottom: 1rem;
+    padding: 0.7rem 0.75rem;
+    border: 1px dashed var(--eb-border-strong);
+    border-radius: 0.65rem;
+    background: var(--eb-surface-2, var(--eb-hover));
+}
+.wa-nota__titulo { font-size: 0.82rem; font-weight: 600; color: var(--eb-text); }
+.wa-nota__titulo span { font-weight: 400; color: var(--eb-text-muted); }
+.wa-nota__campo {
+    width: 100%;
+    min-height: 3.5rem;
+    padding: 0.5rem 0.6rem;
+    border: 1px solid var(--eb-border-strong);
+    border-radius: 0.5rem;
+    background: var(--eb-field);
+    color: var(--eb-text);
+    font-size: 0.88rem;
+    line-height: 1.4;
+    resize: vertical;
+    field-sizing: content;
+}
+.wa-nota__campo:focus { border-color: var(--eb-accent); outline: 2px solid var(--eb-accent-line); outline-offset: 0; }
+.wa-nota__guardar {
+    justify-self: end;
+    padding: 0.4rem 0.9rem;
+    border-radius: 0.5rem;
+    background: var(--eb-accent);
+    color: var(--eb-on-accent, #1b1204);
+    font-size: 0.82rem;
+    font-weight: 600;
+}
+.wa-nota__guardar:hover { opacity: 0.9; }
+.wa-nota__guardar:disabled { opacity: 0.5; }

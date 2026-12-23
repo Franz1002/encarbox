@@ -69,6 +69,9 @@ class Conversaciones extends Page
     /** El wamid del mensaje que se está citando al responder (B, 23 de diciembre), o null. */
     public ?string $citando = null;
 
+    /** La nota interna de la conversación abierta (D, 23 de diciembre), que el cliente no ve. */
+    public string $nota = '';
+
     /** La foto o el documento elegido para mandar (📎 o la cámara), con el texto como lo de debajo. */
     public ?TemporaryUploadedFile $adjunto = null;
 
@@ -108,6 +111,7 @@ class Conversaciones extends Page
         // Abrir la página en una conversación (el "Ver" de la campana) es abrirla
         if ($this->telefono !== null) {
             Servicio::marcarVista($this->telefono);
+            $this->nota = (string) (Servicio::estadoConversacion($this->telefono)['nota'] ?? '');
         }
 
         // Los archivos de hace más de 90 días se borran solos (lo eligió Franz), de a poco, sin tarea programada
@@ -131,6 +135,7 @@ class Conversaciones extends Page
         $this->adjunto = null;
         $this->citando = null;
         $this->ultimoDibujado = 0;
+        $this->nota = (string) (Servicio::estadoConversacion($telefono)['nota'] ?? '');
 
         // Quien la abre la está leyendo: deja de figurar como nueva para todos, y se apaga su aviso en la campana
         Servicio::marcarVista($telefono);
@@ -200,6 +205,32 @@ class Conversaciones extends Page
             $this->adjunto = null;
 
             Notification::make()->title('No se puede mandar ese archivo')->body($motivo)->warning()->send();
+        }
+    }
+
+    /** Marcar la conversación como no leída (D) y volver a la lista, como en WhatsApp. */
+    public function marcarNoLeido(): void
+    {
+        if ($this->telefono !== null) {
+            Servicio::marcarNoLeido($this->telefono);
+            $this->telefono = null;
+        }
+    }
+
+    /** Fijar o quitar de fijadas la conversación abierta (D). */
+    public function fijar(): void
+    {
+        if ($this->telefono !== null) {
+            Servicio::fijar($this->telefono, ! Servicio::estadoConversacion($this->telefono)['fijado']);
+        }
+    }
+
+    /** Guardar la nota interna de la conversación abierta (D). */
+    public function guardarNota(): void
+    {
+        if ($this->telefono !== null) {
+            Servicio::guardarNota($this->telefono, $this->nota);
+            Notification::make()->title('Nota guardada')->success()->send();
         }
     }
 
@@ -304,6 +335,7 @@ class Conversaciones extends Page
             'emojisReaccion' => Servicio::EMOJIS_REACCION,
             'citandoPreview' => $this->citandoPreview($hilo),
             'paquetes' => $this->telefono !== null ? Servicio::paquetesDelContacto($this->telefono) : [],
+            'estado' => $this->telefono !== null ? Servicio::estadoConversacion($this->telefono) : null,
         ];
     }
 

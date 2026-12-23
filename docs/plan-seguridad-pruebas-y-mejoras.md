@@ -357,6 +357,7 @@ Franz aprobó guardar los dos un año y qué anota la bitácora (mira "Lo que ya
 - **Conversaciones, parte A, 23 de diciembre** (Franz). A pantalla completa, con la imagen del aviso que recibió el cliente y las fotos en grande dentro del chat. Sin migraciones. Mira "Conversaciones como WhatsApp". `ConversacionesWhatsappTest`.
 - **Conversaciones, parte B, 23 de diciembre** (Franz). Citar un mensaje al responder y reaccionar con emojis a los del cliente. Sin migraciones. Mira "Conversaciones como WhatsApp". `ConversacionesWhatsappTest`.
 - **Conversaciones, parte C, 23 de diciembre** (Franz). Un panel con los paquetes del cliente al lado del chat, con lo que debe y el botón entregar. Sin migraciones. Mira "Conversaciones como WhatsApp". `ConversacionesWhatsappTest`.
+- **Conversaciones, parte D, 23 de diciembre** (Franz). Fijar conversaciones arriba, marcarlas como no leídas y una nota interna por cliente. Con una migración (tres columnas en `whatsapp_vistos`). Mira "Conversaciones como WhatsApp". `ConversacionesWhatsappTest`.
 
 ## Preguntas abiertas
 
