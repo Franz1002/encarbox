@@ -278,6 +278,28 @@
                             @if ($m['reaccion'])
                                 <span class="wa-reaccion" title="El cliente reaccionó">{{ $m['reaccion'] }}</span>
                             @endif
+
+                            @if ($activo && $abiertaHasta && $m['wamid'])
+                                {{-- Reaccionar (a lo del cliente) y responder citando (B, 23 de diciembre) --}}
+                                <div class="wa-acc" x-data="{ abierto: false }" x-on:click.outside="abierto = false" x-on:keydown.escape="abierto = false">
+                                    <button type="button" class="wa-acc__btn" x-on:click.stop="abierto = ! abierto" x-bind:aria-expanded="abierto" aria-label="Opciones del mensaje">
+                                        <x-filament::icon icon="heroicon-m-chevron-down" class="wa-acc__icono" />
+                                    </button>
+                                    <div class="wa-acc__menu" x-show="abierto" x-cloak x-transition.opacity>
+                                        @unless ($m['mio'])
+                                            <div class="wa-acc__emojis">
+                                                @foreach ($emojisReaccion as $emoji)
+                                                    <button type="button" class="wa-acc__emoji" wire:click="reaccionar(@js($m['wamid']), @js($emoji))" x-on:click="abierto = false" aria-label="Reaccionar con {{ $emoji }}">{{ $emoji }}</button>
+                                                @endforeach
+                                            </div>
+                                        @endunless
+                                        <button type="button" class="wa-acc__responder" wire:click="citar(@js($m['wamid']))" x-on:click="abierto = false">
+                                            <x-filament::icon icon="heroicon-m-arrow-uturn-left" class="wa-acc__responder-icono" />
+                                            Responder
+                                        </button>
+                                    </div>
+                                </div>
+                            @endif
                         </div>
                     @endforeach
                 </div>
@@ -286,6 +308,17 @@
                     @if (! $activo)
                         <p class="wa-responder__nota">El envío por WhatsApp está apagado en este sistema: solo se puede leer.</p>
                     @elseif ($abiertaHasta)
+                        @if ($citandoPreview)
+                            <div class="wa-citando">
+                                <span class="wa-citando__texto">
+                                    <strong>{{ $citandoPreview['de'] }}</strong>
+                                    <span>{{ $citandoPreview['texto'] }}</span>
+                                </span>
+                                <button type="button" class="wa-citando__quitar" wire:click="cancelarCita" aria-label="Cancelar la respuesta">
+                                    <x-filament::icon icon="heroicon-m-x-mark" class="wa-herramienta__icono" />
+                                </button>
+                            </div>
+                        @endif
                         @if ($adjuntoDatos)
                             <div class="wa-adjunto">
                                 @if ($adjuntoDatos['vista'])
@@ -320,7 +353,8 @@
                             </div>
                             <textarea wire:model="texto" rows="1" maxlength="{{ $largoMaximo }}" class="wa-responder__campo"
                                 placeholder="{{ $adjuntoDatos ? 'Escribe algo debajo (si quieres)' : 'Escribe una respuesta' }}" aria-label="Respuesta"
-                                x-data x-on:keydown.enter="if (! $event.shiftKey) { $event.preventDefault(); $wire.enviar() }"></textarea>
+                                x-data x-on:keydown.enter="if (! $event.shiftKey) { $event.preventDefault(); $wire.enviar() }"
+                                x-on:wa-enfocar.window="$nextTick(() => $el.focus())"></textarea>
                             <x-filament::button type="submit" icon="heroicon-m-paper-airplane" wire:loading.attr="disabled" wire:target="enviar,adjunto">
                                 Enviar
                             </x-filament::button>

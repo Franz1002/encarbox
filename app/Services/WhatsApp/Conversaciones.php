@@ -159,7 +159,7 @@ class Conversaciones
             ->map(function (WhatsappMensaje $m) use ($porWamid, $deAntes, $reacciones): array {
                 $cita = null;
 
-                if (filled($idCitado = $m->payload['context']['id'] ?? null)) {
+                if (filled($idCitado = $m->payload['context']['id'] ?? $m->payload['context']['message_id'] ?? null)) {
                     $citado = $porWamid[$idCitado] ?? $deAntes[$idCitado] ?? null;
                     $cita = $citado ? [
                         'de' => $citado->direccion === 'saliente' ? 'Encarbox' : 'Cliente',
@@ -169,6 +169,7 @@ class Conversaciones
 
                 return [
                     'id' => $m->id,
+                    'wamid' => $m->wamid,
                     'mio' => $m->direccion === 'saliente',
                     'vista' => self::vista($m),
                     'texto' => self::textoDelGlobo($m),
@@ -455,7 +456,7 @@ class Conversaciones
      *
      * @return array{enviado: bool, motivo: ?string}
      */
-    public static function responder(string $telefono, string $texto, ?int $usuarioId): array
+    public static function responder(string $telefono, string $texto, ?int $usuarioId, ?string $citar = null): array
     {
         $texto = trim($texto);
 
@@ -471,8 +472,13 @@ class Conversaciones
             return ['enviado' => false, 'motivo' => $motivo];
         }
 
+        // Solo se cita un mensaje de esta misma conversación
+        $citar = filled($citar) && WhatsappMensaje::where('telefono', $telefono)->where('wamid', $citar)->exists()
+            ? $citar
+            : null;
+
         try {
-            $respuesta = app(CloudApi::class)->enviarTexto($telefono, $texto);
+            $respuesta = app(CloudApi::class)->enviarTexto($telefono, $texto, null, $citar);
         } catch (Throwable $e) {
             // El detalle técnico queda en el registro; en pantalla va un motivo que se entienda
             Log::warning('WhatsApp: no se pudo responder desde el panel: ' . Str::limit($e->getMessage(), 200));
@@ -501,6 +507,49 @@ class Conversaciones
      *
      * @return array{enviado: bool, motivo: ?string}
      */
+    /** Los emojis con los que el personal reacciona a un mensaje del cliente (B, 23 de diciembre). */
+    public const EMOJIS_REACCION = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+
+    /**
+     * El personal reacciona a un mensaje del cliente, como en WhatsApp (B, 23 de diciembre). Solo a uno de esta
+     * conversación que mandó el cliente, con uno de los emojis de la lista, y dentro de las 24 h.
+     *
+     * @return array{enviado: bool, motivo: ?string}
+     */
+    public static function reaccionar(string $telefono, string $wamid, string $emoji, ?int $usuarioId): array
+    {
+        $motivo = match (true) {
+            ! config('encarbox.whatsapp_api_enabled') => 'El envío por WhatsApp está apagado en el sistema.',
+            ! in_array($emoji, self::EMOJIS_REACCION, true) => 'Ese emoji no se puede usar.',
+            self::abiertaHasta($telefono) === null => 'Ya pasaron 24 horas desde su último mensaje: WhatsApp no deja reaccionar hasta que vuelva a escribir.',
+            ! WhatsappMensaje::where('telefono', $telefono)->where('wamid', $wamid)->where('direccion', 'entrante')->exists() => 'No se encontró ese mensaje del cliente.',
+            default => null,
+        };
+
+        if ($motivo) {
+            return ['enviado' => false, 'motivo' => $motivo];
+        }
+
+        try {
+            $respuesta = app(CloudApi::class)->enviarReaccion($telefono, $wamid, $emoji);
+        } catch (Throwable $e) {
+            Log::warning('WhatsApp: no se pudo reaccionar desde el panel: ' . Str::limit($e->getMessage(), 200));
+
+            return [
+                'enviado' => false,
+                'motivo' => $e instanceof ConnectionException
+                    ? 'No se pudo conectar con WhatsApp. Revisa el internet.'
+                    : 'WhatsApp no aceptó la reacción.',
+            ];
+        }
+
+        if ($usuarioId && ($nuevo = $respuesta['messages'][0]['id'] ?? null)) {
+            WhatsappMensaje::where('wamid', $nuevo)->update(['enviado_por' => $usuarioId]);
+        }
+
+        return ['enviado' => true, 'motivo' => null];
+    }
+
     public static function responderConArchivo(string $telefono, UploadedFile $archivo, string $texto, ?int $usuarioId): array
     {
         $texto = trim($texto);

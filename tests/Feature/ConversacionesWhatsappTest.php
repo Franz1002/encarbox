@@ -519,6 +519,57 @@ class ConversacionesWhatsappTest extends TestCase
         $this->actingAs($this->usuario('repartidor'))->get(route('ticket.imagen', $paquete->id))->assertForbidden();
     }
 
+    /** Caja reacciona a un mensaje del cliente con un emoji (B, 23 de diciembre): se manda a Meta y queda pegado. */
+    public function test_caja_reacciona_a_un_mensaje_del_cliente(): void
+    {
+        config(['encarbox.whatsapp_api_enabled' => true]);
+        $this->llega(['type' => 'text', 'text' => ['body' => '¿Ya llegó?']]);
+        $entrante = WhatsappMensaje::where('direccion', 'entrante')->latest('id')->first();
+        $this->actingAs($this->usuario('cajero'));
+
+        Livewire::test(Pagina::class)->call('abrir', self::CLIENTE)->call('reaccionar', $entrante->wamid, '❤️');
+
+        Http::assertSent(fn (Request $r): bool => str_ends_with($r->url(), '/messages')
+            && ($r['type'] ?? null) === 'reaction'
+            && $r['reaction']['message_id'] === $entrante->wamid
+            && $r['reaction']['emoji'] === '❤️');
+
+        // Pegada a su mensaje en el hilo
+        $this->assertSame('❤️', $this->hilo()[$entrante->id]['reaccion']);
+
+        // No se reacciona con un emoji fuera de la lista ni a un mensaje que no existe: nada más sale a Meta
+        $antes = count(Http::recorded());
+        $this->assertFalse(Conversaciones::reaccionar(self::CLIENTE, $entrante->wamid, '🔥', null)['enviado']);
+        $this->assertFalse(Conversaciones::reaccionar(self::CLIENTE, 'wamid.inexistente', '❤️', null)['enviado']);
+        $this->assertCount($antes, Http::recorded());
+    }
+
+    /** Caja responde citando un mensaje (B): el globo que sale lleva la cita, y Meta recibe el context. */
+    public function test_caja_responde_citando_un_mensaje(): void
+    {
+        config(['encarbox.whatsapp_api_enabled' => true]);
+        $this->llega(['type' => 'text', 'text' => ['body' => '¿Cuánto debo?']]);
+        $entrante = WhatsappMensaje::where('direccion', 'entrante')->latest('id')->first();
+        $this->actingAs($this->usuario('cajero'));
+
+        Livewire::test(Pagina::class)
+            ->call('abrir', self::CLIENTE)
+            ->call('citar', $entrante->wamid)
+            ->assertSet('citando', $entrante->wamid)
+            ->set('texto', 'Son Bs 3.')
+            ->call('enviar')
+            ->assertSet('citando', null)
+            ->assertSet('texto', '');
+
+        Http::assertSent(fn (Request $r): bool => str_ends_with($r->url(), '/messages')
+            && ($r['type'] ?? null) === 'text'
+            && ($r['context']['message_id'] ?? null) === $entrante->wamid);
+
+        // El globo que sale muestra la cita a quién responde (Meta guarda context.message_id, no context.id)
+        $saliente = WhatsappMensaje::where('direccion', 'saliente')->where('tipo', 'text')->latest('id')->first();
+        $this->assertSame('Cliente', $this->hilo()[$saliente->id]['cita']['de']);
+    }
+
     public function test_la_pagina_dibuja_cada_tipo_de_mensaje_sin_errores(): void
     {
         config(['encarbox.whatsapp_api_enabled' => true]);

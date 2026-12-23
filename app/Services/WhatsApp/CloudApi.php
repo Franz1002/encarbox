@@ -39,13 +39,34 @@ class CloudApi
     }
 
     /** Texto libre: solo funciona dentro de las 24 h desde el último mensaje del cliente. */
-    public function enviarTexto(string $telefono, string $texto, ?int $packageId = null): array
+    public function enviarTexto(string $telefono, string $texto, ?int $packageId = null, ?string $citar = null): array
     {
-        return $this->enviar([
+        $payload = [
             'messaging_product' => 'whatsapp',
             'to' => $this->numero($telefono),
             'type' => 'text',
             'text' => ['body' => $texto, 'preview_url' => false],
+        ];
+
+        // Citar un mensaje anterior (B, 23 de diciembre): el globo sale con la cita, como en WhatsApp
+        if (filled($citar)) {
+            $payload['context'] = ['message_id' => $citar];
+        }
+
+        return $this->enviar($payload, $packageId);
+    }
+
+    /**
+     * Una reacción a un mensaje del cliente (👍, ❤️…; B, 23 de diciembre). Un emoji vacío la quita. Como el texto libre,
+     * solo dentro de las 24 h.
+     */
+    public function enviarReaccion(string $telefono, string $wamid, string $emoji, ?int $packageId = null): array
+    {
+        return $this->enviar([
+            'messaging_product' => 'whatsapp',
+            'to' => $this->numero($telefono),
+            'type' => 'reaction',
+            'reaction' => ['message_id' => $wamid, 'emoji' => $emoji],
         ], $packageId);
     }
 
@@ -429,6 +450,7 @@ class CloudApi
                 ?? $payload['interactive']['body']['text']
                 ?? $payload['image']['caption']
                 ?? $payload['document']['caption']
+                ?? $payload['reaction']['emoji']
                 ?? null,
             'payload' => $payload,
         ];
