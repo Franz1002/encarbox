@@ -106,7 +106,7 @@ class WhatsappCrearPlantillas extends Command
 
         if ($faltan->intersect($conImagen)->isNotEmpty()) {
             try {
-                $ejemploImagen = $api->subirEjemploDePlantilla(TicketImagen::png($this->paqueteDeEjemplo()), 'Encarbox-ENB-K3A7UV.png', 'image/png', $this->option('app'));
+                $ejemploImagen = $api->subirEjemploDePlantilla(TicketImagen::png($this->paqueteDeEjemplo(), conFiestas: false), 'Encarbox-ENB-K3A7UV.png', 'image/png', $this->option('app'));
             } catch (Throwable $e) {
                 $this->error('No se pudo subir la imagen de ejemplo: ' . $e->getMessage());
                 $faltan = $faltan->reject(fn (string $n): bool => in_array($n, $conImagen, true))->values();

@@ -82,6 +82,11 @@
         }
     },
     "config": {
+        "audit": {
+            "ignore": {
+                "PKSA-fzw3-cjhk-3239": "Solo afecta a leer un Excel u ODS con openspout, y aqui nadie lo usa para leer: Filament 3 solo escribe con el. El arreglo esta en la 5.16.1 y Filament pide ^4.23. Quitar esta linea cuando haya arreglo (docs/estado-y-pendientes.md)."
+            }
+        },
         "optimize-autoloader": true,
         "preferred-install": "dist",
         "sort-packages": true,

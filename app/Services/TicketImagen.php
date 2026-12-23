@@ -6,6 +6,7 @@ use App\Models\Package;
 use App\Models\Vendedor;
 use App\Support\Telefono;
 use App\Support\DibujoGd;
+use App\Support\Fiestas;
 use App\Support\NombreYApellido;
 use Endroid\QrCode\QrCode;
 use Endroid\QrCode\Writer\PngWriter;
@@ -19,6 +20,10 @@ use RuntimeException;
  * 1200 × 628 (1,91 a 1, lo que WhatsApp muestra entero arriba de una plantilla), dibujada con GD al doble y achicada.
  * No lleva el celular ni el casillero: solo el primer nombre del destinatario, el remitente y el número de paquete, lo
  * mismo que dice el texto del aviso. Al cliente, de usted.
+ *
+ * En Navidad y Año Nuevo lleva adornos, en las mismas fechas que el sitio (App\Support\Fiestas; 23 de diciembre, a pedido
+ * de Franz, 1A): sin ningún saludo escrito, porque la plantilla está aprobada como aviso de servicio y Meta cuenta los
+ * saludos de fiestas como publicidad. Van detrás de todo: nada tapa el número ni el QR.
  */
 final class TicketImagen
 {
@@ -42,8 +47,8 @@ final class TicketImagen
 
     private const BLANCO = [255, 255, 255];
 
-    /** La imagen en PNG. */
-    public static function png(Package $paquete): string
+    /** La imagen en PNG. Sin adornos en la de ejemplo que mira Meta al crear una plantilla. */
+    public static function png(Package $paquete, bool $conFiestas = true): string
     {
         $imagen = imagecreatetruecolor(self::ANCHO * self::K, self::ALTO * self::K);
         imagealphablending($imagen, true);
@@ -52,7 +57,18 @@ final class TicketImagen
         // Un círculo verde, apenas, detrás de lo de la derecha: el mismo fondo del sitio
         self::circulo($imagen, 1060, 90, 260, self::VERDE, 0.10);
 
+        $fiesta = $conFiestas ? Fiestas::hoy() : null;
+
+        if ($fiesta !== null) {
+            self::adornos($imagen, $fiesta);
+        }
+
         self::cabecera($imagen);
+
+        if ($fiesta !== null) {
+            self::gorrito($imagen, $fiesta);
+        }
+
         // Con logo, el saludo deja lugar a su círculo
         self::saludo($imagen, $paquete, self::logoDelVendedor($imagen, $paquete) ? 520 : 640);
         self::numero($imagen, (string) $paquete->codigo);
@@ -78,6 +94,93 @@ final class TicketImagen
     public static function nombreArchivo(Package $paquete): string
     {
         return 'Encarbox-' . $paquete->codigo . '.png';
+    }
+
+    /** Las luces de arriba y, detrás de todo, la nieve o los fuegos. */
+    private static function adornos(\GdImage $imagen, string $fiesta): void
+    {
+        $navidad = $fiesta === 'navidad';
+        $focos = $navidad ? [[255, 77, 94], [255, 210, 74], self::VERDE, [77, 179, 255]] : [[255, 210, 74], self::VERDE, [255, 243, 196], self::VERDE];
+
+        if (! $navidad) {
+            foreach ([[640, 104, 74, self::VERDE], [500, 74, 40, [255, 210, 74]], [776, 78, 34, [255, 210, 74]], [26, 548, 34, self::VERDE], [1172, 548, 30, [255, 210, 74]], [712, 548, 24, [255, 243, 196]]] as [$x, $y, $radio, $color]) {
+                self::fuego($imagen, $x, $y, $radio, $color);
+            }
+        }
+
+        // Nieve o papelitos, siempre en los mismos lugares. Donde va un texto, más chicos y apagados: que no parezcan un punto
+        foreach (self::regados($navidad ? 110 : 60) as $i => [$x, $y, $azar]) {
+            $conTexto = ($x > 40 && $x < 700 && $y > 110 && $y < 265) || ($x > 125 && $x < 410 && $y < 100) || ($x > 80 && $x < 1115 && $y > 590 && $y < 765);
+            self::circulo($imagen, $x, $y, $conTexto ? 1.6 : 2 + 3.4 * $azar, $navidad ? self::BLANCO : $focos[$i % 4], $conTexto ? 0.25 : 0.45 + 0.45 * $azar);
+        }
+
+        // El cable, en cuatro ondas, con un foco cada 60
+        $cable = fn (float $x): float => 2 + 12 * abs(sin(M_PI * $x / 300));
+        imagesetthickness($imagen, 2 * self::K);
+
+        for ($x = 0; $x < self::ANCHO; $x += 6) {
+            imageline($imagen, $x * self::K, (int) round($cable($x) * self::K), ($x + 6) * self::K, (int) round($cable($x + 6) * self::K), self::color($imagen, [92, 110, 170]));
+        }
+
+        imagesetthickness($imagen, 1);
+
+        for ($i = 0, $x = 30; $x < self::ANCHO; $i++, $x += 60) {
+            // Ahí va el gorrito del logo
+            if ($x === 90) {
+                continue;
+            }
+
+            $y = $cable($x) + 14;
+            self::circulo($imagen, $x, $y, 15, $focos[$i % 4], 0.22);
+            self::rectangulo($imagen, $x - 4, $y - 14, 8, 7, 2, [140, 154, 200]);
+            self::circulo($imagen, $x, $y, 8, $focos[$i % 4]);
+        }
+    }
+
+    /** Un fuego artificial: rayos desde el centro, con un punto en la punta. */
+    private static function fuego(\GdImage $imagen, float $cx, float $cy, float $radio, array $color): void
+    {
+        imagesetthickness($imagen, (int) round(max(2, $radio / 22) * self::K));
+
+        for ($i = 0; $i < 14; $i++) {
+            [$dx, $dy] = [cos($i * M_PI / 7), sin($i * M_PI / 7)];
+            $largo = $radio * ($i % 2 === 0 ? 1 : 0.72);
+            imageline($imagen, (int) round(($cx + $dx * $largo * 0.4) * self::K), (int) round(($cy + $dy * $largo * 0.4) * self::K),
+                (int) round(($cx + $dx * $largo * 0.86) * self::K), (int) round(($cy + $dy * $largo * 0.86) * self::K), self::color($imagen, $color, 0.75));
+            self::circulo($imagen, $cx + $dx * $largo, $cy + $dy * $largo, max(2, $radio / 20), $color);
+        }
+
+        imagesetthickness($imagen, 1);
+    }
+
+    /**
+     * Lugares regados por la imagen, siempre los mismos: no toca el azar de PHP, y dos avisos iguales dan la misma imagen.
+     *
+     * @return list<array{0: float, 1: float, 2: float}> x, y y un número de 0 a 1
+     */
+    private static function regados(int $cuantos): array
+    {
+        $parte = fn (float $n): float => $n - floor($n);
+
+        return array_map(fn (int $i): array => [
+            $parte($i * 0.7548776662) * self::ANCHO,
+            44 + $parte($i * 0.5698402910) * (self::ALTO - 44),
+            $parte($i * 0.6180339887),
+        ], range(1, $cuantos));
+    }
+
+    /** El gorrito del logo (public/img/fiestas). Si no se puede leer, la imagen sale sin él. */
+    private static function gorrito(\GdImage $imagen, string $fiesta): void
+    {
+        $gorro = @imagecreatefrompng(public_path("img/fiestas/gorro-{$fiesta}.png"));
+
+        if ($gorro === false) {
+            return;
+        }
+
+        $ancho = 46;
+        imagecopyresampled($imagen, $gorro, 70 * self::K, 26 * self::K, 0, 0, $ancho * self::K, (int) round($ancho * self::K * imagesy($gorro) / imagesx($gorro)), imagesx($gorro), imagesy($gorro));
+        imagedestroy($gorro);
     }
 
     /** El cubo y «ENCARBOX», arriba a la izquierda, y «Paquete recibido» a la derecha. */
