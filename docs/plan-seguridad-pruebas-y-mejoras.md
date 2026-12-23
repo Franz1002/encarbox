@@ -359,6 +359,7 @@ Franz aprobó guardar los dos un año y qué anota la bitácora (mira "Lo que ya
 - **Conversaciones, parte C, 23 de diciembre** (Franz). Un panel con los paquetes del cliente al lado del chat, con lo que debe y el botón entregar. Sin migraciones. Mira "Conversaciones como WhatsApp". `ConversacionesWhatsappTest`.
 - **Conversaciones, parte D, 23 de diciembre** (Franz). Fijar conversaciones arriba, marcarlas como no leídas y una nota interna por cliente. Con una migración (tres columnas en `whatsapp_vistos`). Mira "Conversaciones como WhatsApp". `ConversacionesWhatsappTest`.
 - **Enviar a domicilio a mano, 23 de diciembre** (Franz). El personal arma el domicilio desde el sistema (ubicación por mapa o enlace, precio por calle, QR o pagar en la puerta), sin que el cliente lo pida por WhatsApp. Sin migraciones. Mira "Enviar a domicilio a mano". `DomicilioAManoTest`.
+- **Todas las plantillas en Costos y límite, 23 de diciembre** (Franz). Meta aprobó las tres de sucursal; la pantalla muestra las ocho, cuál sale y cuál es de respaldo, y avisa si Meta pasa una a Marketing. Sin migraciones. Mira "WhatsApp". `PlantillasEnCostosTest`.
 
 ## Preguntas abiertas
 

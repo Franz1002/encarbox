@@ -613,6 +613,8 @@
 .wc-plantillas,
 .wc-fallidos { margin: 0.6rem 0 0; padding: 0; list-style: none; }
 
+.wc-plantillas__grupo { margin: 1.1rem 0 0; font-size: 0.83rem; font-weight: 600; color: var(--eb-text-muted); }
+
 .wc-plantilla {
     display: flex;
     flex-wrap: wrap;

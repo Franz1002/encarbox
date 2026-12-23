@@ -319,24 +319,32 @@
             <h2 class="wc-titulo">Plantillas</h2>
             <p class="wc-nota">Tienen que estar aprobadas y en la categoría Utilidad. Si Meta pasa una a Marketing, cada envío cuesta unas seis veces más.</p>
             @if ($plantillas)
-                <ul class="wc-plantillas">
-                    @foreach ($plantillas as $p)
-                        <li class="wc-plantilla">
-                            <div>
-                                <strong>{{ $p['para'] }}</strong>
-                                <span class="wc-plantilla__nombre">{{ $p['nombre'] }}</span>
-                            </div>
-                            <div class="wc-plantilla__estado">
-                                @if ($p['estado'] === null)
-                                    <span class="wc-estado wc-estado--mal">No está en la cuenta</span>
-                                @else
-                                    <span class="wc-estado wc-estado--{{ $p['estado'] === 'APPROVED' ? 'bien' : ($p['estado'] === 'PENDING' ? 'ojo' : 'mal') }}">{{ $estados[$p['estado']] ?? $p['estado'] }}</span>
-                                    <span class="wc-estado wc-estado--{{ $p['categoria'] === 'UTILITY' ? 'bien' : 'mal' }}">{{ $categorias[$p['categoria']] ?? $p['categoria'] }}</span>
-                                @endif
-                            </div>
-                        </li>
-                    @endforeach
-                </ul>
+                @php($enMarketing = collect($plantillas)->where('primera', true)->where('categoria', 'MARKETING'))
+                @if ($enMarketing->isNotEmpty())
+                    <p class="wc-nota"><strong>Meta pasó a Marketing: {{ $enMarketing->pluck('nombre')->implode(', ') }}. Cada envío sale unas seis veces más caro.</strong></p>
+                @endif
+                @foreach ([['Las que salen ahora', true], ['De respaldo, por si una falla o Meta la pausa', false]] as [$titulo, $primeras])
+                    @continue(($grupo = collect($plantillas)->where('primera', $primeras))->isEmpty())
+                    <h3 class="wc-plantillas__grupo">{{ $titulo }}</h3>
+                    <ul class="wc-plantillas">
+                        @foreach ($grupo as $p)
+                            <li class="wc-plantilla">
+                                <div>
+                                    <strong>{{ $p['para'] }}</strong>
+                                    <span class="wc-plantilla__nombre">{{ $p['nombre'] }}</span>
+                                </div>
+                                <div class="wc-plantilla__estado">
+                                    @if ($p['estado'] === null)
+                                        <span class="wc-estado wc-estado--mal">No está en la cuenta</span>
+                                    @else
+                                        <span class="wc-estado wc-estado--{{ $p['estado'] === 'APPROVED' ? 'bien' : ($p['estado'] === 'PENDING' ? 'ojo' : 'mal') }}">{{ $estados[$p['estado']] ?? $p['estado'] }}</span>
+                                        <span class="wc-estado wc-estado--{{ $p['categoria'] === 'UTILITY' ? 'bien' : 'mal' }}">{{ $categorias[$p['categoria']] ?? $p['categoria'] }}</span>
+                                    @endif
+                                </div>
+                            </li>
+                        @endforeach
+                    </ul>
+                @endforeach
             @else
                 <p class="wc-vacio">{{ $activo ? 'Meta no respondió ahora. Prueba con "Actualizar" en un momento.' : 'El envío por WhatsApp está apagado en este sistema.' }}</p>
             @endif
