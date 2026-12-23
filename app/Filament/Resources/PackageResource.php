@@ -1719,6 +1719,13 @@ class PackageResource extends Resource
                     ->visible(fn (Package $record): bool => $record->estado === 'pendiente')
                     ->url(fn (Package $record): string => EntregaPaquete::getUrl(['paquete' => $record->id])),
 
+                // Enviar a domicilio a mano (App\Services\DomicilioAMano): el cliente llamó y mandó su ubicación
+                Tables\Actions\Action::make('enviarADomicilio')
+                    ->label('Enviar a domicilio')
+                    ->icon('heroicon-o-map-pin')
+                    ->visible(fn (Package $record): bool => \App\Services\DomicilioAMano::sePuede($record))
+                    ->url(fn (Package $record): string => \App\Filament\Pages\EnviarADomicilio::getUrl(['paquete' => $record->id])),
+
                 // Lo que pidió su vendedora: corregir el celular o que se lo devuelvan
                 static::accionSolicitud(SolicitudPaquete::CELULAR),
                 static::accionSolicitud(SolicitudPaquete::DEVOLVER),

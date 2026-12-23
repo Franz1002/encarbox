@@ -423,6 +423,7 @@
                                 </div>
                                 <div class="wa-pq__botones">
                                     @if ($pq['entregar'])<a class="wa-pq__boton wa-pq__boton--primario" href="{{ $pq['entregar'] }}">Entregar</a>@endif
+                                    @if ($pq['enviar_domicilio'] ?? null)<a class="wa-pq__boton" href="{{ $pq['enviar_domicilio'] }}">A domicilio</a>@endif
                                     <a class="wa-pq__boton" href="{{ $pq['detalle'] }}">Ver</a>
                                 </div>
                             </article>

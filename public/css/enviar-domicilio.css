@@ -1,0 +1,91 @@
+/* Enviar a domicilio a mano (App\Filament\Pages\EnviarADomicilio, 23 de diciembre). Usa los colores del panel (--eb-),
+   así sigue el tema claro y el oscuro. El mapa lo visten ubicacion.css y mapa-encarbox.css. */
+
+.envdom { display: grid; gap: 1rem; max-width: 42rem; }
+
+.envdom__cliente { display: grid; gap: 0.1rem; }
+.envdom__cliente strong { font-size: 1.05rem; }
+.envdom__cliente span { font-size: 0.85rem; color: var(--eb-text-muted); }
+
+.envdom__mapa { display: grid; gap: 0.6rem; }
+.envdom__mapa .ubi-mapa__lienzo { height: 20rem; border-radius: 0.75rem; overflow: hidden; }
+.envdom__gps { position: absolute; right: 0.6rem; bottom: 0.6rem; z-index: 500; }
+
+.envdom__enlace { display: flex; gap: 0.5rem; }
+.envdom__enlace input {
+    flex: 1; min-width: 0;
+    padding: 0.55rem 0.7rem;
+    border: 1px solid var(--eb-border-strong);
+    border-radius: 0.6rem;
+    background: var(--eb-field);
+    color: var(--eb-text);
+    font-size: 0.9rem;
+}
+.envdom__enlace input:focus { border-color: var(--eb-accent); outline: 2px solid var(--eb-accent-line); outline-offset: 0; }
+.envdom__usar {
+    flex: none;
+    padding: 0.55rem 0.9rem;
+    border: 1px solid var(--eb-border-strong);
+    border-radius: 0.6rem;
+    background: var(--eb-surface-2, var(--eb-hover));
+    color: var(--eb-text);
+    font-weight: 600;
+}
+.envdom__usar:hover { background: var(--eb-hover); }
+
+.envdom__ayuda { margin: 0; font-size: 0.85rem; color: var(--eb-text-muted); }
+
+.envdom__precio {
+    display: grid;
+    gap: 0.15rem;
+    padding: 0.9rem 1rem;
+    border: 1px solid var(--eb-border);
+    border-left: 5px solid var(--eb-accent);
+    border-radius: 0.75rem;
+    background: var(--eb-surface);
+}
+.envdom__precio--sin { border-left-color: var(--eb-text-muted); }
+.envdom__precio-rotulo { font-size: 0.82rem; color: var(--eb-text-muted); }
+.envdom__precio-total { font-size: 1.8rem; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.envdom__precio-detalle { font-size: 0.85rem; color: var(--eb-text-muted); }
+
+.envdom__campo { display: grid; gap: 0.35rem; }
+.envdom__campo > span { font-size: 0.88rem; font-weight: 600; }
+.envdom__campo textarea {
+    padding: 0.55rem 0.7rem;
+    border: 1px solid var(--eb-border-strong);
+    border-radius: 0.6rem;
+    background: var(--eb-field);
+    color: var(--eb-text);
+    font-size: 0.95rem;
+    line-height: 1.4;
+    resize: vertical;
+    field-sizing: content;
+}
+.envdom__campo textarea:focus { border-color: var(--eb-accent); outline: 2px solid var(--eb-accent-line); outline-offset: 0; }
+
+.envdom__bs { display: inline-flex; align-items: stretch; max-width: 11rem; border: 1px solid var(--eb-border-strong); border-radius: 0.6rem; overflow: hidden; background: var(--eb-field); }
+.envdom__bs:focus-within { border-color: var(--eb-accent); outline: 2px solid var(--eb-accent-line); }
+.envdom__bs-sign { display: grid; place-items: center; padding: 0 0.6rem; background: var(--eb-surface-2, var(--eb-hover)); color: var(--eb-text-muted); font-size: 0.85rem; font-weight: 600; }
+.envdom__bs input { flex: 1; min-width: 0; padding: 0.55rem 0.6rem; border: 0; background: transparent; color: var(--eb-text); font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.envdom__bs input:focus { outline: none; }
+.envdom__mini { font-size: 0.78rem; color: var(--eb-text-muted); }
+
+.envdom__botones { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.envdom__boton {
+    flex: 1 1 14rem;
+    min-height: 2.75rem;
+    padding: 0.5rem 1rem;
+    border: 1px solid var(--eb-border-strong);
+    border-radius: 0.6rem;
+    background: var(--eb-surface);
+    color: var(--eb-text);
+    font-size: 0.95rem;
+    font-weight: 600;
+}
+.envdom__boton:hover { background: var(--eb-hover); }
+.envdom__boton:disabled { opacity: 0.5; }
+.envdom__boton--primario { border-color: var(--eb-accent); background: var(--eb-accent); color: var(--eb-on-accent, #1b1204); }
+.envdom__boton--primario:hover { background: var(--eb-accent); opacity: 0.9; }
+
+.envdom__nota2 { margin: 0; font-size: 0.82rem; line-height: 1.5; color: var(--eb-text-muted); }

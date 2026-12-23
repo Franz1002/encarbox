@@ -117,6 +117,41 @@ final class CotizarDomicilio
      * El «desde Bs 18» del sitio, sin el «Bs»: el precio más bajo de Zonas y precios más el almacenaje de un paquete
      * pequeño. Hasta el 22 de diciembre era un número escrito en config/encarbox.php, que no cambiaba con el panel.
      */
+    /**
+     * El precio para el personal al enviar un paquete a domicilio a mano (23 de diciembre, a pedido de Franz): como
+     * cotizar(), pero con el domicilio y el almacenaje por separado, para prellenar el monto que se puede cambiar.
+     *
+     * @return array{zona: string, domicilio: ?float, almacenaje: ?float, total: ?float, texto: ?string, promocion: ?string, recorrido: array, por_calle: bool}
+     */
+    public static function paraElPanel(Package $paquete, float $lat, float $lng): array
+    {
+        $vacio = ['domicilio' => null, 'almacenaje' => null, 'total' => null, 'texto' => null, 'promocion' => null, 'recorrido' => [], 'por_calle' => false];
+
+        if (! Recojos::enCochabamba($lat, $lng)) {
+            return ['zona' => 'fuera'] + $vacio;
+        }
+
+        [$normal, $ruta] = self::precioNormal($lat, $lng);
+
+        if ($normal === null) {
+            return ['zona' => 'lejos'] + $vacio;
+        }
+
+        [$domicilio, $promocion] = self::conPromocion((float) $normal);
+        $cobro = CobroDomicilio::calcular($paquete, $domicilio);
+
+        return [
+            'zona' => 'ok',
+            'domicilio' => $domicilio,
+            'almacenaje' => $cobro['almacenaje'],
+            'total' => $cobro['total'],
+            'texto' => CobroDomicilio::bs($cobro['total']),
+            'promocion' => $promocion?->nombre,
+            'recorrido' => (array) ($ruta['recorrido'] ?? []),
+            'por_calle' => $ruta !== null,
+        ];
+    }
+
     public static function desde(): string
     {
         try {

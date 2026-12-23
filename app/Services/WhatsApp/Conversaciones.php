@@ -495,6 +495,7 @@ class Conversaciones
                     'fecha' => $p->created_at,
                     'entregar' => $p->estado === 'pendiente' ? \App\Filament\Pages\EntregaPaquete::getUrl(['paquete' => $p->id]) : null,
                     'detalle' => \App\Filament\Resources\PackageResource::getUrl('edit', ['record' => $p->id]),
+                    'enviar_domicilio' => \App\Services\DomicilioAMano::sePuede($p) ? \App\Filament\Pages\EnviarADomicilio::getUrl(['paquete' => $p->id]) : null,
                 ];
             })
             ->all();
