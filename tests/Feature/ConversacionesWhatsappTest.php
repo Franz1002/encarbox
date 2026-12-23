@@ -570,6 +570,28 @@ class ConversacionesWhatsappTest extends TestCase
         $this->assertSame('Cliente', $this->hilo()[$saliente->id]['cita']['de']);
     }
 
+    /** El panel muestra los paquetes del cliente, con lo que debe y el botón entregar (C, 23 de diciembre). */
+    public function test_el_panel_muestra_los_paquetes_del_cliente(): void
+    {
+        $this->paquete(['codigo' => 'ENB-PAN001', 'destinatario_telefono' => '+' . self::CLIENTE, 'descripcion' => 'Zapatos', 'ubicacion' => 'B4', 'costo_almacenaje' => 3]);
+        $this->paquete(['codigo' => 'ENB-PAN002', 'destinatario_telefono' => '+' . self::CLIENTE, 'estado' => 'entregado']);
+
+        $lista = Conversaciones::paquetesDelContacto(self::CLIENTE);
+        $this->assertCount(2, $lista);
+
+        // El más nuevo primero; uno entregado no se vuelve a entregar ni debe nada
+        $this->assertSame('ENB-PAN002', $lista[0]['codigo']);
+        $this->assertSame('Entregado', $lista[0]['estado']);
+        $this->assertNull($lista[0]['entregar']);
+        $this->assertNull($lista[0]['a_cobrar']);
+
+        $pendiente = collect($lista)->firstWhere('codigo', 'ENB-PAN001');
+        $this->assertSame('Esperando', $pendiente['estado']);
+        $this->assertSame('B4', $pendiente['casillero']);
+        $this->assertNotNull($pendiente['entregar']);
+        $this->assertGreaterThanOrEqual(3.0, $pendiente['a_cobrar']);
+    }
+
     public function test_la_pagina_dibuja_cada_tipo_de_mensaje_sin_errores(): void
     {
         config(['encarbox.whatsapp_api_enabled' => true]);
