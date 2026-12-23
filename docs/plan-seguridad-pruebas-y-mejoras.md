@@ -350,6 +350,7 @@ Franz aprobó guardar los dos un año y qué anota la bitácora (mira "Lo que ya
 - **«Mi mes», un reporte de verdad, 22 de diciembre**. En la página de cada vendedora: números, comparación, semanas, días en recoger, mejores clientes, los que esperan y la lista, con PDF y Excel. Sin migraciones. Mira "Reporte del mes de la vendedora". `ReporteVendedoraTest`.
 - **«Enviado a otro lugar», 22 de diciembre**. Lo que se manda por flota a otro departamento queda registrado, sin avisarle al destinatario: al registrarlo o desde Paquetes, con el almacenaje opcional. Con una migración, probada en MariaDB. Mira "Enviado a otro lugar". `EnvioAOtroLugarTest`.
 - **La imagen del aviso, navideña y de Año Nuevo, 23 de diciembre**. En las fechas del sitio, sin texto nuevo y sin tocar la plantilla de Meta. Sin migraciones. Mira `docs/funciones/fiestas-en-el-sitio.md`. `TicketImagenFiestasTest`.
+- **Freno del seguimiento también por paquete, 23 de diciembre**. 30 consultas fallidas de un mismo número en un día, desde donde sea, lo frenan hasta el día siguiente; se suma al de 10 por conexión. Sin migraciones. Mira `docs/funciones/seguimiento-del-paquete-en-la-web.md`. `SeguimientoPaqueteTest`.
 
 ## Preguntas abiertas
 

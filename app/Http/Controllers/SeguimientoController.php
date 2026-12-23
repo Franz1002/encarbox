@@ -22,7 +22,8 @@ use Illuminate\Support\Facades\RateLimiter;
  * - GET  /seguimiento/ENB-K3A7UV/en-vivo  lo que se actualiza solo mientras va en camino (el mapa)
  *
  * Cada consulta queda en el registro de accesos. 10 consultas fallidas desde una misma conexión la frenan
- * 15 minutos: con eso, nadie encuentra paquetes probando números.
+ * 15 minutos: con eso, nadie encuentra paquetes probando números. Y 30 de un mismo número en un día, desde donde sea,
+ * lo dejan sin consulta en la web hasta el día siguiente. Quien ya lo había abierto lo sigue viendo.
  */
 class SeguimientoController extends Controller
 {
@@ -62,11 +63,23 @@ class SeguimientoController extends Controller
             ]);
         }
 
+        if (SeguimientoPaquete::paqueteFrenado($codigo)) {
+            return $this->volver($codigo, [
+                'codigo' => 'Por seguridad, hoy no se puede consultar este número de paquete aquí. Escríbanos por WhatsApp y le decimos cómo va, o vuelva a intentar mañana.',
+            ]);
+        }
+
         $paquete = SeguimientoPaquete::buscar($codigo, $digitos);
 
         if ($paquete === null) {
             RateLimiter::hit($llave, SeguimientoPaquete::MINUTOS_FRENO * 60);
             Acceso::anotar('seguimiento_fallido', detalle: "Paquete {$codigo}");
+
+            // Se anota en la que lo frena, con la conexión de quien estaba probando, y no cuando después llega el dueño
+            if (SeguimientoPaquete::falloDelPaquete($codigo)) {
+                Acceso::anotar('seguimiento_frenado', detalle: "Paquete {$codigo}. " . SeguimientoPaquete::INTENTOS_PAQUETE
+                    . ' consultas fallidas hoy, sumando todas las conexiones: no se consulta en la web hasta mañana.');
+            }
 
             return $this->volver($codigo, [
                 'codigo' => 'No encontramos un paquete con esos datos. Revise el número de paquete y los últimos 4 dígitos del celular.',

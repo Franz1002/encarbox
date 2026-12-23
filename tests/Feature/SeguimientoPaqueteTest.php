@@ -218,6 +218,54 @@ class SeguimientoPaqueteTest extends TestCase
         $this->assertSame('Paquete ENB-K3A7UV. Acertó después de 11 consultas fallidas seguidas desde esta conexión en la última hora.', $acierto->detalle);
     }
 
+    /** Quien ya tiene un número y prueba los 4 dígitos desde muchas conexiones (23 de diciembre). */
+    public function test_treinta_fallos_de_un_mismo_paquete_lo_frenan_hasta_manana_desde_cualquier_conexion(): void
+    {
+        $paquete = $this->suyo();
+        $otro = $this->paquete(['codigo' => 'ENB-B2B2B2', 'destinatario_telefono' => '+59171234567']);
+        $desde = fn (int $ip, string $codigo, string $digitos): TestResponse => $this->withServerVariables(['REMOTE_ADDR' => "10.0.0.{$ip}"])->consultar($codigo, $digitos);
+
+        // Nueve por conexión: ninguna llega a su propio freno
+        foreach (range(0, SeguimientoPaquete::INTENTOS_PAQUETE - 1) as $i) {
+            $this->assertFalse(SeguimientoPaquete::paqueteFrenado('ENB-K3A7UV'));
+            $desde(1 + intdiv($i, 9), 'ENB-K3A7UV', '0000');
+            // Uno que no existe se frena igual: el freno no dice cuáles son de verdad
+            $desde(101 + intdiv($i, 9), 'ENB-ZZZZZZ', '0000');
+        }
+
+        $aviso = ['codigo' => 'Por seguridad, hoy no se puede consultar este número de paquete aquí. Escríbanos por WhatsApp y le decimos cómo va, o vuelva a intentar mañana.'];
+        $desde(50, 'ENB-K3A7UV', '4567')->assertRedirect('/seguimiento')->assertSessionHasErrors($aviso);
+        $desde(51, 'ENB-ZZZZZZ', '4567')->assertSessionHasErrors($aviso);
+        $this->assertFalse(SeguimientoPaquete::puedeVer($paquete));
+
+        // Una vez por número, con la conexión de quien probaba; el dueño que llega después no queda como sospechoso
+        $frenos = Acceso::query()->where('tipo', 'seguimiento_frenado')->orderBy('id')->get();
+        $this->assertSame(['10.0.0.4', '10.0.0.104'], $frenos->pluck('ip')->all());
+        $this->assertStringStartsWith('Paquete ENB-K3A7UV. 30 consultas fallidas hoy', $frenos[0]->detalle);
+        $this->assertSame(0, Acceso::query()->where('ip', '10.0.0.50')->count());
+
+        // Los demás paquetes se consultan como siempre
+        $desde(50, 'ENB-B2B2B2', '4567')->assertRedirect('/seguimiento/ENB-B2B2B2');
+        $this->assertTrue(SeguimientoPaquete::puedeVer($otro));
+
+        // Al día siguiente, también
+        Carbon::setTestNow('2026-11-19 00:01:00');
+        $desde(50, 'ENB-K3A7UV', '4567')->assertRedirect('/seguimiento/ENB-K3A7UV');
+    }
+
+    public function test_quien_ya_abrio_su_paquete_lo_sigue_viendo_aunque_lo_frenen(): void
+    {
+        $this->suyo();
+        $this->consultar('ENB-K3A7UV', '4567')->assertRedirect('/seguimiento/ENB-K3A7UV');
+
+        foreach (range(1, SeguimientoPaquete::INTENTOS_PAQUETE) as $i) {
+            SeguimientoPaquete::falloDelPaquete('ENB-K3A7UV');
+        }
+
+        $this->assertTrue(SeguimientoPaquete::paqueteFrenado('ENB-K3A7UV'));
+        $this->get('/seguimiento/ENB-K3A7UV')->assertOk()->assertSee('Lo esperamos en la oficina');
+    }
+
     public function test_los_fallos_del_seguimiento_no_se_suman_a_los_del_inicio_de_sesion(): void
     {
         $this->suyo();
