@@ -303,6 +303,7 @@ class Conversaciones extends Page
             'adjuntoDatos' => $this->datosDelAdjunto(),
             'emojisReaccion' => Servicio::EMOJIS_REACCION,
             'citandoPreview' => $this->citandoPreview($hilo),
+            'paquetes' => $this->telefono !== null ? Servicio::paquetesDelContacto($this->telefono) : [],
         ];
     }
 

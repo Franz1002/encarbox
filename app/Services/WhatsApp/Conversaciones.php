@@ -2,6 +2,7 @@
 
 namespace App\Services\WhatsApp;
 
+use App\Services\CobroDomicilio;
 use App\Jobs\MarcarLeidoWhatsapp;
 use App\Models\Package;
 use App\Models\WhatsappBaja;
@@ -416,6 +417,61 @@ class Conversaciones
         return $tieneImagen && in_array($m->plantilla, AvisoDestinatario::plantillas(), true)
             ? route('ticket.imagen', $m->package_id)
             : null;
+    }
+
+    /** Los estados de un paquete en palabras cortas para el personal, con su color. */
+    private const ESTADOS_PANEL = [
+        'pendiente' => ['Esperando', 'warning'],
+        'en_camino' => ['En traslado', 'info'],
+        'entregado' => ['Entregado', 'success'],
+        'devuelto' => ['Devuelto al remitente', 'gray'],
+        'enviado' => ['Enviado a otro lugar', 'gray'],
+        'abandonado' => ['Abandonado', 'danger'],
+    ];
+
+    /**
+     * Los paquetes de ese celular, el más nuevo primero, para verlos al lado del chat (C, 23 de diciembre): el estado,
+     * el casillero, lo que debe de almacenaje y los botones para entregarlo o ver el detalle. Al cliente nunca se le
+     * manda esto: es solo para el personal.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function paquetesDelContacto(string $telefono): array
+    {
+        return Package::query()
+            ->whereIn('destinatario_telefono', ['+' . $telefono, $telefono])
+            ->latest('id')
+            ->limit(20)
+            ->get()
+            ->map(function (Package $p): array {
+                [$estado, $color] = self::ESTADOS_PANEL[$p->estado] ?? [$p->estado, 'gray'];
+
+                if ($p->estado === 'enviado' && filled($p->enviado_a)) {
+                    $estado = 'Enviado a ' . $p->enviado_a;
+                }
+
+                // Lo mismo que calcula Entregar paquete: un domicilio pagado en marcha no debe almacenaje
+                $aCobrar = $p->estado === 'pendiente'
+                    ? (CobroDomicilio::pagado($p) && in_array($p->domicilio_estado, ['programado', 'en_ruta'], true)
+                        ? 0.0
+                        : max(0.0, round($p->almacenajeTotal() - (float) $p->almacenaje_pagado, 2)))
+                    : null;
+
+                return [
+                    'codigo' => $p->codigo,
+                    'descripcion' => $p->descripcion,
+                    'estado' => $estado,
+                    'color' => $color,
+                    'casillero' => $p->estado === 'pendiente' ? $p->ubicacion : null,
+                    'a_cobrar' => $aCobrar,
+                    'bs' => $aCobrar !== null ? CobroDomicilio::bs($aCobrar) : null,
+                    'domicilio' => $p->domicilio && in_array($p->domicilio_estado, ['programado', 'en_ruta'], true),
+                    'fecha' => $p->created_at,
+                    'entregar' => $p->estado === 'pendiente' ? \App\Filament\Pages\EntregaPaquete::getUrl(['paquete' => $p->id]) : null,
+                    'detalle' => \App\Filament\Resources\PackageResource::getUrl('edit', ['record' => $p->id]),
+                ];
+            })
+            ->all();
     }
 
     /** A quién pertenece el celular, por los paquetes: "Juan Pérez" y, si se sabe, su papel. */

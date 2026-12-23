@@ -93,7 +93,7 @@
         </aside>
 
         {{-- Los mensajes --}}
-        <section class="wa-hilo" aria-label="Mensajes">
+        <section class="wa-hilo" aria-label="Mensajes" x-data="{ panel: false }">
             @if (! $contacto)
                 <div class="wa-elige">
                     <x-filament::icon icon="heroicon-o-chat-bubble-left-right" class="wa-elige__icono" />
@@ -105,10 +105,14 @@
                     <button type="button" class="wa-volver" wire:click="cerrar" aria-label="Volver a la lista">
                         <x-filament::icon icon="heroicon-m-arrow-left" class="wa-volver__icono" />
                     </button>
-                    <div class="wa-cabecera__quien">
+                    <button type="button" class="wa-cabecera__quien" x-on:click="panel = true" title="Ver sus paquetes">
                         <strong>{{ $contacto['nombre'] ?? $contacto['perfil'] ?? $contacto['numero'] }}</strong>
                         <span>{{ $contacto['numero'] }}@if ($contacto['perfil'] && $contacto['nombre'] && $contacto['perfil'] !== $contacto['nombre']) · en su WhatsApp: {{ $contacto['perfil'] }}@endif @if ($contacto['de_baja']) · pidió no recibir mensajes @endif</span>
-                    </div>
+                    </button>
+                    <button type="button" class="wa-cabecera__paquetes" x-on:click="panel = true" aria-label="Ver sus paquetes">
+                        <x-filament::icon icon="heroicon-o-cube" class="wa-volver__icono" />
+                        @if (count($paquetes) > 0)<span class="wa-cabecera__n">{{ count($paquetes) }}</span>@endif
+                    </button>
                     <a class="wa-cabecera__llamar" href="tel:+{{ $contacto['telefono'] }}">Llamar</a>
                 </header>
 
@@ -371,6 +375,46 @@
                         </p>
                     @endif
                 </footer>
+
+                {{-- Los paquetes del cliente, al lado (C, 23 de diciembre): el estado, el casillero, lo que debe y los
+                     botones para entregar o ver. Se abre tocando su nombre --}}
+                <div class="wa-panel-fondo" x-show="panel" x-cloak x-transition.opacity x-on:click="panel = false"></div>
+                <aside class="wa-panel" x-show="panel" x-cloak x-transition
+                    x-on:keydown.escape.window="panel = false" aria-label="Paquetes del cliente">
+                    <header class="wa-panel__cab">
+                        <div class="wa-panel__quien">
+                            <strong>{{ $contacto['nombre'] ?? $contacto['perfil'] ?? $contacto['numero'] }}</strong>
+                            <span>{{ $contacto['numero'] }}</span>
+                        </div>
+                        <button type="button" class="wa-panel__cerrar" x-on:click="panel = false" aria-label="Cerrar">
+                            <x-filament::icon icon="heroicon-m-x-mark" class="wa-volver__icono" />
+                        </button>
+                    </header>
+
+                    <div class="wa-panel__cuerpo">
+                        <p class="wa-panel__titulo">{{ count($paquetes) === 1 ? '1 paquete' : count($paquetes) . ' paquetes' }}</p>
+                        @forelse ($paquetes as $pq)
+                            <article class="wa-pq">
+                                <div class="wa-pq__arriba">
+                                    <span class="wa-pq__codigo">{{ $pq['codigo'] }}</span>
+                                    <span class="wa-pq__estado wa-pq__estado--{{ $pq['color'] }}">{{ $pq['estado'] }}</span>
+                                </div>
+                                <p class="wa-pq__desc">{{ $pq['descripcion'] }}</p>
+                                <div class="wa-pq__datos">
+                                    @if ($pq['casillero'])<span>Casillero <strong>{{ $pq['casillero'] }}</strong></span>@endif
+                                    @if ($pq['domicilio'])<span>A domicilio</span>@endif
+                                    @if ($pq['a_cobrar'] !== null)<span>A cobrar <strong>{{ $pq['a_cobrar'] > 0 ? $pq['bs'] : 'nada' }}</strong></span>@endif
+                                </div>
+                                <div class="wa-pq__botones">
+                                    @if ($pq['entregar'])<a class="wa-pq__boton wa-pq__boton--primario" href="{{ $pq['entregar'] }}">Entregar</a>@endif
+                                    <a class="wa-pq__boton" href="{{ $pq['detalle'] }}">Ver</a>
+                                </div>
+                            </article>
+                        @empty
+                            <p class="wa-panel__vacio">Este celular no tiene paquetes registrados.</p>
+                        @endforelse
+                    </div>
+                </aside>
             @endif
         </section>
     </div>

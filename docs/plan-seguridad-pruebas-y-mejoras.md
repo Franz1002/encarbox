@@ -356,6 +356,7 @@ Franz aprobó guardar los dos un año y qué anota la bitácora (mira "Lo que ya
 - **Sin respuestas rápidas, 23 de diciembre** (Franz, 1A). Se quitaron la pantalla del menú y el rayo del chat; los textos quedan guardados. Sin migraciones. Mira "Conversaciones como WhatsApp".
 - **Conversaciones, parte A, 23 de diciembre** (Franz). A pantalla completa, con la imagen del aviso que recibió el cliente y las fotos en grande dentro del chat. Sin migraciones. Mira "Conversaciones como WhatsApp". `ConversacionesWhatsappTest`.
 - **Conversaciones, parte B, 23 de diciembre** (Franz). Citar un mensaje al responder y reaccionar con emojis a los del cliente. Sin migraciones. Mira "Conversaciones como WhatsApp". `ConversacionesWhatsappTest`.
+- **Conversaciones, parte C, 23 de diciembre** (Franz). Un panel con los paquetes del cliente al lado del chat, con lo que debe y el botón entregar. Sin migraciones. Mira "Conversaciones como WhatsApp". `ConversacionesWhatsappTest`.
 
 ## Preguntas abiertas
 
