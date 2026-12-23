@@ -959,7 +959,7 @@ class CreatePackage extends CreateRecord
                 ->icon('heroicon-o-plus')
                 ->color('gray')
                 ->alpineClickHandler("\$wire.mountFormComponentAction('data.paquetes', 'add')"),
-            ...(static::canCreateAnother() && $this->recojoId === null ? [$this->getCreateAnotherFormAction()->label('Registrar y empezar otro recibo')->extraAttributes(['class' => 'eb-registro-secundario'])] : []),
+            ...(static::canCreateAnother() && $this->recojoId === null ? [$this->getCreateAnotherFormAction()->label(self::rotulo('Registrar y empezar otro recibo', 'Registrar y otro recibo'))->extraAttributes(['class' => 'eb-registro-secundario'])] : []),
             $this->getCancelFormAction()->extraAttributes(['class' => 'eb-registro-secundario']),
         ];
     }
