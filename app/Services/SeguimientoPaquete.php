@@ -9,6 +9,7 @@ use App\Support\EstadoDomicilio;
 use App\Support\Telefono;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\RateLimiter;
 
 /**
  * El seguimiento del paquete en la web (encarbox.org/seguimiento), de la parte 5 del plan del 17 de noviembre.
@@ -30,6 +31,13 @@ final class SeguimientoPaquete
 
     /** Por cuántos minutos se frena. */
     public const MINUTOS_FRENO = 15;
+
+    /**
+     * Consultas fallidas de un mismo número de paquete en un día, sumando todas las conexiones (23 de diciembre, lo aprobó
+     * Franz): el freno de arriba no alcanza contra quien ya tiene un número y prueba los 4 dígitos desde muchas conexiones
+     * o de a poco. Con esto, recorrer los 10.000 le llevaría casi un año.
+     */
+    public const INTENTOS_PAQUETE = 30;
 
     /** Cada cuántos segundos se actualiza sola la página mientras el paquete va en camino. */
     public const SEGUNDOS_EN_RUTA = 30;
@@ -67,6 +75,24 @@ final class SeguimientoPaquete
         $suyos = $paquete !== null ? self::ultimosDigitos($paquete->destinatario_telefono) : null;
 
         return $suyos !== null && hash_equals($suyos, $digitos) ? $paquete : null;
+    }
+
+    /** Si ese número ya no se consulta hoy. Exista o no: el freno no puede decir cuáles son de verdad. */
+    public static function paqueteFrenado(string $codigo): bool
+    {
+        return RateLimiter::tooManyAttempts(self::llavePaquete($codigo), self::INTENTOS_PAQUETE);
+    }
+
+    /** Anota una consulta fallida de ese número. True solo en la que lo frena. */
+    public static function falloDelPaquete(string $codigo): bool
+    {
+        return RateLimiter::hit(self::llavePaquete($codigo), 24 * 60 * 60) === self::INTENTOS_PAQUETE;
+    }
+
+    /** Con el día en la llave: a la medianoche de Bolivia empieza de cero. */
+    private static function llavePaquete(string $codigo): string
+    {
+        return "seguimiento-paquete:{$codigo}:" . now()->toDateString();
     }
 
     /** Después de acertar los 4 dígitos, esa persona puede ver el paquete mientras dure su sesión. */
