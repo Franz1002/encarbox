@@ -343,7 +343,10 @@ class CostosWhatsapp
      * Las plantillas que usa el sistema, con su estado y su categoría en Meta. Importa la categoría:
      * si Meta pasa una de "utilidad" a "marketing", cada envío cuesta unas seis veces más.
      *
-     * @return array<int, array{nombre: string, para: string, estado: ?string, categoria: ?string, bien: bool}>|null
+     * Todas desde el 23 de diciembre (a pedido de Franz: solo se veían tres, y ninguna de las nuevas). «primera»: la que
+     * sale para ese mensaje, o sea la primera aprobada, en el mismo orden que AvisosWhatsapp; las demás son de respaldo.
+     *
+     * @return array<int, array{nombre: string, para: string, estado: ?string, categoria: ?string, bien: bool, primera: bool}>|null
      */
     public static function plantillasDelSistema(): ?array
     {
@@ -358,24 +361,43 @@ class CostosWhatsapp
             return null;
         }
 
+        $deMeta = collect($deMeta)->keyBy('nombre');
         $config = config('encarbox.whatsapp_plantillas');
 
-        return collect([
-            [$config['aviso_con_pdf'], 'Aviso al destinatario, con el ticket'],
-            [$config['aviso_solo_texto'], 'Aviso al destinatario, solo texto (por si falla el PDF)'],
-            [$config['comprobante_remitente'], 'Comprobante del remitente'],
-        ])->map(function (array $fila) use ($deMeta): array {
-            [$nombre, $para] = $fila;
-            $p = collect($deMeta)->firstWhere('nombre', $nombre);
+        // Por mensaje, la que se prueba primero arriba. Una vacía en la configuración no se usa nunca: no se muestra
+        $grupos = [
+            [
+                'aviso_imagen_sucursal' => 'Aviso al destinatario, con la imagen y los datos de su sucursal',
+                'aviso_con_imagen' => 'Aviso con la imagen, la de antes',
+                'aviso_texto_sucursal' => 'Aviso solo con texto y los datos de su sucursal',
+                'aviso_con_pdf' => 'Aviso con el ticket en PDF',
+                'aviso_solo_texto' => 'Aviso solo con texto, el de antes',
+            ],
+            [
+                'aviso_domicilio_sucursal' => 'Pedido de una tienda a domicilio, con los datos de su sucursal',
+                'aviso_domicilio' => 'Pedido de una tienda a domicilio, el de antes',
+            ],
+            ['comprobante_remitente' => 'Comprobante del remitente'],
+        ];
 
-            return [
-                'nombre' => $nombre,
-                'para' => $para,
-                'estado' => $p['estado'] ?? null,
-                'categoria' => $p['categoria'] ?? null,
-                'bien' => ($p['estado'] ?? null) === 'APPROVED' && ($p['categoria'] ?? null) === 'UTILITY',
-            ];
-        })->all();
+        return collect($grupos)->flatMap(function (array $grupo) use ($deMeta, $config): array {
+            $filas = collect($grupo)
+                ->filter(fn (string $para, string $clave): bool => filled($config[$clave] ?? null))
+                ->map(fn (string $para, string $clave): array => [
+                    'nombre' => $config[$clave],
+                    'para' => $para,
+                    'estado' => $deMeta->get($config[$clave])['estado'] ?? null,
+                    'categoria' => $deMeta->get($config[$clave])['categoria'] ?? null,
+                ])
+                ->values();
+            $primera = $filas->search(fn (array $f): bool => $f['estado'] === 'APPROVED');
+
+            return $filas->map(fn (array $f, int $i): array => $f + [
+                'bien' => $f['estado'] === 'APPROVED' && $f['categoria'] === 'UTILITY',
+                // Sin ninguna aprobada, la que tendría que salir: así se ve arriba qué le falta
+                'primera' => $i === ($primera === false ? 0 : $primera),
+            ])->all();
+        })->values()->all();
     }
 
     /**
