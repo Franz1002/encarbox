@@ -44,7 +44,8 @@
 
 /* En el celular va encima de la barra de abajo de la app (no detrás) y de borde a borde. Pegada al pie lleva solo lo
    de cada rato, registrar y agregar: "Registrar y empezar otro recibo" y "Cancelar" aparecen al llegar al final del
-   formulario (la marca eb-registro-barra-pegada la pone public/js/registro.js) */
+   formulario. En una tableta los esconde la marca eb-registro-barra-pegada (public/js/registro.js), porque van en el mismo
+   renglón y el alto no cambia; en un celular, mira más abajo */
 @media (max-width: 1023px) {
     .fi-form-actions {
         bottom: calc(var(--eb-barra-alto, 0px) + env(safe-area-inset-bottom));
@@ -53,7 +54,9 @@
         border-width: 1px 0 0;
         border-radius: 0;
     }
+}
 
+@media (min-width: 768px) and (max-width: 1023px) {
     .eb-registro-barra-pegada .fi-form-actions .eb-registro-secundario {
         display: none;
     }
@@ -372,5 +375,14 @@
     /* Agregar a la izquierda y registrar a la derecha, grandes */
     .fi-resource-create-record-page:has(.eb-registro-paquetes) .fi-form-actions .fi-btn { flex: 1 1 40%; min-height: 2.75rem; }
     .fi-resource-create-record-page:has(.eb-registro-paquetes) .fi-form-actions .fi-btn[type="submit"] { order: 1; }
-    .fi-resource-create-record-page:has(.eb-registro-paquetes) .fi-form-actions .eb-registro-secundario { order: 2; }
+
+    /* «Registrar y otro recibo» y «Cancelar», en un segundo renglón que, con la barra pegada, queda detrás de la barra de la
+       app (más alta y por encima), y aparece solo al llegar al final. Antes se escondía con JavaScript: la página cambiaba de
+       alto justo al final, la barra se volvía a pegar y todo parpadeaba (lo vio Franz el 23 de diciembre) */
+    .fi-form-actions:has(.eb-registro-secundario) {
+        --eb-r-segundo: 2.5rem;
+        bottom: calc(var(--eb-barra-alto, 0px) + env(safe-area-inset-bottom) - var(--eb-r-segundo) - 0.75rem);
+    }
+    .fi-form-actions:has(.eb-registro-secundario) .fi-ac { gap: 0.75rem 0.5rem; }
+    .fi-resource-create-record-page:has(.eb-registro-paquetes) .fi-form-actions .eb-registro-secundario { order: 2; flex: 1 1 auto; height: var(--eb-r-segundo); min-height: 0; padding-inline: 0.5rem; white-space: nowrap; }
 }

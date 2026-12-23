@@ -24,7 +24,7 @@ class RegistroCelularTest extends TestCase
 
         $html = Livewire::test(CreatePackage::class)->html();
 
-        foreach (['eb-r-remitente', 'eb-r-paquetes', 'eb-r-resumen__fila', 'eb-r-opcion', 'eb-r-mas', 'eb-toque', 'Más opciones', 'Otro…', 'x-bind:data-corto'] as $marca) {
+        foreach (['eb-r-remitente', 'eb-r-paquetes', 'eb-r-resumen__fila', 'eb-r-opcion', 'eb-r-mas', 'eb-toque', 'Más opciones', 'Otro…', 'x-bind:data-corto', 'Registrar y otro recibo'] as $marca) {
             $this->assertStringContainsString($marca, $html);
         }
 
