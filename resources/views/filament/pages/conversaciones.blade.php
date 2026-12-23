@@ -142,10 +142,11 @@
 
                             @if ($a = $m['archivo'])
                                 @if ($a['estado'] === 'listo' && $a['es'] === 'imagen' && $a['se_muestra'])
-                                    <a href="{{ $a['url'] }}" target="_blank" rel="noopener" class="wa-foto-enlace" title="Abrir en grande">
+                                    <button type="button" class="wa-foto-enlace" title="Ver en grande"
+                                        x-on:click="$dispatch('wa-lightbox', { src: @js($a['url']) })">
                                         <img src="{{ $a['url'] }}" loading="lazy" class="{{ $m['vista'] === 'sticker' ? 'wa-sticker' : 'wa-foto' }}"
                                             alt="{{ $m['vista'] === 'sticker' ? 'Sticker' : 'Foto' }}{{ $m['mio'] ? ' que mandó Encarbox' : ' que mandó el cliente' }}">
-                                    </a>
+                                    </button>
                                 @elseif ($a['estado'] === 'listo' && $a['es'] === 'audio')
                                     <div class="wa-audio">
                                         <span class="wa-audio__icono" aria-hidden="true">🎤</span>
@@ -207,6 +208,15 @@
                                     </span>
                                 </div>
                             @endforeach
+
+                            @if ($m['imagen_plantilla'] ?? null)
+                                {{-- La imagen que el cliente vio arriba del aviso (el ticket con el QR): antes salía solo el texto --}}
+                                <button type="button" class="wa-foto-enlace wa-plantilla" title="Ver en grande"
+                                    x-on:click="$dispatch('wa-lightbox', { src: @js($m['imagen_plantilla']) })">
+                                    <img src="{{ $m['imagen_plantilla'] }}" loading="lazy" class="wa-foto wa-plantilla__img"
+                                        alt="La imagen del aviso que recibió el cliente, con su número de paquete y el QR.">
+                                </button>
+                            @endif
 
                             @if ($p = $m['pdf'])
                                 @if ($p['url'])
@@ -329,5 +339,18 @@
                 </footer>
             @endif
         </section>
+    </div>
+
+    {{-- Ver una foto o la imagen del aviso en grande, sin salir del chat (A, 23 de diciembre) --}}
+    <div class="wa-lightbox" x-data="{ abierta: false, src: '' }" x-cloak
+        x-show="abierta" x-transition.opacity
+        x-on:wa-lightbox.window="src = $event.detail.src; abierta = true"
+        x-on:keydown.escape.window="abierta = false"
+        x-on:click="abierta = false" role="dialog" aria-modal="true" aria-label="Imagen en grande">
+        <img class="wa-lightbox__img" x-bind:src="src" x-on:click.stop alt="Imagen en grande">
+        <a class="wa-lightbox__abrir" x-bind:href="src" target="_blank" rel="noopener" x-on:click.stop>Abrir en una pestaña</a>
+        <button type="button" class="wa-lightbox__cerrar" x-on:click="abierta = false" aria-label="Cerrar">
+            <x-filament::icon icon="heroicon-m-x-mark" class="wa-volver__icono" />
+        </button>
     </div>
 </x-filament-panels::page>

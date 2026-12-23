@@ -185,6 +185,7 @@ class Conversaciones
                     'botones' => self::botones($m),
                     'boton_enlace' => self::botonEnlace($m),
                     'pdf' => self::pdf($m),
+                    'imagen_plantilla' => self::imagenPlantilla($m),
                     'cita' => $cita,
                     'reaccion' => filled($reacciones[$m->wamid] ?? null) ? $reacciones[$m->wamid] : null,
                     'reenviado' => (bool) ($m->payload['context']['forwarded'] ?? false),
@@ -394,6 +395,26 @@ class Conversaciones
         }
 
         return ['nombre' => $nombre, 'url' => $url];
+    }
+
+    /**
+     * La imagen que el cliente vio arriba de una plantilla (el ticket con el número y el QR, App\Services\TicketImagen):
+     * en Conversaciones salía solo el texto. Se dibuja de nuevo con los datos de ahora, como el PDF. Null si la plantilla
+     * no lleva imagen o no tiene paquete.
+     */
+    private static function imagenPlantilla(WhatsappMensaje $m): ?string
+    {
+        if ($m->tipo !== 'template' || $m->package_id === null) {
+            return null;
+        }
+
+        $tieneImagen = collect((array) ($m->payload['template']['components'] ?? []))
+            ->flatMap(fn ($c): array => (array) ($c['parameters'] ?? []))
+            ->contains(fn ($p): bool => ($p['type'] ?? '') === 'image');
+
+        return $tieneImagen && in_array($m->plantilla, AvisoDestinatario::plantillas(), true)
+            ? route('ticket.imagen', $m->package_id)
+            : null;
     }
 
     /** A quién pertenece el celular, por los paquetes: "Juan Pérez" y, si se sabe, su papel. */
