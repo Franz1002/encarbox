@@ -353,6 +353,7 @@ Franz aprobó guardar los dos un año y qué anota la bitácora (mira "Lo que ya
 - **Freno del seguimiento también por paquete, 23 de diciembre**. 30 consultas fallidas de un mismo número en un día, desde donde sea, lo frenan hasta el día siguiente; se suma al de 10 por conexión. Sin migraciones. Mira `docs/funciones/seguimiento-del-paquete-en-la-web.md`. `SeguimientoPaqueteTest`.
 - **Registrar en el celular, más corto, 23 de diciembre** (1A y 2B). Cada paquete entra en una pantalla, con lo demás en «Más opciones». La computadora no cambia. Sin migraciones. Mira "Registrar muchos paquetes". `RegistroCelularTest`.
 - **El parpadeo al final de Registrar en el celular, 23 de diciembre** (lo vio Franz). La barra de abajo cambiaba el alto de la página justo al llegar al final. Mira `docs/trampas.md`.
+- **Sin respuestas rápidas, 23 de diciembre** (Franz, 1A). Se quitaron la pantalla del menú y el rayo del chat; los textos quedan guardados. Sin migraciones. Mira "Conversaciones como WhatsApp".
 
 ## Preguntas abiertas
 

@@ -3,9 +3,7 @@
 namespace Tests\Feature;
 
 use App\Filament\Pages\Conversaciones as Pagina;
-use App\Filament\Resources\RespuestaRapidaResource;
 use App\Jobs\MarcarLeidoWhatsapp;
-use App\Models\RespuestaRapida;
 use App\Models\WhatsappMensaje;
 use App\Services\WhatsApp\ArchivosWhatsapp;
 use App\Services\WhatsApp\Conversaciones;
@@ -476,37 +474,19 @@ class ConversacionesWhatsappTest extends TestCase
         $this->assertSame('listo', $this->hilo()[$nueva->id]['archivo']['estado']);
     }
 
-    // ── Respuestas rápidas ─────────────────────────────────────────
-
-    public function test_las_respuestas_rapidas_traen_el_nombre_y_el_paquete_del_cliente(): void
+    /** Franz las quitó el 23 de diciembre: la pantalla y el botón del chat. Los textos que escribieron quedan guardados. */
+    public function test_ya_no_hay_respuestas_rapidas(): void
     {
-        $this->paquete(['destinatario_nombre' => 'María Fernández', 'destinatario_telefono' => '+' . self::CLIENTE]);
-        $codigo = \App\Models\Package::query()->value('codigo');
         config(['encarbox.whatsapp_api_enabled' => true]);
         $this->llega(['type' => 'text', 'text' => ['body' => 'Hola']]);
-        $this->actingAs($this->usuario('cajero'));
+        $this->actingAs($this->usuario('admin'));
 
-        $respuestas = Livewire::test(Pagina::class)->call('abrir', self::CLIENTE)->viewData('respuestas');
-
-        // Las 5 de ejemplo
-        $this->assertCount(5, $respuestas);
-        $this->assertSame('Ya está en camino', $respuestas[0]['titulo']);
-        $this->assertStringStartsWith('Hola, María. Su paquete ya salió', $respuestas[0]['texto']);
-        $this->assertStringContainsString("Su número de paquete es {$codigo}.", collect($respuestas)->firstWhere('titulo', 'Número de paquete')['texto']);
-    }
-
-    public function test_sin_nombre_la_respuesta_queda_bien_escrita(): void
-    {
-        $r = new RespuestaRapida(['titulo' => 'x', 'texto' => '¡Gracias por su pago, {nombre}! Hola, {nombre}. Listo.']);
-
-        $this->assertSame('¡Gracias por su pago! Hola. Listo.', $r->para(null, null));
-        $this->assertSame('¡Gracias por su pago, Ana! Hola, Ana. Listo.', $r->para('Ana Pérez', null));
-    }
-
-    public function test_solo_el_administrador_arma_las_respuestas_rapidas(): void
-    {
-        $this->actingAs($this->usuario('cajero'))->get(RespuestaRapidaResource::getUrl())->assertForbidden();
-        $this->actingAs($this->usuario('admin'))->get(RespuestaRapidaResource::getUrl())->assertOk()->assertSee('Ya está en camino');
+        Livewire::test(Pagina::class)->call('abrir', self::CLIENTE)
+            ->assertSee('Escribe una respuesta')
+            ->assertSee('Mandar una foto o un documento')
+            ->assertDontSee('Respuestas rápidas');
+        $this->get('/admin/whatsapp/respuestas-rapidas')->assertNotFound();
+        $this->assertSame(5, \Illuminate\Support\Facades\DB::table('respuestas_rapidas')->count());
     }
 
     public function test_la_pagina_dibuja_cada_tipo_de_mensaje_sin_errores(): void

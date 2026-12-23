@@ -296,38 +296,6 @@
 
                         <form wire:submit="enviar" class="wa-responder__form">
                             <div class="wa-herramientas">
-                                @if ($respuestas !== [] || $puedeArmarRespuestas)
-                                    <div class="wa-rapidas" x-data="{ abierta: false }" x-on:keydown.escape.window="abierta = false"
-                                        x-on:click.outside="abierta = false">
-                                        <button type="button" class="wa-herramienta" x-on:click="abierta = ! abierta"
-                                            x-bind:aria-expanded="abierta" aria-haspopup="true" title="Respuestas rápidas" aria-label="Respuestas rápidas">
-                                            <x-filament::icon icon="heroicon-m-bolt" class="wa-herramienta__icono" />
-                                        </button>
-                                        <div class="wa-rapidas__panel" x-show="abierta" x-cloak x-transition.opacity role="menu">
-                                            <p class="wa-rapidas__titulo">Respuestas rápidas</p>
-                                            @forelse ($respuestas as $r)
-                                                <button type="button" class="wa-rapidas__item" role="menuitem"
-                                                    x-on:click="
-                                                        const campo = $el.closest('form').querySelector('.wa-responder__campo');
-                                                        const texto = @js($r['texto']);
-                                                        campo.value = campo.value.trim() === '' ? texto : campo.value.replace(/\s+$/, '') + ' ' + texto;
-                                                        campo.dispatchEvent(new Event('input', { bubbles: true }));
-                                                        abierta = false;
-                                                        $nextTick(() => { campo.focus(); campo.setSelectionRange(campo.value.length, campo.value.length); });
-                                                    ">
-                                                    <strong>{{ $r['titulo'] }}</strong>
-                                                    <span>{{ \Illuminate\Support\Str::limit($r['texto'], 90) }}</span>
-                                                </button>
-                                            @empty
-                                                <p class="wa-rapidas__vacio">Todavía no hay respuestas rápidas.</p>
-                                            @endforelse
-                                            @if ($puedeArmarRespuestas)
-                                                <a class="wa-rapidas__armar" href="{{ \App\Filament\Resources\RespuestaRapidaResource::getUrl() }}">Crear o cambiar respuestas rápidas</a>
-                                            @endif
-                                        </div>
-                                    </div>
-                                @endif
-
                                 <label class="wa-herramienta" title="Mandar una foto o un documento">
                                     <x-filament::icon icon="heroicon-m-paper-clip" class="wa-herramienta__icono" />
                                     <span class="sr-only">Mandar una foto o un documento</span>
