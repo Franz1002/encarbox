@@ -53,6 +53,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\HtmlString;
+use Illuminate\Support\Js;
 use Illuminate\Support\Str;
 
 class PackageResource extends Resource
@@ -156,6 +157,7 @@ class PackageResource extends Resource
                 ->rule(Telefono::regla())
                 ->live(onBlur: true, condition: $automatico)
                 ->formatStateUsing(fn (?string $state): ?string => filled($state) ? Telefono::corto($state) : $state)
+                ->extraFieldWrapperAttributes($registro ? ['class' => 'eb-r-sin-ayuda'] : [])
                 ->helperText(Telefono::AYUDA),
 
             // Con mayúscula al empezar y al empezar cada parte después de «;», que es el talón de un bulto (igual que el
@@ -167,7 +169,11 @@ class PackageResource extends Resource
                 ->live(onBlur: true, condition: ! $registro)
                 ->afterStateUpdated(fn (?string $state, Forms\Set $set) => $set('descripcion', Mayusculas::descripcion($state)))
                 ->dehydrateStateUsing(fn (?string $state): ?string => $registro ? Mayusculas::descripcion($state) : $state)
-                ->helperText(self::descripcionesRapidas())
+                ->helperText(self::descripcionesRapidas($registro))
+                // En el celular, de un toque y con «Varios» ya puesto (23 de diciembre, 1A)
+                ->extraFieldWrapperAttributes(fn (Forms\Components\TextInput $component): array => $registro
+                    ? self::deUnToque($component->getStatePath(), (array) config('encarbox.descripciones_rapidas', []), CapturaEtiquetas::DESCRIPCION)
+                    : [])
                 ->columnSpanFull(),
 
             Forms\Components\TextInput::make('bultos')
@@ -218,7 +224,10 @@ class PackageResource extends Resource
                 ->live(onBlur: true, condition: $automatico || $registro)
                 ->helperText(fn (string $operation, ?\Illuminate\Database\Eloquent\Model $record) => $operation === 'edit' && $record?->estado === 'entregado'
                     ? 'Por cada ' . config('encarbox.periodo_dias') . ' días.'
-                    : self::tarifasRapidas())
+                    : self::tarifasRapidas($registro))
+                ->extraFieldWrapperAttributes(fn (Forms\Components\TextInput $component): array => $registro
+                    ? self::deUnToque($component->getStatePath(), array_map(floatval(...), (array) config('encarbox.tarifas_rapidas', [])))
+                    : [])
                 ->required(),
 
             $automatico ? $casillero : null,
@@ -227,6 +236,7 @@ class PackageResource extends Resource
             // Cómo pagó se elige una vez, abajo, en "Pago del remitente"
             $registro ? Forms\Components\Checkbox::make('pago_remitente')
                 ->label('El remitente paga el almacenaje ahora')
+                ->extraFieldWrapperAttributes(['class' => 'eb-r-opcion'])
                 ->visible(fn (Get $get): bool => ! $get('../../es_devolucion') && ! $get('se_envia'))
                 ->helperText('Paga la tarifa: los primeros ' . config('encarbox.periodo_dias') . ' días. Si el destinatario lo retira después, paga solo lo que siga.')
                 ->live() : null,
@@ -311,7 +321,10 @@ class PackageResource extends Resource
         return [
             ...$esencial,
             Forms\Components\Toggle::make('mas_datos')
-                ->label('Más datos: bultos, cómo llegó, frágil, valores, carnet y observaciones')
+                // En el celular es «Más opciones», y abre además «Se envía a otro lugar» y el pago del remitente
+                // (public/css/registro.css)
+                ->label(new HtmlString('<span class="eb-r-pc">Más datos: bultos, cómo llegó, frágil, valores, carnet y observaciones</span><span class="eb-r-cel">Más opciones</span>'))
+                ->extraFieldWrapperAttributes(['class' => 'eb-r-mas'])
                 ->default(false)
                 ->dehydrated(false)
                 ->live()
@@ -337,12 +350,14 @@ class PackageResource extends Resource
         return [
             Forms\Components\Checkbox::make('se_envia')
                 ->label('Se envía a otro lugar (por flota o encomienda)')
+                ->extraFieldWrapperAttributes(['class' => 'eb-r-opcion'])
                 ->visible(fn (Get $get): bool => ! $get('../../es_devolucion'))
                 ->live()
                 ->columnSpanFull(),
             Forms\Components\Grid::make(['default' => 1, 'sm' => 2])
                 ->visible($seEnvia)
                 ->schema(self::camposEnvio('enviado_'))
+                ->extraAttributes(['class' => 'eb-r-envio'])
                 ->columnSpanFull(),
         ];
     }
@@ -456,15 +471,16 @@ class PackageResource extends Resource
 
     /**
      * Lo que más se escribe en la descripción, de un toque (22 de diciembre, a pedido de Franz: «Varios» sin escribirlo). Las
-     * de config/encarbox.php (descripciones_rapidas); el botón lo escribe public/js/registro.js.
+     * de config/encarbox.php (descripciones_rapidas); el botón lo escribe public/js/registro.js. En Registrar, el elegido
+     * queda marcado y, en el celular, «Otro…» muestra el campo (deUnToque).
      */
-    public static function descripcionesRapidas(): HtmlString
+    public static function descripcionesRapidas(bool $registro = false): HtmlString
     {
         $botones = collect(config('encarbox.descripciones_rapidas', []))
             ->map(fn (string $texto): string => '<button type="button" class="eb-tarifa-rapida" data-descripcion="' . e($texto) . '"'
                 // Sin mousedown.prevent, tocarlo saca el foco del campo, que se corrige solo y pierde el «;» de «camisa;»
-                . ' x-on:mousedown.prevent x-on:click="window.EncarboxDescripcionRapida && window.EncarboxDescripcionRapida($el)">' . e($texto) . '</button>')
-            ->implode('');
+                . ' x-on:mousedown.prevent x-on:click="window.EncarboxDescripcionRapida && window.EncarboxDescripcionRapida($el)' . ($registro ? '; otra = false" x-bind:aria-pressed="String(puesta === $el.dataset.descripcion)' : '') . '">' . e($texto) . '</button>')
+            ->implode('') . ($registro ? self::botonOtra('Otro…') : '');
 
         return new HtmlString(
             ($botones !== '' ? '<span class="eb-tarifas-rapidas" role="group" aria-label="Descripción de un toque">' . $botones . '</span>' : '')
@@ -475,22 +491,57 @@ class PackageResource extends Resource
     /**
      * Debajo de la tarifa: los precios de un toque (encarbox.tarifas_rapidas: Bs 2, 3, 5 y 7) y para qué es. El botón
      * escribe el precio en el campo y sale de él, como si lo hubieran tecleado: así se reparten los casilleros y se suma
-     * lo que paga el remitente igual que siempre (public/js/registro.js, EncarboxTarifaRapida).
+     * lo que paga el remitente igual que siempre (public/js/registro.js, EncarboxTarifaRapida). En Registrar, como las
+     * descripciones: la elegida queda marcada y, en el celular, «Otra» muestra el campo.
      */
-    public static function tarifasRapidas(): HtmlString
+    public static function tarifasRapidas(bool $registro = false): HtmlString
     {
         $botones = collect(config('encarbox.tarifas_rapidas', []))
             ->map(fn ($monto) => (float) $monto)
             ->filter(fn (float $monto) => $monto >= 0)
             ->map(fn (float $monto) => '<button type="button" class="eb-tarifa-rapida" data-tarifa="' . e((string) $monto) . '"'
-                . ' x-on:click="window.EncarboxTarifaRapida && window.EncarboxTarifaRapida($el)">'
+                . ' x-on:click="window.EncarboxTarifaRapida && window.EncarboxTarifaRapida($el)' . ($registro ? '; otra = false" x-bind:aria-pressed="String(puesta === Number($el.dataset.tarifa))' : '') . '">'
                 . e(CobroDomicilio::bs($monto)) . '</button>')
-            ->implode('');
+            ->implode('') . ($registro ? self::botonOtra('Otra') : '');
 
         return new HtmlString(
             ($botones !== '' ? '<span class="eb-tarifas-rapidas" role="group" aria-label="Tarifa de un toque">' . $botones . '</span>' : '')
             . '<span class="eb-tarifas-nota">Por cada ' . e((string) config('encarbox.periodo_dias')) . ' días, según el tamaño. La paga el destinatario al retirar, o el remitente al dejarlo.</span>'
         );
+    }
+
+    /** «Otro…», al lado de los de un toque: en el celular muestra el campo para escribirlo. */
+    private static function botonOtra(string $texto): string
+    {
+        return '<button type="button" class="eb-tarifa-rapida eb-r-cel" x-on:mousedown.prevent'
+            . ' x-on:click="otra = true; $nextTick(() => { const campo = $root.querySelector(\'input\'); campo.focus(); campo.select() })"'
+            . ' x-bind:aria-pressed="String(otra || puesta === undefined)">' . e($texto) . '</button>';
+    }
+
+    /**
+     * Un campo que en el celular se elige de un toque (23 de diciembre, a pedido de Franz, 1A): mientras lo puesto es una
+     * de las opciones, se ven solo los botones; con otra cosa, o con «Otro…», el campo de siempre. Lo muestra o lo esconde
+     * public/css/registro.css, solo en pantallas angostas: en la computadora no cambia. $deEntrada: lo que se pone solo, en
+     * el celular, en un paquete nuevo que no lo tiene.
+     *
+     * @param  array<int, string|float>  $opciones
+     * @return array<string, string|HtmlString>
+     */
+    private static function deUnToque(string $ruta, array $opciones, ?string $deEntrada = null): array
+    {
+        $ruta = Js::from($ruta);
+
+        // En HtmlString: el campo de Filament pasa sus atributos por dos componentes, y cada uno escapaba las comillas otra vez.
+        // Adentro no hay comillas dobles: Js::from las escribe como \u0022
+        return ['class' => 'eb-toque', ...array_map(fn (string $js): HtmlString => new HtmlString($js), array_filter([
+            // Un número se compara como número: «3», «3.0» y 3 son la misma tarifa
+            'x-data' => '{ otra: false, opciones: ' . Js::from(array_values($opciones)) . ', get puesta() {'
+                . " const valor = String(this.\$wire.\$get({$ruta}) ?? '').trim();"
+                . " return this.opciones.find(o => typeof o === 'number' ? valor !== '' && Number(valor) === o : valor === o); } }",
+            'x-bind:data-corto' => "! otra && puesta !== undefined ? 'si' : 'no'",
+            'x-init' => $deEntrada === null ? null
+                : "if (window.matchMedia('(max-width: 767px)').matches && String(\$wire.\$get({$ruta}) ?? '').trim() === '') \$wire.\$set({$ruta}, " . Js::from($deEntrada) . ', false)',
+        ]))];
     }
 
     /** ¿Algo de «Más datos» no es lo de siempre? Entonces se ve, aunque el interruptor esté apagado. */
@@ -808,6 +859,15 @@ class PackageResource extends Resource
         return implode(' · ', array_filter($partes, fn ($p): bool => filled($p)));
     }
 
+    /** El mismo título, para el celular: sin «Paquete» ni «de 35», que ya dice la barra de abajo, y con la tarifa. */
+    public static function tituloCorto(string $titulo, array $estado): string
+    {
+        $tarifa = $estado['costo_almacenaje'] ?? null;
+
+        return (string) preg_replace('/^Paquete (\d+) de \d+/u', '$1', $titulo)
+            . (is_numeric($tarifa) && empty($estado['se_envia']) ? ' · ' . CobroDomicilio::bs((float) $tarifa) : '');
+    }
+
     /** Cuántos paquetes y bultos lleva el recibo que se está registrando: «35 paquetes · 38 bultos». */
     public static function cuentaDelRegistro(mixed $paquetes): string
     {
@@ -859,6 +919,10 @@ class PackageResource extends Resource
                 ->selectablePlaceholder(false)
                 ->required()
                 ->live()
+                // En el celular va en un renglón y sin la explicación, salvo que haya algo que mirar (no queda lugar, está lleno)
+                ->extraFieldWrapperAttributes(fn (Forms\Components\Select $component, $livewire): array => [
+                    'class' => 'eb-r-casillero' . (CasillerosDelRegistro::hayQueMirar($component, $livewire) ? '' : ' eb-r-casillero--normal'),
+                ])
                 ->helperText(fn (Forms\Components\Select $component, $livewire): ?string => CasillerosDelRegistro::ayuda($component, $livewire))
                 ->rule(fn (Get $get, $livewire): \Closure => function (string $attribute, mixed $value, \Closure $fail) use ($get, $livewire): void {
                     if (! CasillerosDelRegistro::valido($value, CasillerosDelRegistro::oficinaDe($livewire, ['destino_id' => $get('destino_id')]))) {
@@ -945,11 +1009,18 @@ class PackageResource extends Resource
             ->schema([
                 Forms\Components\Section::make('Remitente')
                     ->icon('heroicon-o-user-circle')
+                    ->extraAttributes($pagina instanceof Pages\CreatePackage ? ['class' => 'eb-r-remitente'] : [])
                     // Una tanda de un recojo grande: el remitente es el del recojo y no se cambia aquí
                     ->description(fn ($livewire): ?string => self::enRecojoGrande($livewire)
                         ? 'Tanda del recojo grande: ' . \App\Services\RecojosGrandes::cuenta($livewire->recojo()) . ' registrados. Solo salen los talones; el comprobante, al terminar el recojo.'
                         : null)
                     ->schema([
+                        // En el celular, desde el segundo paquete el remitente queda en un renglón, con «Cambiar»
+                        Forms\Components\Placeholder::make('remitente_resumen')
+                            ->hiddenLabel()
+                            ->visible(fn (string $operation, $livewire): bool => $operation === 'create' && ! self::enRecojoGrande($livewire))
+                            ->content(fn () => view('filament.paquetes.remitente-resumen'))
+                            ->columnSpanFull(),
                         // La sucursal del paquete (V4, parte 4b; Franz eligió 3A): solo la elige el administrador general
                         // mirando «Todas», con más de una sucursal activa. Los demás registran en la suya, y el general
                         // con una elegida arriba, en esa (Sucursales::paraRegistrar)
@@ -969,6 +1040,7 @@ class PackageResource extends Resource
                         // para devolvérselo a su vendedora. Sin costo, sin plantilla de WhatsApp y al lugar DEVOLUCIONES
                         Forms\Components\Toggle::make('es_devolucion')
                             ->label('Es una devolución a la vendedora')
+                            ->extraFieldWrapperAttributes(fn (Get $get): array => ['class' => 'eb-r-devolucion' . ($get('es_devolucion') ? '' : ' eb-r-sin-ayuda')])
                             ->helperText(fn (Get $get): string => $get('es_devolucion')
                                 ? 'Quien lo deja va aquí, de remitente; la vendedora, de destinataria. No cuesta nada, no se le manda la plantilla de WhatsApp y espera en ' . \App\Services\DevolucionesVendedora::LUGAR . '. Después, en Paquetes, «Avisar a la vendedora».'
                                 : 'Márcalo si un cliente deja un producto para devolvérselo a su vendedora.')
@@ -998,6 +1070,7 @@ class PackageResource extends Resource
                             ->hintAction(fn (?string $state, string $operation, $livewire): ?FormAction => $operation === 'create'
                                 ? Pages\CreatePackage::accionTraerDelRemitente($state, $livewire)
                                 : null)
+                            ->extraFieldWrapperAttributes($pagina instanceof Pages\CreatePackage ? ['class' => 'eb-r-sin-ayuda'] : [])
                             ->helperText(Telefono::AYUDA),
                     ])
                     ->columns(2),
@@ -1005,6 +1078,7 @@ class PackageResource extends Resource
                 // CREAR: uno o varios paquetes en un mismo recibo
                 Forms\Components\Section::make('Paquetes')
                     ->icon('heroicon-o-cube')
+                    ->extraAttributes(['class' => 'eb-r-paquetes'])
                     ->visibleOn('create')
                     // Cuántos van, a la vista arriba (y en la barra de abajo: CreatePackage::getFormActions)
                     ->description(fn (Get $get): string => self::cuentaDelRegistro($get('paquetes')))
@@ -1025,7 +1099,11 @@ class PackageResource extends Resource
                             ->minItems(1)
                             ->addActionLabel('+ Agregar otro paquete')
                             // Numerado, para saber cuántos van; con el casillero automático, también dónde va
-                            ->itemLabel(fn (array $state, string $uuid, $livewire, Forms\Components\Repeater $component): string => self::tituloDelPaquete($state, $uuid, $component, $livewire, $automatico))
+                            // En el celular, más corto: «3 · María Fernández · B4 · Bs 3»
+                            ->itemLabel(fn (array $state, string $uuid, $livewire, Forms\Components\Repeater $component): HtmlString => new HtmlString(
+                                '<span class="eb-r-pc">' . e($titulo = self::tituloDelPaquete($state, $uuid, $component, $livewire, $automatico)) . '</span>'
+                                . '<span class="eb-r-cel">' . e(self::tituloCorto($titulo, $state)) . '</span>'
+                            ))
                             // Agregar rápido: el nuevo trae la tarifa del anterior (casi siempre es la misma) y la página
                             // pliega los anteriores y lleva el cursor a su nombre (public/js/registro.js)
                             ->addAction(fn (FormAction $action): FormAction => $action->after(function (Forms\Components\Repeater $component, $livewire): void {
@@ -1099,6 +1177,7 @@ class PackageResource extends Resource
                 // CREAR: qué recibe el remitente. Los talones no se preguntan: se pegan en los paquetes
                 Forms\Components\Section::make('Comprobante del remitente')
                     ->icon('heroicon-o-clipboard-document-list')
+                    ->extraAttributes(['class' => 'eb-r-comprobante'])
                     ->description('Los talones de cada paquete se imprimen siempre. Se recuerda lo que elijas para el próximo registro.')
                     ->visible(fn (string $operation, $livewire): bool => $operation === 'create'
                         && ! self::enRecojoGrande($livewire)
@@ -1106,6 +1185,7 @@ class PackageResource extends Resource
                     ->schema([
                         Forms\Components\Checkbox::make('imprimir_comprobante')
                             ->label('Imprimir el comprobante en la oficina')
+                            ->extraFieldWrapperAttributes(['class' => 'eb-r-sin-ayuda'])
                             ->helperText('El ticket que se lleva el remitente. También sirve para archivarlo.')
                             ->default(fn (): bool => OpcionesRegistro::de(auth()->user())['imprimir'])
                             ->visible(fn (): bool => static::seImprimeAlRegistrar()),

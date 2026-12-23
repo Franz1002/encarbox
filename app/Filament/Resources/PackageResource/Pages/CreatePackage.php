@@ -39,6 +39,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\HtmlString;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
@@ -475,6 +476,12 @@ class CreatePackage extends CreateRecord
      * paquetes. Los dos llenan la lista del registro, con lo demás de cada paquete en sus valores de siempre: se revisa,
      * se quitan los que no llegaron y se registra como siempre.
      */
+    /** El texto de un botón: el de siempre y, en el celular, uno corto para que los tres entren en un renglón. */
+    private static function rotulo(string $largo, string $corto): HtmlString
+    {
+        return new HtmlString('<span class="eb-r-pc">' . e($largo) . '</span><span class="eb-r-cel">' . e($corto) . '</span>');
+    }
+
     protected function getHeaderActions(): array
     {
         $vendedores = PedidosVendedor::vendedoresConPedidos();
@@ -483,7 +490,7 @@ class CreatePackage extends CreateRecord
             // Registrar con la cámara del celular: abre este registro a los celulares (el QR, y «Ayudar a registrar» en
             // cada celular: Registrar entre varios). Si ya está abierto, muestra lo mismo
             Action::make('capturarConCelular')
-                ->label(fn (): string => filled($this->capturaToken) ? 'Sumar celulares' : 'Capturar con celulares')
+                ->label(fn (): HtmlString => self::rotulo(filled($this->capturaToken) ? 'Sumar celulares' : 'Capturar con celulares', 'Celulares'))
                 ->icon('heroicon-o-camera')
                 ->color('gray')
                 ->modalHeading('Capturar con celulares')
@@ -494,7 +501,7 @@ class CreatePackage extends CreateRecord
                 ->modalCancelActionLabel('Listo'),
 
             Action::make('traerPedidos')
-                ->label('Traer pedidos de un vendedor')
+                ->label(self::rotulo('Traer pedidos de un vendedor', 'Traer pedidos'))
                 ->icon('heroicon-o-inbox-arrow-down')
                 ->badge($vendedores !== [] ? (string) count($vendedores) : null)
                 ->visible($vendedores !== [])
@@ -515,7 +522,7 @@ class CreatePackage extends CreateRecord
                 ->action(fn (array $data) => $this->traerPedidos((int) $data['vendedor'])),
 
             Action::make('subirExcel')
-                ->label('Subir Excel')
+                ->label(self::rotulo('Subir Excel', 'Excel'))
                 ->icon('heroicon-o-arrow-up-tray')
                 ->color('gray')
                 ->modalHeading('Subir un Excel con los paquetes')
@@ -728,7 +735,8 @@ class CreatePackage extends CreateRecord
     {
         return array_filter((array) ($this->data['paquetes'] ?? []), fn ($p): bool => is_array($p) && (
             filled($p['destinatario_nombre'] ?? null) || filled($p['destinatario_telefono'] ?? null)
-            || filled($p['descripcion'] ?? null) || filled($p['pedido_id'] ?? null) || filled($p['captura_id'] ?? null)));
+            // «Varios» solo no cuenta: en el celular viene puesto
+            || ! in_array($p['descripcion'] ?? null, [null, '', CapturaEtiquetas::DESCRIPCION], true) || filled($p['pedido_id'] ?? null) || filled($p['captura_id'] ?? null)));
     }
 
     /** @return array<int, int> las fotos del celular que ya están en la lista */
@@ -941,13 +949,13 @@ class CreatePackage extends CreateRecord
     protected function getFormActions(): array
     {
         return [
-            $this->getCreateFormAction()->label(function (): string {
+            $this->getCreateFormAction()->label(function (): HtmlString {
                 $cuantos = count(array_filter((array) ($this->data['paquetes'] ?? []), 'is_array'));
 
-                return $cuantos > 1 ? "Registrar {$cuantos} paquetes" : 'Registrar el paquete';
+                return $cuantos > 1 ? self::rotulo("Registrar {$cuantos} paquetes", "Registrar {$cuantos}") : self::rotulo('Registrar el paquete', 'Registrar');
             }),
             Action::make('agregarPaquete')
-                ->label('Agregar paquete')
+                ->label(self::rotulo('Agregar paquete', 'Agregar otro'))
                 ->icon('heroicon-o-plus')
                 ->color('gray')
                 ->alpineClickHandler("\$wire.mountFormComponentAction('data.paquetes', 'add')"),
