@@ -994,50 +994,6 @@ button.wc-dia:focus-visible { outline: 2px solid var(--eb-accent); outline-offse
     .wa-herramienta--camara { display: inline-flex; }
 }
 
-.wa-rapidas { position: relative; }
-.wa-rapidas__panel {
-    position: absolute;
-    bottom: calc(100% + 0.5rem);
-    left: 0;
-    z-index: 10;
-    display: grid;
-    width: min(22rem, calc(100vw - 2rem));
-    max-height: min(22rem, 50vh);
-    overflow-y: auto;
-    padding: 0.4rem;
-    border: 1px solid var(--eb-border-strong);
-    border-radius: 0.75rem;
-    background: var(--eb-surface);
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
-}
-.wa-rapidas__titulo {
-    margin: 0.2rem 0.5rem 0.35rem;
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: var(--eb-text-muted);
-}
-.wa-rapidas__item {
-    display: grid;
-    gap: 0.1rem;
-    padding: 0.5rem 0.55rem;
-    border-radius: 0.5rem;
-    text-align: left;
-}
-.wa-rapidas__item:hover,
-.wa-rapidas__item:focus-visible { background: var(--eb-hover); outline: none; }
-.wa-rapidas__item strong { font-size: 0.88rem; font-weight: 600; color: var(--eb-text); }
-.wa-rapidas__item span { font-size: 0.78rem; line-height: 1.35; color: var(--eb-text-muted); }
-.wa-rapidas__vacio { margin: 0.3rem 0.55rem; font-size: 0.85rem; color: var(--eb-text-muted); }
-.wa-rapidas__armar {
-    margin-top: 0.25rem;
-    padding: 0.5rem 0.55rem;
-    border-top: 1px solid var(--eb-border);
-    font-size: 0.82rem;
-    font-weight: 600;
-    color: var(--eb-accent);
-}
-.wa-rapidas__armar:hover { text-decoration: underline; }
-
 /* En el celular, «Enviar» va solo con su ícono: así el campo de escribir tiene lugar */
 @media (max-width: 767px) {
     .wa-responder { padding: 0.6rem 0.75rem; }

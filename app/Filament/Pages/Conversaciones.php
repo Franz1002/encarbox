@@ -2,8 +2,6 @@
 
 namespace App\Filament\Pages;
 
-use App\Models\Package;
-use App\Models\RespuestaRapida;
 use App\Models\WhatsappMensaje;
 use App\Services\WhatsApp\ArchivosWhatsapp;
 use App\Services\WhatsApp\Conversaciones as Servicio;
@@ -226,16 +224,11 @@ class Conversaciones extends Page
         $hilo = collect();
         $contacto = null;
         $abiertaHasta = null;
-        $respuestas = [];
 
         if ($this->telefono !== null) {
             $hilo = Servicio::hilo($this->telefono);
             $contacto = Servicio::contacto($this->telefono);
             $abiertaHasta = Servicio::abiertaHasta($this->telefono);
-
-            if ($abiertaHasta !== null) {
-                $respuestas = $this->respuestasRapidas($contacto);
-            }
 
             $ultimo = (int) ($hilo->last()['id'] ?? 0);
 
@@ -265,35 +258,8 @@ class Conversaciones extends Page
             'abiertaHasta' => $abiertaHasta,
             'largoMaximo' => Servicio::LARGO_MAXIMO,
             'activo' => (bool) config('encarbox.whatsapp_api_enabled'),
-            'respuestas' => $respuestas,
-            'puedeArmarRespuestas' => Permisos::puede(Permisos::CAMBIAR_AJUSTES),
             'adjuntoDatos' => $this->datosDelAdjunto(),
         ];
-    }
-
-    /**
-     * Las respuestas rápidas, ya con el nombre y el número de paquete de este cliente: {nombre} es su primer nombre (el
-     * de sus paquetes o, si no, el de su WhatsApp) y {paquete}, el último que tiene esperando (o el último suyo).
-     *
-     * @return array<int, array{titulo: string, texto: string}>
-     */
-    private function respuestasRapidas(array $contacto): array
-    {
-        $respuestas = RespuestaRapida::query()->orderBy('orden')->orderBy('id')->get();
-
-        if ($respuestas->isEmpty()) {
-            return [];
-        }
-
-        $telefonos = ['+' . $this->telefono, $this->telefono];
-        $paquete = Package::query()->whereIn('destinatario_telefono', $telefonos)->where('estado', 'pendiente')->latest('id')->value('codigo')
-            ?? Package::query()->whereIn('destinatario_telefono', $telefonos)->latest('id')->value('codigo');
-        $nombre = $contacto['nombre'] ?? $contacto['perfil'] ?? null;
-
-        return $respuestas->map(fn (RespuestaRapida $r): array => [
-            'titulo' => $r->titulo,
-            'texto' => $r->para($nombre, $paquete),
-        ])->all();
     }
 
     /** Lo que se muestra del archivo elegido, antes de mandarlo. */

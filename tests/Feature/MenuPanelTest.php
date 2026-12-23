@@ -32,7 +32,7 @@ class MenuPanelTest extends TestCase
         $this->assertSame(['', 'WhatsApp', 'Caja', 'Reportes', 'Configuración', 'Seguridad'], array_keys($menu));
         $this->assertSame(['Inicio', 'Entregar paquete', 'Paquetes', 'Mapa de domicilios', 'Vendedores', 'Mi ruta'], $menu['']);
         // «Simular cliente» va al final, y solo en la demo
-        $this->assertSame(['Conversaciones', 'Respuestas rápidas', 'No quieren avisos', 'Costos y límite'], $menu['WhatsApp']);
+        $this->assertSame(['Conversaciones', 'No quieren avisos', 'Costos y límite'], $menu['WhatsApp']);
         $this->assertSame(['Caja ahora', 'Cierre de caja', 'Libro de caja'], $menu['Caja']);
         $this->assertSame(['Resultado del mes', 'Reporte de domicilios', 'Calificaciones', 'Visitas del sitio', 'Incidencias'], $menu['Reportes']);
         $this->assertSame(['Casilleros', 'Zonas y precios', 'Promociones', 'QR de cobro', 'Uso de mapas', 'Sucursales', 'Usuarios'], array_values(array_diff($menu['Configuración'], ['Impresora'])));
