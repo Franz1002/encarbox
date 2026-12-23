@@ -220,6 +220,8 @@
             if (!campo || campo.disabled || monto === null) return;
             if (campo.value !== '' && Number(campo.value) === Number(monto)) return;
 
+            // Al entrar podía tener este mismo precio, y al salir parecería que no cambió
+            alEntrar.delete(campo);
             campo.value = monto;
             campo.dispatchEvent(new Event('input', { bubbles: true }));
             campo.dispatchEvent(new Event('change', { bubbles: true }));
@@ -400,6 +402,33 @@
     })();
 
     var alEntrar = new WeakMap();
+
+    // En el celular (23 de diciembre), «Siguiente» del teclado pasa al campo que sigue: con Enter el formulario se enviaría a
+    // medio llenar. Después de las sugerencias, que con uno elegido usan Enter para ponerlo
+    document.addEventListener('keydown', function (e) {
+        try {
+            var campo = e.target;
+
+            if (e.key !== 'Enter' || e.defaultPrevented || e.isComposing || !window.matchMedia('(max-width: 767px)').matches
+                || !campo.matches || !campo.matches(CAMPOS) || campo.tagName === 'TEXTAREA'
+                || !campo.closest('.eb-r-remitente, .eb-registro-paquetes')) {
+                return;
+            }
+
+            e.preventDefault();
+
+            var campos = Array.prototype.filter.call(document.querySelectorAll('.eb-r-remitente ' + CAMPOS.split(', ')[0] + ', .eb-registro-paquetes ' + CAMPOS.split(', ')[0]), function (c) {
+                return c.offsetParent !== null && !c.disabled && !c.closest('.fi-collapsed');
+            });
+            var siguiente = campos[campos.indexOf(campo) + 1];
+
+            if (siguiente) {
+                siguiente.focus();
+            } else {
+                campo.blur();
+            }
+        } catch (err) { /* el formulario sigue como siempre */ }
+    });
 
     // Lo que tenía el campo al entrar, para saber al salir si cambió
     document.addEventListener('focusin', function (e) {

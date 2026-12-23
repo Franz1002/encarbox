@@ -281,3 +281,96 @@
     color: var(--eb-text-muted);
     font-size: 0.75rem;
 }
+
+/* ── En el celular, más corto (23 de diciembre, a pedido de Franz, 1A) ──
+   Un paquete ocupaba tres pantallas y media. A la vista queda lo que se llena siempre: quién lo deja, el destinatario, su
+   celular, qué es y la tarifa (de un toque) y el casillero en un renglón. Lo demás, en «Más opciones». Solo esconde y
+   acomoda: los campos son los mismos y se guardan igual. Las marcas (eb-r-…) las pone PackageResource::form. En la
+   computadora no cambia. Nada con un error queda escondido. */
+.eb-r-cel {
+    display: none;
+}
+
+/* La cuadrícula deja un hueco por cada campo, aunque no se vea */
+.eb-r-remitente .fi-fo-component-ctn > div:has(.eb-r-resumen__fila) {
+    display: none;
+}
+
+@media (max-width: 767px) {
+    .eb-r-pc { display: none; }
+    .eb-r-cel { display: inline; }
+
+    /* Los tres botones de arriba, en un renglón */
+    .fi-resource-create-record-page:has(.eb-registro-paquetes) .fi-header { gap: 0.625rem; }
+    .fi-resource-create-record-page:has(.eb-registro-paquetes) > section { padding-block: 1rem; row-gap: 0.875rem; }
+    .fi-resource-create-record-page:has(.eb-registro-paquetes) .fi-header .fi-ac { flex-wrap: nowrap; gap: 0.5rem; }
+    .fi-resource-create-record-page:has(.eb-registro-paquetes) .fi-header .fi-btn { padding: 0.45rem 0.65rem; font-size: 0.8125rem; white-space: nowrap; }
+
+    @media (max-width: 389px) {
+        .fi-resource-create-record-page:has(.eb-registro-paquetes) .fi-header .fi-btn-icon { display: none; }
+    }
+
+    /* Un marco en vez de dos, y menos aire */
+    .fi-fo-component-ctn:has(> div .eb-r-paquetes) { gap: 0.75rem; }
+    :is(.eb-r-remitente, .eb-r-paquetes, .eb-r-comprobante) .fi-section-content { padding: 0.75rem; }
+    :is(.eb-r-remitente, .eb-r-paquetes, .eb-r-comprobante) .fi-fo-component-ctn { gap: 0.75rem; }
+    :is(.eb-r-remitente, .eb-r-paquetes) .fi-fo-field-wrp .gap-y-2 { row-gap: 0.25rem; }
+    :is(.eb-r-remitente, .eb-r-comprobante) .fi-section-header { padding: 0.625rem 0.75rem; }
+    .eb-r-comprobante .fi-section-header-description { display: none; }
+
+    .eb-r-paquetes.fi-section { border: 0 !important; background: none !important; box-shadow: none !important; }
+    .eb-r-paquetes .fi-section-header { padding: 0 0.25rem 0.375rem; }
+    .eb-r-paquetes .fi-section-header-icon,
+    .eb-r-paquetes .fi-section-header-heading { display: none; }
+    .eb-r-paquetes .fi-section-content-ctn { border-top: 0; }
+    .eb-r-paquetes .fi-section-content { padding: 0; }
+    .eb-registro-paquetes { row-gap: 0.5rem; }
+    .eb-registro-paquetes > ul > .grid { gap: 0.5rem; }
+    .eb-registro-paquetes .fi-fo-repeater-item-header { padding: 0.5rem 0.75rem; }
+    .eb-registro-paquetes .fi-fo-repeater-item-content { padding: 0.625rem 0.75rem 0.75rem; }
+
+    /* Con uno solo no hay nada que contar ni que plegar */
+    .eb-r-paquetes:not(:has(.fi-fo-repeater-item ~ .fi-fo-repeater-item)) .fi-section-header,
+    .eb-registro-paquetes:not(:has(.fi-fo-repeater-item ~ .fi-fo-repeater-item)) > div:first-child:not(:has(.fi-fo-repeater-item)) { display: none; }
+
+    /* Las explicaciones que ya se saben */
+    .eb-r-sin-ayuda .fi-fo-field-wrp-helper-text,
+    .eb-toque .eb-tarifas-nota { display: none; }
+
+    /* Qué es y la tarifa, de un toque: el campo aparece con «Otro…» o si lo escrito no es una de las opciones */
+    .eb-toque[data-corto="si"]:not(:has(.fi-fo-field-wrp-error-message)) .fi-input-wrp { display: none; }
+    .eb-toque .eb-tarifas-rapidas { margin-bottom: 0; }
+    .eb-toque .eb-tarifa-rapida { flex: 1 1 auto; min-height: 2.5rem; font-size: 0.875rem; touch-action: manipulation; }
+    .eb-toque .eb-tarifa-rapida[aria-pressed="true"] { border-color: var(--eb-accent); background: var(--eb-accent-soft); color: var(--eb-accent); }
+
+    /* El casillero, en un renglón */
+    .eb-r-casillero > div { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 0.75rem; }
+    .eb-registro-paquetes .fi-fo-repeater-item:not(:has(.eb-r-mas [aria-checked="true"])) .eb-r-casillero .fi-fo-field-wrp-hint,
+    .eb-registro-paquetes .fi-fo-repeater-item:not(:has(.eb-r-mas [aria-checked="true"])) .eb-r-casillero--normal .fi-fo-field-wrp-helper-text { display: none; }
+    .eb-registro-paquetes .fi-fo-repeater-item:has(.eb-r-mas [aria-checked="true"]) .eb-r-casillero > div { display: block; }
+
+    /* «Más opciones» y, debajo, lo que abre. Lo marcado se ve siempre */
+    .eb-registro-paquetes .fi-fo-component-ctn > div:has(.eb-r-opcion, .eb-r-envio) { order: 1; }
+    .eb-registro-paquetes .fi-fo-component-ctn > div:has(.eb-r-mas) ~ div { order: 2; }
+    .eb-registro-paquetes .fi-fo-repeater-item:not(:has(.eb-r-mas [aria-checked="true"]))
+        .fi-fo-component-ctn > div:has(.eb-r-opcion):not(:has(input:checked)):not(:has(.fi-fo-field-wrp-error-message)) { display: none; }
+
+    /* El remitente: «Es una devolución» va después de sus datos */
+    .eb-r-remitente .fi-fo-component-ctn > div:has(.eb-r-devolucion) { order: 1; }
+
+    /* Desde el segundo paquete, el remitente en un renglón */
+    .eb-r-remitente:has([data-cerrado="si"]):not(:has(.fi-fo-field-wrp-error-message)) .fi-section-header,
+    .eb-r-remitente:has([data-cerrado="si"]):not(:has(.fi-fo-field-wrp-error-message)) .fi-fo-component-ctn > div:not(:has(.eb-r-resumen__fila)) { display: none; }
+    .eb-r-remitente:has([data-cerrado="si"]):not(:has(.fi-fo-field-wrp-error-message)) .fi-section-content-ctn { border-top: 0; }
+    .eb-r-remitente:has([data-cerrado="si"]):not(:has(.fi-fo-field-wrp-error-message)) .fi-fo-component-ctn > div:has(.eb-r-resumen__fila) { display: block; }
+
+    .eb-r-resumen__fila { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+    .eb-r-resumen__quien { min-width: 0; overflow: hidden; color: var(--eb-text); font-size: 0.875rem; text-overflow: ellipsis; white-space: nowrap; }
+    .eb-r-resumen__que { color: var(--eb-text-muted); }
+    .eb-r-resumen__cambiar { flex: none; padding: 0.375rem 0.25rem; color: var(--eb-accent); font-size: 0.875rem; font-weight: 600; }
+
+    /* Agregar a la izquierda y registrar a la derecha, grandes */
+    .fi-resource-create-record-page:has(.eb-registro-paquetes) .fi-form-actions .fi-btn { flex: 1 1 40%; min-height: 2.75rem; }
+    .fi-resource-create-record-page:has(.eb-registro-paquetes) .fi-form-actions .fi-btn[type="submit"] { order: 1; }
+    .fi-resource-create-record-page:has(.eb-registro-paquetes) .fi-form-actions .eb-registro-secundario { order: 2; }
+}

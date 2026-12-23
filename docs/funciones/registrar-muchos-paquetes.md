@@ -10,6 +10,18 @@ Desde el 25 de noviembre, a pedido de Franz: el día antes había registrado 35 
 - Probado con `RegistroPaqueteTest` y en el navegador (Chromium, computadora con el tema oscuro y un celular simulado): registrar 3 paquetes tecleando rápido, con Tab entre los campos, en los dos; la barra y lo que lleva, pegada y al final; y en Editar, cambiar el celular y enviar el aviso al número nuevo.
 - **Más rápido con 45 paquetes** (28 de noviembre; lo vio Franz ese día, con 45 de una vendedora): cada vuelta al servidor redibujaba todo el formulario (unos 2 s). El nombre y la descripción ya no van al servidor al salir del campo: las mayúsculas las pone la página y el servidor al guardar (mira `app/Support/Mayusculas.php`), y salir sin cambiar nada tampoco avisa. «Más datos» se dibuja recién al abrirlo (escondido se guarda igual, con sus valores de siempre). Los talones se convierten para la impresora 5 veces más rápido (`App\Support\ImagenTermica`). Registrar 45 paquetes pasó de unos 7 a unos 3 segundos. Ese mismo día, Tab después del nombre caía en el botón del país del celular y lo escrito se perdía: el botón ya no está en el orden de Tab.
 
+## En el celular, más corto
+
+Desde el 23 de diciembre, a pedido de Franz («que sea más fácil, tanto para 1 paquete o muchos»). Un solo paquete ocupaba tres pantallas y media; ahora, menos de la mitad, y cada paquete entra en una. Eligió 1A (a la vista solo lo de siempre) y 2B (sin foto de la etiqueta desde el mismo celular). La computadora quedó idéntica, comparada punto por punto.
+
+- **A la vista**: destinatario, celular, qué es, tarifa y casillero en un renglón. «Varios» ya viene puesto. Qué es y la tarifa se eligen de un toque, con el elegido marcado; «Otro…» y «Otra» muestran el campo para escribir.
+- **«Más opciones»** (el «Más datos» de la computadora): se envía a otro lugar, el remitente paga ahora, bultos, frágil, valores, carnet y observaciones, y «A1 está lleno». Lo marcado ahí se ve aunque se cierre.
+- **Con varios**: los de antes, en un renglón («2 · Juan Rojas · A1 · Bs 5»), y el remitente también, con «Cambiar» (`remitente-resumen.blade.php`). Si algo del remitente tiene un error, se abre solo.
+- «Siguiente» del teclado pasa al campo que sigue, en vez de enviar el formulario a medio llenar. Los botones de abajo dicen «Agregar otro» y «Registrar 3».
+- **Cómo está hecho**: son los mismos campos y se guardan igual. `PackageResource` les pone marcas (`eb-r-…`, `eb-toque`) y `public/css/registro.css` esconde y acomoda, solo hasta 767 px. `deUnToque` arma los de un toque; `eb-r-pc` y `eb-r-cel` son el texto largo y el corto.
+- Como «Varios» viene puesto, un paquete con solo eso sigue contando como vacío (`CreatePackage::paquetesConAlgo`): al traer pedidos o un Excel no queda uno de más.
+- Lo prueba `RegistroCelularTest`. En el navegador, con celulares de 360 y 393 px, tema claro y oscuro: registrar tres (uno con «Otro…» y Bs 4, uno que se envía a Oruro), un celular mal escrito, el remitente con un error y traer pedidos.
+
 ## Tarifas de un toque
 
 Desde el 5 de diciembre, a pedido de Franz: debajo de la tarifa de cada paquete, en Registrar y en Editar, los botones Bs 2 · Bs 3 · Bs 5 · Bs 7 (`encarbox.tarifas_rapidas`, `PackageResource::tarifasRapidas`). Bs 2 es para los paquetes más chicos y ocupa un lugar del casillero, como Bs 3. Un toque escribe el precio en el campo y sale de él (`window.EncarboxTarifaRapida`, en `public/js/registro.js`), así el casillero y lo que paga el remitente se ponen al día como si se hubiera tecleado. Se puede seguir escribiendo otro precio. Solo en el sistema: el sitio web sigue con sus precios (`sitio.tarifas`). Lo prueba `TarifasRapidasTest`.

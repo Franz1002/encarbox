@@ -251,6 +251,14 @@ final class CasillerosDelRegistro
         return isset($r['reparto'][$clave]) ? Casilleros::porQue($r['reparto'][$clave], $r['items'][$clave]['lugares']) : null;
     }
 
+    /** ¿Lo que dice la ayuda pide mirar algo? No, si le tocó un casillero con lugar: en el celular no hace falta leerlo. */
+    public static function hayQueMirar(Field $campo, Component $pagina): bool
+    {
+        $r = self::reparto($pagina);
+
+        return ! in_array($r['reparto'][self::claveDe($campo)]['motivo'] ?? null, [null, 'destinatario', 'recibo', 'libre'], true);
+    }
+
     /** El casillero del mueble que muestra hoy un paquete (el automático o el elegido), para "Está lleno". */
     public static function mostrado(Field $campo, Component $pagina): ?string
     {
