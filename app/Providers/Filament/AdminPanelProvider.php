@@ -250,6 +250,9 @@ class AdminPanelProvider extends PanelProvider
                 Route::get('registro/destinatarios', \App\Http\Controllers\DestinatariosController::class)
                     ->middleware('throttle:120,1,destinatarios')->name('registro.destinatarios');
                 Route::get('avisos/campana', CampanaController::class)->middleware('throttle:60,1,campana')->name('avisos.campana');
+                // El precio del domicilio al enviar un paquete a domicilio a mano (App\Services\DomicilioAMano)
+                Route::post('enviar-domicilio/cotizar', \App\Http\Controllers\CotizarDomicilioPanelController::class)
+                    ->middleware('throttle:60,1,enviar-domicilio-cotizar')->name('enviar-domicilio.cotizar');
                 // Registrar con la cámara del celular (App\Services\CapturaEtiquetas): la página de la cámara que abre el QR, las
                 // fotos que manda (cada una se lee: pocas por minuto), «Deshacer», lo que pregunta la PC cada 2 segundos (solo,
                 // como la campana: no cuenta como uso de la sesión) y la foto de cada etiqueta, al lado de su paquete

@@ -358,6 +358,7 @@ Franz aprobó guardar los dos un año y qué anota la bitácora (mira "Lo que ya
 - **Conversaciones, parte B, 23 de diciembre** (Franz). Citar un mensaje al responder y reaccionar con emojis a los del cliente. Sin migraciones. Mira "Conversaciones como WhatsApp". `ConversacionesWhatsappTest`.
 - **Conversaciones, parte C, 23 de diciembre** (Franz). Un panel con los paquetes del cliente al lado del chat, con lo que debe y el botón entregar. Sin migraciones. Mira "Conversaciones como WhatsApp". `ConversacionesWhatsappTest`.
 - **Conversaciones, parte D, 23 de diciembre** (Franz). Fijar conversaciones arriba, marcarlas como no leídas y una nota interna por cliente. Con una migración (tres columnas en `whatsapp_vistos`). Mira "Conversaciones como WhatsApp". `ConversacionesWhatsappTest`.
+- **Enviar a domicilio a mano, 23 de diciembre** (Franz). El personal arma el domicilio desde el sistema (ubicación por mapa o enlace, precio por calle, QR o pagar en la puerta), sin que el cliente lo pida por WhatsApp. Sin migraciones. Mira "Enviar a domicilio a mano". `DomicilioAManoTest`.
 
 ## Preguntas abiertas
 
