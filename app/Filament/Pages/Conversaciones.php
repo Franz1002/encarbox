@@ -66,6 +66,9 @@ class Conversaciones extends Page
 
     public string $texto = '';
 
+    /** El wamid del mensaje que se está citando al responder (B, 23 de diciembre), o null. */
+    public ?string $citando = null;
+
     /** La foto o el documento elegido para mandar (📎 o la cámara), con el texto como lo de debajo. */
     public ?TemporaryUploadedFile $adjunto = null;
 
@@ -126,6 +129,7 @@ class Conversaciones extends Page
         $this->telefono = $telefono;
         $this->texto = '';
         $this->adjunto = null;
+        $this->citando = null;
         $this->ultimoDibujado = 0;
 
         // Quien la abre la está leyendo: deja de figurar como nueva para todos, y se apaga su aviso en la campana
@@ -199,6 +203,35 @@ class Conversaciones extends Page
         }
     }
 
+    /** Citar un mensaje al responder (B): solo uno de esta conversación. Lleva el cursor al campo de escribir. */
+    public function citar(string $wamid): void
+    {
+        if ($this->telefono !== null && WhatsappMensaje::where('telefono', $this->telefono)->where('wamid', $wamid)->exists()) {
+            $this->citando = $wamid;
+            $this->dispatch('wa-enfocar');
+        }
+    }
+
+    public function cancelarCita(): void
+    {
+        $this->citando = null;
+    }
+
+    /** Reaccionar a un mensaje del cliente con un emoji (B). */
+    public function reaccionar(string $wamid, string $emoji): void
+    {
+        if ($this->telefono === null) {
+            return;
+        }
+
+        Servicio::marcarVista($this->telefono);
+        $envio = Servicio::reaccionar($this->telefono, $wamid, $emoji, auth()->id());
+
+        if (! $envio['enviado']) {
+            Notification::make()->title('No se envió la reacción')->body($envio['motivo'])->warning()->send();
+        }
+    }
+
     public function enviar(): void
     {
         if ($this->telefono === null) {
@@ -211,11 +244,12 @@ class Conversaciones extends Page
         $conArchivo = $this->adjunto !== null;
         $envio = $conArchivo
             ? Servicio::responderConArchivo($this->telefono, $this->adjunto, $this->texto, auth()->id())
-            : Servicio::responder($this->telefono, $this->texto, auth()->id());
+            : Servicio::responder($this->telefono, $this->texto, auth()->id(), $this->citando);
 
         if ($envio['enviado']) {
             $this->texto = '';
             $this->adjunto = null;
+            $this->citando = null;
 
             return;
         }
@@ -267,6 +301,32 @@ class Conversaciones extends Page
             'largoMaximo' => Servicio::LARGO_MAXIMO,
             'activo' => (bool) config('encarbox.whatsapp_api_enabled'),
             'adjuntoDatos' => $this->datosDelAdjunto(),
+            'emojisReaccion' => Servicio::EMOJIS_REACCION,
+            'citandoPreview' => $this->citandoPreview($hilo),
+        ];
+    }
+
+    /**
+     * La vista previa del mensaje que se está citando (B): quién lo dijo y su texto, buscado en lo que ya se dibuja.
+     *
+     * @param  \Illuminate\Support\Collection<int, array<string, mixed>>  $hilo
+     * @return array{de: string, texto: string}|null
+     */
+    private function citandoPreview($hilo): ?array
+    {
+        if ($this->citando === null) {
+            return null;
+        }
+
+        $m = $hilo->firstWhere('wamid', $this->citando);
+
+        if ($m === null) {
+            return null;
+        }
+
+        return [
+            'de' => $m['mio'] ? 'Encarbox' : 'Cliente',
+            'texto' => \Illuminate\Support\Str::limit((string) ($m['texto'] ?? ($m['archivo'] ? 'Archivo' : '…')), 80),
         ];
     }
 

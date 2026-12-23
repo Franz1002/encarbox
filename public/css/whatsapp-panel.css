@@ -1082,3 +1082,91 @@ button.wa-foto-enlace:focus-visible { outline: 2px solid var(--eb-accent); outli
     color: #fff;
 }
 .wa-lightbox__cerrar:hover { background: rgba(255, 255, 255, 0.24); }
+
+
+/* ───────── Citar y reaccionar a un mensaje (B, 23 de diciembre) ───────── */
+
+/* El botón de opciones, arriba a la derecha del globo: se ve al pasar el mouse, y siempre en pantallas de tocar */
+.wa-acc { position: absolute; top: 0.1rem; right: 0.25rem; }
+.wa-acc__btn {
+    display: inline-flex;
+    padding: 0.1rem;
+    border-radius: 999px;
+    background: var(--eb-surface);
+    color: var(--eb-text-muted);
+    opacity: 0;
+    transition: opacity 0.12s ease;
+}
+.wa-globo:hover .wa-acc__btn,
+.wa-acc__btn[aria-expanded="true"] { opacity: 0.9; }
+.wa-acc__btn:hover { color: var(--eb-text); }
+.wa-acc__btn:focus-visible { opacity: 1; outline: 2px solid var(--eb-accent); outline-offset: 1px; }
+.wa-acc__icono { width: 1.1rem; height: 1.1rem; }
+@media (pointer: coarse) {
+    .wa-acc__btn { opacity: 0.55; }
+}
+
+/* El menú: reaccionar arriba, responder abajo */
+.wa-acc__menu {
+    position: absolute;
+    top: 1.5rem;
+    right: 0;
+    z-index: 12;
+    display: grid;
+    gap: 0.2rem;
+    min-width: 11rem;
+    padding: 0.35rem;
+    border: 1px solid var(--eb-border-strong);
+    border-radius: 0.7rem;
+    background: var(--eb-surface);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.2);
+}
+.wa-acc__menu[x-cloak] { display: none; }
+.wa-acc__emojis { display: flex; justify-content: space-between; gap: 0.1rem; }
+.wa-acc__emoji {
+    display: inline-flex;
+    padding: 0.3rem;
+    border-radius: 0.5rem;
+    font-size: 1.3rem;
+    line-height: 1;
+}
+.wa-acc__emoji:hover { background: var(--eb-hover); }
+.wa-acc__emoji:focus-visible { outline: 2px solid var(--eb-accent); outline-offset: -1px; }
+.wa-acc__responder {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.5rem 0.55rem;
+    border-top: 1px solid var(--eb-border);
+    border-radius: 0.4rem;
+    color: var(--eb-text);
+    font-size: 0.9rem;
+    font-weight: 600;
+    text-align: left;
+}
+.wa-acc__responder:hover { background: var(--eb-hover); }
+.wa-acc__responder:focus-visible { outline: 2px solid var(--eb-accent); outline-offset: -1px; }
+.wa-acc__responder-icono { width: 1.05rem; height: 1.05rem; color: var(--eb-text-muted); }
+
+/* La barra «Respondiendo a…», arriba del campo de escribir */
+.wa-citando {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin-bottom: 0.5rem;
+    padding: 0.45rem 0.6rem;
+    border-left: 3px solid var(--eb-accent);
+    border-radius: 0.5rem;
+    background: var(--eb-hover);
+}
+.wa-citando__texto { display: grid; flex: 1; min-width: 0; gap: 0.05rem; font-size: 0.82rem; }
+.wa-citando__texto strong { font-size: 0.75rem; color: var(--eb-accent); }
+.wa-citando__texto span { overflow: hidden; color: var(--eb-text-muted); text-overflow: ellipsis; white-space: nowrap; }
+.wa-citando__quitar {
+    display: inline-flex;
+    flex: none;
+    padding: 0.35rem;
+    border-radius: 999px;
+    color: var(--eb-text-muted);
+}
+.wa-citando__quitar:hover { background: var(--eb-track); color: var(--eb-text); }
