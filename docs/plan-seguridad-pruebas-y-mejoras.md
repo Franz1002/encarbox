@@ -349,6 +349,7 @@ Franz aprobó guardar los dos un año y qué anota la bitácora (mira "Lo que ya
 - **Recojo sin costo desde 5 pedidos por Navidad, 22 de diciembre**. (Quitado por Franz ese mismo día: se mantiene en 10.) Hasta el 31 de diciembre, en el sitio, la página de las vendedoras y la tablet; después vuelve solo a 10. Sin migraciones. Mira "Pedir recojo desde el enlace". `RecojoGratisTest`.
 - **«Mi mes», un reporte de verdad, 22 de diciembre**. En la página de cada vendedora: números, comparación, semanas, días en recoger, mejores clientes, los que esperan y la lista, con PDF y Excel. Sin migraciones. Mira "Reporte del mes de la vendedora". `ReporteVendedoraTest`.
 - **«Enviado a otro lugar», 22 de diciembre**. Lo que se manda por flota a otro departamento queda registrado, sin avisarle al destinatario: al registrarlo o desde Paquetes, con el almacenaje opcional. Con una migración, probada en MariaDB. Mira "Enviado a otro lugar". `EnvioAOtroLugarTest`.
+- **La imagen del aviso, navideña y de Año Nuevo, 23 de diciembre**. En las fechas del sitio, sin texto nuevo y sin tocar la plantilla de Meta. Sin migraciones. Mira `docs/funciones/fiestas-en-el-sitio.md`. `TicketImagenFiestasTest`.
 
 ## Preguntas abiertas
 
