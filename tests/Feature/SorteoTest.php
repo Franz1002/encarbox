@@ -47,10 +47,17 @@ class SorteoTest extends TestCase
 
     public function test_que_mensaje_es_para_participar(): void
     {
-        foreach (['encarbox', 'ENCARBOX', ' Encarbox! 🎁', 'Hola, quiero participar en el sorteo encarbox'] as $si) {
+        foreach (['encarbox', 'ENCARBOX', 'eNcarbox', ' Encarbox! 🎁', 'Hola, quiero participar en el sorteo encarbox',
+            // Mal escrita o partida
+            'eNcarobox', 'encarbo', 'encarvox', 'emcarbox', 'Encarbocs', 'encabox', 'en carbox', 'encar box', 'encarbox?',
+            // Con su nombre
+            'Encarbox Ana Rojas', 'Ana María Rojas Paz encarbox', 'encarobox soy Juan de la Cruz', 'Hola mi nombre es Luis Mamani, Encarbox',
+            'Quiero participar del sorteo encarbox, feliz navidad'] as $si) {
             $this->assertTrue(Sorteos::pideParticipar($si), $si);
         }
-        foreach (['Encarbox, ¿dónde está mi paquete?', 'hola', '', null] as $no) {
+        foreach (['Encarbox, ¿dónde está mi paquete?', 'hola', '', null, 'Feliz Navidad Encarbox', 'gracias encarbox', 'mi encargo', 'encargo',
+            'Encarbox a que hora atienden', 'Hola Encarbox ya llego mi pedido', 'no quiero participar encarbox', 'Ana Rojas', 'en caja', 'me encanta',
+            'Hola encarbox les escribo porque ayer dejé una bolsa roja en su oficina'] as $no) {
             $this->assertFalse(Sorteos::pideParticipar($no), (string) $no);
         }
     }

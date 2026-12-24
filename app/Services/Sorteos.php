@@ -29,21 +29,69 @@ final class Sorteos
 
     public const CANASTON = 'canaston';
 
-    /** Lo que puede acompañar a la palabra: «Hola, quiero participar en el sorteo Encarbox 🎁». */
-    private const ACOMPANAN = ['hola', 'buenas', 'buenos', 'dias', 'tardes', 'quiero', 'quisiera', 'deseo', 'participar', 'participo',
-        'participacion', 'en', 'el', 'del', 'de', 'la', 'sorteo', 'live', 'por', 'favor', 'yo', 'para', 'navidad', 'navideno', 'gracias'];
+    /** Con esto al lado de «encarbox» pregunta por otra cosa: sigue el camino de siempre. */
+    private const PREGUNTAN = ['donde', 'cuando', 'cuanto', 'cuantos', 'como', 'quien', 'paquete', 'paquetes', 'pedido', 'encomienda', 'encargo',
+        'envio', 'enviar', 'recoger', 'recojo', 'domicilio', 'ubicacion', 'direccion', 'horario', 'hora', 'atienden', 'abierto', 'precio', 'costo',
+        'cuesta', 'pagar', 'pago', 'qr', 'llego', 'llega', 'no', 'reclamo', 'consulta', 'informacion', 'ayuda'];
+
+    /** Un saludo a Encarbox no es pedir participar (es 24 de diciembre), salvo que además hable del sorteo. */
+    private const SALUDAN = ['gracias', 'feliz', 'felices', 'felicidades', 'bendiciones', 'saludos', 'navidad', 'fiestas'];
+
+    /** Se parecen a «encarbox» y son otra palabra. */
+    private const OTRA_PALABRA = ['encargo', 'encargos', 'encarga', 'encargue', 'encarar', 'encara'];
+
+    /** Con más palabras que estas al lado ya es un mensaje, no la palabra con un nombre. */
+    private const MAXIMO_AL_LADO = 8;
 
     public static function actual(): ?Sorteo
     {
         return Sorteo::query()->latest('id')->first();
     }
 
-    /** ¿Es el mensaje para participar? Solo la palabra, o con un saludo: «Encarbox, ¿dónde está mi paquete?» no. */
+    /**
+     * ¿Es el mensaje para participar? «encarbox» como lo escriban: con otras mayúsculas, con una o dos letras mal
+     * («encarobox», «encarvox»), partida («en carbox») o con su nombre («Encarbox Ana Rojas»). «Encarbox, ¿dónde está mi
+     * paquete?» y «Feliz Navidad, Encarbox» no: su nombre se ve en vivo, así que entra solo quien lo pidió.
+     */
     public static function pideParticipar(?string $texto): bool
     {
         $palabras = preg_split('/[^a-z0-9]+/', Str::lower(Str::ascii((string) $texto)), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $resto = self::sinLaPalabra($palabras);
 
-        return in_array('encarbox', $palabras, true) && array_diff($palabras, ['encarbox', ...self::ACOMPANAN]) === [];
+        if ($resto === null) {
+            return false;
+        }
+
+        if ($resto === []) {
+            return true;
+        }
+
+        if (count($resto) > self::MAXIMO_AL_LADO || str_contains((string) $texto, '?') || array_intersect($resto, self::PREGUNTAN) !== []) {
+            return false;
+        }
+
+        $hablaDelSorteo = array_filter($resto, fn (string $p): bool => str_starts_with($p, 'partici') || str_starts_with($p, 'sorte')) !== [];
+
+        return $hablaDelSorteo || array_intersect($resto, self::SALUDAN) === [];
+    }
+
+    /** Lo que queda al quitar «encarbox» (o algo muy parecido, entera o partida en dos), o null si no está. */
+    private static function sinLaPalabra(array $palabras): ?array
+    {
+        foreach ([1, 2] as $juntas) {
+            for ($i = 0; $i + $juntas <= count($palabras); $i++) {
+                $palabra = implode('', array_slice($palabras, $i, $juntas));
+
+                // Partida en dos se acepta con un solo error: juntar dos palabras cualquiera se parece más fácil
+                if (strlen($palabra) <= 20 && levenshtein($palabra, 'encarbox') <= 3 - $juntas && ! in_array($palabra, self::OTRA_PALABRA, true)) {
+                    array_splice($palabras, $i, $juntas);
+
+                    return $palabras;
+                }
+            }
+        }
+
+        return null;
     }
 
     /** El nombre del cliente según sus paquetes (de cualquier sucursal), o null si con ese celular no hay ninguno. */
