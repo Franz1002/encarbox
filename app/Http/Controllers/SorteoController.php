@@ -51,12 +51,12 @@ class SorteoController extends Controller
             return response()->json(['error' => 'No hay a quién sortear: no quedan participantes o el canastón ya salió.'], 422);
         }
 
-        Bitacora::anotar('ajustes', "Sorteó «{$salio['ganador']->premio}» entre {$salio['participantes']->count()} participantes", $salio['ganador']);
+        Bitacora::anotar('ajustes', "Sorteó «{$salio['premio']}» entre {$salio['participantes']->count()} participantes", $salio['ganador']);
 
         return response()->json([
             // La lista con la que se sorteó: la ruleta gira con esos, ni uno más ni uno menos
             'participantes' => $salio['participantes']->map(fn (SorteoParticipante $p): array => $this->fila($p, $sorteo))->all(),
-            'ganador' => $this->fila($salio['ganador'], $sorteo) + ['premio' => $salio['ganador']->premio],
+            'ganador' => $this->fila($salio['ganador'], $sorteo) + ['premio' => $salio['premio']],
         ]);
     }
 
@@ -81,12 +81,13 @@ class SorteoController extends Controller
     private function datos(?Sorteo $sorteo): array
     {
         if ($sorteo === null) {
-            return ['hay' => false, 'abierto' => false, 'participantes' => [], 'ganadores' => []];
+            return ['hay' => false, 'abierto' => false, 'para_canaston' => 0, 'participantes' => [], 'ganadores' => []];
         }
 
         return [
             'hay' => true,
             'abierto' => $sorteo->abierto,
+            'para_canaston' => $sorteo->participantes()->paraCanaston()->count(),
             'participantes' => $sorteo->participantes()->enJuego()->orderBy('id')->get()->map(fn ($p): array => $this->fila($p, $sorteo))->all(),
             'ganadores' => $sorteo->participantes()->whereNotNull('gano_at')->whereNull('anulado_at')->orderByDesc('gano_at')->orderByDesc('id')->get()
                 ->map(fn ($p): array => $this->fila($p, $sorteo) + ['premio' => $p->premio])->all(),

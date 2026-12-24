@@ -30,6 +30,9 @@ final class Sorteos
 
     public const CANASTON = 'canaston';
 
+    /** Como queda en la lista: «Canastón» o, si ya tenía su vaso, «Vaso 3 + Canastón». */
+    public const CANASTON_TEXTO = 'Canastón';
+
     /** Con esto al lado de «encarbox» pregunta por otra cosa: sigue el camino de siempre. */
     private const PREGUNTAN = ['donde', 'cuando', 'cuanto', 'cuantos', 'como', 'quien', 'paquete', 'paquetes', 'pedido', 'encomienda', 'encargo',
         'envio', 'enviar', 'recoger', 'recojo', 'domicilio', 'ubicacion', 'direccion', 'horario', 'hora', 'atienden', 'abierto', 'precio', 'costo',
@@ -238,10 +241,11 @@ final class Sorteos
     }
 
     /**
-     * Elige un ganador entre los que siguen en juego, todos con la misma probabilidad. Con el sorteo bloqueado mientras
+     * Elige un ganador, todos con la misma probabilidad: por un vaso, entre los que todavía no ganaron; por el canastón,
+     * entre todos, también los que ya tienen su vaso. Con el sorteo bloqueado mientras
      * dura: dos toques seguidos no sacan dos veces al mismo. Null si no queda nadie o si el canastón ya salió.
      *
-     * @return array{ganador: SorteoParticipante, participantes: \Illuminate\Support\Collection}|null
+     * @return array{ganador: SorteoParticipante, premio: string, participantes: \Illuminate\Support\Collection}|null
      */
     public static function sortear(Sorteo $sorteo, string $premio): ?array
     {
@@ -251,26 +255,44 @@ final class Sorteos
             $entregados = $sorteo->participantes()->whereNotNull('gano_at')->whereNull('anulado_at');
 
             if ($premio === self::CANASTON) {
-                if ((clone $entregados)->where('premio', 'Canastón')->exists()) {
+                if ((clone $entregados)->where('premio', 'like', '%' . self::CANASTON_TEXTO)->exists()) {
                     return null;
                 }
 
-                $texto = 'Canastón';
+                $texto = self::CANASTON_TEXTO;
             } else {
                 $texto = 'Vaso ' . ((clone $entregados)->where('premio', 'like', 'Vaso %')->count() + 1);
             }
 
-            $participantes = $sorteo->participantes()->enJuego()->orderBy('id')->get();
+            $participantes = ($premio === self::CANASTON ? $sorteo->participantes()->paraCanaston() : $sorteo->participantes()->enJuego())
+                ->orderBy('id')->get();
 
             if ($participantes->isEmpty()) {
                 return null;
             }
 
             $ganador = $participantes[random_int(0, $participantes->count() - 1)];
-            $ganador->update(['premio' => $texto, 'gano_at' => now()]);
+            // Con su vaso ya ganado, se suma; y «sin avisar» de nuevo: el canastón tiene su propio mensaje
+            $ganador->update(['premio' => filled($ganador->premio) ? $ganador->premio . ' + ' . $texto : $texto, 'gano_at' => now(), 'avisado_at' => null]);
 
-            return ['ganador' => $ganador, 'participantes' => $participantes];
+            return ['ganador' => $ganador, 'premio' => $texto, 'participantes' => $participantes];
         });
+    }
+
+    /** Anula el último premio: el canastón solo, si además tenía su vaso (lo conserva); si no, lo único que ganó. */
+    public static function anular(SorteoParticipante $ganador): string
+    {
+        $vaso = Str::before($ganador->premio, ' + ' . self::CANASTON_TEXTO);
+
+        if ($ganador->ganoCanaston() && $vaso !== $ganador->premio) {
+            $ganador->update(['premio' => $vaso, 'sin_canaston' => true]);
+
+            return self::CANASTON_TEXTO;
+        }
+
+        $ganador->update(['anulado_at' => now()]);
+
+        return $ganador->premio;
     }
 
     /** Le escribe al ganador, una sola vez. Lo pide la pantalla cuando la ruleta ya paró, para no adelantarle el resultado. */
@@ -299,7 +321,7 @@ final class Sorteos
 
     public static function mensajeAlGanador(SorteoParticipante $ganador): string
     {
-        if ($ganador->premio === 'Canastón') {
+        if ($ganador->ganoCanaston()) {
             return "🎉 ¡Felicidades, {$ganador->nombre}! Usted ganó el CANASTÓN del sorteo navideño de Encarbox. 🧺\n\n"
                 . 'Se lo llevamos a su domicilio, sin costo. Le escribiremos por aquí para coordinar la entrega. ¡Feliz Navidad! 🎄';
         }

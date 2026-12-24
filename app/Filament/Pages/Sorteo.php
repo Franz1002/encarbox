@@ -178,8 +178,8 @@ class Sorteo extends Page
         $participante = $this->buscar($id);
 
         if ($participante?->gano_at !== null && $participante->anulado_at === null) {
-            $participante->update(['anulado_at' => now()]);
-            Bitacora::anotar('ajustes', "Anuló el premio «{$participante->premio}» de {$participante->nombre}", $participante);
+            $premio = Sorteos::anular($participante);
+            Bitacora::anotar('ajustes', "Anuló el premio «{$premio}» de {$participante->nombre}", $participante);
             $this->listo('Premio anulado: puedes sortearlo de nuevo');
         }
     }
