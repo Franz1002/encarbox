@@ -120,28 +120,57 @@ class SorteoTest extends TestCase
         $this->assertSame(2, $sorteo->participantes()->count());
     }
 
-    public function test_cada_ganador_sale_de_la_ruleta_y_el_canaston_es_uno(): void
+    public function test_por_los_vasos_sale_cada_ganador_y_por_el_canaston_van_todos(): void
     {
-        $sorteo = $this->sorteoCon(4);
+        $sorteo = $this->sorteoCon(3);
         $this->actingAs($this->usuario('cajero'));
 
-        $ids = [];
-        foreach (['vaso', 'vaso', 'canaston'] as $i => $premio) {
-            $r = $this->postJson(route('sorteo.sortear'), ['premio' => $premio])->assertOk();
-            $this->assertCount(4 - $i, $r->json('participantes'));
-            $this->assertContains($r->json('ganador.id'), array_column($r->json('participantes'), 'id'));
-            $ids[] = $r->json('ganador.id');
+        $vasos = [];
+        foreach ([3, 2, 1] as $i => $quedan) {
+            $r = $this->postJson(route('sorteo.sortear'), ['premio' => 'vaso'])->assertOk()->assertJsonPath('ganador.premio', 'Vaso ' . ($i + 1));
+            $this->assertCount($quedan, $r->json('participantes'));
+            $vasos[] = $r->json('ganador.id');
         }
+        $this->assertCount(3, array_unique($vasos));
+        $this->postJson(route('sorteo.sortear'), ['premio' => 'vaso'])->assertStatus(422);
 
-        $this->assertCount(3, array_unique($ids));
-        $this->assertSame(['Vaso 1', 'Vaso 2', 'Canastón'], $sorteo->participantes()->whereNotNull('premio')->orderByRaw("premio = 'Canastón'")->orderBy('premio')->pluck('premio')->all());
+        // Todos tienen su vaso y todos van por el canastón
+        $this->getJson(route('sorteo.estado'))->assertJsonPath('para_canaston', 3)->assertJsonCount(0, 'participantes');
+        $r = $this->postJson(route('sorteo.sortear'), ['premio' => 'canaston'])->assertOk()->assertJsonPath('ganador.premio', 'Canastón');
+        $this->assertCount(3, $r->json('participantes'));
+        $primero = $sorteo->participantes()->find($r->json('ganador.id'));
+        $this->assertMatchesRegularExpression('/^Vaso \d \+ Canastón$/u', $primero->premio);
         $this->postJson(route('sorteo.sortear'), ['premio' => 'canaston'])->assertStatus(422);
 
-        // Anulado: el premio vuelve a salir y esa persona no
-        Livewire::test(Pagina::class)->call('anular', $ids[2]);
+        // Anulado el canastón, conserva su vaso y ya no sale; el canastón se sortea entre los demás
+        Livewire::test(Pagina::class)->call('anular', $primero->id);
+        $this->assertMatchesRegularExpression('/^Vaso \d$/', $primero->fresh()->premio);
+        $this->assertNull($primero->fresh()->anulado_at);
         $r = $this->postJson(route('sorteo.sortear'), ['premio' => 'canaston'])->assertOk();
-        $this->assertNotContains($r->json('ganador.id'), $ids);
-        $this->postJson(route('sorteo.sortear'), ['premio' => 'vaso'])->assertStatus(422);
+        $this->assertCount(2, $r->json('participantes'));
+        $this->assertNotSame($primero->id, $r->json('ganador.id'));
+    }
+
+    public function test_un_vaso_anulado_se_sortea_de_nuevo_y_esa_persona_queda_afuera(): void
+    {
+        $sorteo = $this->sorteoCon(2);
+        $this->actingAs($this->usuario('admin'));
+        $id = Sorteos::sortear($sorteo, Sorteos::VASO)['ganador']->id;
+        Livewire::test(Pagina::class)->call('anular', $id);
+
+        $salio = Sorteos::sortear($sorteo, Sorteos::VASO);
+        $this->assertSame('Vaso 1', $salio['premio']);
+        $this->assertNotSame($id, $salio['ganador']->id);
+        $this->assertNotContains($id, Sorteos::sortear($sorteo, Sorteos::CANASTON)['participantes']->pluck('id')->all());
+    }
+
+    public function test_quien_ya_tenia_su_vaso_recibe_tambien_el_mensaje_del_canaston(): void
+    {
+        $sorteo = $this->sorteoCon(1);
+        Sorteos::avisar(Sorteos::sortear($sorteo, Sorteos::VASO)['ganador'], app(CloudApi::class));
+        Sorteos::avisar(Sorteos::sortear($sorteo, Sorteos::CANASTON)['ganador'], app(CloudApi::class));
+        $this->assertSame(2, WhatsappMensaje::count());
+        $this->assertStringContainsString('CANASTÓN', WhatsappMensaje::latest('id')->value('contenido'));
     }
 
     public function test_todos_los_de_la_ruleta_pueden_ganar(): void

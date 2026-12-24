@@ -16,6 +16,9 @@
 
     let lista = [];
     let ganadores = [];
+    // Por el canastón van todos, también los que ya ganaron un vaso: cuántos son, y en la prueba, quiénes
+    let paraCanaston = 0;
+    let todosPrueba = [];
     let angulo = 0;
     let girando = false;
     let prueba = false;
@@ -182,7 +185,7 @@
             return fila;
         }));
         $('vaso').disabled = girando || lista.length === 0;
-        $('canaston').disabled = girando || lista.length === 0 || ganadores.some((g) => g.premio === 'Canastón');
+        $('canaston').disabled = girando || paraCanaston === 0 || ganadores.some((g) => g.premio.endsWith('Canastón'));
         $('probar').disabled = girando;
         $('probar').textContent = prueba ? 'Salir de la prueba' : 'Probar la ruleta';
         $('prueba').hidden = !prueba;
@@ -204,6 +207,7 @@
 
             lista = e.participantes;
             ganadores = e.ganadores;
+            paraCanaston = e.para_canaston;
             $('como').style.visibility = e.abierto ? 'visible' : 'hidden';
             pintar();
         } catch (error) {
@@ -223,14 +227,16 @@
             let salio;
 
             if (prueba) {
-                const g = lista[Math.floor(Math.random() * lista.length)];
+                const van = premio === 'canaston' ? todosPrueba : lista;
+                const g = van[Math.floor(Math.random() * van.length)];
                 const vasos = ganadores.filter((x) => x.premio.startsWith('Vaso')).length;
-                salio = { participantes: lista, ganador: { ...g, premio: premio === 'canaston' ? 'Canastón' : 'Vaso ' + (vasos + 1) } };
+                salio = { participantes: van, ganador: { ...g, premio: premio === 'canaston' ? 'Canastón' : 'Vaso ' + (vasos + 1) } };
             } else {
                 salio = await pedir(datos.sortear, { premio });
             }
 
             lista = salio.participantes;
+            $('cuantos').textContent = lista.length;
             await girar(salio.ganador.id);
             $('gano-premio').textContent = '🎉 ¡Ganó! · ' + salio.ganador.premio;
             $('gano-nombre').textContent = salio.ganador.nombre;
@@ -276,7 +282,8 @@
         if (prueba) {
             const n = ['Ana', 'Luis', 'Carla', 'Jorge', 'Marta', 'Pedro', 'Rosa', 'Hugo'];
             const a = ['Prueba', 'Ejemplo', 'Demo', 'Ensayo', 'Muestra'];
-            lista = Array.from({ length: 40 }, (_, i) => ({ id: i + 1, nombre: n[i % 8] + ' ' + a[i % 5], celular: '7000' + String(1000 + i) }));
+            todosPrueba = lista = Array.from({ length: 40 }, (_, i) => ({ id: i + 1, nombre: n[i % 8] + ' ' + a[i % 5], celular: '7000' + String(1000 + i) }));
+            paraCanaston = lista.length;
         }
 
         pintar();
