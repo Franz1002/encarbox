@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Jobs\ConfirmarInscripcionSorteo;
 use App\Models\Package;
 use App\Models\Sorteo;
 use App\Models\SorteoParticipante;
@@ -19,9 +20,9 @@ use Throwable;
  * El sorteo con ruleta para el live de TikTok (24 de diciembre, a pedido de Franz). El cliente escribe «encarbox» al
  * WhatsApp del sistema y entra solo, con el nombre de sus paquetes.
  *
- * Participan solo los clientes: quien dejó o recibió un paquete con ese celular. A quien no lo es se le dice, y no
- * aparece en la ruleta: todos los que se ven en la pantalla pueden ganar y con la misma probabilidad. El ganador lo elige
- * el servidor (random_int) y la ruleta solo lo muestra.
+ * Participan los clientes (quien dejó o recibió un paquete con ese celular) o, con la casilla «para todos», cualquiera que
+ * escriba. A quien no puede participar se le dice, y no aparece: todos los que se ven en la ruleta pueden ganar y con la
+ * misma probabilidad, sean clientes o no. El ganador lo elige el servidor (random_int) y la ruleta solo lo muestra.
  */
 final class Sorteos
 {
@@ -39,6 +40,9 @@ final class Sorteos
 
     /** Se parecen a «encarbox» y son otra palabra. */
     private const OTRA_PALABRA = ['encargo', 'encargos', 'encarga', 'encargue', 'encarar', 'encara'];
+
+    /** Con esto empieza la respuesta a quien no podía participar: por ella se sabe a quién decirle «ahora sí». */
+    private const SOLO_CLIENTES = 'Este sorteo es para clientes';
 
     /** Con más palabras que estas al lado ya es un mensaje, no la palabra con un nombre. */
     private const MAXIMO_AL_LADO = 8;
@@ -113,18 +117,33 @@ final class Sorteos
         return null;
     }
 
-    /** Lo suma si es cliente. Devuelve «nuevo», «ya_estaba» o «no_es_cliente». */
-    public static function sumar(Sorteo $sorteo, string $telefono): string
+    /**
+     * Lo suma si es cliente o si el sorteo es para todos. Devuelve «nuevo», «ya_estaba» o «no_es_cliente». Quien no es
+     * cliente entra con el nombre de su WhatsApp ($perfil).
+     */
+    public static function sumar(Sorteo $sorteo, string $telefono, ?string $perfil = null): string
     {
         $nombre = self::nombreDeCliente($telefono);
 
-        if ($nombre === null) {
+        if ($nombre === null && ! $sorteo->para_todos) {
             return 'no_es_cliente';
         }
 
-        $participante = $sorteo->participantes()->firstOrCreate(['telefono' => $telefono], ['nombre' => $nombre]);
+        $participante = $sorteo->participantes()->firstOrCreate(['telefono' => $telefono], [
+            'nombre' => $nombre ?? self::nombreDePerfil($perfil, $telefono),
+            'es_cliente' => $nombre !== null,
+        ]);
 
         return $participante->wasRecentlyCreated ? 'nuevo' : 'ya_estaba';
+    }
+
+    /** El nombre de su WhatsApp, sin emojis ni signos (se lee en la ruleta); si no queda nada, «Participante 4321». */
+    private static function nombreDePerfil(?string $perfil, string $telefono): string
+    {
+        $limpio = (string) preg_replace("/[^\p{L}\p{M}\p{N} .'-]+/u", ' ', (string) $perfil);
+        $limpio = trim((string) preg_replace('/\s+/u', ' ', $limpio));
+
+        return preg_match('/\p{L}{2}/u', $limpio) === 1 ? Str::limit($limpio, 30, '') : 'Participante ' . substr($telefono, -4);
     }
 
     /** Lo que llega por WhatsApp (ProcesadorWebhook). Con las inscripciones cerradas, el mensaje sigue su camino de siempre. */
@@ -141,47 +160,81 @@ final class Sorteos
             return false;
         }
 
-        $resultado = self::sumar($sorteo, $telefono);
+        $resultado = self::sumar($sorteo, $telefono, $mensaje->perfil);
+        self::responder($sorteo, $telefono, $mensaje->telefono, $resultado, $api);
 
+        return true;
+    }
+
+    /** Le contesta a quien escribió la palabra (o, desde la cola, a quien se sumó después). */
+    public static function responder(Sorteo $sorteo, string $telefono, string $para, string $resultado, CloudApi $api): void
+    {
         // La misma respuesta, una vez cada 10 minutos por número: hay quien escribe la palabra muchas veces
         if (Cache::add("sorteo:{$sorteo->id}:{$resultado}:{$telefono}", true, now()->addMinutes(10))) {
             try {
-                $api->enviarTexto($mensaje->telefono, self::respuesta($sorteo, $telefono, $resultado));
+                $api->enviarTexto($para, self::respuesta($sorteo, $telefono, $resultado));
             } catch (Throwable $e) {
                 Log::warning('WhatsApp: la respuesta del sorteo no salió: ' . $e->getMessage());
             }
         }
+    }
 
-        return true;
+    /** ¿Hoy se le contestó que el sorteo era solo para clientes? */
+    public static function leDijimosQueNo(string $telefono): bool
+    {
+        return WhatsappMensaje::query()
+            ->where('direccion', 'saliente')->where('telefono', ltrim($telefono, '+'))
+            ->where('created_at', '>=', now()->startOfDay())
+            ->where('contenido', 'like', '%' . self::SOLO_CLIENTES . '%')
+            ->exists();
     }
 
     private static function respuesta(Sorteo $sorteo, string $telefono, string $resultado): string
     {
         if ($resultado === 'no_es_cliente') {
-            return '¡Gracias por escribirnos! 🎄 Este sorteo es para clientes que ya enviaron o recibieron un paquete con Encarbox, '
+            return '¡Gracias por escribirnos! 🎄 ' . self::SOLO_CLIENTES . ' que ya enviaron o recibieron un paquete con Encarbox, '
                 . 'y con este celular todavía no tenemos ninguno. Cuando use nuestro servicio, podrá participar en los próximos. ¡Feliz Navidad!';
         }
 
         $nombre = $sorteo->participantes()->where('telefono', $telefono)->value('nombre');
 
-        return ($resultado === 'nuevo' ? "¡Listo, {$nombre}! 🎁 Ya participa en el sorteo de Encarbox." : "{$nombre}, usted ya está participando. 🎁")
+        return match ($resultado) {
+            'ahora_si' => "¡Buenas noticias, {$nombre}! 🎁 Abrimos el sorteo de Encarbox para todos: ahora sí, usted ya está participando.",
+            'nuevo' => "¡Listo, {$nombre}! 🎁 Ya participa en el sorteo de Encarbox.",
+            default => "{$nombre}, usted ya está participando. 🎁",
+        }
             . ' Lo esperamos en vivo en nuestro TikTok: https://www.tiktok.com/@encarbox.cbba'
             . "\n\n" . ($sorteo->numero_completo ? 'Su nombre y su celular' : 'Su nombre y los últimos 4 números de su celular')
             . ' se verán en la ruleta del live. Si no desea participar, avísenos por aquí. ¡Suerte!';
     }
 
-    /** Los que escribieron la palabra hoy antes de abrir las inscripciones. Devuelve cuántos entraron. */
+    /**
+     * Los que escribieron la palabra hoy y todavía no están: antes de abrir las inscripciones, o antes de abrirlo a todos.
+     * A cada uno se le confirma (en la cola), también que su nombre se verá. Devuelve cuántos entraron.
+     */
     public static function sumarLosDeHoy(Sorteo $sorteo): int
     {
-        return WhatsappMensaje::query()
+        $entraron = 0;
+
+        WhatsappMensaje::query()
             ->where('direccion', 'entrante')->where('tipo', 'text')
             ->where('created_at', '>=', now()->startOfDay())
-            ->get(['id', 'telefono', 'contenido'])
+            ->orderByDesc('id')
+            ->get(['id', 'telefono', 'contenido', 'perfil'])
             ->filter(fn (WhatsappMensaje $m): bool => self::pideParticipar($m->contenido))
-            ->map(fn (WhatsappMensaje $m): ?string => self::telefonoDe($m))
-            ->filter()->unique()
-            ->filter(fn (string $t): bool => self::sumar($sorteo, $t) === 'nuevo')
-            ->count();
+            ->unique('telefono')
+            ->each(function (WhatsappMensaje $m) use ($sorteo, &$entraron): void {
+                $telefono = self::telefonoDe($m);
+
+                if ($telefono === null || self::sumar($sorteo, $telefono, $m->perfil) !== 'nuevo') {
+                    return;
+                }
+
+                $entraron++;
+                ConfirmarInscripcionSorteo::dispatch((int) $sorteo->participantes()->where('telefono', $telefono)->value('id'));
+            });
+
+        return $entraron;
     }
 
     /**

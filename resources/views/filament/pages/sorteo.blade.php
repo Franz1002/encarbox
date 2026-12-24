@@ -8,6 +8,10 @@
             <x-filament::section>
                 <x-slot name="heading">{{ $sorteo->abierto ? 'Inscripciones abiertas' : 'Inscripciones cerradas' }}</x-slot>
                 <x-slot name="description">{{ $enJuego->count() }} en la ruleta · {{ $ganadores->whereNull('anulado_at')->count() }} ganadores. Un celular entra una sola vez.</x-slot>
+                <label style="display:flex;gap:.6rem;align-items:center;margin-bottom:.8rem">
+                    <x-filament::input.checkbox wire:click="alternarParaTodos" :checked="$sorteo->para_todos" />
+                    <span>Participan también los que no son clientes, con la misma probabilidad de ganar</span>
+                </label>
                 <label style="display:flex;gap:.6rem;align-items:center">
                     <x-filament::input.checkbox wire:click="alternarNumero" :checked="$sorteo->numero_completo" />
                     <span>Mostrar el celular completo en el live (sin marcar, solo los últimos 4)</span>
@@ -19,7 +23,7 @@
                 @forelse ($ganadores as $g)
                     <div wire:key="g{{ $g->id }}" style="display:flex;flex-wrap:wrap;gap:.4rem 1rem;align-items:center;padding:.55rem 0;border-top:1px solid rgba(128,128,128,.25)">
                         <strong style="min-width:5.5rem">{{ $g->premio }}</strong>
-                        <span style="flex:1;min-width:11rem">{{ $g->nombre }} · {{ $g->celular(true) }}</span>
+                        <span style="flex:1;min-width:11rem">{{ $g->nombre }} · {{ $g->celular(true) }}{{ $g->es_cliente ? '' : ' · no es cliente' }}</span>
                         @if ($g->anulado_at)
                             <x-filament::badge color="gray">Anulado</x-filament::badge>
                         @else
@@ -40,7 +44,7 @@
                 <x-slot name="heading">En la ruleta</x-slot>
                 @forelse ($enJuego as $p)
                     <div wire:key="p{{ $p->id }}" style="display:flex;gap:1rem;align-items:center;padding:.4rem 0;border-top:1px solid rgba(128,128,128,.25)">
-                        <span style="flex:1">{{ $p->nombre }} · {{ $p->celular(true) }}</span>
+                        <span style="flex:1">{{ $p->nombre }} · {{ $p->celular(true) }}{{ $p->es_cliente ? '' : ' · no es cliente' }}</span>
                         <x-filament::button size="xs" color="gray" wire:click="quitar({{ $p->id }})" wire:confirm="¿Quitar a {{ $p->nombre }} de la ruleta?">Quitar</x-filament::button>
                     </div>
                 @empty

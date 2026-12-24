@@ -91,6 +91,35 @@ class SorteoTest extends TestCase
         $this->assertSame(1, Sorteos::actual()->participantes()->count());
     }
 
+    public function test_para_todos_entran_los_que_no_son_clientes_y_pueden_ganar(): void
+    {
+        $sorteo = Sorteo::create(['nombre' => 'Prueba', 'abierto' => true]);
+        $this->escribe('59170000009', 'encarbox');
+        $this->assertSame(0, $sorteo->participantes()->count());
+
+        // Al marcar la casilla entra quien hoy recibió «es para clientes», y se le avisa
+        $this->actingAs($this->usuario('admin'));
+        WhatsappMensaje::where('direccion', 'entrante')->update(['perfil' => '🌸 Lucía  Paz 🌸']);
+        Livewire::test(Pagina::class)->call('alternarParaTodos')->assertSee('no es cliente');
+        $lucia = $sorteo->participantes()->sole();
+        $this->assertSame(['Lucía Paz', false], [$lucia->nombre, $lucia->es_cliente]);
+        $this->assertStringContainsString('¡Buenas noticias, Lucía Paz! 🎁 Abrimos el sorteo de Encarbox para todos: ahora sí', WhatsappMensaje::where('direccion', 'saliente')->latest('id')->value('contenido'));
+
+        $this->escribe('59170000008', 'encarbox');
+        $this->assertSame('Participante 0008', $sorteo->participantes()->latest('id')->value('nombre'));
+
+        $ganan = [];
+        for ($i = 0; $i < 60; $i++) {
+            $ganan[] = Sorteos::sortear($sorteo, Sorteos::CANASTON)['ganador']->id;
+            $sorteo->participantes()->update(['premio' => null, 'gano_at' => null]);
+        }
+        $this->assertCount(2, array_unique($ganan));
+
+        Livewire::test(Pagina::class)->call('alternarParaTodos');
+        $this->escribe('59170000007', 'encarbox');
+        $this->assertSame(2, $sorteo->participantes()->count());
+    }
+
     public function test_cada_ganador_sale_de_la_ruleta_y_el_canaston_es_uno(): void
     {
         $sorteo = $this->sorteoCon(4);

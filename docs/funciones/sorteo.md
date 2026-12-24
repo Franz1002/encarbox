@@ -5,6 +5,7 @@ Desde el 24 de diciembre, a pedido de Franz, para el live de TikTok (@encarbox.c
 ## Lo que se decidió
 
 - **Participan solo los clientes** (1A): quien envió o recibió un paquete con ese celular. A quien no lo es se le contesta con amabilidad que el sorteo es para clientes, y no aparece en la ruleta.
+- **También para todos, con una casilla** (el mismo día, a pedido de Franz: había muchos que no eran clientes): «Participan también los que no son clientes». Entran con el nombre de su WhatsApp y ganan con la misma probabilidad. Al marcarla entran los que ese día recibieron «es para clientes», con su confirmación (`ConfirmarInscripcionSorteo`, en la cola). En el panel dice quién «no es cliente».
 - **Todos los de la ruleta pueden ganar, con la misma probabilidad.** Franz preguntó si se podía poner también a quienes no son clientes sin que pudieran ganar: no se hizo, porque se les haría creer en vivo algo que no es verdad.
 - **Se entra escribiendo «encarbox» al WhatsApp del sistema** (2A, 69769192). Al corporativo (62208746) no: esos mensajes no llegan al sistema. Para quien escribió ahí, «Agregar a mano».
 - El celular sale completo en la pantalla (lo eligió Franz); la respuesta de WhatsApp y la política de privacidad lo dicen. Se puede cambiar a los últimos 4 en el panel.
