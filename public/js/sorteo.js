@@ -23,6 +23,10 @@
     let girando = false;
     let prueba = false;
     let sonido = null;
+    // Quien salió y todavía no se confirmó, y su reloj
+    const SEGUNDOS = 10;
+    let salioAhora = null;
+    let reloj = null;
 
     const pedir = async (url, cuerpo) => {
         const respuesta = await fetch(url, {
@@ -215,6 +219,90 @@
         }
     }
 
+    /** Salió: 10 segundos para contestar en el chat. Al terminar no pasa nada solo: decide el personal. */
+    function preguntar(ganador) {
+        salioAhora = ganador;
+        $('gano-premio').textContent = 'Salió · ' + ganador.premio;
+        $('gano-nombre').textContent = ganador.nombre;
+        $('gano-celular').textContent = ganador.celular;
+        $('decidir').hidden = false;
+        $('seguir').hidden = true;
+        $('gano').hidden = false;
+        contar();
+    }
+
+    function contar() {
+        const fin = performance.now() + SEGUNDOS * 1000;
+        clearInterval(reloj);
+        $('gano-reloj').hidden = false;
+        $('gano-pide').textContent = '¡Escribe en el chat del live para confirmar!';
+        let antes = SEGUNDOS;
+        $('gano-reloj').textContent = antes;
+        reloj = setInterval(() => {
+            const quedan = Math.max(0, Math.ceil((fin - performance.now()) / 1000));
+
+            if (quedan !== antes) {
+                antes = quedan;
+                $('gano-reloj').textContent = quedan;
+                tic();
+            }
+
+            if (quedan === 0) {
+                clearInterval(reloj);
+                $('gano-pide').textContent = '¡Tiempo!';
+            }
+        }, 100);
+    }
+
+    const botones = (si) => ['confirmar', 'no-respondio', 'mas-tiempo'].forEach((id) => { $(id).disabled = !si; });
+
+    async function confirmar() {
+        botones(false);
+        clearInterval(reloj);
+
+        try {
+            // Recién aquí se le escribe: hasta este toque, el ganador no recibe nada
+            const r = prueba ? { avisado: true } : await pedir(datos.avisar + '/' + salioAhora.id, {});
+            ganadores = [salioAhora, ...ganadores];
+            lista = lista.filter((p) => p.id !== salioAhora.id);
+            $('gano-premio').textContent = '🎉 ¡Ganó! · ' + salioAhora.premio;
+            $('gano-reloj').hidden = true;
+            $('gano-pide').textContent = r.avisado ? (prueba ? 'Prueba: no se envió nada' : '¡Confirmado! Ya le escribimos por WhatsApp')
+                : '¡Confirmado! WhatsApp no aceptó el mensaje: escríbele a mano';
+            $('decidir').hidden = true;
+            $('seguir').hidden = false;
+            papelitos();
+        } catch (error) {
+            $('gano-pide').textContent = error.message;
+        }
+
+        botones(true);
+    }
+
+    async function noRespondio() {
+        botones(false);
+        clearInterval(reloj);
+
+        try {
+            if (!prueba) {
+                await pedir(datos.devolver + '/' + salioAhora.id, {});
+            }
+
+            cerrar();
+        } catch (error) {
+            $('gano-pide').textContent = error.message;
+        }
+
+        botones(true);
+    }
+
+    function cerrar() {
+        $('gano').hidden = true;
+        $('pasa').textContent = '\u00a0';
+        pintar();
+        traer();
+    }
+
     async function sortear(premio) {
         if (girando) {
             return;
@@ -238,20 +326,7 @@
             lista = salio.participantes;
             $('cuantos').textContent = lista.length;
             await girar(salio.ganador.id);
-            $('gano-premio').textContent = '🎉 ¡Ganó! · ' + salio.ganador.premio;
-            $('gano-nombre').textContent = salio.ganador.nombre;
-            $('gano-celular').textContent = salio.ganador.celular;
-            $('gano').hidden = false;
-            $('seguir').focus();
-            papelitos();
-            ganadores = [salio.ganador, ...ganadores];
-
-            // Recién ahora se le escribe: antes, su WhatsApp sonaba con la ruleta todavía girando
-            if (!prueba) {
-                pedir(datos.avisar + '/' + salio.ganador.id, {}).catch(() => { /* queda «sin avisar» en el panel */ });
-            }
-
-            lista = lista.filter((p) => p.id !== salio.ganador.id);
+            preguntar(salio.ganador);
         } catch (error) {
             $('pasa').textContent = error.message;
         }
@@ -266,12 +341,10 @@
 
     $('vaso').addEventListener('click', () => sortear('vaso'));
     $('canaston').addEventListener('click', () => sortear('canaston'));
-    $('seguir').addEventListener('click', () => {
-        $('gano').hidden = true;
-        $('pasa').textContent = '\u00a0';
-        pintar();
-        traer();
-    });
+    $('seguir').addEventListener('click', cerrar);
+    $('confirmar').addEventListener('click', confirmar);
+    $('no-respondio').addEventListener('click', noRespondio);
+    $('mas-tiempo').addEventListener('click', contar);
     $('completa').addEventListener('click', () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()));
     $('probar').addEventListener('click', () => {
         prueba = !prueba;

@@ -10,7 +10,7 @@ Desde el 24 de diciembre, a pedido de Franz, para el live de TikTok (@encarbox.c
 - **Todos los de la ruleta pueden ganar, con la misma probabilidad.** Franz preguntó si se podía poner también a quienes no son clientes sin que pudieran ganar: no se hizo, porque se les haría creer en vivo algo que no es verdad.
 - **Se entra escribiendo «encarbox» al WhatsApp del sistema** (2A, 69769192). Al corporativo (62208746) no: esos mensajes no llegan al sistema. Para quien escribió ahí, «Agregar a mano».
 - El celular sale completo en la pantalla (lo eligió Franz); la respuesta de WhatsApp y la política de privacidad lo dicen. Se puede cambiar a los últimos 4 en el panel.
-- Al ganador le escribe el sistema solo, cuando la ruleta ya paró.
+- **10 segundos para confirmar** (lo pidió Franz durante el live): sale un nombre y el personal mira si contesta en el chat. «Sí, confirmó» lo hace ganador y recién ahí le escribe el sistema; «No respondió» lo devuelve a la ruleta y el premio se sortea de nuevo; «10 segundos más», porque el live llega con atraso. Al terminar el tiempo no pasa nada solo.
 
 ## Cómo funciona
 

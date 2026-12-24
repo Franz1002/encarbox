@@ -59,6 +59,7 @@ Route::controller(\App\Http\Controllers\SorteoController::class)->prefix('sorteo
     Route::get('/', 'pantalla')->name('sorteo');
     Route::get('/estado', 'estado')->name('sorteo.estado');
     Route::post('/sortear', 'sortear')->name('sorteo.sortear');
+    Route::post('/devolver/{participante}', 'devolver')->whereNumber('participante')->name('sorteo.devolver');
     Route::post('/avisar/{participante}', 'avisar')->whereNumber('participante')->name('sorteo.avisar');
 });
 // La página de una vendedora, de ejemplo, también para grabar (App\Services\SimuladorVendedora)
