@@ -361,6 +361,8 @@ Franz aprobó guardar los dos un año y qué anota la bitácora (mira "Lo que ya
 - **Enviar a domicilio a mano, 23 de diciembre** (Franz). El personal arma el domicilio desde el sistema (ubicación por mapa o enlace, precio por calle, QR o pagar en la puerta), sin que el cliente lo pida por WhatsApp. Sin migraciones. Mira "Enviar a domicilio a mano". `DomicilioAManoTest`.
 - **Todas las plantillas en Costos y límite, 23 de diciembre** (Franz). Meta aprobó las tres de sucursal; la pantalla muestra las ocho, cuál sale y cuál es de respaldo, y avisa si Meta pasa una a Marketing. Sin migraciones. Mira "WhatsApp". `PlantillasEnCostosTest`.
 
+- **24 de diciembre · Sorteo con ruleta** para el live: el cliente entra escribiendo «encarbox» al WhatsApp del sistema, la ruleta en `/sorteo`, los ganadores en WhatsApp → Sorteo con su mensaje automático (mira "Sorteo"). Migración `create_sorteos_tables`.
+
 ## Preguntas abiertas
 
 Ninguna por ahora.

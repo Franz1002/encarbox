@@ -18,6 +18,7 @@ use App\Services\MarcarUbicacion;
 use App\Services\PedidosTienda;
 use App\Services\RutaPorCalle;
 use App\Services\SeguimientoPaquete;
+use App\Services\Sorteos;
 use App\Support\DireccionAnterior;
 use App\Support\Domicilio;
 use App\Support\EstadoDomicilio;
@@ -141,6 +142,12 @@ class ProcesadorWebhook
             }
 
             if ($tipo === 'location' && $this->recibirUbicacion($registro, $m['location'] ?? [])) {
+                return;
+            }
+
+            // Quien escribe «encarbox» para el sorteo del live (24 de diciembre). Antes de la referencia del domicilio: si
+            // debía una, la palabra no es su dirección
+            if ($tipo === 'text' && Sorteos::recibir($registro, $this->api)) {
                 return;
             }
 

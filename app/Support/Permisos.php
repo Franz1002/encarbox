@@ -132,6 +132,9 @@ final class Permisos
     /** Anotar una salida de la caja, un gasto o un retiro (V4, parte 4c, 21 de diciembre; Franz eligió 2A). */
     public const SALIDAS = 'salidas';
 
+    /** El sorteo con ruleta del live (App\Services\Sorteos, 24 de diciembre): administradores y caja. */
+    public const SORTEO = 'sorteo';
+
     /** Administración → Sucursales (V4, 21 de diciembre): la dirección, la ubicación, los celulares y el horario. */
     public const SUCURSALES = 'sucursales';
 
@@ -165,6 +168,7 @@ final class Permisos
         self::VER_RESUMEN => [self::ADMIN, self::CAJA],
         self::SUCURSALES => [self::ADMIN],
         self::SALIDAS => [self::ADMIN, self::CAJA],
+        self::SORTEO => [self::ADMIN, self::CAJA],
     ];
 
     /** ¿Esta persona (sin decir quién, la de la sesión) puede hacer esto? Una cuenta desactivada, nada. */

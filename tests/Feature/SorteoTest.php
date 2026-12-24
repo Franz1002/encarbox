@@ -1,0 +1,160 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Filament\Pages\Sorteo as Pagina;
+use App\Models\Sorteo;
+use App\Models\WhatsappMensaje;
+use App\Services\Sorteos;
+use App\Services\WhatsApp\CloudApi;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+/** El sorteo con ruleta del live (App\Services\Sorteos): quién entra, quién gana y a quién se le escribe. */
+class SorteoTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private int $n = 0;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['services.whatsapp.token' => 'x', 'services.whatsapp.phone_number_id' => '1', 'services.whatsapp.app_secret' => 'secreto']);
+        Http::fake(['graph.facebook.com/*' => fn () => Http::response(['messages' => [['id' => 'wamid.s.' . (++$this->n)]]])]);
+    }
+
+    private function escribe(string $telefono, string $texto): void
+    {
+        $cuerpo = json_encode(['object' => 'whatsapp_business_account', 'entry' => [['id' => '2', 'changes' => [['field' => 'messages',
+            'value' => ['messaging_product' => 'whatsapp', 'messages' => [['from' => $telefono, 'id' => 'wamid.e.' . (++$this->n), 'timestamp' => (string) time(),
+                'type' => 'text', 'text' => ['body' => $texto]]]]]]]]]);
+        $this->call('POST', '/webhook/whatsapp', [], [], [], ['CONTENT_TYPE' => 'application/json',
+            'HTTP_X_HUB_SIGNATURE_256' => 'sha256=' . hash_hmac('sha256', $cuerpo, 'secreto')], $cuerpo)->assertOk();
+    }
+
+    private function sorteoCon(int $cuantos): Sorteo
+    {
+        $sorteo = Sorteo::create(['nombre' => 'Prueba', 'abierto' => true, 'numero_completo' => true]);
+        foreach (range(1, $cuantos) as $i) {
+            $sorteo->participantes()->create(['telefono' => '+5917000000' . $i, 'nombre' => 'Cliente ' . $i]);
+        }
+
+        return $sorteo;
+    }
+
+    public function test_que_mensaje_es_para_participar(): void
+    {
+        foreach (['encarbox', 'ENCARBOX', ' Encarbox! 🎁', 'Hola, quiero participar en el sorteo encarbox'] as $si) {
+            $this->assertTrue(Sorteos::pideParticipar($si), $si);
+        }
+        foreach (['Encarbox, ¿dónde está mi paquete?', 'hola', '', null] as $no) {
+            $this->assertFalse(Sorteos::pideParticipar($no), (string) $no);
+        }
+    }
+
+    public function test_el_cliente_entra_una_vez_y_a_quien_no_lo_es_se_le_dice_la_verdad(): void
+    {
+        $sorteo = Sorteo::create(['nombre' => 'Prueba', 'abierto' => true]);
+        $this->paquete(['destinatario_nombre' => 'Ana Rojas Paz', 'destinatario_telefono' => '+59170000001',
+            'remitente_nombre' => 'Tienda Sol', 'remitente_telefono' => '+59170000002']);
+
+        $this->escribe('59170000001', 'Encarbox');
+        $this->escribe('59170000001', 'encarbox');
+        $this->escribe('59170000002', 'ENCARBOX');
+        $this->escribe('59170000009', 'encarbox');
+
+        $this->assertSame(['Ana Rojas', 'Tienda Sol'], $sorteo->participantes()->orderBy('id')->pluck('nombre')->all());
+        $noEs = WhatsappMensaje::where('direccion', 'saliente')->where('telefono', '59170000009')->pluck('contenido')->all();
+        $this->assertCount(1, $noEs);
+        $this->assertStringContainsString('Este sorteo es para clientes', $noEs[0]);
+        $this->assertStringContainsString('Ya participa', WhatsappMensaje::where('direccion', 'saliente')->where('telefono', '59170000001')->value('contenido'));
+    }
+
+    public function test_cerrado_no_entra_nadie_y_al_abrir_entran_los_que_ya_escribieron_hoy(): void
+    {
+        $this->paquete(['destinatario_telefono' => '+59170000001']);
+        $this->escribe('59170000001', 'encarbox');
+        $this->assertNull(Sorteos::actual());
+
+        $this->actingAs($this->usuario('admin'));
+        Livewire::test(Pagina::class)->call('abrir')->assertHasNoErrors();
+        $this->assertSame(1, Sorteos::actual()->participantes()->count());
+    }
+
+    public function test_cada_ganador_sale_de_la_ruleta_y_el_canaston_es_uno(): void
+    {
+        $sorteo = $this->sorteoCon(4);
+        $this->actingAs($this->usuario('cajero'));
+
+        $ids = [];
+        foreach (['vaso', 'vaso', 'canaston'] as $i => $premio) {
+            $r = $this->postJson(route('sorteo.sortear'), ['premio' => $premio])->assertOk();
+            $this->assertCount(4 - $i, $r->json('participantes'));
+            $this->assertContains($r->json('ganador.id'), array_column($r->json('participantes'), 'id'));
+            $ids[] = $r->json('ganador.id');
+        }
+
+        $this->assertCount(3, array_unique($ids));
+        $this->assertSame(['Vaso 1', 'Vaso 2', 'Canastón'], $sorteo->participantes()->whereNotNull('premio')->orderByRaw("premio = 'Canastón'")->orderBy('premio')->pluck('premio')->all());
+        $this->postJson(route('sorteo.sortear'), ['premio' => 'canaston'])->assertStatus(422);
+
+        // Anulado: el premio vuelve a salir y esa persona no
+        Livewire::test(Pagina::class)->call('anular', $ids[2]);
+        $r = $this->postJson(route('sorteo.sortear'), ['premio' => 'canaston'])->assertOk();
+        $this->assertNotContains($r->json('ganador.id'), $ids);
+        $this->postJson(route('sorteo.sortear'), ['premio' => 'vaso'])->assertStatus(422);
+    }
+
+    public function test_todos_los_de_la_ruleta_pueden_ganar(): void
+    {
+        $sorteo = $this->sorteoCon(3);
+        $veces = [];
+        for ($i = 0; $i < 300; $i++) {
+            $id = Sorteos::sortear($sorteo, Sorteos::VASO)['ganador']->id;
+            $veces[$id] = ($veces[$id] ?? 0) + 1;
+            $sorteo->participantes()->update(['premio' => null, 'gano_at' => null]);
+        }
+
+        $this->assertCount(3, $veces);
+        $this->assertGreaterThan(50, min($veces));
+    }
+
+    public function test_al_ganador_se_le_escribe_una_sola_vez(): void
+    {
+        $sorteo = $this->sorteoCon(1);
+        $ganador = Sorteos::sortear($sorteo, Sorteos::VASO)['ganador'];
+        $this->assertSame(0, WhatsappMensaje::count());
+
+        $this->actingAs($this->usuario('admin'));
+        $this->postJson(route('sorteo.avisar', $ganador))->assertOk()->assertJson(['avisado' => true]);
+        $this->postJson(route('sorteo.avisar', $ganador))->assertOk();
+        $this->assertSame(1, WhatsappMensaje::where('direccion', 'saliente')->count());
+        $this->assertStringContainsString('VASO CON DISEÑO', WhatsappMensaje::value('contenido'));
+        $this->assertTrue(Sorteos::avisar($ganador->fresh(), app(CloudApi::class)));
+        $this->assertSame(1, WhatsappMensaje::count());
+    }
+
+    public function test_el_celular_sale_completo_o_con_los_ultimos_cuatro(): void
+    {
+        $this->sorteoCon(1);
+        $this->actingAs($this->usuario('admin'));
+        $this->getJson(route('sorteo.estado'))->assertJsonPath('participantes.0.celular', '70000001');
+        Livewire::test(Pagina::class)->assertOk()->call('alternarNumero');
+        $this->getJson(route('sorteo.estado'))->assertJsonPath('participantes.0.celular', '•••• 0001');
+    }
+
+    public function test_el_repartidor_y_quien_no_entro_no_lo_ven(): void
+    {
+        $sorteo = $this->sorteoCon(1);
+        $this->get('/sorteo')->assertRedirect();
+        $this->actingAs($this->usuario('repartidor'));
+        $this->get('/sorteo')->assertForbidden();
+        $this->getJson(route('sorteo.estado'))->assertForbidden();
+        $this->postJson(route('sorteo.sortear'), ['premio' => 'vaso'])->assertForbidden();
+        $this->postJson(route('sorteo.avisar', $sorteo->participantes()->first()))->assertForbidden();
+        $this->assertFalse(Pagina::canAccess());
+    }
+}
