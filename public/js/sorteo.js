@@ -16,15 +16,20 @@
 
     let lista = [];
     let ganadores = [];
-    // Por el canastón van todos, también los que ya ganaron un vaso: cuántos son, y en la prueba, quiénes
-    let paraCanaston = 0;
-    let todosPrueba = [];
+    // Por los vasos van los que todavía no ganaron; por el canastón, todos. «Preparar canastón» llena la ruleta sin girarla,
+    // para mostrar en el live que están todos, y recién el segundo toque la gira
+    let vanVasos = [];
+    let vanCanaston = [];
+    let conCanaston = false;
+    // Un doble toque en «Preparar canastón» no lo hace girar sin querer
+    let preparado = 0;
     let angulo = 0;
     let girando = false;
     let prueba = false;
     let sonido = null;
     // Quien salió y todavía no se confirmó, y su reloj
     const SEGUNDOS = 10;
+    const TODOS = '¡Por el canastón van todos!';
     let salioAhora = null;
     let reloj = null;
 
@@ -175,6 +180,10 @@
         cuadro();
     }
 
+    function ponerLista() {
+        lista = conCanaston ? vanCanaston : vanVasos;
+    }
+
     function pintar() {
         $('cuantos').textContent = lista.length;
         $('palabra').textContent = lista.length === 1 ? 'participante' : 'participantes';
@@ -188,8 +197,10 @@
 
             return fila;
         }));
-        $('vaso').disabled = girando || lista.length === 0;
-        $('canaston').disabled = girando || paraCanaston === 0 || ganadores.some((g) => g.premio.endsWith('Canastón'));
+        $('vaso').textContent = conCanaston ? 'Volver a los vasos' : 'Sortear vaso';
+        $('vaso').disabled = girando || (!conCanaston && lista.length === 0);
+        $('canaston').textContent = conCanaston ? '¡Girar el canastón!' : 'Preparar canastón';
+        $('canaston').disabled = girando || vanCanaston.length === 0 || ganadores.some((g) => g.premio.endsWith('Canastón'));
         $('probar').disabled = girando;
         $('probar').textContent = prueba ? 'Salir de la prueba' : 'Probar la ruleta';
         $('prueba').hidden = !prueba;
@@ -209,9 +220,10 @@
                 return;
             }
 
-            lista = e.participantes;
+            vanVasos = e.participantes;
+            vanCanaston = e.para_canaston;
+            ponerLista();
             ganadores = e.ganadores;
-            paraCanaston = e.para_canaston;
             $('como').style.visibility = e.abierto ? 'visible' : 'hidden';
             pintar();
         } catch (error) {
@@ -264,7 +276,9 @@
             // Recién aquí se le escribe: hasta este toque, el ganador no recibe nada
             const r = prueba ? { avisado: true } : await pedir(datos.avisar + '/' + salioAhora.id, {});
             ganadores = [salioAhora, ...ganadores];
-            lista = lista.filter((p) => p.id !== salioAhora.id);
+            vanVasos = vanVasos.filter((p) => p.id !== salioAhora.id);
+            // El canastón ya tiene dueño: la ruleta vuelve a los vasos
+            conCanaston = false;
             $('gano-premio').textContent = '🎉 ¡Ganó! · ' + salioAhora.premio;
             $('gano-reloj').hidden = true;
             $('gano-pide').textContent = r.avisado ? (prueba ? 'Prueba: no se envió nada' : '¡Confirmado! Ya le escribimos por WhatsApp')
@@ -298,7 +312,8 @@
 
     function cerrar() {
         $('gano').hidden = true;
-        $('pasa').textContent = '\u00a0';
+        ponerLista();
+        $('pasa').textContent = conCanaston ? TODOS : '\u00a0';
         pintar();
         traer();
     }
@@ -315,10 +330,9 @@
             let salio;
 
             if (prueba) {
-                const van = premio === 'canaston' ? todosPrueba : lista;
-                const g = van[Math.floor(Math.random() * van.length)];
+                const g = lista[Math.floor(Math.random() * lista.length)];
                 const vasos = ganadores.filter((x) => x.premio.startsWith('Vaso')).length;
-                salio = { participantes: van, ganador: { ...g, premio: premio === 'canaston' ? 'Canastón' : 'Vaso ' + (vasos + 1) } };
+                salio = { participantes: lista, ganador: { ...g, premio: premio === 'canaston' ? 'Canastón' : 'Vaso ' + (vasos + 1) } };
             } else {
                 salio = await pedir(datos.sortear, { premio });
             }
@@ -339,8 +353,23 @@
         }
     }
 
-    $('vaso').addEventListener('click', () => sortear('vaso'));
-    $('canaston').addEventListener('click', () => sortear('canaston'));
+    function cambiar(si) {
+        conCanaston = si;
+        preparado = performance.now();
+        ponerLista();
+        $('pasa').textContent = si ? TODOS : '\u00a0';
+        pintar();
+        traer();
+    }
+
+    $('vaso').addEventListener('click', () => (conCanaston ? cambiar(false) : sortear('vaso')));
+    $('canaston').addEventListener('click', () => {
+        if (!conCanaston) {
+            cambiar(true);
+        } else if (performance.now() - preparado > 1000) {
+            sortear('canaston');
+        }
+    });
     $('seguir').addEventListener('click', cerrar);
     $('confirmar').addEventListener('click', confirmar);
     $('no-respondio').addEventListener('click', noRespondio);
@@ -349,14 +378,14 @@
     $('probar').addEventListener('click', () => {
         prueba = !prueba;
         ganadores = [];
-        lista = [];
+        lista = vanVasos = vanCanaston = [];
+        conCanaston = false;
         $('pasa').textContent = '\u00a0';
 
         if (prueba) {
             const n = ['Ana', 'Luis', 'Carla', 'Jorge', 'Marta', 'Pedro', 'Rosa', 'Hugo'];
             const a = ['Prueba', 'Ejemplo', 'Demo', 'Ensayo', 'Muestra'];
-            todosPrueba = lista = Array.from({ length: 40 }, (_, i) => ({ id: i + 1, nombre: n[i % 8] + ' ' + a[i % 5], celular: '7000' + String(1000 + i) }));
-            paraCanaston = lista.length;
+            vanVasos = vanCanaston = lista = Array.from({ length: 40 }, (_, i) => ({ id: i + 1, nombre: n[i % 8] + ' ' + a[i % 5], celular: '7000' + String(1000 + i) }));
         }
 
         pintar();

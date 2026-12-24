@@ -135,7 +135,7 @@ class SorteoTest extends TestCase
         $this->postJson(route('sorteo.sortear'), ['premio' => 'vaso'])->assertStatus(422);
 
         // Todos tienen su vaso y todos van por el canastón
-        $this->getJson(route('sorteo.estado'))->assertJsonPath('para_canaston', 3)->assertJsonCount(0, 'participantes');
+        $this->getJson(route('sorteo.estado'))->assertJsonCount(3, 'para_canaston')->assertJsonCount(0, 'participantes');
         $r = $this->postJson(route('sorteo.sortear'), ['premio' => 'canaston'])->assertOk()->assertJsonPath('ganador.premio', 'Canastón');
         $this->assertCount(3, $r->json('participantes'));
         $primero = $sorteo->participantes()->find($r->json('ganador.id'));
