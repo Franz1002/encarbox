@@ -285,7 +285,8 @@ final class Sorteos
         $vaso = Str::before($ganador->premio, ' + ' . self::CANASTON_TEXTO);
 
         if ($ganador->ganoCanaston() && $vaso !== $ganador->premio) {
-            $ganador->update(['premio' => $vaso, 'sin_canaston' => true]);
+            // Su vaso ya estaba confirmado: no se le vuelve a escribir por él
+            $ganador->update(['premio' => $vaso, 'sin_canaston' => true, 'avisado_at' => now()]);
 
             return self::CANASTON_TEXTO;
         }
@@ -295,7 +296,22 @@ final class Sorteos
         return $ganador->premio;
     }
 
-    /** Le escribe al ganador, una sola vez. Lo pide la pantalla cuando la ruleta ya paró, para no adelantarle el resultado. */
+    /**
+     * Salió y no contestó en el chat del live: el premio se sortea de nuevo y vuelve a la ruleta, porque solo salen los
+     * ganadores. Si ya tenía su vaso, lo conserva. Falso si ya estaba confirmado (con su mensaje enviado).
+     */
+    public static function devolver(SorteoParticipante $salio): bool
+    {
+        $vaso = $salio->ganoCanaston() ? Str::before($salio->premio, self::CANASTON_TEXTO) : '';
+
+        return SorteoParticipante::whereKey($salio->id)
+            ->whereNotNull('gano_at')->whereNull('anulado_at')->whereNull('avisado_at')
+            ->update($vaso !== ''
+                ? ['premio' => Str::before($vaso, ' + '), 'avisado_at' => now()]
+                : ['premio' => null, 'gano_at' => null]) === 1;
+    }
+
+    /** Le escribe al ganador, una sola vez, cuando el personal lo confirma: hasta ahí no le llega nada. */
     public static function avisar(SorteoParticipante $ganador, CloudApi $api): bool
     {
         if ($ganador->gano_at === null || $ganador->anulado_at !== null) {

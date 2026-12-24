@@ -30,7 +30,7 @@
                             @if ($g->avisado_at)
                                 <x-filament::badge color="success">Avisado {{ $g->avisado_at->format('H:i') }}</x-filament::badge>
                             @else
-                                <x-filament::button size="xs" wire:click="avisar({{ $g->id }})">Enviar mensaje</x-filament::button>
+                                <x-filament::button size="xs" wire:click="avisar({{ $g->id }})">Confirmar y avisar</x-filament::button>
                             @endif
                             <x-filament::button size="xs" color="gray" wire:click="anular({{ $g->id }})" wire:confirm="{{ str_contains($g->premio, ' + ') ? '¿Anular el canastón de ' . $g->nombre . '? Conserva su vaso y el canastón se sortea de nuevo.' : '¿Anular el premio de ' . $g->nombre . '? Se sortea de nuevo.' }}">Anular</x-filament::button>
                         @endif

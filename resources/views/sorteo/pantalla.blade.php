@@ -10,7 +10,7 @@
     <link rel="stylesheet" href="{{ $v('css/sorteo.css') }}">
 </head>
 {{-- La pantalla que se comparte en el live (App\Http\Controllers\SorteoController). La arma public/js/sorteo.js --}}
-<body data-estado="{{ route('sorteo.estado') }}" data-sortear="{{ route('sorteo.sortear') }}" data-avisar="{{ url('sorteo/avisar') }}">
+<body data-estado="{{ route('sorteo.estado') }}" data-sortear="{{ route('sorteo.sortear') }}" data-avisar="{{ url('sorteo/avisar') }}" data-devolver="{{ url('sorteo/devolver') }}">
     <div class="luces"></div>
     <p class="prueba" id="prueba" hidden>PRUEBA · nombres inventados, no gana nadie</p>
     <main>
@@ -44,7 +44,14 @@
             <p id="gano-premio"></p>
             <h3 id="gano-nombre"></h3>
             <p id="gano-celular"></p>
-            <button type="button" id="seguir">Seguir</button>
+            <p id="gano-reloj" role="timer">10</p>
+            <p id="gano-pide">¡Escribe en el chat del live para confirmar!</p>
+            <div class="decidir" id="decidir">
+                <button type="button" id="confirmar">Sí, confirmó</button>
+                <button type="button" id="no-respondio">No respondió</button>
+                <button type="button" id="mas-tiempo">10 segundos más</button>
+            </div>
+            <button type="button" id="seguir" hidden>Seguir</button>
         </div>
     </div>
     <script src="{{ $v('js/sorteo.js') }}"></script>

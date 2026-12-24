@@ -164,6 +164,32 @@ class SorteoTest extends TestCase
         $this->assertNotContains($id, Sorteos::sortear($sorteo, Sorteos::CANASTON)['participantes']->pluck('id')->all());
     }
 
+    public function test_quien_no_responde_vuelve_a_la_ruleta_sin_que_se_le_escriba(): void
+    {
+        $sorteo = $this->sorteoCon(1);
+        $this->actingAs($this->usuario('cajero'));
+        $p = Sorteos::sortear($sorteo, Sorteos::VASO)['ganador'];
+        $this->postJson(route('sorteo.devolver', $p))->assertOk();
+        $this->assertSame(1, $sorteo->participantes()->enJuego()->count());
+        $this->assertSame(0, WhatsappMensaje::count());
+
+        // Sale otra vez y confirma: ya no se puede devolver
+        $this->assertSame('Vaso 1', Sorteos::sortear($sorteo, Sorteos::VASO)['premio']);
+        $this->postJson(route('sorteo.avisar', $p))->assertOk();
+        $this->postJson(route('sorteo.devolver', $p))->assertStatus(422);
+
+        // No contesta por el canastón: conserva su vaso y puede volver a salir
+        Sorteos::sortear($sorteo, Sorteos::CANASTON);
+        $this->postJson(route('sorteo.devolver', $p))->assertOk();
+        $this->assertSame('Vaso 1', $p->fresh()->premio);
+        $this->assertNotNull($p->fresh()->avisado_at);
+        $this->assertNotNull(Sorteos::sortear($sorteo, Sorteos::CANASTON));
+        $this->assertSame(1, WhatsappMensaje::count());
+
+        $this->actingAs($this->usuario('repartidor'));
+        $this->postJson(route('sorteo.devolver', $p))->assertForbidden();
+    }
+
     public function test_quien_ya_tenia_su_vaso_recibe_tambien_el_mensaje_del_canaston(): void
     {
         $sorteo = $this->sorteoCon(1);

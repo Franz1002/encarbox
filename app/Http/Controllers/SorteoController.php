@@ -60,7 +60,23 @@ class SorteoController extends Controller
         ]);
     }
 
-    /** La ruleta ya paró: recién ahí se le escribe al ganador. */
+    /** «No respondió»: vuelve a la ruleta y el premio se sortea de nuevo. */
+    public function devolver(SorteoParticipante $participante): JsonResponse
+    {
+        $this->revisar();
+        SesionInactiva::marcar();
+        $premio = $participante->premio;
+
+        if (! Sorteos::devolver($participante)) {
+            return response()->json(['error' => 'Ya estaba confirmado.'], 422);
+        }
+
+        Bitacora::anotar('ajustes', "No respondió en el sorteo: volvió a la ruleta ({$premio})", $participante);
+
+        return response()->json(['listo' => true]);
+    }
+
+    /** «Sí, confirmó» (lo toca el personal): recién ahí se le escribe al ganador. */
     public function avisar(SorteoParticipante $participante, CloudApi $api): JsonResponse
     {
         $this->revisar();
