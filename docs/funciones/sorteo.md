@@ -1,0 +1,21 @@
+# Sorteo con ruleta
+
+Desde el 24 de diciembre, a pedido de Franz, para el live de TikTok (@encarbox.cbba): vasos con diseño y, al final, un canastón.
+
+## Lo que se decidió
+
+- **Participan solo los clientes** (1A): quien envió o recibió un paquete con ese celular. A quien no lo es se le contesta con amabilidad que el sorteo es para clientes, y no aparece en la ruleta.
+- **Todos los de la ruleta pueden ganar, con la misma probabilidad.** Franz preguntó si se podía poner también a quienes no son clientes sin que pudieran ganar: no se hizo, porque se les haría creer en vivo algo que no es verdad.
+- **Se entra escribiendo «encarbox» al WhatsApp del sistema** (2A, 69769192). Al corporativo (62208746) no: esos mensajes no llegan al sistema. Para quien escribió ahí, «Agregar a mano».
+- El celular sale completo en la pantalla (lo eligió Franz); la respuesta de WhatsApp y la política de privacidad lo dicen. Se puede cambiar a los últimos 4 en el panel.
+- Al ganador le escribe el sistema solo, cuando la ruleta ya paró.
+
+## Cómo funciona
+
+- **WhatsApp → Sorteo** (`App\Filament\Pages\Sorteo`, `Permisos::SORTEO`: administradores y caja): abrir y cerrar inscripciones (al abrir entran los que ya escribieron ese día), agregar a mano, quitar, ganadores, «Enviar mensaje» si no salió, «Anular» (el premio se sortea de nuevo y esa persona no vuelve) y «Sorteo nuevo».
+- **La ruleta** (`/sorteo`, `SorteoController`, `public/js/sorteo.js`): aparte del panel, para compartir la pantalla. El ganador lo elige el servidor (`Sorteos::sortear`, con `random_int` y el sorteo bloqueado) y la ruleta solo para en él. «Probar la ruleta» usa nombres inventados y no guarda nada. El canastón sale una sola vez.
+- `Sorteos::pideParticipar` acepta la palabra sola o con un saludo; «Encarbox, ¿dónde está mi paquete?» sigue su camino de siempre. Con las inscripciones cerradas, también.
+- Va antes que la referencia del domicilio en `ProcesadorWebhook`: si el cliente debía una, «encarbox» no se guarda como su dirección.
+- Un celular entra una vez por sorteo (índice único). Las respuestas y los avisos son gratis: el cliente escribió en las últimas 24 horas.
+
+Pruebas: `SorteoTest`.

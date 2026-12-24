@@ -54,6 +54,13 @@ Route::get('/simulador', [\App\Http\Controllers\SimuladorController::class, 'pan
 Route::get('/simulador/manifiesto', [\App\Http\Controllers\SimuladorController::class, 'manifiesto'])
     ->middleware('throttle:30,1,simulador-manifiesto')
     ->name('simulador.manifiesto');
+// La ruleta del sorteo para el live (App\Services\Sorteos): solo el personal, con su sesión
+Route::controller(\App\Http\Controllers\SorteoController::class)->prefix('sorteo')->middleware('auth')->group(function (): void {
+    Route::get('/', 'pantalla')->name('sorteo');
+    Route::get('/estado', 'estado')->name('sorteo.estado');
+    Route::post('/sortear', 'sortear')->name('sorteo.sortear');
+    Route::post('/avisar/{participante}', 'avisar')->whereNumber('participante')->name('sorteo.avisar');
+});
 // La página de una vendedora, de ejemplo, también para grabar (App\Services\SimuladorVendedora)
 Route::controller(\App\Http\Controllers\SimuladorVendedoraController::class)->prefix('simulador/vendedora')->group(function (): void {
     Route::get('/', 'pantalla')->middleware('auth')->name('simulador.vendedora');

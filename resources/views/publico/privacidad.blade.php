@@ -9,7 +9,7 @@
 <section class="seccion">
     <div class="contenedor texto-legal">
         <h1>Política de privacidad</h1>
-        <p class="actualizado">Última actualización: 22 de diciembre de 2026</p>
+        <p class="actualizado">Última actualización: 24 de diciembre de 2026</p>
 
         <h2>1. Quiénes somos</h2>
         <p>
@@ -30,6 +30,7 @@
             <li><strong>Al ver en este sitio cuánto cuesta una entrega:</strong> usamos el punto que marca en el mapa solo para medir la distancia. No lo guardamos con sus datos ni sabemos de quién es.</li>
             <li><strong>Al entregar:</strong> nombre de quien retira, su firma y el registro del pago.</li>
             <li><strong>Por WhatsApp:</strong> los mensajes que usted nos envía y el estado de los mensajes que le enviamos (enviado, entregado, leído).</li>
+            <li><strong>Si participa en un sorteo:</strong> su nombre y su celular, que se ven en la ruleta mientras lo transmitimos en vivo. Solo participa quien nos escribe para hacerlo, y puede pedirnos que lo quitemos.</li>
             <li><strong>Al seguir un paquete en este sitio:</strong> la conexión (dirección IP) y el tipo de equipo de cada consulta, para evitar que alguien adivine números de paquete.</li>
             <li><strong>Al visitar este sitio:</strong> contamos las visitas sin cookies y sin guardar su conexión ni su navegador. De cada página vista guardamos solo cuál fue, el día, si fue desde un celular, una tableta o una computadora, y de dónde llegó (por ejemplo, TikTok o Google). Para no contar dos veces a la misma persona en un día usamos un código que cambia cada día y que no permite saber quién es. Se borran al año.</li>
             <li><strong>De negocios clientes:</strong> los datos de contacto del negocio y los de los destinatarios de sus pedidos.</li>
