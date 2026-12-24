@@ -14,7 +14,7 @@ Desde el 24 de diciembre, a pedido de Franz, para el live de TikTok (@encarbox.c
 
 - **WhatsApp → Sorteo** (`App\Filament\Pages\Sorteo`, `Permisos::SORTEO`: administradores y caja): abrir y cerrar inscripciones (al abrir entran los que ya escribieron ese día), agregar a mano, quitar, ganadores, «Enviar mensaje» si no salió, «Anular» (el premio se sortea de nuevo y esa persona no vuelve) y «Sorteo nuevo».
 - **La ruleta** (`/sorteo`, `SorteoController`, `public/js/sorteo.js`): aparte del panel, para compartir la pantalla. El ganador lo elige el servidor (`Sorteos::sortear`, con `random_int` y el sorteo bloqueado) y la ruleta solo para en él. «Probar la ruleta» usa nombres inventados y no guarda nada. El canastón sale una sola vez.
-- `Sorteos::pideParticipar` acepta la palabra sola o con un saludo; «Encarbox, ¿dónde está mi paquete?» sigue su camino de siempre. Con las inscripciones cerradas, también.
+- `Sorteos::pideParticipar` acepta la palabra en mayúsculas o minúsculas, mal escrita (hasta dos letras), partida («en carbox») o con su nombre (lo pidió Franz el mismo día). No entra quien pregunta algo («Encarbox, ¿dónde está mi paquete?») ni quien solo saluda («Feliz Navidad, Encarbox»): su nombre se ve en vivo. Esos mensajes, y todos con las inscripciones cerradas, siguen su camino de siempre.
 - Va antes que la referencia del domicilio en `ProcesadorWebhook`: si el cliente debía una, «encarbox» no se guarda como su dirección.
 - Un celular entra una vez por sorteo (índice único). Las respuestas y los avisos son gratis: el cliente escribió en las últimas 24 horas.
 
