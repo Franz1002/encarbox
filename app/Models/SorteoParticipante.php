@@ -12,9 +12,9 @@ class SorteoParticipante extends Model
 {
     protected $table = 'sorteo_participantes';
 
-    protected $fillable = ['sorteo_id', 'telefono', 'nombre', 'premio', 'gano_at', 'anulado_at', 'avisado_at'];
+    protected $fillable = ['sorteo_id', 'telefono', 'nombre', 'es_cliente', 'premio', 'gano_at', 'anulado_at', 'avisado_at'];
 
-    protected $casts = ['gano_at' => 'datetime', 'anulado_at' => 'datetime', 'avisado_at' => 'datetime'];
+    protected $casts = ['es_cliente' => 'boolean', 'gano_at' => 'datetime', 'anulado_at' => 'datetime', 'avisado_at' => 'datetime'];
 
     public function sorteo(): BelongsTo
     {

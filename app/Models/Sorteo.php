@@ -10,9 +10,9 @@ class Sorteo extends Model
 {
     protected $table = 'sorteos';
 
-    protected $fillable = ['nombre', 'abierto', 'numero_completo'];
+    protected $fillable = ['nombre', 'abierto', 'para_todos', 'numero_completo'];
 
-    protected $casts = ['abierto' => 'boolean', 'numero_completo' => 'boolean'];
+    protected $casts = ['abierto' => 'boolean', 'para_todos' => 'boolean', 'numero_completo' => 'boolean'];
 
     public function participantes(): HasMany
     {

@@ -170,7 +170,7 @@
 
     function pintar() {
         $('cuantos').textContent = lista.length;
-        $('palabra').textContent = lista.length === 1 ? 'cliente participando' : 'clientes participando';
+        $('palabra').textContent = lista.length === 1 ? 'participante' : 'participantes';
         $('ganadores').replaceChildren(...ganadores.map((g) => {
             const fila = document.createElement('li');
             [['b', g.premio], ['span', g.nombre], ['em', g.celular]].forEach(([que, texto]) => {

@@ -42,7 +42,7 @@ class Sorteo extends Page
 
     public function getSubheading(): ?string
     {
-        return 'El cliente escribe «encarbox» al ' . Telefono::corto('+' . config('encarbox.sitio.whatsapp_sistema')) . ' y entra solo a la ruleta.';
+        return 'Se escribe «encarbox» al ' . Telefono::corto('+' . config('encarbox.sitio.whatsapp_sistema')) . ' por WhatsApp y se entra solo a la ruleta.';
     }
 
     protected function getHeaderActions(): array
@@ -57,7 +57,7 @@ class Sorteo extends Page
                 ->icon('heroicon-o-lock-open')
                 ->visible(fn (): bool => ! Sorteos::actual()?->abierto)
                 ->requiresConfirmation()
-                ->modalDescription('Desde ahora, el cliente que escriba «encarbox» entra a la ruleta. También entran los que ya lo escribieron hoy.')
+                ->modalDescription('Desde ahora, quien escriba «encarbox» entra a la ruleta (solo clientes, o todos si marcas la casilla). También entran los que ya lo escribieron hoy.')
                 ->action(fn () => $this->abrir()),
             Action::make('cerrar')
                 ->label('Cerrar inscripciones')
@@ -72,7 +72,7 @@ class Sorteo extends Page
                 ->icon('heroicon-o-user-plus')
                 ->color('gray')
                 ->visible(fn (): bool => Sorteos::actual() !== null)
-                ->modalDescription('Para quien escribió a otro número. Solo entra si es cliente: si envió o recibió un paquete con ese celular.')
+                ->modalDescription('Para quien escribió a otro número. Si el sorteo es solo para clientes, entra solo quien envió o recibió un paquete con ese celular.')
                 ->modalSubmitActionLabel('Agregar')
                 ->form([TextInput::make('celular')->label('Celular')->tel()->required()->maxLength(20)])
                 ->action(fn (array $data) => $this->agregar((string) $data['celular'])),
@@ -110,7 +110,7 @@ class Sorteo extends Page
     {
         $this->revisar();
         $sorteo = SorteoModelo::create(['nombre' => 'Sorteo del ' . now()->format('d/m/Y'), 'abierto' => false,
-            'numero_completo' => Sorteos::actual()?->numero_completo ?? true]);
+            'para_todos' => Sorteos::actual()?->para_todos ?? false, 'numero_completo' => Sorteos::actual()?->numero_completo ?? true]);
         Bitacora::anotar('ajustes', 'Empezó un sorteo nuevo', $sorteo);
         $this->listo('Sorteo nuevo. Abre las inscripciones cuando quieras.');
     }
@@ -139,6 +139,24 @@ class Sorteo extends Page
         $this->revisar();
         $sorteo = Sorteos::actual();
         $sorteo?->update(['numero_completo' => ! $sorteo->numero_completo]);
+    }
+
+    /** Solo clientes o cualquiera que escriba. Al abrirlo entran los que hoy recibieron «es para clientes»; al cerrarlo, los que ya están se quedan. */
+    public function alternarParaTodos(): void
+    {
+        $this->revisar();
+        $sorteo = Sorteos::actual();
+
+        if ($sorteo === null) {
+            return;
+        }
+
+        $sorteo->update(['para_todos' => ! $sorteo->para_todos]);
+        $entraron = $sorteo->para_todos && $sorteo->abierto ? Sorteos::sumarLosDeHoy($sorteo) : 0;
+        Bitacora::anotar('ajustes', $sorteo->para_todos ? 'Abrió el sorteo también a quienes no son clientes' : 'Dejó el sorteo solo para clientes', $sorteo);
+        $this->listo($sorteo->para_todos
+            ? 'Ahora participa cualquiera que escriba' . ($entraron > 0 ? ": ya entraron {$entraron}" : '')
+            : 'Desde ahora entran solo clientes. Los que ya están se quedan.');
     }
 
     /** Quien pidió no participar. Un ganador no se quita: se anula, y queda en la lista. */

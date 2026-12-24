@@ -23,7 +23,7 @@
             <p class="marca">ENCARBOX</p>
             <h1>¡Gran sorteo <b>navideño!</b></h1>
             <p class="como" id="como">Escribe <b>ENCARBOX</b> por WhatsApp al <b>{{ $numero }}</b></p>
-            <p class="cuantos"><b id="cuantos">0</b> <span id="palabra">clientes participando</span></p>
+            <p class="cuantos"><b id="cuantos">0</b> <span id="palabra">participantes</span></p>
             <p class="pasa" id="pasa">&nbsp;</p>
             <div class="botones">
                 <button type="button" id="vaso">Sortear vaso</button>
@@ -36,7 +36,7 @@
     <footer>
         <button type="button" id="completa">Pantalla completa</button>
         <button type="button" id="probar">Probar la ruleta</button>
-        <span>Participan los clientes de Encarbox. Todos los de la ruleta tienen la misma probabilidad.</span>
+        <span>Todos los de la ruleta tienen la misma probabilidad.</span>
     </footer>
     <div class="gano" id="gano" hidden>
         <canvas id="papelitos"></canvas>
