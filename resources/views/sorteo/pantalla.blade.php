@@ -27,7 +27,7 @@
             <p class="pasa" id="pasa">&nbsp;</p>
             <div class="botones">
                 <button type="button" id="vaso">Sortear vaso</button>
-                <button type="button" id="canaston" class="grande">Sortear canastón</button>
+                <button type="button" id="canaston" class="grande">Preparar canastón</button>
             </div>
             <h2>Ganadores</h2>
             <ol id="ganadores"></ol>

@@ -97,13 +97,13 @@ class SorteoController extends Controller
     private function datos(?Sorteo $sorteo): array
     {
         if ($sorteo === null) {
-            return ['hay' => false, 'abierto' => false, 'para_canaston' => 0, 'participantes' => [], 'ganadores' => []];
+            return ['hay' => false, 'abierto' => false, 'para_canaston' => [], 'participantes' => [], 'ganadores' => []];
         }
 
         return [
             'hay' => true,
             'abierto' => $sorteo->abierto,
-            'para_canaston' => $sorteo->participantes()->paraCanaston()->count(),
+            'para_canaston' => $sorteo->participantes()->paraCanaston()->orderBy('id')->get()->map(fn ($p): array => $this->fila($p, $sorteo))->all(),
             'participantes' => $sorteo->participantes()->enJuego()->orderBy('id')->get()->map(fn ($p): array => $this->fila($p, $sorteo))->all(),
             'ganadores' => $sorteo->participantes()->whereNotNull('gano_at')->whereNull('anulado_at')->orderByDesc('gano_at')->orderByDesc('id')->get()
                 ->map(fn ($p): array => $this->fila($p, $sorteo) + ['premio' => $p->premio])->all(),
